@@ -1,0 +1,14 @@
+{
+    "display_name": "Nexus Memory",
+    "loading_order": 100,
+    "requires": [],
+    "optional": [],
+    "generate_interceptor": "nexusMemoryGenerateInterceptor",
+    "js": "index.js",
+    "css": "style.css",
+    "author": "Nexus Memory",
+    "version": "1.0.0",
+    "homePage": "https://github.com/SillyTavern-NexusMemory/SillyTavern-NexusMemory",
+    "auto_update": false,
+    "minimum_client_version": "1.12.0"
+}
