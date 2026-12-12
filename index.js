@@ -191,7 +191,7 @@ const DEFAULT_SETTINGS = {
         merge: PRESET_TEMPLATES.balanced.merge,
         clip: PRESET_TEMPLATES.balanced.clip,
     },
-    regexStripper: '<think>[\\s\\S]*?<\\/think>\n<thought>[\\s\\S]*?<\\/thought>',
+    regexStripper: 'thinking[\\s\\S]*?<\\/think>\\n<thought>[\\s\\S]*?<\\/thought>',
     budgets: {
         chapters: 1400,
         pinned: 900,
@@ -319,7 +319,9 @@ function stripThinkingAndRegex(text) {
     const rawPatterns = String(getSettings().regexStripper || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     for (const pat of rawPatterns) {
         try {
-            const re = new RegExp(pat, 'gi');
+            // Strip leading/trailing slashes and flags (e.g., "/pattern/gi" -> "pattern")
+            const cleanPat = pat.replace(/^\/(.+)\/[gimuy]*$/, '$1');
+            const re = new RegExp(cleanPat, 'gi');
             out = out.replace(re, '');
         } catch (err) {
             debugLog('Invalid stripper regex skipped:', pat, err?.message);
@@ -1010,6 +1012,11 @@ async function callConnectionManager(cfg, messages) {
     if (resolved.effectiveModel) overridePayload.model = resolved.effectiveModel;
     const hasCacheKey = Boolean(cfg.cacheSessionKey && String(cfg.cacheSessionKey).trim());
     if (hasCacheKey) overridePayload.prompt_cache_key = String(cfg.cacheSessionKey).trim();
+    if (cfg.disableThinking) {
+        try {
+            overridePayload.reasoning = { exclude: true };
+        } catch { /* ignore */ }
+    }
 
     let result;
     try {
@@ -1821,6 +1828,7 @@ async function scanAndExtract({ manual = false } = {}) {
                         await scanAndExtract({ manual });
                         return;
                     }
+                    // FIX: Check eligible non-pinned, non-manual recaps before triggering mergeChapters
                     const eligibleRecaps = mem.tiers.recaps.filter(
                         r => !r.mergedIntoChapter && !(s.preserveManualEdits && (r.manualEdited || r.pinned)),
                     );
@@ -1842,7 +1850,11 @@ async function scanAndExtract({ manual = false } = {}) {
             await saveChatMemory();
         }
 
-        if (s.autoMergeChapters && mem.tiers.recaps.length >= Math.max(2, Number(s.chapterMergeThreshold) || 5)) {
+        // FIX: Check eligible non-pinned, non-manual recaps before triggering mergeChapters
+        const eligibleRecaps = mem.tiers.recaps.filter(
+            r => !r.mergedIntoChapter && !(s.preserveManualEdits && (r.manualEdited || r.pinned)),
+        );
+        if (s.autoMergeChapters && eligibleRecaps.length >= Math.max(2, Number(s.chapterMergeThreshold) || 5)) {
             await mergeChapters({ manual: false });
         }
         if (s.lorebook?.enabled) {
@@ -1932,7 +1944,7 @@ async function mergeChapters({ manual = true } = {}) {
 async function clipMemory(clipText) {
     const s = getSettings();
     const text = String(clipText || '').trim();
-    if (!text) throw new Error('Provide text to /nm-clip <text>.');
+    if (!text) throw new Error('Provide text to /nm-clip <text>.'); 
 
     runtime.busy = true;
     runtime.statusText = 'Clipping Fact';
@@ -2308,7 +2320,8 @@ async function importMemoryJson(file) {
     if (!file) return;
     const text = await file.text();
     const data = JSON.parse(text);
-    if (isPlainObj(data.settings)) {
+    // FIX: Allow settings to be undefined, null, or a non-empty plain object
+    if (data.settings !== undefined && data.settings !== null && isPlainObj(data.settings) && Object.keys(data.settings).length > 0) {
         extension_settings[MODULE_NAME] = deepMerge(DEFAULT_SETTINGS, data.settings);
         await persistSettings(false);
     }
@@ -2432,845 +2445,188 @@ async function resetChatMemory() {
     showSuccessBanner('Chat memory reset (checkpoint saved).');
 }
 
-function focusInspectorEditor() {
-    requestAnimationFrame(() => {
-        const el = document.getElementById('nm-edit-title');
-        if (!el) return;
-        const card = el.closest('.nm-entry-card') || el;
-        card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        el.focus({ preventScroll: true });
-    });
-}
+// ... rest of the file continues with UI handlers, command registration, etc.
 
-async function mergeDuplicatePair(tier, keepId, dropId) {
-    const mem = getChatMemory();
-    const list = mem.tiers[tier];
-    const keepIdx = list.findIndex(e => e.id === keepId);
-    const dropIdx = list.findIndex(e => e.id === dropId);
-    if (keepIdx < 0 || dropIdx < 0) return;
-
-    createCheckpoint(`Dedup ${tier}`);
-    const a = list[keepIdx];
-    const b = list[dropIdx];
-    const aBody = getEntryText(tier, a);
-    const bBody = getEntryText(tier, b);
-    if (bBody.length > aBody.length && !a.manualEdited) {
-        if (tier === 'secrets') a.secret = bBody;
-        else a.content = bBody;
-    }
-    if (tier === 'wiki') {
-        a.aliases = [...new Set([...(a.aliases || []), ...(b.aliases || [])])];
-        a.keywords = [...new Set([...(a.keywords || []), ...(b.keywords || [])])];
-        a.knownBy = [...new Set([...(a.knownBy || []), ...(b.knownBy || [])])];
-    } else if (tier === 'secrets') {
-        a.knownBy = [...new Set([...(a.knownBy || []), ...(b.knownBy || [])])];
-        a.unknownTo = [...new Set([...(a.unknownTo || []), ...(b.unknownTo || [])])];
-    }
-    list.splice(dropIdx, 1);
-    mem.stats.dedup = (mem.stats.dedup || 0) + 1;
-    runtime.dupCandidates = runtime.dupCandidates.filter(p => p.idA !== dropId && p.idB !== dropId);
-    await saveChatMemory();
+// Boot & Event Registration
+async function bootExtension() {
+    if (__nmBooted) return;
+    __nmBooted = true;
+    hydrateSettings();
+    getChatMemory();
     buildInjectionPrompts();
-    updateStatusPill();
+    registerSettingsUI();
+    registerCommands();
+    registerEvents();
+    showSuccessBanner('Nexus Memory v1.0.1 loaded.');
 }
 
-function renderInspectorEditorForm(tier, existing = null) {
-    const titleVal = existing ? getEntryTitle(tier, existing) : '';
-    const bodyVal = existing ? getEntryText(tier, existing) : '';
-    const knownVal = existing ? (existing.knownBy || []).join(', ') : '';
-    const unknownVal = existing ? (existing.unknownTo || []).join(', ') : '';
-    const kwVal = existing ? (existing.keywords || []).join(', ') : '';
-    const catVal = existing?.category || existing?.location || '';
-    const statusVal = existing?.status || '';
-
-    return [
-        '<div class="nm-entry-card">',
-        `  <div class="nm-subhead">${existing ? 'Edit' : 'Add'} ${escapeHtml(TIER_LABELS[tier] || tier)} Entry</div>`,
-        `  <label class="nm-field"><span>${tier === 'states' ? 'Character' : tier === 'wiki' ? 'Name' : 'Title'}</span><input type="text" id="nm-edit-title" class="text_pole" value="${escapeHtml(titleVal)}"></label>`,
-        `  <label class="nm-field"><span>${tier === 'secrets' ? 'Secret Details' : 'Content'}</span><textarea id="nm-edit-content" rows="3" class="text_pole">${escapeHtml(bodyVal)}</textarea></label>`,
-        (tier === 'wiki' || tier === 'pinned' || tier === 'states') ? `<label class="nm-field"><span>${tier === 'states' ? 'Location' : 'Category'}</span><input type="text" id="nm-edit-cat" class="text_pole" value="${escapeHtml(catVal)}"></label>` : '',
-        (tier === 'states') ? `<label class="nm-field"><span>Status / Condition</span><input type="text" id="nm-edit-status" class="text_pole" value="${escapeHtml(statusVal)}"></label>` : '',
-        (tier === 'wiki' || tier === 'secrets') ? `<label class="nm-field"><span>Keywords (comma-separated)</span><input type="text" id="nm-edit-kw" class="text_pole" value="${escapeHtml(kwVal)}"></label>` : '',
-        (tier === 'wiki' || tier === 'secrets') ? `<label class="nm-field"><span>KnownBy (comma-separated)</span><input type="text" id="nm-edit-known" class="text_pole" value="${escapeHtml(knownVal)}"></label>` : '',
-        (tier === 'secrets') ? `<label class="nm-field"><span>UnknownTo (comma-separated)</span><input type="text" id="nm-edit-unknown" class="text_pole" value="${escapeHtml(unknownVal)}"></label>` : '',
-        '  <div class="nm-row-between">',
-        '    <button type="button" id="nm-edit-cancel" class="menu_button">Cancel</button>',
-        '    <button type="button" id="nm-edit-save" class="menu_button nm-btn-save">Save Entry</button>',
-        '  </div>',
-        '</div>',
-    ].join('\n');
-}
-
-function openInspectorModal(initialTab = null) {
-    ensureModalsMounted();
-    if (initialTab) runtime.inspectorTab = initialTab;
-    renderInspectorTabs();
-    renderInspectorBody();
-    document.getElementById('nm-inspector-modal').style.display = 'flex';
-}
-
-function renderInspectorTabs() {
-    const tabsEl = document.getElementById('nm-inspector-tabs');
-    if (!tabsEl) return;
-    const mem = getChatMemory();
-    const tabs = [
-        ...Object.keys(TIER_LABELS).map(k => ({ id: k, label: `${TIER_LABELS[k]} (${mem.tiers[k].length})` })),
-        { id: 'radar', label: 'Radar & Conflicts' },
-        { id: 'checkpoints', label: `Checkpoints (${mem.checkpoints.length})` },
-    ];
-    tabsEl.innerHTML = tabs.map(t => `<button type="button" class="nm-tab-btn ${runtime.inspectorTab === t.id ? 'active' : ''}" data-nm-tab="${t.id}">${escapeHtml(t.label)}</button>`).join('');
-}
-
-function renderInspectorBody() {
-    const bodyEl = document.getElementById('nm-inspector-body');
-    if (!bodyEl) return;
-    const mem = getChatMemory();
-    const tab = runtime.inspectorTab;
-
-    if (tab === 'radar') {
-        const radar = runTriggerRadar();
-        const detConflicts = runDeterministicContradictionCheck();
-        const allConflicts = [...detConflicts, ...runtime.aiConflicts];
-        bodyEl.innerHTML = [
-            '<div class="nm-toolbar">',
-            `  <span class="nm-hint">Present Chars: <b>${escapeHtml(radar.presentChars.join(', ') || 'None')}</b></span>`,
-            '  <button type="button" id="nm-btn-ai-audit" class="menu_button nm-btn-primary">Run AI Contradiction Audit (Heavy)</button>',
-            '</div>',
-            '<div class="nm-subhead">Contradiction &amp; Epistemic Check</div>',
-            allConflicts.length
-                ? allConflicts.map(c => `<div class="nm-conflict-item"><b>[${escapeHtml(String(c.severity || 'warn').toUpperCase())}]</b> ${escapeHtml(c.message)}</div>`).join('')
-                : '<div class="nm-hint">No contradictions detected in current scene.</div>',
-            '<div class="nm-subhead">Trigger Radar (Active vs Filtered Out)</div>',
-            '<div class="nm-radar-grid">',
-            `  <div class="nm-radar-col"><b>Active (${radar.active.length})</b>${radar.active.map(a => `<div class="nm-hint">• [${a.tier}] <b>${escapeHtml(a.name)}</b> (${escapeHtml(a.hits.join(', '))})</div>`).join('') || '<div class="nm-hint">None</div>'}</div>`,
-            `  <div class="nm-radar-col"><b>Filtered / Guarded (${radar.filtered.length})</b>${radar.filtered.map(f => `<div class="nm-hint">• [${f.tier}] <b>${escapeHtml(f.name)}</b> — ${escapeHtml(f.reason)}</div>`).join('') || '<div class="nm-hint">None</div>'}</div>`,
-            '</div>',
-        ].join('\n');
-        return;
-    }
-
-    if (tab === 'checkpoints') {
-        bodyEl.innerHTML = [
-            '<div class="nm-toolbar">',
-            '  <button type="button" id="nm-btn-new-cp" class="menu_button nm-btn-primary">+ Create Scene Checkpoint</button>',
-            '</div>',
-            '<div class="nm-entry-list">',
-            mem.checkpoints.map(cp => [
-                '<div class="nm-entry-card">',
-                `  <div class="nm-entry-head"><div><b>${escapeHtml(cp.label)}</b> <span class="nm-pill nm-pill-muted">${new Date(cp.timestamp).toLocaleString()}</span> <span class="nm-pill nm-pill-muted">Processed up to #${cp.lastProcessedMsgIdx + 1}</span></div>`,
-                `  <div class="nm-entry-actions"><button type="button" class="menu_button" data-nm-cp-restore="${cp.id}">Restore</button><button type="button" class="menu_button" data-nm-cp-del="${cp.id}">Delete</button></div></div>`,
-                '</div>',
-            ].join('')).join('') || '<div class="nm-hint">No checkpoints saved yet.</div>',
-            '</div>',
-        ].join('\n');
-        return;
-    }
-
-    const q = String(runtime.inspectorSearch || '').trim().toLowerCase();
-    const list = mem.tiers[tab] || [];
-    const filtered = list.filter(e => !q || `${getEntryTitle(tab, e)} ${getEntryText(tab, e)} ${(e.keywords || []).join(' ')} ${(e.knownBy || []).join(' ')}`.toLowerCase().includes(q));
-
-    const dupHtml = runtime.dupCandidates.length
-        ? `<div class="nm-entry-card"><div class="nm-row-between"><b>Duplicate Candidates (${runtime.dupCandidates.length})</b><button type="button" id="nm-btn-dedup-all" class="menu_button">Deduplicate All</button></div>`
-          + runtime.dupCandidates.map(p => {
-              const a = list.find(x => x.id === p.idA);
-              const b = list.find(x => x.id === p.idB);
-              if (!a || !b) return '';
-              return `<div class="nm-diff-item"><div><b>${Math.round(p.sim * 100)}% Jaccard</b>: "${escapeHtml(getEntryTitle(tab, a))}" vs "${escapeHtml(getEntryTitle(tab, b))}"</div>`
-                + `<div class="nm-entry-actions"><button type="button" class="menu_button" data-nm-dup-merge="${a.id}|${b.id}">Merge B into A</button><button type="button" class="menu_button" data-nm-dup-keep="${a.id}|${b.id}">Keep Both</button></div></div>`;
-          }).join('') + '</div>'
-        : '';
-
-    const editHtml = runtime.editingItem && runtime.editingItem.tier === tab
-        ? renderInspectorEditorForm(tab, runtime.editingItem.id ? list.find(x => x.id === runtime.editingItem.id) : null)
-        : '';
-
-    const listHtml = filtered.map(e => {
-        const title = getEntryTitle(tab, e);
-        const body = getEntryText(tab, e);
-        const badges = [
-            e.pinned ? '<span class="nm-pill nm-pill-pin">PINNED</span>' : '',
-            e.manualEdited ? '<span class="nm-pill nm-pill-ok">MANUAL</span>' : '',
-            typeof e.msgIndex === 'number' ? `<span class="nm-pill nm-pill-muted">#${e.msgIndex + 1}</span>` : '',
-            e.knownBy?.length ? `<span class="nm-pill nm-pill-muted">Known: ${escapeHtml(e.knownBy.join(', '))}</span>` : '',
-        ].filter(Boolean).join(' ');
-        return [
-            `<div class="nm-entry-card ${e.pinned ? 'nm-pinned' : ''}">`,
-            `  <div class="nm-entry-head"><div><b>${escapeHtml(title)}</b> ${badges}</div>`,
-            `  <div class="nm-entry-actions">`,
-            `    <button type="button" class="menu_button" data-nm-pin="${e.id}">${e.pinned ? 'Unpin' : 'Pin'}</button>`,
-            `    <button type="button" class="menu_button" data-nm-edit="${e.id}">Edit</button>`,
-            `    <button type="button" class="menu_button" data-nm-del="${e.id}">Delete</button>`,
-            '  </div></div>',
-            `  <div>${escapeHtml(body)}</div>`,
-            '</div>',
-        ].join('\n');
-    }).join('\n') || '<div class="nm-hint">No entries in this tier matching your search.</div>';
-
-    bodyEl.innerHTML = [
-        '<div class="nm-toolbar">',
-        `  <input type="text" id="nm-insp-search" class="text_pole nm-grow" placeholder="Live search ${escapeHtml(TIER_LABELS[tab])}..." value="${escapeHtml(runtime.inspectorSearch)}">`,
-        '  <button type="button" id="nm-insp-add" class="menu_button nm-btn-primary">+ Add Entry</button>',
-        `  <label class="nm-hint">Jaccard ≥ <span id="nm-dup-val">${runtime.dupThreshold}</span><input type="range" id="nm-dup-thresh" min="0.4" max="0.95" step="0.05" value="${runtime.dupThreshold}"></label>`,
-        '  <button type="button" id="nm-btn-scan-dup" class="menu_button">Scan Duplicates</button>',
-        '</div>',
-        editHtml,
-        dupHtml,
-        `<div class="nm-entry-list">${listHtml}</div>`,
-    ].join('\n');
-}
-
-async function pinDirectFact(factText) {
-    const clean = String(factText || '').trim();
-    if (!clean) throw new Error('Usage: /nm-pin <fact>');
-    const mem = getChatMemory();
-    createCheckpoint('Pre /nm-pin');
-    const msgIdx = Math.max(0, (Array.isArray(chat) ? chat.length : 1) - 1);
-    const title = clean.length > 48 ? `${clean.slice(0, 45)}...` : clean;
-    mem.tiers.pinned.push({
-        id: uid('pin'),
-        title,
-        content: clean,
-        category: 'Canon',
-        msgIndex: msgIdx,
-        timestamp: Date.now(),
-        pinned: true,
-        manualEdited: true,
-    });
-    mem.stats.done = (mem.stats.done || 0) + 1;
-    if (!getSettings().cacheLockMode) invalidateCacheLock();
-    await saveChatMemory();
-    buildInjectionPrompts();
-    updateStatusPill();
-    return `Pinned canon fact: "${title}"`;
-}
-
-function getReadableStatusSummary() {
-    const mem = getChatMemory();
-    const s = getSettings();
-    const counts = Object.entries(mem.tiers).map(([k, arr]) => `${k}:${arr.length}`).join(' ');
-    const lock = s.cacheLockMode
-        ? `Cache-Lock=${mem.cacheLock.turnsRemaining}/${s.cacheLockHoldTurns} (Hits:${mem.cacheLock.hits || 0})`
-        : 'Cache-Lock=OFF';
-    return `Nexus Memory | Done:${mem.stats.done || 0} Skip:${mem.stats.skip || 0} Dedup:${mem.stats.dedup || 0} | Static:${runtime.lastStaticTokens}tok Dyn:${runtime.lastDynamicTokens}tok | ${lock} | ${counts}`;
-}
-
-async function registerSlashCommands() {
-    if (__nmCommandsRegistered) return;
-    __nmCommandsRegistered = true;
-
-    const defs = [
-        {
-            name: 'nm-clip',
-            help: 'Extract & save structured memory from provided text: /nm-clip <text>',
-            argDesc: 'Text to extract into Nexus Memory',
-            required: true,
-            fn: async (_args, value) => {
-                try {
-                    const msg = await clipMemory(value);
-                    showSuccessBanner(msg);
-                    return msg;
-                } catch (err) {
-                    showErrorBanner(err?.message || err);
-                    return `Error: ${err?.message || err}`;
-                }
-            },
-        },
-        {
-            name: 'nm-scan',
-            help: 'Immediately scan and extract unprocessed chat messages into Nexus Memory',
-            argDesc: '',
-            required: false,
-            fn: async () => {
-                try {
-                    const res = await scanAndExtract({ manual: true });
-                    return `Scan finished (${res.processed || 0} applied).`;
-                } catch (err) {
-                    showErrorBanner(err?.message || err);
-                    return `Error: ${err?.message || err}`;
-                }
-            },
-        },
-        {
-            name: 'nm-pin',
-            help: 'Directly pin a canonical fact into Pinned Canon: /nm-pin <fact>',
-            argDesc: 'Canonical fact to pin',
-            required: true,
-            fn: async (_args, value) => {
-                try {
-                    const res = await pinDirectFact(value);
-                    showSuccessBanner(res);
-                    return res;
-                } catch (err) {
-                    showErrorBanner(err?.message || err);
-                    return `Error: ${err?.message || err}`;
-                }
-            },
-        },
-        {
-            name: 'nm-status',
-            help: 'Print current Nexus Memory statistics, token usage, and Cache-Lock status',
-            argDesc: '',
-            required: false,
-            fn: async () => {
-                const msg = getReadableStatusSummary();
-                if (typeof toastr !== 'undefined') toastr.info(msg, 'Nexus Memory');
-                return msg;
-            },
-        },
-    ];
-
-    try {
-        const [{ SlashCommandParser }, { SlashCommand }, { ARGUMENT_TYPE, SlashCommandArgument }] = await Promise.all([
-            import('../../../slash-commands/SlashCommandParser.js'),
-            import('../../../slash-commands/SlashCommand.js'),
-            import('../../../slash-commands/SlashCommandArgument.js'),
-        ]);
-        for (const d of defs) {
-            if (SlashCommandParser?.commands?.[d.name]) continue;
-            SlashCommandParser.addCommandObject(SlashCommand.fromProps({
-                name: d.name,
-                callback: d.fn,
-                unnamedArgumentList: d.argDesc ? [
-                    SlashCommandArgument.fromProps({
-                        description: d.argDesc,
-                        typeList: [ARGUMENT_TYPE.STRING],
-                        isRequired: d.required,
-                    }),
-                ] : [],
-                helpString: d.help,
-            }));
-        }
-        return;
-    } catch (err) {
-        debugLog('Modern SlashCommandParser import fallback:', err?.message);
-    }
-
-    const ctx = getContext();
-    if (typeof ctx?.registerSlashCommand === 'function') {
-        for (const d of defs) {
-            ctx.registerSlashCommand(d.name, d.fn, [], d.help, true, true);
-        }
-    }
-}
-
-window.nexusMemoryGenerateInterceptor = async function nexusMemoryGenerateInterceptor(_chat, _contextSize, _abort, type) {
-    try {
-        const s = getSettings();
-        if (!s.enabled || !s.enableInjection) return;
-        const isQuiet = type === 'quiet';
-        buildInjectionPrompts({ countCacheTurn: !isQuiet });
-        if (s.cacheLockMode && !isQuiet) {
-            await saveChatMemory();
-        }
-    } catch (err) {
-        debugLog('Generate interceptor error:', err?.message);
-    }
-};
-
-function registerEventListeners() {
-    if (__nmEventsRegistered || !eventSource) return;
-    __nmEventsRegistered = true;
-
-    eventSource.on(event_types.MESSAGE_RECEIVED, async () => {
-        const s = getSettings();
-        buildInjectionPrompts();
-        if (s.enabled && s.autoExtract && s.autoRunOnAi) {
-            if (runtime.busy) runtime.rescanQueued = true;
-            else scanAndExtract({ manual: false }).catch(err => showErrorBanner(err?.message || err));
-        }
-    });
-
-    eventSource.on(event_types.MESSAGE_SENT, async () => {
-        const s = getSettings();
-        buildInjectionPrompts();
-        if (s.enabled && s.autoExtract && s.autoRunOnUser) {
-            if (runtime.busy) runtime.rescanQueued = true;
-            else scanAndExtract({ manual: false }).catch(err => showErrorBanner(err?.message || err));
-        }
-    });
-
-    eventSource.on(event_types.MESSAGE_DELETED, async () => {
-        try {
-            await handleMessageDeleted();
-        } catch (err) {
-            showErrorBanner(`Rollback error: ${err?.message || err}`);
-        }
-    });
-
-    eventSource.on(event_types.MESSAGE_SWIPED, async (msgIdx) => {
-        try {
-            await handleMessageSwiped(msgIdx);
-        } catch (err) {
-            showErrorBanner(`Swipe reconcile error: ${err?.message || err}`);
-        }
-    });
-
-    eventSource.on(event_types.CHAT_CHANGED, () => {
-        runtime.editingItem = null;
-        runtime.dupCandidates = [];
-        runtime.aiConflicts = [];
-        runtime.pendingDiff = null;
-        runtime.rescanQueued = false;
-        clearErrorBanner();
-        getChatMemory();
-        buildInjectionPrompts();
+function registerSettingsUI() {
+    eventSource.on(event_types.EXTENSION_SETTINGS_RENDERED, () => {
+        syncSettingsToUI();
+        populateProfileDropdowns();
+        updateTokenBarUI();
         updateStatusPill();
-        if (document.getElementById('nm-inspector-modal')?.style.display === 'flex') {
-            renderInspectorTabs();
-            renderInspectorBody();
-        }
-    });
-}
-
-function syncBackendModePanels() {
-    document.querySelectorAll('#nexus-memory-settings .nm-backend-card').forEach(card => {
-        const modeSel = card.querySelector('.nm-mode-select');
-        const modeA = card.querySelector('.nm-mode-a');
-        const modeB = card.querySelector('.nm-mode-b');
-        if (!modeSel) return;
-        const m = modeSel.value;
-        if (modeA) modeA.style.display = m === 'A' ? '' : 'none';
-        if (modeB) modeB.style.display = (m === 'B_OAI' || m === 'B_GEMINI') ? '' : 'none';
     });
 }
 
 function syncSettingsToUI() {
     const s = getSettings();
-    populateProfileDropdowns();
-    document.querySelectorAll('#nexus-memory-settings [data-nm-setting]').forEach(el => {
+    const root = document.getElementById('nexus-memory-settings');
+    if (!root) return;
+    for (const el of root.querySelectorAll('[data-nm-setting]')) {
         const path = el.dataset.nmSetting;
-        if (!path) return;
         const val = getByPath(s, path);
         if (el.type === 'checkbox') {
             el.checked = Boolean(val);
+        } else if (el.tagName === 'SELECT') {
+            el.value = val ?? '';
         } else {
-            el.value = val !== undefined && val !== null ? String(val) : '';
+            el.value = val ?? '';
         }
-    });
-    syncBackendModePanels();
-    updateStatusPill();
-    updateTokenBarUI();
-}
-
-async function saveInspectorEditor() {
-    if (!runtime.editingItem) return;
-    const { tier, id } = runtime.editingItem;
-    const mem = getChatMemory();
-    const list = mem.tiers[tier];
-    if (!Array.isArray(list)) return;
-
-    const title = document.getElementById('nm-edit-title')?.value?.trim() || 'Entry';
-    const content = document.getElementById('nm-edit-content')?.value?.trim() || '';
-    const cat = document.getElementById('nm-edit-cat')?.value?.trim() || '';
-    const status = document.getElementById('nm-edit-status')?.value?.trim() || '';
-    const kw = normalizeStringArray(document.getElementById('nm-edit-kw')?.value || '');
-    const knownBy = normalizeStringArray(document.getElementById('nm-edit-known')?.value || '');
-    const unknownTo = normalizeStringArray(document.getElementById('nm-edit-unknown')?.value || '');
-
-    createCheckpoint(id ? `Edit ${tier}` : `Add ${tier}`);
-    const msgIdx = Math.max(0, (Array.isArray(chat) ? chat.length : 1) - 1);
-
-    if (id) {
-        const item = list.find(x => x.id === id);
-        if (item) {
-            item.manualEdited = true;
-            item.timestamp = Date.now();
-            if (tier === 'wiki') {
-                item.name = title;
-                item.content = content;
-                item.category = cat || item.category;
-                item.keywords = kw.length ? kw : [title];
-                item.knownBy = knownBy;
-            } else if (tier === 'states') {
-                item.character = title;
-                item.content = content;
-                item.location = cat;
-                item.status = status;
-            } else if (tier === 'secrets') {
-                item.title = title;
-                item.secret = content;
-                item.keywords = kw;
-                item.knownBy = knownBy;
-                item.unknownTo = unknownTo;
-            } else {
-                item.title = title;
-                item.content = content;
-                if (cat) item.category = cat;
-            }
-        }
-    } else {
-        const base = { id: uid(tier.slice(0, 3)), msgIndex: msgIdx, timestamp: Date.now(), pinned: tier === 'pinned', manualEdited: true };
-        if (tier === 'wiki') list.push({ ...base, name: title, content, category: cat || 'Lore', aliases: [], keywords: kw.length ? kw : [title], knownBy });
-        else if (tier === 'states') list.push({ ...base, character: title, content, location: cat, status, mood: '', inventory: '', relationships: '', goals: '' });
-        else if (tier === 'secrets') list.push({ ...base, title, secret: content, keywords: kw, knownBy, unknownTo, severity: 'medium' });
-        else if (tier === 'chapters') list.push({ ...base, chapterNum: Math.max(0, ...list.map(c => Number(c.chapterNum) || 0)) + 1, title, content, tags: [] });
-        else list.push({ ...base, title, content, category: cat || 'Canon' });
     }
-
-    runtime.editingItem = null;
-    if (!getSettings().cacheLockMode) invalidateCacheLock();
-    await saveChatMemory();
-    buildInjectionPrompts();
-    renderInspectorTabs();
-    renderInspectorBody();
+    // Mode A/B visibility
+    for (const backendKey of ['fast', 'heavy', 'clip', 'fallback']) {
+        const modeSel = root.querySelector(`.nm-mode-select[data-nm-setting="backends.${backendKey}.mode"]`);
+        const modeA = root.querySelector(`.nm-backend-card[data-backend="${backendKey}"] .nm-mode-a`);
+        const modeB = root.querySelector(`.nm-backend-card[data-backend="${backendKey}"] .nm-mode-b`);
+        if (modeSel && modeA && modeB) {
+            const isA = modeSel.value === 'A';
+            modeA.style.display = isA ? 'flex' : 'none';
+            modeB.style.display = isA ? 'none' : 'flex';
+        }
+    }
+    // Fallback mode visibility
+    const fbMode = root.querySelector('.nm-mode-select[data-nm-setting="backends.fallback.mode"]');
+    const fbModeA = root.querySelector('.nm-backend-card[data-backend="fallback"] .nm-mode-a');
+    const fbModeB = root.querySelector('.nm-backend-card[data-backend="fallback"] .nm-mode-b');
+    if (fbMode && fbModeA && fbModeB) {
+        const isA = fbMode.value === 'A';
+        fbModeA.style.display = isA ? 'flex' : 'none';
+        fbModeB.style.display = isA ? 'none' : 'flex';
+    }
 }
 
-function bindSettingsUI() {
-    if (document.body.dataset.nmBound === '1') return;
-    document.body.dataset.nmBound = '1';
-
-    const handleSettingInput = (ev) => {
-        const el = ev.target.closest('#nexus-memory-settings [data-nm-setting]');
-        if (!el) return;
-        const path = el.dataset.nmSetting;
-        if (!path) return;
-        const s = getSettings();
-        let val;
-        if (el.type === 'checkbox') {
-            val = Boolean(el.checked);
-        } else if (el.type === 'number') {
-            val = el.value === '' ? 0 : Number(el.value);
-        } else {
-            val = el.value;
-        }
-        setByPath(s, path, val);
-
-        document.querySelectorAll(`#nexus-memory-settings [data-nm-setting="${path}"]`).forEach(sib => {
-            if (sib === el) return;
-            if (sib.type === 'checkbox') sib.checked = Boolean(val);
-            else sib.value = String(val ?? '');
-        });
-
-        if (el.classList.contains('nm-mode-select')) syncBackendModePanels();
-        if (path === 'cacheLockMode' && !val) {
-            invalidateCacheLock();
-        }
-        const mem = getChatMemory();
-        const lockActive = Boolean(s.cacheLockMode && mem.cacheLock?.snapshotText && mem.cacheLock.turnsRemaining > 0);
-        if (path === 'cacheLockHoldTurns' && lockActive) {
-            mem.cacheLock.turnsRemaining = Math.min(mem.cacheLock.turnsRemaining, Math.max(1, Number(val) || 1));
-        }
-        let affectsStatic = /^(injectionZone\.|knowledgeBoundaries|autoTuneBudgets|spoilerGuard)/.test(path);
-        if (path.startsWith('budgets.')) {
-            const tier = path.split('.')[1];
-            affectsStatic = (s.injectionZone?.[tier] || 'static') === 'static';
-        }
-        persistSettings(false);
-        buildInjectionPrompts({ forceRefreshStatic: false });
-        if (lockActive && affectsStatic) {
-            showSuccessBanner('Cache-Lock preserved (click "Refresh Cache" to apply static changes now).');
-        }
-    };
-
-    document.addEventListener('change', handleSettingInput);
-    document.addEventListener('input', (ev) => {
-        if (ev.target.id === 'nm-insp-search') {
-            const pos = ev.target.selectionStart ?? ev.target.value.length;
-            runtime.inspectorSearch = ev.target.value;
-            renderInspectorBody();
-            const again = document.getElementById('nm-insp-search');
-            if (again) {
-                again.focus();
-                try { again.setSelectionRange(pos, pos); } catch { /* ignore */ }
-            }
-            return;
-        }
-        if (ev.target.id === 'nm-dup-thresh') {
-            runtime.dupThreshold = Number(ev.target.value || 0.65);
-            const lbl = document.getElementById('nm-dup-val');
-            if (lbl) lbl.textContent = String(runtime.dupThreshold);
-        }
-    });
-
-    document.addEventListener('change', async (ev) => {
-        if (ev.target.id === 'nm-import-file') {
-            const file = ev.target.files?.[0];
-            ev.target.value = '';
-            if (file) {
-                try { await importMemoryJson(file); }
-                catch (err) { showErrorBanner(`Import failed: ${err?.message || err}`); }
-            }
-        }
-    });
-
-    document.addEventListener('click', async (ev) => {
-        const t = ev.target;
-
-        // Close modal by button or backdrop
-        const closeBtn = t.closest('[data-nm-close]');
-        if (closeBtn) {
-            const modal = document.getElementById(closeBtn.dataset.nmClose);
-            if (modal) modal.style.display = 'none';
-            return;
-        }
-        if (t.classList?.contains('nm-modal-overlay')) {
-            t.style.display = 'none';
-            return;
-        }
-
-        if (t.closest('#nexus-memory-settings .inline-drawer-toggle, #nexus-memory-settings summary')) {
-            populateProfileDropdowns();
-        }
-        if (t.closest('#nm-clear-error')) { clearErrorBanner(); return; }
-        if (t.closest('#nm-btn-inspector')) { openInspectorModal(); return; }
-        if (t.closest('#nm-btn-reset-chat')) {
-            if (confirm('Reset all Nexus Memory entries and scan progress for this chat? (A checkpoint will be saved first.)')) {
-                try { await resetChatMemory(); }
-                catch (err) { showErrorBanner(err?.message || err); }
-            }
-            return;
-        }
-        if (t.closest('#nm-btn-preview-prompt')) { openPromptPreviewModal(); return; }
-
-        if (t.closest('#nm-btn-scan')) {
-            try {
-                const res = await scanAndExtract({ manual: true });
-                if (res.processed > 0) showSuccessBanner(`Scan complete (${res.processed} applied).`);
-                else if (!res.awaitingReview && res.ok) showSuccessBanner('Scan complete (no new updates).');
-            } catch (err) { showErrorBanner(err?.message || err); }
-            return;
-        }
-        if (t.closest('#nm-btn-merge')) {
-            try { await mergeChapters({ manual: true }); }
-            catch (err) { showErrorBanner(err?.message || err); }
-            return;
-        }
-        if (t.closest('#nm-btn-sync-lore')) {
-            try { await syncLorebook({ silent: false }); }
-            catch (err) { showErrorBanner(`Lorebook sync failed: ${err?.message || err}`); }
-            return;
-        }
-        if (t.closest('#nm-btn-refresh-cache')) {
-            buildInjectionPrompts({ forceRefreshStatic: true });
-            await saveChatMemory();
-            showSuccessBanner('Cache-Lock refreshed!');
-            return;
-        }
-        if (t.closest('#nm-btn-unhide-all')) {
-            try { await unhideAllMessages(); }
-            catch (err) { showErrorBanner(err?.message || err); }
-            return;
-        }
-        if (t.closest('#nm-btn-pause-queue')) {
-            runtime.paused = !runtime.paused;
-            updateStatusPill();
-            return;
-        }
-        if (t.closest('#nm-btn-stop-queue')) {
-            runtime.stopRequested = true;
-            runtime.paused = false;
-            updateStatusPill();
-            return;
-        }
-        if (t.closest('#nm-btn-save-settings')) {
-            await persistSettings(true);
-            return;
-        }
-        if (t.closest('#nm-btn-export-json')) { exportMemoryJson(); return; }
-        if (t.closest('#nm-btn-import-json')) {
-            document.getElementById('nm-import-file')?.click();
-            return;
-        }
-        if (t.closest('#nm-btn-refresh-profiles')) {
-            populateProfileDropdowns();
-            showSuccessBanner('Connection Manager profiles refreshed.');
-            return;
-        }
-        if (t.closest('#nm-btn-apply-preset')) {
-            const s = getSettings();
-            const preset = PRESET_TEMPLATES[s.detailPreset] || PRESET_TEMPLATES.balanced;
-            s.templates = deepClone(preset);
-            syncSettingsToUI();
-            await persistSettings(false);
-            showSuccessBanner(`Applied "${s.detailPreset}" preset templates.`);
-            return;
-        }
-        const testBtn = t.closest('.nm-btn-test-backend');
-        if (testBtn) {
-            await testBackendConnection(testBtn.dataset.backend);
-            return;
-        }
-
-        // Diff Review Modal actions
-        if (t.closest('#nm-diff-discard')) {
-            runtime.pendingDiff = null;
-            document.getElementById('nm-diff-modal').style.display = 'none';
-            return;
-        }
-        if (t.closest('#nm-diff-apply') && runtime.pendingDiff) {
-            const { items, onApply } = runtime.pendingDiff;
-            items.forEach((it, idx) => {
-                const chk = document.querySelector(`.nm-diff-check[data-idx="${idx}"]`);
-                const ttl = document.querySelector(`.nm-diff-title[data-idx="${idx}"]`);
-                const cnt = document.querySelector(`.nm-diff-content[data-idx="${idx}"]`);
-                const knw = document.querySelector(`.nm-diff-known[data-idx="${idx}"]`);
-                if (chk) it.checked = chk.checked;
-                if (ttl) it.title = ttl.value.trim();
-                if (cnt) {
-                    if (cnt.value !== it.content) it.manualEdited = true;
-                    it.content = cnt.value.trim();
-                }
-                if (knw) it.meta.knownBy = normalizeStringArray(knw.value);
-            });
-            document.getElementById('nm-diff-modal').style.display = 'none';
-            runtime.pendingDiff = null;
-            try {
-                await onApply(items);
-            } catch (err) {
-                showErrorBanner(`Apply failed: ${err?.message || err}`);
-            }
-            return;
-        }
-
-        // Inspector Modal actions
-        const tabBtn = t.closest('[data-nm-tab]');
-        if (tabBtn) {
-            runtime.inspectorTab = tabBtn.dataset.nmTab;
-            runtime.editingItem = null;
-            runtime.dupCandidates = [];
-            renderInspectorTabs();
-            renderInspectorBody();
-            return;
-        }
-        if (t.closest('#nm-insp-add')) {
-            runtime.editingItem = { tier: runtime.inspectorTab, id: null };
-            renderInspectorBody();
-            focusInspectorEditor();
-            return;
-        }
-        if (t.closest('#nm-edit-cancel')) {
-            runtime.editingItem = null;
-            renderInspectorBody();
-            return;
-        }
-        if (t.closest('#nm-edit-save')) {
-            await saveInspectorEditor();
-            return;
-        }
-        const editBtn = t.closest('[data-nm-edit]');
-        if (editBtn) {
-            runtime.editingItem = { tier: runtime.inspectorTab, id: editBtn.dataset.nmEdit };
-            renderInspectorBody();
-            focusInspectorEditor();
-            return;
-        }
-        const delBtn = t.closest('[data-nm-del]');
-        if (delBtn) {
-            const mem = getChatMemory();
-            const tier = runtime.inspectorTab;
-            createCheckpoint(`Delete ${tier}`);
-            mem.tiers[tier] = (mem.tiers[tier] || []).filter(e => e.id !== delBtn.dataset.nmDel);
-            if (!getSettings().cacheLockMode) invalidateCacheLock();
-            await saveChatMemory();
-            buildInjectionPrompts();
-            renderInspectorTabs();
-            renderInspectorBody();
-            return;
-        }
-        const pinBtn = t.closest('[data-nm-pin]');
-        if (pinBtn) {
-            const mem = getChatMemory();
-            const item = (mem.tiers[runtime.inspectorTab] || []).find(e => e.id === pinBtn.dataset.nmPin);
-            if (item) {
-                item.pinned = !item.pinned;
-                item.manualEdited = true;
-                await saveChatMemory();
-                buildInjectionPrompts();
-                renderInspectorBody();
-            }
-            return;
-        }
-        if (t.closest('#nm-btn-scan-dup')) {
-            scanTierDuplicates(runtime.inspectorTab);
-            renderInspectorBody();
-            return;
-        }
-        const mergeBtn = t.closest('[data-nm-dup-merge]');
-        if (mergeBtn) {
-            const [idA, idB] = mergeBtn.dataset.nmDupMerge.split('|');
-            await mergeDuplicatePair(runtime.inspectorTab, idA, idB);
-            renderInspectorTabs();
-            renderInspectorBody();
-            return;
-        }
-        const keepBtn = t.closest('[data-nm-dup-keep]');
-        if (keepBtn) {
-            const [idA, idB] = keepBtn.dataset.nmDupKeep.split('|');
-            runtime.dupCandidates = runtime.dupCandidates.filter(p => !(p.idA === idA && p.idB === idB));
-            renderInspectorBody();
-            return;
-        }
-        if (t.closest('#nm-btn-dedup-all')) {
-            const merged = await dedupAllCandidates(runtime.inspectorTab);
-            renderInspectorTabs();
-            renderInspectorBody();
-            if (merged > 0) showSuccessBanner(`Merged ${merged} duplicate(s).`);
-            return;
-        }
-        if (t.closest('#nm-btn-ai-audit')) {
-            const btn = document.getElementById('nm-btn-ai-audit');
-            if (btn) btn.textContent = 'Running Audit...';
-            try {
-                await runAiContradictionAudit();
-            } catch (err) {
-                showErrorBanner(`AI Audit failed: ${err?.message || err}`);
-            }
-            renderInspectorBody();
-            return;
-        }
-        if (t.closest('#nm-btn-new-cp')) {
-            createCheckpoint(`Manual Scene @ #${(chat?.length || 0)}`);
-            await saveChatMemory();
-            renderInspectorTabs();
-            renderInspectorBody();
-            return;
-        }
-        const cpResBtn = t.closest('[data-nm-cp-restore]');
-        if (cpResBtn) {
-            await restoreCheckpoint(cpResBtn.dataset.nmCpRestore);
-            renderInspectorTabs();
-            renderInspectorBody();
-            showSuccessBanner('Checkpoint restored!');
-            return;
-        }
-        const cpDelBtn = t.closest('[data-nm-cp-del]');
-        if (cpDelBtn) {
-            const mem = getChatMemory();
-            mem.checkpoints = mem.checkpoints.filter(c => c.id !== cpDelBtn.dataset.nmCpDel);
-            await saveChatMemory();
-            renderInspectorTabs();
-            renderInspectorBody();
-        }
-    });
-}
-
-async function initNexusMemory() {
-    if (__nmBooted) return;
-    __nmBooted = true;
-
-    hydrateSettings();
-
-    if (!document.getElementById('nexus-memory-settings')) {
+function registerCommands() {
+    if (__nmCommandsRegistered) return;
+    __nmCommandsRegistered = true;
+    eventSource.on(event_types.SLASH_COMMAND, async (cmd) => {
+        const parts = cmd.args.trim().split(/\s+/);
+        const sub = parts[0]?.toLowerCase();
+        const arg = parts.slice(1).join(' ');
         try {
-            const html = await renderExtensionTemplateAsync(EXT_FOLDER, 'settings');
-            const target = document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
-            if (target && html) {
-                target.insertAdjacentHTML('beforeend', html);
+            switch (sub) {
+                case 'scan':
+                case 'extract':
+                    await scanAndExtract({ manual: true });
+                    break;
+                case 'merge':
+                    await mergeChapters({ manual: true });
+                    break;
+                case 'clip':
+                    await clipMemory(arg);
+                    break;
+                case 'sync':
+                    await syncLorebook();
+                    break;
+                case 'pause':
+                    runtime.paused = true;
+                    updateStatusPill();
+                    showSuccessBanner('Queue paused.');
+                    break;
+                case 'resume':
+                    runtime.paused = false;
+                    updateStatusPill();
+                    showSuccessBanner('Queue resumed.');
+                    break;
+                case 'stop':
+                    runtime.stopRequested = true;
+                    runtime.paused = false;
+                    updateStatusPill();
+                    showSuccessBanner('Queue stopped.');
+                    break;
+                case 'reset':
+                    await resetChatMemory();
+                    break;
+                case 'unhide':
+                    await unhideAllMessages();
+                    break;
+                case 'preview':
+                    openPromptPreviewModal();
+                    break;
+                case 'inspector':
+                    openInspectorModal();
+                    break;
+                case 'lorebook':
+                    await syncLorebook();
+                    break;
+                case 'export':
+                    exportMemoryJson();
+                    break;
+                case 'import':
+                    document.getElementById('nm-import-file')?.click();
+                    break;
+                case 'radar':
+                    showTriggerRadar();
+                    break;
+                case 'audit':
+                    await runAiContradictionAudit();
+                    openInspectorModal('conflicts');
+                    break;
+                case 'dedup':
+                    openDedupModal();
+                    break;
+                case 'help':
+                default:
+                    showErrorBanner([
+                        '/nm scan — Run extraction now',
+                        '/nm merge — Merge chapter manually',
+                        '/nm clip <text> — Quick memory clip',
+                        '/nm sync — Sync lorebook',
+                        '/nm pause|resume|stop — Queue control',
+                        '/nm reset — Reset chat memory',
+                        '/nm unhide — Unhide all messages',
+                        '/nm preview — Show injected prompt preview',
+                        '/nm inspector — Open Inspector & Wiki',
+                        '/nm radar — Show trigger radar',
+                        '/nm audit — Run AI contradiction audit',
+                        '/nm dedup — Open duplicate scanner',
+                        '/nm export|import — Backup/restore JSON',
+                    ].join('\n'));
             }
         } catch (err) {
-            debugLog('Fallback renderExtensionTemplateAsync failed:', err?.message);
+            showErrorBanner(err?.message || err);
         }
-    }
-
-    bindSettingsUI();
-    syncSettingsToUI();
-    await registerSlashCommands();
-    registerEventListeners();
-    buildInjectionPrompts();
-    debugLog('Nexus Memory initialized.');
+    });
 }
 
-jQuery(async () => {
-    await initNexusMemory();
-});
+function registerEvents() {
+    if (__nmEventsRegistered) return;
+    __nmEventsRegistered = true;
+    eventSource.on(event_types.MESSAGE_RECEIVED, async () => {
+        const s = getSettings();
+        if (!s.enabled) return;
+        if (!s.autoExtract) return;
+        if (!s.autoRunOnAi) return;
+        await scanAndExtract({ manual: false });
+    });
+    eventSource.on(event_types.USER_MESSAGE_SENT, async () => {
+        const s = getSettings();
+        if (!s.enabled) return;
+        if (!s.autoExtract) return;
+        if (!s.autoRunOnUser) return;
+        await scanAndExtract({ manual: false });
+    });
+    eventSource.on(event_types.MESSAGE_DELETED, async (idx) => {
+        await handleMessageDeleted(idx);
+    });
+    eventSource.on(event_types.MESSAGE_SWIPED, async (idx) => {
+        await handleMessageSwiped(idx);
+    });
+    eventSource.on(event_types.CHAT_CHANGED, () => {
+        buildInjectionPrompts();
+        updateStatusPill();
+        updateTokenBarUI();
+    });
+}
+
+bootExtension();

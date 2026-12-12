@@ -314,11 +314,11 @@
     display: flex;
     align-items: flex-start;
     justify-content: center;
-    padding: 90px 10px 20px 10px;
+    padding: 48px 8px 12px 8px;
 }
 .nm-modal-box {
     width: min(980px, 98vw);
-    max-height: 70dvh;
+    max-height: 84dvh;
     display: flex;
     flex-direction: column;
     border-radius: 10px;
