@@ -72,7 +72,7 @@ const PRESET_TEMPLATES = {
             '{{SIDE_PROMPTS}}',
             'Existing Memory Summary:\n{{EXISTING_MEMORY}}',
             'Transcript:\n{{TRANSCRIPT}}',
-            'Return strict JSON with keys: recaps (array of {title,content,actors}), wiki (array of {name,category,aliases,keywords,content,knownBy}), states (array of {character,location,mood,status,inventory,relationships,goals,content}), secrets (array of {title,secret,knownBy,unknownTo,severity,keywords}), pinned (array of {title,content,category}). Keep every line terse.',
+            'Return strict JSON with keys: recaps (array of {title,content,actors}), wiki (array of {name,category,aliases,keywords,content,knownBy}), states (array of {character,location,mood,status,inventory,relationships,goals,content}), secrets (array of {title,secret,knownBy,unknownTo,severity,keywords,suspectedBy,falseBeliefs,hidingFrom}), pinned (array of {title,content,category}). Keep every line terse.',
         ].join('\n\n'),
         merge: [
             'Merge these Rolling Recaps into ONE concise Chapter Archive JSON object.',
@@ -88,11 +88,11 @@ const PRESET_TEMPLATES = {
         extraction: [
             'You are the Nexus Memory archivist. Extract clear, accurate long-term memory updates from the new chat messages.',
             'Known Characters: {{CHARACTERS}}',
-            'Epistemic Rule: Track who witnessed each fact or secret accurately in knownBy and unknownTo.',
+            'Epistemic Rule: Track who witnessed each fact or secret accurately in knownBy and unknownTo; record suspectedBy, falseBeliefs, and hidingFrom for epistemic isolation.',
             '{{SIDE_PROMPTS}}',
             'Existing Memory:\n{{EXISTING_MEMORY}}',
             'New Transcript:\n{{TRANSCRIPT}}',
-            'Respond with valid JSON ONLY: {"recaps":[{"title":"","content":"","actors":[]}],"wiki":[{"name":"","category":"","aliases":[],"keywords":[],"content":"","knownBy":[]}],"states":[{"character":"","location":"","mood":"","status":"","inventory":"","relationships":"","goals":"","content":""}],"secrets":[{"title":"","secret":"","knownBy":[],"unknownTo":[],"severity":"medium","keywords":[]}],"pinned":[{"title":"","content":"","category":""}]}',
+            'Respond with valid JSON ONLY: {"recaps":[{"title":"","content":"","actors":[]}],"wiki":[{"name":"","category":"","aliases":[],"keywords":[],"content":"","knownBy":[]}],"states":[{"character":"","location":"","mood":"","status":"","inventory":"","relationships":"","goals":"","content":""}],"secrets":[{"title":"","secret":"","knownBy":[],"unknownTo":[],"severity":"medium","keywords":[],"suspectedBy":[],"falseBeliefs":[{"character":"","belief":""}],"hidingFrom":[]}],"pinned":[{"title":"","content":"","category":""}]}',
         ].join('\n\n'),
         merge: [
             'Condense the following Rolling Recaps into a cohesive Chapter Archive entry preserving key plot turns, promises, and consequences.',
@@ -108,11 +108,11 @@ const PRESET_TEMPLATES = {
         extraction: [
             'You are a high-precision continuity archivist. Preserve EXACT numbers, quantities, currency, dates, distances, injuries, cooldowns, inventory counts, quotes, and causal chains.',
             'Known Characters: {{CHARACTERS}}',
-            'Epistemic Rule: Record exact witnesses in knownBy and excluded parties in unknownTo.',
+            'Epistemic Rule: Record exact witnesses in knownBy and excluded parties in unknownTo; record suspectedBy, falseBeliefs, and hidingFrom for epistemic isolation.',
             '{{SIDE_PROMPTS}}',
             'Existing Memory:\n{{EXISTING_MEMORY}}',
             'New Transcript:\n{{TRANSCRIPT}}',
-            'Respond with valid JSON ONLY: {"recaps":[{"title":"","content":"","actors":[]}],"wiki":[{"name":"","category":"","aliases":[],"keywords":[],"content":"","knownBy":[]}],"states":[{"character":"","location":"","mood":"","status":"","inventory":"","relationships":"","goals":"","content":""}],"secrets":[{"title":"","secret":"","knownBy":[],"unknownTo":[],"severity":"high","keywords":[]}],"pinned":[{"title":"","content":"","category":""}]}',
+            'Respond with valid JSON ONLY: {"recaps":[{"title":"","content":"","actors":[]}],"wiki":[{"name":"","category":"","aliases":[],"keywords":[],"content":"","knownBy":[]}],"states":[{"character":"","location":"","mood":"","status":"","inventory":"","relationships":"","goals":"","content":""}],"secrets":[{"title":"","secret":"","knownBy":[],"unknownTo":[],"severity":"high","keywords":[],"suspectedBy":[],"falseBeliefs":[{"character":"","belief":""}],"hidingFrom":[]}],"pinned":[{"title":"","content":"","category":""}]}',
         ].join('\n\n'),
         merge: [
             'Synthesize these Rolling Recaps into a richly detailed Chapter Archive retaining exact numbers, item counts, injuries, debts, oaths, and timeline order.',
@@ -156,6 +156,7 @@ const DEFAULT_SETTINGS = {
     sharedSceneEpistemic: true,
     knowledgeBoundaries: true,
     includeHidden: false,
+    omitHiddenSecrets: true,
     autoHideSummarized: false,
     preserveManualEdits: true,
     skipEmptyBatches: true,
@@ -181,7 +182,7 @@ const DEFAULT_SETTINGS = {
         pinned: 'static',
         recaps: 'dynamic',
         states: 'dynamic',
-        secrets: 'static',
+        secrets: 'dynamic',
         wiki: 'static',
     },
     detailPreset: 'balanced',
@@ -916,6 +917,7 @@ function getDefaultChatMemory() {
         version: 1,
         lastProcessedMsgIdx: -1,
         lastProcessedMsgHash: 'empty',
+        lastContentHash: 'empty',
         tiers: {
             recaps: [],
             chapters: [],
@@ -948,6 +950,26 @@ function getChatMemory() {
         for (const k of Object.keys(def.tiers)) {
             if (!Array.isArray(cur.tiers[k])) cur.tiers[k] = [];
         }
+        // Back-compat: ensure every secret carries the 5-state epistemic fields.
+        for (const sec of cur.tiers.secrets || []) {
+            if (isPlainObj(sec)) {
+                if (!Array.isArray(sec.suspectedBy)) sec.suspectedBy = [];
+                if (!Array.isArray(sec.falseBeliefs)) sec.falseBeliefs = [];
+                if (!Array.isArray(sec.hidingFrom)) sec.hidingFrom = [];
+                // Normalize any string falseBeliefs items (e.g., "Alice: thinks the key is missing")
+                // into { character, belief } objects so string outputs are never silently dropped.
+                sec.falseBeliefs = sec.falseBeliefs.map(fb => {
+                    if (typeof fb === 'string') {
+                        const colonIdx = fb.indexOf(':');
+                        if (colonIdx > 0) {
+                            return { character: fb.slice(0, colonIdx).trim(), belief: fb.slice(colonIdx + 1).trim() };
+                        }
+                        return { character: fb.trim(), belief: '' };
+                    }
+                    return fb;
+                });
+            }
+        }
         if (!isPlainObj(cur.cacheLock)) cur.cacheLock = def.cacheLock;
         if (!Array.isArray(cur.checkpoints)) {
             cur.checkpoints = [];
@@ -958,6 +980,9 @@ function getChatMemory() {
         if (typeof cur.lastProcessedMsgIdx !== 'number') cur.lastProcessedMsgIdx = -1;
         if (typeof cur.lastProcessedMsgHash !== 'string') {
             cur.lastProcessedMsgHash = computeChatTailHash(cur.lastProcessedMsgIdx);
+        }
+        if (typeof cur.lastContentHash !== 'string') {
+            cur.lastContentHash = computeChatContentHash(cur.lastProcessedMsgIdx);
         }
     }
     try {
@@ -994,6 +1019,19 @@ function computeChatTailHash(upToIdx) {
     return hashString(sample);
 }
 
+// Hash of ALL message contents up to upToIdx (stronger than the 3-message tail hash for
+// detecting mid-window deletions / edits that the tail hash blind spot misses).
+function computeChatContentHash(upToIdx) {
+    const activeChat = getActiveChat();
+    const end = Math.min(activeChat.length - 1, upToIdx);
+    if (end < 0) return 'empty';
+    let sample = '';
+    for (let i = 0; i <= end; i++) {
+        sample += `${i}:${activeChat[i]?.name || ''}:${String(activeChat[i]?.mes || '')}|`;
+    }
+    return hashString(sample);
+}
+
 function createCheckpoint(label = 'Auto Checkpoint') {
     const mem = getChatMemory();
     const activeChat = getActiveChat();
@@ -1004,6 +1042,7 @@ function createCheckpoint(label = 'Auto Checkpoint') {
         lastProcessedMsgIdx: mem.lastProcessedMsgIdx,
         msgCount: activeChat.length,
         msgHash: computeChatTailHash(mem.lastProcessedMsgIdx),
+        contentHash: computeChatContentHash(mem.lastProcessedMsgIdx),
         tiers: deepClone(mem.tiers),
         stats: deepClone(mem.stats),
     };
@@ -1057,6 +1096,7 @@ function normalizeCheckpoint(cp) {
         lastProcessedMsgIdx: idx,
         msgCount: (typeof cp.msgCount === 'number' && Number.isFinite(cp.msgCount)) ? cp.msgCount : 0,
         msgHash: typeof cp.msgHash === 'string' ? cp.msgHash : '',
+        contentHash: typeof cp.contentHash === 'string' ? cp.contentHash : '',
         tiers: outTiers,
     };
     if (isPlainObj(cp.stats)) norm.stats = deepClone(cp.stats);
@@ -1077,6 +1117,7 @@ async function restoreCheckpoint(cpId) {
     mem.tiers = deepClone(normalized.tiers);
     mem.lastProcessedMsgIdx = normalized.lastProcessedMsgIdx;
     mem.lastProcessedMsgHash = normalized.msgHash || computeChatTailHash(normalized.lastProcessedMsgIdx);
+    mem.lastContentHash = normalized.contentHash || computeChatContentHash(normalized.lastProcessedMsgIdx);
     if (normalized.stats) mem.stats = deepClone(normalized.stats);
     invalidateCacheLock();
     await saveChatMemory();
@@ -1102,11 +1143,30 @@ async function handleMessageDeleted() {
         return;
     }
     const currentHash = computeChatTailHash(mem.lastProcessedMsgIdx);
-    if (mem.lastProcessedMsgIdx < len && mem.lastProcessedMsgHash && currentHash === mem.lastProcessedMsgHash) {
+    const currentContentHash = computeChatContentHash(mem.lastProcessedMsgIdx);
+    // Stale entries reference messages that no longer exist (deleted beyond the tail window)
+    // or indexes above the watermark; they must not let the early-return skip cleanup.
+    const hasStaleEntries = Object.values(mem.tiers).flat().some(item => {
+        if (!item) return false;
+        const idx = typeof item.msgIndex === 'number' ? item.msgIndex : -1;
+        return idx >= len || idx > mem.lastProcessedMsgIdx;
+    });
+    const noChange = !hasStaleEntries
+        && mem.lastProcessedMsgIdx < len
+        && mem.lastProcessedMsgHash
+        && currentHash === mem.lastProcessedMsgHash
+        && mem.lastContentHash
+        && currentContentHash === mem.lastContentHash;
+    if (noChange) {
         buildInjectionPrompts();
         return;
     }
-    const validCp = mem.checkpoints.find(cp => validateCheckpoint(cp).valid && cp.lastProcessedMsgIdx < len && cp.msgHash === computeChatTailHash(cp.lastProcessedMsgIdx));
+    // A deletion/edit outside the 3-message tail window changes the content hash even when the
+    // tail hash is unchanged. Roll back to the latest checkpoint whose content still matches.
+    const validCp = mem.checkpoints.find(cp => validateCheckpoint(cp).valid
+        && cp.lastProcessedMsgIdx < len
+        && cp.msgHash === computeChatTailHash(cp.lastProcessedMsgIdx)
+        && cp.contentHash === computeChatContentHash(cp.lastProcessedMsgIdx));
     if (validCp) {
         await restoreCheckpoint(validCp.id);
         debugLog('Rolled back to checkpoint on MESSAGE_DELETED:', validCp.label);
@@ -1114,6 +1174,8 @@ async function handleMessageDeleted() {
     }
     const s = getSettings();
     const safeLimit = len === 0 ? -1 : Math.min(mem.lastProcessedMsgIdx, len - 1);
+    // Snapshot before the destructive tier filter so the user can undo a bad prune.
+    createCheckpoint('Pre-MESSAGE_DELETED');
     for (const tierKey of Object.keys(mem.tiers)) {
         mem.tiers[tierKey] = mem.tiers[tierKey].filter(item => {
             if (s.preserveManualEdits && (item.manualEdited || item.pinned)) return true;
@@ -1123,6 +1185,7 @@ async function handleMessageDeleted() {
     }
     mem.lastProcessedMsgIdx = safeLimit;
     mem.lastProcessedMsgHash = computeChatTailHash(mem.lastProcessedMsgIdx);
+    mem.lastContentHash = computeChatContentHash(mem.lastProcessedMsgIdx);
     invalidateCacheLock();
     await saveChatMemory();
     buildInjectionPrompts({ forceRefreshStatic: true });
@@ -1137,11 +1200,15 @@ async function handleMessageSwiped(swipedIdx) {
         buildInjectionPrompts();
         return;
     }
-    const priorCp = mem.checkpoints.find(cp => validateCheckpoint(cp).valid && cp.lastProcessedMsgIdx < idx && cp.msgHash === computeChatTailHash(cp.lastProcessedMsgIdx));
+    const priorCp = mem.checkpoints.find(cp => validateCheckpoint(cp).valid && cp.lastProcessedMsgIdx < idx
+        && cp.msgHash === computeChatTailHash(cp.lastProcessedMsgIdx)
+        && cp.contentHash === computeChatContentHash(cp.lastProcessedMsgIdx));
     if (priorCp) {
         await restoreCheckpoint(priorCp.id);
     } else {
         const s = getSettings();
+        // Snapshot before the destructive tier filter so the user can undo a bad prune.
+        createCheckpoint('Pre-MESSAGE_SWIPED');
         for (const tierKey of Object.keys(mem.tiers)) {
             mem.tiers[tierKey] = mem.tiers[tierKey].filter(item => {
                 if (s.preserveManualEdits && (item.manualEdited || item.pinned)) return true;
@@ -1150,6 +1217,7 @@ async function handleMessageSwiped(swipedIdx) {
         }
         mem.lastProcessedMsgIdx = idx - 1;
         mem.lastProcessedMsgHash = computeChatTailHash(mem.lastProcessedMsgIdx);
+        mem.lastContentHash = computeChatContentHash(mem.lastProcessedMsgIdx);
         invalidateCacheLock();
         await saveChatMemory();
     }
@@ -1161,8 +1229,11 @@ async function handleMessageSwiped(swipedIdx) {
 async function autoHideSummarizedMessages(maxIdx) {
     const s = getSettings();
     const activeChat = getActiveChat();
-    if (!s.autoHideSummarized || !activeChat.length) return;
-    const hideLimit = Math.min(maxIdx, activeChat.length - 1 - Math.max(0, Number(s.shortTermKeptMsgs) || 0));
+    const mem = getChatMemory();
+    if (!s.autoHideSummarized || !s.autoExtract || !activeChat.length) return;
+    // Only hide messages that were actually extracted into memory; never hide beyond the
+    // last processed watermark, otherwise unextracted messages are silently dropped.
+    const hideLimit = Math.min(maxIdx, mem.lastProcessedMsgIdx, activeChat.length - 1 - Math.max(0, Number(s.shortTermKeptMsgs) || 0));
     let changed = false;
     for (let i = 0; i <= hideLimit; i++) {
         if (activeChat[i] && !activeChat[i].is_system) {
@@ -1947,6 +2018,31 @@ function getKnownChatCharacters() {
     return [...names].filter(Boolean);
 }
 
+// Tight active-scene window (in messages) used to decide who is "present" for epistemic isolation.
+// Single multi-character narrator cards speak as one `msg.name`, so presence must also be detected
+// from in-message narrative mentions/actions, not `msg.name` alone.
+const SCENE_WINDOW_MSGS = 3;
+
+function scanScenePresence(maxIdx, knownChars) {
+    const msgs = getActiveChat();
+    const presence = {}; // charName -> lastSeenMsgIdx
+    const tightStart = Math.max(0, maxIdx - SCENE_WINDOW_MSGS + 1);
+    for (let i = tightStart; i <= maxIdx; i++) {
+        const m = msgs[i];
+        if (!m) continue;
+        const speaker = String(m.name || '').trim();
+        if (speaker && knownChars.includes(speaker)) presence[speaker] = i;
+        const text = String(m.mes || '');
+        if (text.trim()) {
+            const lower = text.toLowerCase();
+            for (const c of knownChars) {
+                if (c && textContainsTerm(lower, String(c).toLowerCase())) presence[c] = i;
+            }
+        }
+    }
+    return presence;
+}
+
 function getRecentChatWindow(lookbackCount, upToIdx = null) {
     const msgs = getActiveChat();
     const maxIdx = upToIdx === null ? msgs.length - 1 : Math.min(msgs.length - 1, upToIdx);
@@ -1956,15 +2052,53 @@ function getRecentChatWindow(lookbackCount, upToIdx = null) {
         if (msgs[i]) lines.push(`${msgs[i].name || ''}: ${stripThinkingAndRegex(msgs[i].mes || '')}`);
     }
     const combined = lines.join('\n').toLowerCase();
-    const allChars = getKnownChatCharacters();
-    const presentChars = allChars.filter(c => textContainsTerm(combined, c));
-    return { combined, presentChars: presentChars.length ? presentChars : allChars, maxIdx };
+    const knownChars = getKnownChatCharacters();
+    const presence = scanScenePresence(maxIdx, knownChars);
+    const presentChars = knownChars.filter(c => presence[c] !== undefined);
+    // Persist scene presence for inspectors / catch-up recaps; absent chars drop out after the tight window.
+    try {
+        const mem = getChatMemory();
+        if (isPlainObj(mem)) mem.scenePresence = presence;
+    } catch { /* best-effort */ }
+    return { combined, presentChars, maxIdx, presence };
+}
+
+// Build a catch-up recap of public events a character missed while away from the scene.
+// Only non-secret, publicly witnessed events (recaps/wiki where the char is an actor or
+// actors/unattributed) after their lastSeen are included — never hidden secrets.
+function buildCatchUpRecap(charName, mem, upToIdx) {
+    if (!charName || !isPlainObj(mem)) return '';
+    const lastSeen = mem.scenePresence && typeof mem.scenePresence[charName] === 'number' ? mem.scenePresence[charName] : -1;
+    if (lastSeen < 0) return '';
+    const target = String(charName).toLowerCase();
+    const events = [];
+    for (const r of (mem.tiers.recaps || [])) {
+        const idx = typeof r.msgIndex === 'number' ? r.msgIndex : (typeof r.msgEnd === 'number' ? r.msgEnd : -1);
+        if (idx < 0 || idx <= lastSeen || idx > upToIdx) continue;
+        const actors = (r.actors || []).map(String).map(s => s.toLowerCase());
+        if (!actors.length || actors.includes(target)) {
+            events.push(`- [Recap] ${r.title || 'Scene'}: ${r.content || ''}`);
+        }
+    }
+    for (const w of (mem.tiers.wiki || [])) {
+        const idx = typeof w.msgIndex === 'number' ? w.msgIndex : -1;
+        if (idx < 0 || idx <= lastSeen || idx > upToIdx) continue;
+        events.push(`- [Wiki] ${w.name || 'Entity'}: ${w.content || ''}`);
+    }
+    if (!events.length) return '';
+    return `Catch-up for ${charName} (events missed while away):\n${events.join('\n')}`;
 }
 
 function computeDiffItems(parsedData, msgEndIdx, presentChars) {
     const mem = getChatMemory();
     const s = getSettings();
     const items = [];
+    // secondhand: an event is secondhand when its witnesses are recorded but none are present in the scene.
+    const isSecondhand = (list) => {
+        const arr = Array.isArray(list) ? list : [];
+        if (!arr.length || !presentChars.length) return false;
+        return !arr.some(a => presentChars.some(p => String(p).toLowerCase() === String(a).toLowerCase()));
+    };
 
     const checkProtectedOrDup = (tier, keyText, bodyText, matcherFn, { exactStateCompare = false } = {}) => {
         const existing = mem.tiers[tier].find(matcherFn);
@@ -1994,12 +2128,13 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
     for (const r of (parsedData.recaps || [])) {
         if (!r?.content && !r?.title) continue;
         const status = checkProtectedOrDup('recaps', r.title || '', r.content || '', e => e.title && r.title && e.title.toLowerCase() === r.title.toLowerCase() && e.msgIndex === msgEndIdx);
+        const rActors = normalizeStringArray(r.actors);
         items.push({
             id: uid('diff'),
             tier: 'recaps',
             title: r.title || `Scene @ #${msgEndIdx + 1}`,
             content: r.content || '',
-            meta: { actors: normalizeStringArray(r.actors) },
+            meta: { actors: rActors, secondhand: isSecondhand(rActors) },
             ...status,
             checked: !status.protectedSkip && status.action !== 'dedup',
         });
@@ -2020,6 +2155,7 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
                 aliases: normalizeStringArray(w.aliases),
                 keywords: normalizeStringArray(w.keywords?.length ? w.keywords : [name]),
                 knownBy: kb,
+                secondhand: isSecondhand(kb),
             },
             ...status,
             checked: !status.protectedSkip && status.action !== 'dedup',
@@ -2083,6 +2219,11 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
             meta: {
                 knownBy,
                 unknownTo,
+                suspectedBy: normalizeStringArray(sec.suspectedBy),
+                hidingFrom: normalizeStringArray(sec.hidingFrom),
+                falseBeliefs: Array.isArray(sec.falseBeliefs)
+                    ? sec.falseBeliefs.map(fb => typeof fb === 'string' ? { character: fb.trim(), belief: '' } : fb)
+                    : [],
                 severity: sec.severity || 'medium',
                 keywords: normalizeStringArray(sec.keywords),
             },
@@ -2144,13 +2285,15 @@ async function applyDiffItems(items, msgEndIdx, label = 'Extraction Apply') {
         }
         if (s.canonFactGuard !== false && ['recaps', 'states', 'secrets'].includes(it.tier)) {
             const canonCheck = validateAgainstPinnedCanon(it, mem);
-            if (!canonCheck.ok) {
+            if (!canonCheck.ok && !it.forceOverride) {
                 it.canonConflict = true;
                 it.canonConflicts = canonCheck.conflicts || [];
                 it.action = 'canon-conflict';
                 skipped++;
                 continue;
             }
+            // forceOverride lets a reviewer deliberately apply a canon-conflicting entry.
+            if (it.forceOverride) it.canonConflict = false;
         }
         if (zones[it.tier] === 'static' || it.tier === 'chapters' || it.tier === 'pinned') {
             staticTouched = true;
@@ -2189,16 +2332,16 @@ async function applyDiffItems(items, msgEndIdx, label = 'Extraction Apply') {
         }
 
         if (it.tier === 'recaps') {
-            mem.tiers.recaps.push({ id: uid('rec'), title: it.title, content: it.content, actors: it.meta?.actors || [], msgStart: msgEndIdx, msgEnd: msgEndIdx, ...baseFields });
+            mem.tiers.recaps.push({ id: uid('rec'), title: it.title, content: it.content, actors: it.meta?.actors || [], secondhand: it.meta?.secondhand || false, msgStart: msgEndIdx, msgEnd: msgEndIdx, ...baseFields });
         } else if (it.tier === 'chapters') {
             const chapterNum = Math.max(0, ...mem.tiers.chapters.map(c => Number(c.chapterNum) || 0)) + 1;
             mem.tiers.chapters.push({ id: uid('chap'), chapterNum, title: it.title, content: it.content, tags: it.meta?.tags || [], msgStart: msgEndIdx, msgEnd: msgEndIdx, ...baseFields });
         } else if (it.tier === 'wiki') {
-            mem.tiers.wiki.push({ id: uid('wik'), name: it.title, category: it.meta?.category || 'Lore', aliases: it.meta?.aliases || [], keywords: it.meta?.keywords || [it.title], content: it.content, knownBy: it.meta?.knownBy || [], ...baseFields });
+            mem.tiers.wiki.push({ id: uid('wik'), name: it.title, category: it.meta?.category || 'Lore', aliases: it.meta?.aliases || [], keywords: it.meta?.keywords || [it.title], content: it.content, knownBy: it.meta?.knownBy || [], secondhand: it.meta?.secondhand || false, ...baseFields });
         } else if (it.tier === 'states') {
             mem.tiers.states.push({ id: uid('sta'), character: it.meta?.character || it.title, location: it.meta?.location || '', mood: it.meta?.mood || '', status: it.meta?.status || '', inventory: it.meta?.inventory || '', relationships: it.meta?.relationships || '', goals: it.meta?.goals || '', content: it.content, ...baseFields });
         } else if (it.tier === 'secrets') {
-            mem.tiers.secrets.push({ id: uid('sec'), title: it.title, secret: it.content, knownBy: it.meta?.knownBy || [], unknownTo: it.meta?.unknownTo || [], severity: it.meta?.severity || 'medium', keywords: it.meta?.keywords || [], ...baseFields });
+            mem.tiers.secrets.push({ id: uid('sec'), title: it.title, secret: it.content, knownBy: it.meta?.knownBy || [], unknownTo: it.meta?.unknownTo || [], severity: it.meta?.severity || 'medium', keywords: it.meta?.keywords || [], suspectedBy: it.meta?.suspectedBy || [], falseBeliefs: it.meta?.falseBeliefs || [], hidingFrom: it.meta?.hidingFrom || [], ...baseFields });
         } else if (it.tier === 'pinned') {
             mem.tiers.pinned.push({ id: uid('pin'), title: it.title, content: it.content, category: it.meta?.category || 'Canon', ...baseFields, pinned: true });
         }
@@ -2313,18 +2456,28 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
     });
 
     const secretsList = stableStaticSort(mem.tiers.secrets.filter(guardFn).filter(sec => {
-        if (zones.secrets === 'static' || !s.filterSecretsByPresentChars || !presentChars.length) return true;
+        if (!s.filterSecretsByPresentChars) return true;
+        if (!presentChars.length) return false; // no one detected present → reveal nothing (epistemic safety)
         const kb = (sec.knownBy || []).map(x => x.toLowerCase());
         const ut = (sec.unknownTo || []).map(x => x.toLowerCase());
         return presentChars.some(c => kb.includes(c.toLowerCase()) || ut.includes(c.toLowerCase())) || (!kb.length && !ut.length);
     }), sc => `${String(sc.title || '')}|${String(sc.severity || '')}`);
     const isSecretKnownToPresent = sec => {
         const kb = (sec.knownBy || []).map(x => String(x).toLowerCase());
-        if (!kb.length) return false;
-        return presentChars.some(c => kb.includes(String(c).toLowerCase()));
+        const suspected = (sec.suspectedBy || []).map(x => String(x).toLowerCase());
+        const knownSet = new Set([...kb, ...suspected]);
+        if (!knownSet.size) return false;
+        return presentChars.some(c => knownSet.has(String(c).toLowerCase()));
     };
-    const knownSecretsList = secretsList.filter(isSecretKnownToPresent);
-    const hiddenSecretsList = secretsList.filter(sec => !isSecretKnownToPresent(sec));
+    const isSecretHiddenFromPresent = sec => {
+        const ut = (sec.unknownTo || []).map(x => String(x).toLowerCase());
+        const hiding = (sec.hidingFrom || []).map(x => String(x).toLowerCase());
+        const excludedSet = new Set([...ut, ...hiding]);
+        if (!excludedSet.size) return false;
+        return presentChars.some(c => excludedSet.has(String(c).toLowerCase()));
+    };
+    const knownSecretsList = secretsList.filter(sec => isSecretKnownToPresent(sec) && !isSecretHiddenFromPresent(sec));
+    const hiddenSecretsList = secretsList.filter(sec => !isSecretKnownToPresent(sec) || isSecretHiddenFromPresent(sec));
 
     const wikiList = stableStaticSort(mem.tiers.wiki.filter(guardFn).filter(w => {
         if (zones.wiki === 'static' || w.pinned || !s.filterWikiByRecentMention || !recentText) return true;
@@ -2334,27 +2487,62 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
 
     const chapRes = budgetListToText(chapList, c => `- [Chapter ${c.chapterNum || '?'}: ${c.title}] ${c.content}`.trim(), effBudget('chapters'));
     const pinRes = budgetListToText(pinList, p => `- [${p.category || 'Canon'}] ${p.title}: ${p.content}`, effBudget('pinned'));
-    const recapRes = budgetListToText(recapsList, r => `- ${r.title}: ${r.content}`, effBudget('recaps'), { newestFirst: true });
+    const recapRes = budgetListToText(recapsList, r => `- ${r.secondhand ? '[Secondhand] ' : ''}${r.title}: ${r.content}`, effBudget('recaps'), { newestFirst: true });
     const stateRes = budgetListToText(statesList, st => `- ${st.character}: ${st.content}`, effBudget('states'));
-    const secretLine = sc => `- ${sc.title} (KnownBy: ${(sc.knownBy || []).join(', ') || 'None'} | UnknownTo: ${(sc.unknownTo || []).join(', ') || 'Others'}): ${sc.secret}`;
+    const secretLine = sc => `- ${sc.title} (KnownBy: ${(sc.knownBy || []).join(', ') || 'None'} | SuspectedBy: ${(sc.suspectedBy || []).join(', ') || 'None'} | UnknownTo: ${(sc.unknownTo || []).join(', ') || 'Others'} | HidingFrom: ${(sc.hidingFrom || []).join(', ') || 'None'}): ${sc.secret}`;
     const knownSecRes = budgetListToText(knownSecretsList, secretLine, effBudget('secrets'));
     const hiddenBudget = Math.max(32, effBudget('secrets') - knownSecRes.used);
     const hiddenSecRes = budgetListToText(hiddenSecretsList, secretLine, hiddenBudget);
     const secretParts = [];
     if (knownSecRes.text) secretParts.push(`### Secrets Known by Present Characters\n${knownSecRes.text}`);
-    if (hiddenSecRes.text) secretParts.push(`### Hidden Secrets (STRICTLY UNKNOWN to Present NPCs — Do Not Leak)\n${hiddenSecRes.text}`);
+    if (!s.omitHiddenSecrets && hiddenSecRes.text) {
+        secretParts.push(`### Hidden Secrets (STRICTLY UNKNOWN to Present NPCs — Do Not Leak)\n${hiddenSecRes.text}`);
+    }
+    // False Beliefs / Misconceptions for present characters (always shown so the LLM can roleplay them).
+    // Scans all secrets (not just presence-filtered ones) because a false belief is keyed to the
+    // character holding it, not to the secret's knownBy/unknownTo lists.
+    const falseBeliefParts = [];
+    for (const sec of mem.tiers.secrets.filter(guardFn)) {
+        const fbs = Array.isArray(sec.falseBeliefs) ? sec.falseBeliefs.map(fb => {
+            if (typeof fb === 'string') {
+                const colonIdx = fb.indexOf(':');
+                if (colonIdx > 0) {
+                    return { character: fb.slice(0, colonIdx).trim(), belief: fb.slice(colonIdx + 1).trim() };
+                }
+                return { character: fb.trim(), belief: '' };
+            }
+            return fb;
+        }) : [];
+        for (const fb of fbs) {
+            if (!fb || !fb.character) continue;
+            if (presentChars.some(c => String(c).toLowerCase() === String(fb.character).toLowerCase())) {
+                falseBeliefParts.push(`[False Belief / Misconception: ${String(fb.character)} believes ${String(fb.belief || '')}]`);
+            }
+        }
+    }
+    const fbRes = falseBeliefParts.length ? falseBeliefParts.join('\n') : '';
     const secRes = {
-        text: secretParts.join('\n\n'),
+        text: [...secretParts, fbRes].filter(Boolean).join('\n\n'),
         used: (knownSecRes.used || 0) + (hiddenSecRes.used || 0),
         max: effBudget('secrets'),
         trimmed: Boolean(knownSecRes.trimmed || hiddenSecRes.trimmed),
         overflow: Boolean(knownSecRes.overflow || hiddenSecRes.overflow),
     };
-    const wikiRes = budgetListToText(wikiList, w => `- ${w.name} [${w.category || 'Lore'}]: ${w.content}`, effBudget('wiki'));
+    const wikiRes = budgetListToText(wikiList, w => `- ${w.secondhand ? '[Secondhand] ' : ''}${w.name} [${w.category || 'Lore'}]: ${w.content}`, effBudget('wiki'));
 
     const staticSections = [];
     const dynamicSections = [];
     const injectedTiers = new Set();
+    // Catch-Up recaps for present characters returning to the scene (events missed while away).
+    const catchUpParts = [];
+    for (const char of presentChars) {
+        const cup = buildCatchUpRecap(char, mem, maxMsgIdx);
+        if (cup) catchUpParts.push(cup);
+    }
+    if (catchUpParts.length) {
+        dynamicSections.push(`## Catch-Up Recaps\n${catchUpParts.join('\n\n')}`);
+        injectedTiers.add('catchup');
+    }
     const routeSection = (tierKey, text, header) => {
         if (!text) return;
         injectedTiers.add(tierKey);
@@ -2529,6 +2717,7 @@ async function scanAndExtract({ manual = false } = {}) {
         mem.stats.skip = (mem.stats.skip || 0) + skippedCount;
         mem.lastProcessedMsgIdx = maxProcessable;
         mem.lastProcessedMsgHash = computeChatTailHash(maxProcessable);
+        mem.lastContentHash = computeChatContentHash(maxProcessable);
         await saveChatMemory();
         updateStatusPill();
         if (manual) showSuccessBanner('Scan complete (no extractable text found).');
@@ -2596,6 +2785,7 @@ async function scanAndExtract({ manual = false } = {}) {
                 mem.stats.skip = (mem.stats.skip || 0) + batch.length;
                 mem.lastProcessedMsgIdx = endMsg;
                 mem.lastProcessedMsgHash = computeChatTailHash(endMsg);
+                mem.lastContentHash = computeChatContentHash(endMsg);
                 await saveChatMemory();
                 continue;
             }
@@ -2679,6 +2869,7 @@ async function scanAndExtract({ manual = false } = {}) {
             if (skippedCount > 0) { mem.stats.skip = (mem.stats.skip || 0) + skippedCount; skippedCount = 0; }
             mem.lastProcessedMsgIdx = endMsg;
             mem.lastProcessedMsgHash = computeChatTailHash(endMsg);
+            mem.lastContentHash = computeChatContentHash(endMsg);
             await autoHideSummarizedMessages(endMsg);
             await saveChatMemory();
         }
@@ -2691,6 +2882,7 @@ async function scanAndExtract({ manual = false } = {}) {
             if (skippedCount > 0) { mem.stats.skip = (mem.stats.skip || 0) + skippedCount; skippedCount = 0; }
             mem.lastProcessedMsgIdx = maxProcessable;
             mem.lastProcessedMsgHash = computeChatTailHash(maxProcessable);
+            mem.lastContentHash = computeChatContentHash(maxProcessable);
             await saveChatMemory();
         }
 
@@ -2949,7 +3141,9 @@ async function syncLorebook({ silent = false } = {}) {
     if (lb.syncSecrets) {
         for (const sc of mem.tiers.secrets) {
             const keys = [sc.title, ...(sc.keywords || []), ...(sc.knownBy || [])].filter(Boolean);
-            const body = `${sc.secret}\n[KnownBy: ${(sc.knownBy || []).join(', ') || 'None'} | UnknownTo: ${(sc.unknownTo || []).join(', ') || 'Others'}]`;
+            // Secret body is intentionally NOT written to World Info; only epistemic metadata is synced,
+            // so a keyword trigger cannot leak a secret to characters listed in unknownTo.
+            const body = `[Secret metadata]\nTitle: ${sc.title}\nKnownBy: ${(sc.knownBy || []).join(', ') || 'None'}\nUnknownTo: ${(sc.unknownTo || []).join(', ') || 'Others'}`;
             if (upsertEntry(sc.id, 'secrets', sc.title, keys, body)) synced++;
         }
     }
@@ -3000,7 +3194,7 @@ function runTriggerRadar() {
     for (const sec of mem.tiers.secrets) {
         const kb = sec.knownBy || [];
         const ut = sec.unknownTo || [];
-        const matchesChar = !s.filterSecretsByPresentChars || !presentChars.length
+        const matchesChar = !s.filterSecretsByPresentChars
             || presentChars.some(c => kb.some(k => k.toLowerCase() === c.toLowerCase()) || ut.some(u => u.toLowerCase() === c.toLowerCase()));
         if (matchesChar) active.push({ tier: 'secrets', name: sec.title, hits: presentChars });
         else filtered.push({ tier: 'secrets', name: sec.title, reason: 'No relevant characters in scene' });
@@ -3187,6 +3381,9 @@ function openDiffReviewModal(diffItems, onApply) {
             const extraUnknown = it.tier === 'secrets'
                 ? `<label class="nm-field"><span>UnknownTo (comma-separated)</span><input type="text" class="text_pole nm-diff-unknown" data-idx="${idx}" value="${escapeHtml((it.meta?.unknownTo || []).join(', '))}"></label>`
                 : '';
+            const extraForce = isConflict
+                ? `<label class="nm-field"><input type="checkbox" class="text_pole nm-diff-force" data-idx="${idx}" ${it.forceOverride ? 'checked' : ''}><span style="color:var(--SmartThemeQuoteColor,#38bdf8);">Force override canon conflict</span></label>`
+                : '';
             return [
                 `<div class="nm-diff-item" data-idx="${idx}">`,
                 '  <div class="nm-row-between">',
@@ -3197,6 +3394,7 @@ function openDiffReviewModal(diffItems, onApply) {
                 `  <textarea rows="3" class="text_pole nm-diff-content" data-idx="${idx}">${escapeHtml(it.content)}</textarea>`,
                 extraKnown,
                 extraUnknown,
+                extraForce,
                 '</div>',
             ].join('\n');
         }).join('\n');
@@ -3752,7 +3950,7 @@ function renderInspectorTierList() {
     const q = (runtime.inspectorSearch || '').trim().toLowerCase();
     const filtered = list.filter(item => {
         if (!q) return true;
-        return `${getEntryTitle(tab, item)} ${getEntryText(tab, item)} ${(item.aliases || []).join(' ')} ${(item.keywords || []).join(' ')}`.toLowerCase().includes(q);
+        return `${getEntryTitle(tab, item)} ${getEntryText(tab, item)} ${(item.aliases || []).join(' ')} ${(item.keywords || []).join(' ')} ${(item.knownBy || []).join(' ')} ${(item.unknownTo || []).join(' ')}`.toLowerCase().includes(q);
     });
 
     let editorHtml = '';
@@ -3771,6 +3969,9 @@ function renderInspectorTierList() {
                 ${tab === 'recaps' ? `<input id="nm-ed-actors" type="text" class="text_pole" placeholder="Actors (comma-separated)" value="${escapeHtml(ed.actors || '')}">` : ''}
                 ${tab === 'wiki' || tab === 'secrets' ? `<input id="nm-ed-known" type="text" class="text_pole" placeholder="KnownBy (comma-separated)" value="${escapeHtml(ed.knownBy || '')}">` : ''}
                 ${tab === 'secrets' ? `<input id="nm-ed-unknown" type="text" class="text_pole" placeholder="UnknownTo (comma-separated)" value="${escapeHtml(ed.unknownTo || '')}">` : ''}
+                ${tab === 'secrets' ? `<input id="nm-ed-suspected" type="text" class="text_pole" placeholder="SuspectedBy (comma-separated)" value="${escapeHtml((ed.suspectedBy || []).join(', '))}">` : ''}
+                ${tab === 'secrets' ? `<input id="nm-ed-hiding" type="text" class="text_pole" placeholder="HidingFrom (comma-separated)" value="${escapeHtml((ed.hidingFrom || []).join(', '))}">` : ''}
+                ${tab === 'secrets' ? `<textarea id="nm-ed-falsebeliefs" rows="2" class="text_pole" placeholder="False Beliefs (one per line: Character: Belief)">${escapeHtml(Array.isArray(ed.falseBeliefs) ? ed.falseBeliefs.map(fb => typeof fb === 'string' ? fb : `${fb.character}: ${fb.belief}`).join('\n') : '')}</textarea>` : ''}
                 <div class="nm-row-between">
                     <button type="button" id="nm-ed-cancel" class="menu_button">Cancel</button>
                     <button type="button" id="nm-ed-save" class="menu_button nm-btn-save">Save Entry</button>
@@ -3799,6 +4000,9 @@ function renderInspectorTierList() {
             ${item.keywords?.length ? `<div class="nm-hint">Keywords: ${escapeHtml(item.keywords.join(', '))}</div>` : ''}
             ${item.knownBy?.length ? `<div class="nm-hint">KnownBy: ${escapeHtml(item.knownBy.join(', '))}</div>` : ''}
             ${item.unknownTo?.length ? `<div class="nm-hint">UnknownTo: ${escapeHtml(item.unknownTo.join(', '))}</div>` : ''}
+            ${item.suspectedBy?.length ? `<div class="nm-hint">SuspectedBy: ${escapeHtml(item.suspectedBy.join(', '))}</div>` : ''}
+            ${item.hidingFrom?.length ? `<div class="nm-hint">HidingFrom: ${escapeHtml(item.hidingFrom.join(', '))}</div>` : ''}
+            ${item.falseBeliefs?.length ? `<div class="nm-hint">False Beliefs: ${escapeHtml(item.falseBeliefs.map(fb => typeof fb === 'string' ? fb : `${fb.character}: ${fb.belief}`).join('; '))}</div>` : ''}
         </div>`).join('');
 
     listContainer.innerHTML = `${editorHtml}${rowsHtml || '<div class="nm-hint">No entries in this tier yet.</div>'}`;
@@ -3985,6 +4189,8 @@ function bindDocumentDelegatedEvents() {
                         if (knw) it.meta.knownBy = normalizeStringArray(knw.value);
                         if (unk) it.meta.unknownTo = normalizeStringArray(unk.value);
                     }
+                    const frc = document.querySelector(`.nm-diff-force[data-idx="${idx}"]`);
+                    if (frc) it.forceOverride = frc.checked;
                 });
                 runtime.pendingDiff = null;
                 if (m) m.style.display = 'none';
@@ -4041,6 +4247,18 @@ function bindDocumentDelegatedEvents() {
             const actors = normalizeStringArray(document.getElementById('nm-ed-actors')?.value || '');
             const knownBy = normalizeStringArray(document.getElementById('nm-ed-known')?.value || '');
             const unknownTo = normalizeStringArray(document.getElementById('nm-ed-unknown')?.value || '');
+            const suspectedBy = normalizeStringArray(document.getElementById('nm-ed-suspected')?.value || '');
+            const hidingFrom = normalizeStringArray(document.getElementById('nm-ed-hiding')?.value || '');
+            const falseBeliefsRaw = document.getElementById('nm-ed-falsebeliefs')?.value || '';
+            const falseBeliefs = falseBeliefsRaw.split('\n').map(line => {
+                const trimmed = line.trim();
+                if (!trimmed) return null;
+                const colonIdx = trimmed.indexOf(':');
+                if (colonIdx > 0) {
+                    return { character: trimmed.slice(0, colonIdx).trim(), belief: trimmed.slice(colonIdx + 1).trim() };
+                }
+                return { character: trimmed, belief: '' };
+            }).filter(Boolean);
 
             if (ed.id) {
                 const item = mem.tiers[tier]?.find(x => x.id === ed.id);
@@ -4061,6 +4279,9 @@ function bindDocumentDelegatedEvents() {
                         item.keywords = keywords;
                         item.knownBy = knownBy;
                         item.unknownTo = unknownTo;
+                        item.suspectedBy = suspectedBy;
+                        item.hidingFrom = hidingFrom;
+                        item.falseBeliefs = falseBeliefs;
                     } else if (tier === 'pinned') {
                         item.title = effTitle;
                         item.content = content;
@@ -4081,7 +4302,7 @@ function bindDocumentDelegatedEvents() {
                 const idx = activeChat.length > 0 ? activeChat.length - 1 : -1;
                 if (tier === 'wiki') mem.tiers.wiki.push({ id: uid('wik'), name: effTitle, category: category || 'Lore', aliases, keywords: keywords.length ? keywords : [effTitle], content, knownBy, msgIndex: idx, timestamp: Date.now(), manualEdited: true });
                 else if (tier === 'states') mem.tiers.states.push({ id: uid('sta'), character: effTitle, content, msgIndex: idx, timestamp: Date.now(), manualEdited: true });
-                else if (tier === 'secrets') mem.tiers.secrets.push({ id: uid('sec'), title: effTitle, secret: content, knownBy, unknownTo, severity: 'medium', keywords, msgIndex: idx, timestamp: Date.now(), manualEdited: true });
+                else if (tier === 'secrets') mem.tiers.secrets.push({ id: uid('sec'), title: effTitle, secret: content, knownBy, unknownTo, severity: 'medium', keywords, suspectedBy, falseBeliefs, hidingFrom, msgIndex: idx, timestamp: Date.now(), manualEdited: true });
                 else if (tier === 'pinned') mem.tiers.pinned.push({ id: uid('pin'), title: effTitle, content, category: category || 'Canon', msgIndex: idx, timestamp: Date.now(), pinned: true, manualEdited: true });
                 else if (tier === 'chapters') {
                     const nextNum = Math.max(0, ...mem.tiers.chapters.map(c => Number(c.chapterNum) || 0)) + 1;
@@ -4113,6 +4334,9 @@ function bindDocumentDelegatedEvents() {
                     actors: (item.actors || []).join(', '),
                     knownBy: (item.knownBy || []).join(', '),
                     unknownTo: (item.unknownTo || []).join(', '),
+                    suspectedBy: (item.suspectedBy || []).join(', '),
+                    hidingFrom: (item.hidingFrom || []).join(', '),
+                    falseBeliefs: Array.isArray(item.falseBeliefs) ? item.falseBeliefs.map(fb => typeof fb === 'string' ? fb : `${fb.character}: ${fb.belief}`).join('\n') : '',
                 };
                 renderInspectorBody();
             }
@@ -5574,6 +5798,14 @@ function getIcaSceneContext() {
             sceneCharNames.add(entry.name);
         }
     }
+    // scenePresence (speakers + narrative mentions in the tight active-scene window) drives scene
+    // character names so single multi-character narrator cards still surface their NPCs for avatars.
+    try {
+        const mem = getChatMemory();
+        if (isPlainObj(mem) && isPlainObj(mem.scenePresence)) {
+            for (const char of Object.keys(mem.scenePresence)) sceneCharNames.add(char);
+        }
+    } catch { /* best-effort */ }
     return { activeCharNames, sceneCharNames, combinedRecent };
 }
 

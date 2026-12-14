@@ -517,6 +517,32 @@
     .nm-modal-overlay {
         padding: 46px 4px 8px 4px;
     }
+    .nm-modal-box {
+        max-height: 95dvh;
+    }
+    .nm-diff-item, .nm-entry-card {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .nm-row-between {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+    }
+    .nm-status-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+    }
+    .nm-token-card {
+        font-size: 0.75em;
+    }
+    .nm-action-grid {
+        grid-template-columns: 1fr;
+    }
+    .nm-modal-body .text_pole, .nm-field .text_pole {
+        font-size: 0.85em;
+    }
 }
 
 /* Inline Character Name Avatars */

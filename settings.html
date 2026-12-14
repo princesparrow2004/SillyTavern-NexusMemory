@@ -71,15 +71,16 @@
                     <label class="nm-toggle-item" title="Tracks exact witnesses in knownBy"><input type="checkbox" data-nm-setting="sharedSceneEpistemic"><span>9. Shared-Scene Epistemic Rule</span></label>
                     <label class="nm-toggle-item" title="Injects strict epistemic boundary rule"><input type="checkbox" data-nm-setting="knowledgeBoundaries"><span>10. Knowledge Boundaries</span></label>
                     <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="includeHidden"><span>11. Include Hidden Messages</span></label>
-                    <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="autoHideSummarized"><span>12. Auto-Hide Summarized</span></label>
-                    <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="preserveManualEdits"><span>13. Preserve Manual Edits</span></label>
-                    <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="skipEmptyBatches"><span>14. Skip Empty Batches</span></label>
-                    <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="spoilerGuard"><span>15. Spoiler Guard</span></label>
-                    <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="autoTuneBudgets"><span>16. Auto-Tune Budgets (+15%)</span></label>
-                    <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="lorebookPerTierMapping"><span>17. Lorebook Per-Tier Priority</span></label>
-                    <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="debugLogging"><span>18. Debug Logging</span></label>
-                    <label class="nm-toggle-item" title="Blocks contradictory recaps, states, and secrets against pinned canon, active card canon, and player-sheet canon before commit"><input type="checkbox" data-nm-setting="canonFactGuard"><span>19. Canonical Fact Guard</span></label>
-                    <label class="nm-toggle-item" title="Treats Pinned Canon, Chapter Archives, Character States, and Wiki entries as authoritative ground truth during generation"><input type="checkbox" data-nm-setting="strictCanonGrounding"><span>20. Strict Canon Grounding</span></label>
+                    <label class="nm-toggle-item" title="Completely strip secrets not known/suspected by present scene characters (prevents secret leaking)"><input type="checkbox" data-nm-setting="omitHiddenSecrets" checked><span>12. Omit Hidden Secrets</span></label>
+                    <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="autoHideSummarized"><span>13. Auto-Hide Summarized</span></label>
+                    <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="preserveManualEdits"><span>14. Preserve Manual Edits</span></label>
+                    <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="skipEmptyBatches"><span>15. Skip Empty Batches</span></label>
+                    <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="spoilerGuard"><span>16. Spoiler Guard</span></label>
+                    <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="autoTuneBudgets"><span>17. Auto-Tune Budgets (+15%)</span></label>
+                    <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="lorebookPerTierMapping"><span>18. Lorebook Per-Tier Priority</span></label>
+                    <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="debugLogging"><span>19. Debug Logging</span></label>
+                    <label class="nm-toggle-item" title="Blocks contradictory recaps, states, and secrets against pinned canon, active card canon, and player-sheet canon before commit"><input type="checkbox" data-nm-setting="canonFactGuard"><span>20. Canonical Fact Guard</span></label>
+                    <label class="nm-toggle-item" title="Treats Pinned Canon, Chapter Archives, Character States, and Wiki entries as authoritative ground truth during generation"><input type="checkbox" data-nm-setting="strictCanonGrounding"><span>21. Strict Canon Grounding</span></label>
                 </div>
             </details>
 
@@ -278,7 +279,7 @@
                         <label class="nm-field"><span>Pinned Canon</span><select class="text_pole" data-nm-setting="injectionZone.pinned"><option value="static">Static (Cached)</option><option value="dynamic">Dynamic (Depth)</option></select></label>
                         <label class="nm-field"><span>Rolling Recaps</span><select class="text_pole" data-nm-setting="injectionZone.recaps"><option value="static">Static (Cached)</option><option value="dynamic">Dynamic (Depth)</option></select></label>
                         <label class="nm-field"><span>Character States</span><select class="text_pole" data-nm-setting="injectionZone.states"><option value="static">Static (Cached)</option><option value="dynamic">Dynamic (Depth)</option></select></label>
-                        <label class="nm-field"><span>Secrets &amp; Known By</span><select class="text_pole" data-nm-setting="injectionZone.secrets"><option value="static">Static (Cached)</option><option value="dynamic">Dynamic (Depth)</option></select></label>
+                        <label class="nm-field" title="Static caches secrets byte-identical across turns; prefer Dynamic with Omit Hidden Secrets enabled to prevent secret leaking"><span>Secrets &amp; Known By</span><select class="text_pole" data-nm-setting="injectionZone.secrets"><option value="static">Static (Cached)</option><option value="dynamic">Dynamic (Depth)</option></select></label>
                         <label class="nm-field"><span>Dynamic Wiki</span><select class="text_pole" data-nm-setting="injectionZone.wiki"><option value="static">Static (Cached)</option><option value="dynamic">Dynamic (Depth)</option></select></label>
                     </div>
 
