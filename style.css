@@ -999,4 +999,50 @@ button.menu_button, input.text_pole, select.text_pole, textarea.text_pole {
         padding: 7px 10px;
         font-size: 0.82em;
     }
+    /* Reduce ICA char list height on mobile (was 420px, not previously in media query) */
+    .nm-ica-char-list {
+        max-height: 300px;
+    }
+    /* Reduce ICA tray list height on mobile (was 220px, not previously in media query) */
+    .nm-ica-tray-list {
+        max-height: 180px;
+    }
+}
+
+/* ============================================================================
+   Extra-small phone (<= 400px) optimizations
+   ============================================================================ */
+@media (max-width: 400px) {
+    .nm-modal-overlay {
+        padding: 30px 3px 6px 3px;
+    }
+    .nm-modal-box {
+        max-height: 100dvh;
+        width: min(980px, 98vw);
+    }
+    .nm-modal-body {
+        padding: 8px 10px 12px 10px;
+    }
+    .nm-modal-footer {
+        padding: 8px 10px;
+    }
+    /* Lorebook table: fewer, narrower columns on very narrow screens */
+    .nm-lore-hdr, .nm-lore-row {
+        grid-template-columns: 1fr 0.4fr 0.5fr 0.5fr 0.6fr;
+        gap: 3px;
+        font-size: 0.72em;
+    }
+    /* Feature chips even more compact */
+    .nm-feature-chip {
+        padding: 6px 8px;
+        font-size: 0.78em;
+    }
+    /* ICA char list even shorter on smallest screens */
+    .nm-ica-char-list {
+        max-height: 240px;
+    }
+    /* Reduce toggle label font slightly */
+    .nm-toggle-item, .nm-inline-check {
+        font-size: 0.88em;
+    }
 }
