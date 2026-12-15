@@ -1456,6 +1456,38 @@ async function runWkwExtraction({ manual = false } = {}) {
     }
 }
 
+// Incrementally merge newly staged WKW items into the live chat data and save safely.
+// Never overwrites manual-edited entries; skips duplicates (Jaccard >= 0.8).
+async function commitWkwItemsIncrementally(stagedItems, mem) {
+    const meta = getActiveChatMetadata();
+    const live = getWkwChatData();
+    const nextItems = [...live.items];
+    let committed = 0;
+    for (const item of stagedItems) {
+        const isDup = nextItems.some(existing => {
+            if (Boolean(existing.manualEdited)) return false;
+            return jaccardSim(item.fact, existing.fact || '') >= 0.8;
+        });
+        if (isDup) continue;
+        nextItems.push(item);
+        committed++;
+    }
+    const nextState = {
+        lastProcessedMsgIdx: mem.lastProcessedMsgIdx,
+        lastProcessedMsgHash: mem.lastProcessedMsgHash,
+        items: nextItems,
+    };
+    setByPath(meta, 'whoKnowsWhat', nextState);
+    try {
+        await saveWkwChatData();
+    } catch (saveErr) {
+        setByPath(meta, 'whoKnowsWhat', live);
+        throw saveErr;
+    }
+    live.items = nextItems;
+    return committed;
+}
+
 async function runWkwFullChatScan({ manual = false } = {}) {
     if (wkwRuntime.busy) {
         if (manual) setWkwStatus('A WKW scan is already in progress.', false);
@@ -1469,24 +1501,29 @@ async function runWkwFullChatScan({ manual = false } = {}) {
     wkwRuntime.busy = true;
     wkwRuntime.pendingScan = false;
 
+    // Track whether the page is visible so we can pause safely when the user
+    // backgrounds the tab/app (Android suspension, browser tab switch, etc.).
+    let wasVisible = typeof document !== 'undefined' && document.visibilityState !== 'hidden';
+    const visibilityHandler = () => {
+        wkwRuntime._visibilityHidden = document.visibilityState === 'hidden';
+    };
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        document.addEventListener('visibilitychange', visibilityHandler, { passive: true });
+    }
+
     // ----------------------------- Adaptive batch sizing -----------------------------
-    // Determine a per-batch message count that keeps the input prompt within a
-    // reasonable fraction of the configured output-token budget, so oversized
-    // requests (which cause "no message generated" / timeout failures on long
-    // conversations) are avoided without manual token adjustments.
-    function adaptiveBatchSize(candidates, settings) {
-        const budget = Math.max(64, toSafeInt(settings.maxOutputTokens, 1600, 64, 65536));
+    // Determine a per-batch message count that keeps the INPUT prompt small enough
+    // to avoid "no message generated" / timeout failures on long conversations.
+    // Bases the size on the average message length rather than the output-token
+    // budget, so oversized inputs are avoided without manual token adjustments.
+    function adaptiveBatchSize(candidates) {
+        if (!candidates.length) return 1;
         let totalTokens = 0;
-        let counted = 0;
-        for (const c of candidates) {
-            totalTokens += estimateWkwTokens(c.text);
-            counted++;
-        }
-        const avgTokens = counted ? Math.ceil(totalTokens / counted) : 40;
-        // Reserve ~half the budget for the extraction output; keep input under the
-        // other half. Clamp to a sane range.
-        let size = Math.max(1, Math.floor(budget / Math.max(1, avgTokens) / 2));
-        size = Math.min(size, 100);
+        for (const c of candidates) totalTokens += estimateWkwTokens(c.text);
+        const avgTokens = Math.ceil(totalTokens / candidates.length);
+        // Target each batch's input to roughly 400-800 tokens; clamp to [1, 50].
+        let size = Math.max(1, Math.floor(600 / Math.max(1, avgTokens)));
+        size = Math.min(size, 50);
         size = Math.max(size, 1);
         return size;
     }
@@ -1522,7 +1559,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
         }
 
         // Initial adaptive batch size; may shrink further after failures.
-        let batchSize = adaptiveBatchSize(candidates, s);
+        let batchSize = adaptiveBatchSize(candidates);
         const batches = [];
         for (let i = 0; i < candidates.length; i += batchSize) {
             batches.push(candidates.slice(i, i + batchSize));
@@ -1535,6 +1572,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
         let completedBatches = 0;
         let retryCount = 0;
         let processedCount = 0;
+        let totalCommitted = 0;
 
         // --------------------------- Sequential batch processing ---------------------------
         for (let bIdx = 0; bIdx < batches.length; bIdx++) {
@@ -1542,6 +1580,20 @@ async function runWkwFullChatScan({ manual = false } = {}) {
             if (epoch !== wkwRuntime.chatEpoch || wkwRuntime.activeAbortController?.signal?.aborted) {
                 setWkwStatus('Idle - scan cancelled (chat changed).');
                 return { ok: false, reason: 'chat-changed', completedBatches, failedBatches };
+            }
+
+            // If the page/tab is hidden (Android backgrounded, browser tab switched),
+            // pause rather than burn CPU/network. Resume automatically when visible.
+            if (wkwRuntime._visibilityHidden) {
+                setWkwStatus('Paused (app backgrounded) — will resume when visible.');
+                await new Promise(r => {
+                    const check = () => {
+                        if (!wkwRuntime._visibilityHidden) r();
+                        else setTimeout(check, 200);
+                    };
+                    check();
+                });
+                setWkwStatus(`Resuming batch ${bIdx + 1}/${batches.length}…`);
             }
 
             const batch = batches[bIdx];
@@ -1681,7 +1733,20 @@ async function runWkwFullChatScan({ manual = false } = {}) {
 
                 completedBatches++;
                 batchOk = true;
-                setWkwStatus(`Batch ${bIdx + 1}/${batches.length} complete (+${batchAdded} facts) • ${processedCount}/${totalMsgs} msgs`);
+
+                // Incrementally save successful batch results so progress is never lost.
+                try {
+                    const justCommitted = await commitWkwItemsIncrementally(stagedItems, mem);
+                    mem.lastProcessedMsgIdx = curEnd;
+                    mem.lastProcessedMsgHash = computeWkwTailHash(curEnd);
+                    // Clear staged items now that they are committed; avoids re-committing.
+                    stagedItems.length = 0;
+                    totalCommitted += justCommitted;
+                } catch (saveErr) {
+                    setWkwStatus(`Batch ${bIdx + 1} saved with error: ${saveErr?.message || saveErr}`, true);
+                }
+
+                setWkwStatus(`Batch ${bIdx + 1}/${batches.length} complete (+${batchAdded} facts, ${totalCommitted} total) • ${processedCount}/${totalMsgs} msgs`);
             }
 
             // --------------------------- Permanent batch failure ---------------------------
@@ -1704,57 +1769,33 @@ async function runWkwFullChatScan({ manual = false } = {}) {
             return { ok: false, reason: 'chat-changed', completedBatches, failedBatches };
         }
 
-        // ----------------------------- Data integrity: safe merge commit -----------------------------
-        // Merge staged items into existing WKW data without destroying valid info.
-        // Manual-edited entries are never overwritten; duplicates are skipped.
-        const meta = getActiveChatMetadata();
-        const live = getWkwChatData();
-        const nextItems = [...live.items];
-        let committed = 0;
-        for (const item of stagedItems) {
-            const isDup = nextItems.some(existing => {
-                if (Boolean(existing.manualEdited)) return false;
-                return jaccardSim(item.fact, existing.fact || '') >= 0.8;
-            });
-            if (isDup) continue;
-            nextItems.push(item);
-            committed++;
-        }
-
-        const nextState = {
-            lastProcessedMsgIdx: totalMsgs - 1,
-            lastProcessedMsgHash: computeWkwTailHash(totalMsgs - 1),
-            items: nextItems,
-        };
-
-        setByPath(meta, 'whoKnowsWhat', nextState);
-        try {
-            await saveWkwChatData();
-        } catch (saveErr) {
-            setByPath(meta, 'whoKnowsWhat', live);
-            setWkwStatus(`Save failed: ${saveErr?.message || saveErr}`, true);
-            return { ok: false, reason: 'save-failed', error: saveErr?.message || saveErr, completedBatches, failedBatches };
-        }
-
-        live.lastProcessedMsgIdx = totalMsgs - 1;
-        live.lastProcessedMsgHash = nextState.lastProcessedMsgHash;
-        live.items = nextItems;
-
         // ----------------------------- Final status report -----------------------------
         const hasFailures = failedBatches.length > 0;
         const summaryParts = [
             `Entire chat inspected (${totalMsgs} messages, ${completedBatches}/${totalBatches} batches)`,
-            `+${committed} new fact(s)`,
+            `+${totalCommitted} new fact(s)`,
         ];
         if (retryCount) summaryParts.push(`${retryCount} retry(ies)`);
         if (hasFailures) summaryParts.push(`${failedBatches.length} failed batch(es)`);
-        const finalMsg = summaryParts.join(' • ');
+
+        // Diagnostics for zero extracted entries: never report success without explaining why.
+        let zeroFactHint = '';
+        if (totalCommitted === 0) {
+            if (failedBatches.length === totalBatches) {
+                zeroFactHint = ' All batches failed — check backend and token budget.';
+            } else if (completedBatches > 0) {
+                zeroFactHint = ' All extracted facts were duplicates of existing WKW data.';
+            } else {
+                zeroFactHint = ' No facts were extracted — check backend response.';
+            }
+        }
+        const finalMsg = summaryParts.join(' • ') + zeroFactHint;
         setWkwStatus(hasFailures ? finalMsg + ' (partial)' : finalMsg, false);
         refreshWkwEntryList();
         injectWkwPrompt();
         return {
             ok: !hasFailures,
-            processed: committed,
+            processed: totalCommitted,
             totalMessages: totalMsgs,
             completedBatches,
             totalBatches,
@@ -1766,9 +1807,13 @@ async function runWkwFullChatScan({ manual = false } = {}) {
         setWkwStatus(`Full-chat scan error: ${err?.message || err}`, true);
         return { ok: false, reason: 'exception', error: err?.message || err };
     } finally {
+        if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+            document.removeEventListener('visibilitychange', visibilityHandler);
+        }
         if (wkwRuntime.scanRunId === runId) {
             wkwRuntime.busy = false;
             wkwRuntime.activeAbortController = null;
+            wkwRuntime._visibilityHidden = false;
         }
     }
 }
