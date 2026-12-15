@@ -1573,6 +1573,8 @@ async function runWkwFullChatScan({ manual = false } = {}) {
         let retryCount = 0;
         let processedCount = 0;
         let totalCommitted = 0;
+        let consecutiveNetworkFailures = 0;
+        const MAX_CONSECUTIVE_NETWORK_FAILURES = 3;
 
         // --------------------------- Sequential batch processing ---------------------------
         for (let bIdx = 0; bIdx < batches.length; bIdx++) {
@@ -1647,7 +1649,24 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                     );
                 } catch (err) {
                     lastErr = err;
-                    // Distinguish backend/API errors from other failure types for reporting.
+                    // Network-level failure (callWkwApi threw). Track consecutive failures
+                    // and stop the scan after N in a row rather than hammering an
+                    // unreachable endpoint through hundreds of batches.
+                    consecutiveNetworkFailures++;
+                    if (consecutiveNetworkFailures >= MAX_CONSECUTIVE_NETWORK_FAILURES) {
+                        setWkwStatus(`Scan stopped: ${consecutiveNetworkFailures} consecutive network failures at batch ${bIdx + 1} (${err?.message || err})`, true);
+                        return {
+                            ok: false,
+                            reason: 'network-failure',
+                            failedBatch: bIdx + 1,
+                            startIdx: startMsg,
+                            endIdx: endMsg,
+                            error: err?.message || err,
+                            completedBatches,
+                            failedBatches,
+                            consecutiveNetworkFailures,
+                        };
+                    }
                     setWkwStatus(`Batch ${bIdx + 1} attempt ${attempts} failed: ${err?.message || err} (retrying…)`, false);
                     // Small delay before retry to avoid hammering a flaky backend.
                     if (attempts <= MAX_BATCH_RETRIES) {
@@ -1655,6 +1674,10 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                     }
                     continue;
                 }
+
+                // A successful callWkwApi response (even with zero items) resets the
+                // consecutive-network-failure counter: the backend is reachable.
+                consecutiveNetworkFailures = 0;
 
                 if (epoch !== wkwRuntime.chatEpoch || wkwRuntime.scanRunId !== runId) {
                     setWkwStatus('Idle - scan superseded.');
