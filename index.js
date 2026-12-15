@@ -1456,6 +1456,201 @@ async function runWkwExtraction({ manual = false } = {}) {
     }
 }
 
+async function runWkwFullChatScan({ manual = false } = {}) {
+    if (wkwRuntime.busy) {
+        if (manual) setWkwStatus('A WKW scan is already in progress.', false);
+        return { ok: false, reason: 'busy' };
+    }
+    const s = getWkwSettings();
+    if (!manual && !s.autoExtractOnAi && !s.autoExtractOnUser) return { ok: false, reason: 'disabled' };
+
+    const epoch = wkwRuntime.chatEpoch;
+    const runId = ++wkwRuntime.scanRunId;
+    wkwRuntime.busy = true;
+    wkwRuntime.pendingScan = false;
+    setWkwStatus('Inspecting entire chat... (0/0)');
+
+    try {
+        const activeChat = getActiveChat();
+        if (!activeChat.length) {
+            setWkwStatus('Idle');
+            return { ok: true, processed: 0 };
+        }
+
+        const mem = getWkwChatData();
+        const totalMsgs = activeChat.length;
+        const batchSize = toSafeInt(s.batchSize, 4, 1, 100);
+
+        // Build candidate list from the ENTIRE conversation (index 0 to last),
+        // not just newly added messages. This is the key difference from
+        // incremental runWkwExtraction.
+        const candidates = [];
+        for (let i = 0; i < totalMsgs; i++) {
+            const msg = activeChat[i];
+            if (!msg) continue;
+            if (msg.is_system) continue;
+            const text = String(msg.mes || '').trim();
+            if (!text) continue;
+            candidates.push({ idx: i, name: msg.name || (msg.is_user ? 'User' : 'Char'), text });
+        }
+
+        if (!candidates.length) {
+            setWkwStatus('Idle - no extractable messages found.');
+            return { ok: true, processed: 0 };
+        }
+
+        const batches = [];
+        for (let i = 0; i < candidates.length; i += batchSize) {
+            batches.push(candidates.slice(i, i + batchSize));
+        }
+
+        // Stage results; merge with existing WKW data at commit time.
+        const stagedItems = [];
+        let processedCount = 0;
+
+        for (let bIdx = 0; bIdx < batches.length; bIdx++) {
+            if (epoch !== wkwRuntime.chatEpoch || wkwRuntime.activeAbortController?.signal?.aborted) {
+                setWkwStatus('Idle - scan cancelled (chat changed).');
+                return { ok: false, reason: 'chat-changed' };
+            }
+
+            const batch = batches[bIdx];
+            const startMsg = batch[0].idx;
+            const endMsg = batch[batch.length - 1].idx;
+            processedCount = endMsg + 1;
+            wkwRuntime.statusText = `Inspecting entire chat... (${processedCount}/${totalMsgs})`;
+            setWkwStatus(wkwRuntime.statusText);
+
+            const transcript = batch.map(m => `[#${m.idx + 1}] ${m.name}: ${m.text}`).join('\n\n');
+            const { presentChars, allChars } = getWkwPresentChars(s.lookbackWindow, endMsg);
+
+            const prompt = buildWkwExtractionPrompt(transcript, presentChars, allChars, mem.items);
+            let raw;
+            try {
+                raw = await callWkwApi(
+                    [
+                        { role: 'system', content: 'You are a precise JSON knowledge extractor. Output strict JSON only.' },
+                        { role: 'user', content: prompt },
+                    ],
+                    toSafeInt(s.maxOutputTokens, 1600, 64, 65536),
+                );
+            } catch (err) {
+                setWkwStatus(`Extraction failed: ${err?.message || err}`, true);
+                return { ok: false, reason: 'api-error', error: err?.message || err };
+            }
+
+            if (epoch !== wkwRuntime.chatEpoch) {
+                setWkwStatus('Idle - scan cancelled (chat changed).');
+                return { ok: false, reason: 'chat-changed' };
+            }
+
+            let parsed;
+            try {
+                const cleaned = String(raw || '')
+                    .replace(/\x60\x60\x60(?:json)?/gi, '')
+                    .replace(/\x60\x60\x60/g, '')
+                    .trim();
+                const firstBrace = cleaned.indexOf('{');
+                const lastBrace = cleaned.lastIndexOf('}');
+                if (firstBrace >= 0 && lastBrace > firstBrace) {
+                    parsed = JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+                } else {
+                    parsed = JSON.parse(cleaned);
+                }
+            } catch (err) {
+                // Full-chat scan is best-effort: skip unparseable batches rather than aborting.
+                setWkwStatus(`Skipped unparseable batch #${bIdx + 1}.`);
+                continue;
+            }
+
+            if (!isPlainObj(parsed) || !Array.isArray(parsed.items)) {
+                setWkwStatus(`Skipped unusable output in batch #${bIdx + 1}.`);
+                continue;
+            }
+
+            for (const it of parsed.items) {
+                if (!isPlainObj(it)) continue;
+                const fact = String(it.fact || '').trim();
+                if (!fact) continue;
+                let knownBy = Array.isArray(it.knownBy) ? it.knownBy.filter(n => String(n).trim()) : [];
+                let unknownTo = Array.isArray(it.unknownTo) ? it.unknownTo.filter(n => String(n).trim()) : [];
+                knownBy = dedupeNames(knownBy);
+                unknownTo = dedupeNames(unknownTo);
+                const sep = separateKnownUnknown(knownBy, unknownTo);
+                knownBy = sep.knownBy;
+                unknownTo = sep.unknownTo;
+
+                // Prevent duplicate facts (Jaccard >= 0.8) against staged + existing.
+                const isDup = [...stagedItems, ...mem.items].some(existing => {
+                    if (Boolean(existing.manualEdited)) return false;
+                    return jaccardSim(fact, existing.fact || '') >= 0.8;
+                });
+                if (isDup) continue;
+
+                stagedItems.push({
+                    id: uid('wkw_item'),
+                    fact,
+                    knownBy,
+                    unknownTo,
+                    manualEdited: false,
+                });
+            }
+        }
+
+        if (epoch !== wkwRuntime.chatEpoch || wkwRuntime.scanRunId !== runId) {
+            setWkwStatus('Idle - scan superseded.');
+            return { ok: false, reason: 'chat-changed' };
+        }
+
+        // Commit: merge staged items into existing WKW data without destroying valid info.
+        const meta = getActiveChatMetadata();
+        const live = getWkwChatData();
+        const nextItems = [...live.items];
+        let committed = 0;
+        for (const item of stagedItems) {
+            const isDup = nextItems.some(existing => {
+                if (Boolean(existing.manualEdited)) return false;
+                return jaccardSim(item.fact, existing.fact || '') >= 0.8;
+            });
+            if (isDup) continue;
+            nextItems.push(item);
+            committed++;
+        }
+
+        const nextState = {
+            lastProcessedMsgIdx: totalMsgs - 1,
+            lastProcessedMsgHash: computeWkwTailHash(totalMsgs - 1),
+            items: nextItems,
+        };
+
+        setByPath(meta, 'whoKnowsWhat', nextState);
+        try {
+            await saveWkwChatData();
+        } catch (saveErr) {
+            setByPath(meta, 'whoKnowsWhat', live);
+            setWkwStatus(`Save failed: ${saveErr?.message || saveErr}`, true);
+            return { ok: false, reason: 'save-failed', error: saveErr?.message || saveErr };
+        }
+
+        live.lastProcessedMsgIdx = totalMsgs - 1;
+        live.lastProcessedMsgHash = nextState.lastProcessedMsgHash;
+        live.items = nextItems;
+
+        setWkwStatus(`Entire chat inspected (${committed} new fact(s), ${totalMsgs} messages).`);
+        refreshWkwEntryList();
+        injectWkwPrompt();
+        return { ok: true, processed: committed, totalMessages: totalMsgs };
+    } catch (err) {
+        setWkwStatus(`Full-chat scan error: ${err?.message || err}`, true);
+        return { ok: false, reason: 'exception', error: err?.message || err };
+    } finally {
+        if (wkwRuntime.scanRunId === runId) {
+            wkwRuntime.busy = false;
+            wkwRuntime.activeAbortController = null;
+        }
+    }
+}
+
 function computeWkwTailHash(upToIdx) {
     const activeChat = getActiveChat();
     const end = Math.min(activeChat.length - 1, upToIdx);
@@ -5489,6 +5684,29 @@ function bindSettingsUIEvents() {
             return;
         }
 
+        const featureChip = t.closest?.('.nm-feature-chip');
+        if (featureChip) {
+            const feature = featureChip.dataset.nmFeature;
+            const sectionIds = {
+                memory: 'nm-section-core',
+                knowledge: 'wkw-settings',
+                avatars: 'nm-ica-section',
+                tools: 'nm-section-backend',
+                settings: 'nm-section-core',
+            };
+            const targetId = sectionIds[feature] || 'nm-section-core';
+            // Update active chip state.
+            document.querySelectorAll('.nm-feature-chip').forEach(c => c.classList.remove('active'));
+            featureChip.classList.add('active');
+            // Scroll the target section into view.
+            const target = document.getElementById(targetId);
+            if (target) {
+                target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                try { target.open = true; } catch { /* details may already be open */ }
+            }
+            return;
+        }
+
         const btn = t.closest?.('button');
         if (!btn) return;
         try {
@@ -5555,6 +5773,9 @@ function bindSettingsUIEvents() {
                     break;
                 case 'nm-btn-import-json':
                     document.getElementById('nm-import-file')?.click();
+                    break;
+                case 'wkw-btn-scan-all':
+                    await runWkwFullChatScan({ manual: true });
                     break;
                 case 'wkw-btn-export-json':
                     exportWkwJson();
@@ -7572,6 +7793,7 @@ export {
     getWkwSettings,
     getWkwChatData,
     runWkwExtraction,
+    runWkwFullChatScan,
     injectWkwPrompt,
     clearWkwInjectedPrompt,
     refreshWkwEntryList,

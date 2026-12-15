@@ -38,10 +38,19 @@
                 <div id="nm-token-legend" class="nm-token-legend"></div>
             </div>
 
-            <!-- Action Bar (13 Actions) -->
-            <div class="nm-action-grid">
+            <!-- Feature navigation (compact, Android-friendly) -->
+            <div class="nm-feature-nav">
+                <button type="button" class="nm-feature-chip active" data-nm-feature="memory" id="nm-feat-memory"><i class="fa-solid fa-brain"></i> Memory</button>
+                <button type="button" class="nm-feature-chip" data-nm-feature="knowledge" id="nm-feat-knowledge"><i class="fa-solid fa-comments"></i> Knowledge (WKW)</button>
+                <button type="button" class="nm-feature-chip" data-nm-feature="avatars" id="nm-feat-avatars"><i class="fa-solid fa-face-smile"></i> Avatars (ICA)</button>
+                <button type="button" class="nm-feature-chip" data-nm-feature="tools" id="nm-feat-tools"><i class="fa-solid fa-tools"></i> Tools</button>
+                <button type="button" class="nm-feature-chip" data-nm-feature="settings" id="nm-feat-settings"><i class="fa-solid fa-sliders"></i> Settings</button>
+            </div>
+
+            <!-- Compact primary action strip -->
+            <div class="nm-action-strip">
                 <button type="button" id="nm-btn-inspector" class="menu_button nm-btn-primary"><i class="fa-solid fa-book-open"></i> Inspector &amp; Wiki</button>
-                <button type="button" id="nm-btn-scan" class="menu_button"><i class="fa-solid fa-magnifying-glass-chart"></i> Scan / Update Now</button>
+                <button type="button" id="nm-btn-scan" class="menu_button"><i class="fa-solid fa-magnifying-glass-chart"></i> Scan / Update</button>
                 <button type="button" id="nm-btn-merge" class="menu_button"><i class="fa-solid fa-layer-group"></i> Merge Chapter</button>
                 <button type="button" id="nm-btn-sync-lore" class="menu_button"><i class="fa-solid fa-scroll"></i> Sync Lorebook</button>
                 <button type="button" id="nm-btn-refresh-cache" class="menu_button"><i class="fa-solid fa-rotate"></i> Refresh Cache</button>
@@ -57,7 +66,7 @@
             </div>
 
             <!-- Section 1: All 20 Toggles -->
-            <details class="nm-section" open>
+            <details class="nm-section" open id="nm-section-core">
                 <summary class="nm-section-summary">Core Switches &amp; Behavior (20 Toggles)</summary>
                 <div class="nm-toggle-grid">
                     <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="enabled"><span>1. Master Enable</span></label>
@@ -85,7 +94,7 @@
             </details>
 
             <!-- Section 2: Multi-Backend Routing -->
-            <details class="nm-section">
+            <details class="nm-section" id="nm-section-backend">
                 <summary class="nm-section-summary">Multi-Backend LLM Routing (Mode A / Mode B / Mode C)</summary>
                 <div class="nm-section-body">
                     <div class="nm-row-between">
@@ -231,7 +240,7 @@
             </details>
 
             <!-- Section 3: Cadence, Prompt Caching Placement, Tier Budgets & Smart Filters -->
-            <details class="nm-section">
+            <details class="nm-section" id="nm-section-budgets">
                 <summary class="nm-section-summary">Budgets, Cache Placement &amp; Smart Filters</summary>
                 <div class="nm-section-body">
                     <div class="nm-subhead">Cadence &amp; Thresholds</div>
@@ -292,7 +301,7 @@
             </details>
 
             <!-- Section 4: Detail Presets, Side-Prompts, Templates & Regex Stripper -->
-            <details class="nm-section">
+            <details class="nm-section" id="nm-section-presets">
                 <summary class="nm-section-summary">Presets, Side-Prompts, Templates &amp; Regex Stripper</summary>
                 <div class="nm-section-body">
                     <div class="nm-row-between">
@@ -323,7 +332,7 @@
             </details>
 
             <!-- Section 5: Auto-Lorebook (World Info) Sync -->
-            <details class="nm-section">
+            <details class="nm-section" id="nm-section-lorebook">
                 <summary class="nm-section-summary">Auto-Lorebook (World Info) Sync</summary>
                 <div class="nm-section-body">
                     <div class="nm-toggle-grid">
@@ -372,6 +381,7 @@
                         <label class="nm-field"><span>Injection Depth</span><input type="number" min="0" max="99" class="text_pole" data-wkw-setting="injectionDepth"></label>
                     </div>
                     <div class="nm-row-between">
+                        <button type="button" id="wkw-btn-scan-all" class="menu_button nm-btn-primary"><i class="fa-solid fa-magnifying-glass-chart"></i> Inspect Entire Chat / Scan All</button>
                         <button type="button" id="wkw-btn-export-json" class="menu_button"><i class="fa-solid fa-file-export"></i> Export WKW JSON</button>
                         <button type="button" id="wkw-btn-import-json" class="menu_button"><i class="fa-solid fa-file-import"></i> Import WKW JSON</button>
                         <input type="file" id="wkw-import-file" accept=".json,application/json" style="display:none;">
