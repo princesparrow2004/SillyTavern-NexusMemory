@@ -1468,7 +1468,30 @@ async function runWkwFullChatScan({ manual = false } = {}) {
     const runId = ++wkwRuntime.scanRunId;
     wkwRuntime.busy = true;
     wkwRuntime.pendingScan = false;
-    setWkwStatus('Inspecting entire chat... (0/0)');
+
+    // ----------------------------- Adaptive batch sizing -----------------------------
+    // Determine a per-batch message count that keeps the input prompt within a
+    // reasonable fraction of the configured output-token budget, so oversized
+    // requests (which cause "no message generated" / timeout failures on long
+    // conversations) are avoided without manual token adjustments.
+    function adaptiveBatchSize(candidates, settings) {
+        const budget = Math.max(64, toSafeInt(settings.maxOutputTokens, 1600, 64, 65536));
+        let totalTokens = 0;
+        let counted = 0;
+        for (const c of candidates) {
+            totalTokens += estimateWkwTokens(c.text);
+            counted++;
+        }
+        const avgTokens = counted ? Math.ceil(totalTokens / counted) : 40;
+        // Reserve ~half the budget for the extraction output; keep input under the
+        // other half. Clamp to a sane range.
+        let size = Math.max(1, Math.floor(budget / Math.max(1, avgTokens) / 2));
+        size = Math.min(size, 100);
+        size = Math.max(size, 1);
+        return size;
+    }
+
+    const MAX_BATCH_RETRIES = 3;
 
     try {
         const activeChat = getActiveChat();
@@ -1479,7 +1502,6 @@ async function runWkwFullChatScan({ manual = false } = {}) {
 
         const mem = getWkwChatData();
         const totalMsgs = activeChat.length;
-        const batchSize = toSafeInt(s.batchSize, 4, 1, 100);
 
         // Build candidate list from the ENTIRE conversation (index 0 to last),
         // not just newly added messages. This is the key difference from
@@ -1499,110 +1521,192 @@ async function runWkwFullChatScan({ manual = false } = {}) {
             return { ok: true, processed: 0 };
         }
 
+        // Initial adaptive batch size; may shrink further after failures.
+        let batchSize = adaptiveBatchSize(candidates, s);
         const batches = [];
         for (let i = 0; i < candidates.length; i += batchSize) {
             batches.push(candidates.slice(i, i + batchSize));
         }
+        const totalBatches = batches.length;
 
-        // Stage results; merge with existing WKW data at commit time.
+        // Staged results merged with existing WKW data at commit time.
         const stagedItems = [];
+        const failedBatches = []; // { batch, startIdx, endIdx, attempts, error }
+        let completedBatches = 0;
+        let retryCount = 0;
         let processedCount = 0;
 
+        // --------------------------- Sequential batch processing ---------------------------
         for (let bIdx = 0; bIdx < batches.length; bIdx++) {
+            // Stale-request guard: abort if chat changed or scan was cancelled.
             if (epoch !== wkwRuntime.chatEpoch || wkwRuntime.activeAbortController?.signal?.aborted) {
                 setWkwStatus('Idle - scan cancelled (chat changed).');
-                return { ok: false, reason: 'chat-changed' };
+                return { ok: false, reason: 'chat-changed', completedBatches, failedBatches };
             }
 
             const batch = batches[bIdx];
             const startMsg = batch[0].idx;
             const endMsg = batch[batch.length - 1].idx;
             processedCount = endMsg + 1;
-            wkwRuntime.statusText = `Inspecting entire chat... (${processedCount}/${totalMsgs})`;
-            setWkwStatus(wkwRuntime.statusText);
 
-            const transcript = batch.map(m => `[#${m.idx + 1}] ${m.name}: ${m.text}`).join('\n\n');
-            const { presentChars, allChars } = getWkwPresentChars(s.lookbackWindow, endMsg);
+            let batchOk = false;
+            let lastErr = null;
+            let attempts = 0;
 
-            const prompt = buildWkwExtractionPrompt(transcript, presentChars, allChars, mem.items);
-            let raw;
-            try {
-                raw = await callWkwApi(
-                    [
-                        { role: 'system', content: 'You are a precise JSON knowledge extractor. Output strict JSON only.' },
-                        { role: 'user', content: prompt },
-                    ],
-                    toSafeInt(s.maxOutputTokens, 1600, 64, 65536),
-                );
-            } catch (err) {
-                setWkwStatus(`Extraction failed: ${err?.message || err}`, true);
-                return { ok: false, reason: 'api-error', error: err?.message || err };
-            }
-
-            if (epoch !== wkwRuntime.chatEpoch) {
-                setWkwStatus('Idle - scan cancelled (chat changed).');
-                return { ok: false, reason: 'chat-changed' };
-            }
-
-            let parsed;
-            try {
-                const cleaned = String(raw || '')
-                    .replace(/\x60\x60\x60(?:json)?/gi, '')
-                    .replace(/\x60\x60\x60/g, '')
-                    .trim();
-                const firstBrace = cleaned.indexOf('{');
-                const lastBrace = cleaned.lastIndexOf('}');
-                if (firstBrace >= 0 && lastBrace > firstBrace) {
-                    parsed = JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
-                } else {
-                    parsed = JSON.parse(cleaned);
+            // Retry loop: on failure, reduce batch size and re-slice the remaining work.
+            while (attempts <= MAX_BATCH_RETRIES && !batchOk) {
+                attempts++;
+                if (attempts > 1) {
+                    retryCount++;
+                    // Shrink the batch for the retry: re-slice from this batch onward.
+                    const smaller = Math.max(1, Math.floor(batchSize / 2));
+                    batchSize = smaller;
+                    const remaining = candidates.slice(startMsg);
+                    const rebuilt = [];
+                    for (let i = 0; i < remaining.length; i += batchSize) {
+                        rebuilt.push(remaining.slice(i, i + batchSize));
+                    }
+                    // Replace current and all subsequent batches with the smaller slices.
+                    batches.splice(bIdx, batches.length - bIdx, ...rebuilt);
+                    // Adjust total and current index so we re-process the (now smaller) batch.
+                    // We do NOT adjust bIdx; the spliced-in first slice is at position bIdx.
                 }
-            } catch (err) {
-                // Full-chat scan is best-effort: skip unparseable batches rather than aborting.
-                setWkwStatus(`Skipped unparseable batch #${bIdx + 1}.`);
-                continue;
+
+                const currentBatch = batches[bIdx];
+                const curStart = currentBatch[0].idx;
+                const curEnd = currentBatch[currentBatch.length - 1].idx;
+                processedCount = curEnd + 1;
+
+                wkwRuntime.statusText = `Batch ${bIdx + 1}/${batches.length} • attempt ${attempts}/${MAX_BATCH_RETRIES + 1} • ${processedCount}/${totalMsgs} msgs`;
+                setWkwStatus(wkwRuntime.statusText);
+
+                const transcript = currentBatch.map(m => `[#${m.idx + 1}] ${m.name}: ${m.text}`).join('\n\n');
+                const { presentChars, allChars } = getWkwPresentChars(s.lookbackWindow, curEnd);
+
+                const prompt = buildWkwExtractionPrompt(transcript, presentChars, allChars, mem.items);
+                let raw;
+                try {
+                    raw = await callWkwApi(
+                        [
+                            { role: 'system', content: 'You are a precise JSON knowledge extractor. Output strict JSON only.' },
+                            { role: 'user', content: prompt },
+                        ],
+                        toSafeInt(s.maxOutputTokens, 1600, 64, 65536),
+                    );
+                } catch (err) {
+                    lastErr = err;
+                    // Distinguish backend/API errors from other failure types for reporting.
+                    setWkwStatus(`Batch ${bIdx + 1} attempt ${attempts} failed: ${err?.message || err} (retrying…)`, false);
+                    // Small delay before retry to avoid hammering a flaky backend.
+                    if (attempts <= MAX_BATCH_RETRIES) {
+                        await new Promise(r => setTimeout(r, 300 * attempts));
+                    }
+                    continue;
+                }
+
+                if (epoch !== wkwRuntime.chatEpoch || wkwRuntime.scanRunId !== runId) {
+                    setWkwStatus('Idle - scan superseded.');
+                    return { ok: false, reason: 'chat-changed', completedBatches, failedBatches };
+                }
+
+                // --------------------------- Response classification ---------------------------
+                // Empty response.
+                if (!raw || String(raw).trim() === '') {
+                    lastErr = new Error('Empty response from backend.');
+                    setWkwStatus(`Batch ${bIdx + 1} attempt ${attempts}: empty response (retrying…)`, false);
+                    if (attempts <= MAX_BATCH_RETRIES) {
+                        await new Promise(r => setTimeout(r, 300 * attempts));
+                    }
+                    continue;
+                }
+
+                let parsed;
+                let parseErr = null;
+                try {
+                    const cleaned = String(raw || '')
+                        .replace(/\x60\x60\x60(?:json)?/gi, '')
+                        .replace(/\x60\x60\x60/g, '')
+                        .trim();
+                    const firstBrace = cleaned.indexOf('{');
+                    const lastBrace = cleaned.lastIndexOf('}');
+                    if (firstBrace >= 0 && lastBrace > firstBrace) {
+                        parsed = JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+                    } else {
+                        parsed = JSON.parse(cleaned);
+                    }
+                } catch (err) {
+                    parseErr = err;
+                }
+
+                // Malformed / unusable structured output.
+                if (parseErr || !isPlainObj(parsed) || !Array.isArray(parsed.items)) {
+                    lastErr = parseErr || new Error('Unusable structured output from backend.');
+                    setWkwStatus(`Batch ${bIdx + 1} attempt ${attempts}: malformed output (retrying…)`, false);
+                    if (attempts <= MAX_BATCH_RETRIES) {
+                        await new Promise(r => setTimeout(r, 300 * attempts));
+                    }
+                    continue;
+                }
+
+                // --------------------------- Merge batch results ---------------------------
+                let batchAdded = 0;
+                for (const it of parsed.items) {
+                    if (!isPlainObj(it)) continue;
+                    const fact = String(it.fact || '').trim();
+                    if (!fact) continue;
+                    let knownBy = Array.isArray(it.knownBy) ? it.knownBy.filter(n => String(n).trim()) : [];
+                    let unknownTo = Array.isArray(it.unknownTo) ? it.unknownTo.filter(n => String(n).trim()) : [];
+                    knownBy = dedupeNames(knownBy);
+                    unknownTo = dedupeNames(unknownTo);
+                    const sep = separateKnownUnknown(knownBy, unknownTo);
+                    knownBy = sep.knownBy;
+                    unknownTo = sep.unknownTo;
+
+                    // Prevent duplicate facts (Jaccard >= 0.8) against staged + existing.
+                    const isDup = [...stagedItems, ...mem.items].some(existing => {
+                        if (Boolean(existing.manualEdited)) return false;
+                        return jaccardSim(fact, existing.fact || '') >= 0.8;
+                    });
+                    if (isDup) continue;
+
+                    stagedItems.push({
+                        id: uid('wkw_item'),
+                        fact,
+                        knownBy,
+                        unknownTo,
+                        manualEdited: false,
+                    });
+                    batchAdded++;
+                }
+
+                completedBatches++;
+                batchOk = true;
+                setWkwStatus(`Batch ${bIdx + 1}/${batches.length} complete (+${batchAdded} facts) • ${processedCount}/${totalMsgs} msgs`);
             }
 
-            if (!isPlainObj(parsed) || !Array.isArray(parsed.items)) {
-                setWkwStatus(`Skipped unusable output in batch #${bIdx + 1}.`);
-                continue;
-            }
-
-            for (const it of parsed.items) {
-                if (!isPlainObj(it)) continue;
-                const fact = String(it.fact || '').trim();
-                if (!fact) continue;
-                let knownBy = Array.isArray(it.knownBy) ? it.knownBy.filter(n => String(n).trim()) : [];
-                let unknownTo = Array.isArray(it.unknownTo) ? it.unknownTo.filter(n => String(n).trim()) : [];
-                knownBy = dedupeNames(knownBy);
-                unknownTo = dedupeNames(unknownTo);
-                const sep = separateKnownUnknown(knownBy, unknownTo);
-                knownBy = sep.knownBy;
-                unknownTo = sep.unknownTo;
-
-                // Prevent duplicate facts (Jaccard >= 0.8) against staged + existing.
-                const isDup = [...stagedItems, ...mem.items].some(existing => {
-                    if (Boolean(existing.manualEdited)) return false;
-                    return jaccardSim(fact, existing.fact || '') >= 0.8;
+            // --------------------------- Permanent batch failure ---------------------------
+            if (!batchOk) {
+                failedBatches.push({
+                    batch: bIdx + 1,
+                    startIdx: startMsg,
+                    endIdx: endMsg,
+                    attempts,
+                    error: lastErr ? lastErr.message : 'Unknown failure',
                 });
-                if (isDup) continue;
-
-                stagedItems.push({
-                    id: uid('wkw_item'),
-                    fact,
-                    knownBy,
-                    unknownTo,
-                    manualEdited: false,
-                });
+                setWkwStatus(`Batch ${bIdx + 1} failed after ${attempts} attempt(s): ${lastErr?.message || 'unknown'}`, true);
+                // Continue with remaining batches rather than aborting the whole scan.
             }
         }
 
+        // ----------------------------- Stale-request guard before commit -----------------------------
         if (epoch !== wkwRuntime.chatEpoch || wkwRuntime.scanRunId !== runId) {
             setWkwStatus('Idle - scan superseded.');
-            return { ok: false, reason: 'chat-changed' };
+            return { ok: false, reason: 'chat-changed', completedBatches, failedBatches };
         }
 
-        // Commit: merge staged items into existing WKW data without destroying valid info.
+        // ----------------------------- Data integrity: safe merge commit -----------------------------
+        // Merge staged items into existing WKW data without destroying valid info.
+        // Manual-edited entries are never overwritten; duplicates are skipped.
         const meta = getActiveChatMetadata();
         const live = getWkwChatData();
         const nextItems = [...live.items];
@@ -1629,17 +1733,35 @@ async function runWkwFullChatScan({ manual = false } = {}) {
         } catch (saveErr) {
             setByPath(meta, 'whoKnowsWhat', live);
             setWkwStatus(`Save failed: ${saveErr?.message || saveErr}`, true);
-            return { ok: false, reason: 'save-failed', error: saveErr?.message || saveErr };
+            return { ok: false, reason: 'save-failed', error: saveErr?.message || saveErr, completedBatches, failedBatches };
         }
 
         live.lastProcessedMsgIdx = totalMsgs - 1;
         live.lastProcessedMsgHash = nextState.lastProcessedMsgHash;
         live.items = nextItems;
 
-        setWkwStatus(`Entire chat inspected (${committed} new fact(s), ${totalMsgs} messages).`);
+        // ----------------------------- Final status report -----------------------------
+        const hasFailures = failedBatches.length > 0;
+        const summaryParts = [
+            `Entire chat inspected (${totalMsgs} messages, ${completedBatches}/${totalBatches} batches)`,
+            `+${committed} new fact(s)`,
+        ];
+        if (retryCount) summaryParts.push(`${retryCount} retry(ies)`);
+        if (hasFailures) summaryParts.push(`${failedBatches.length} failed batch(es)`);
+        const finalMsg = summaryParts.join(' • ');
+        setWkwStatus(hasFailures ? finalMsg + ' (partial)' : finalMsg, false);
         refreshWkwEntryList();
         injectWkwPrompt();
-        return { ok: true, processed: committed, totalMessages: totalMsgs };
+        return {
+            ok: !hasFailures,
+            processed: committed,
+            totalMessages: totalMsgs,
+            completedBatches,
+            totalBatches,
+            retryCount,
+            failedBatches,
+            partial: hasFailures,
+        };
     } catch (err) {
         setWkwStatus(`Full-chat scan error: ${err?.message || err}`, true);
         return { ok: false, reason: 'exception', error: err?.message || err };
