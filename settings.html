@@ -353,6 +353,35 @@
                 </div>
             </details>
 
+            <!-- Section 5.5: Who Knows What (WKW) Knowledge -->
+            <details id="wkw-settings" class="nm-section">
+                <summary class="nm-section-summary">Who Knows What — Character Knowledge</summary>
+                <div class="nm-section-body">
+                    <div class="nm-toggle-grid">
+                        <label class="nm-toggle-item"><input type="checkbox" data-wkw-setting="enablePromptInjection"><span>Enable Prompt Injection</span></label>
+                        <label class="nm-toggle-item"><input type="checkbox" data-wkw-setting="autoExtractOnAi"><span>Auto-Extract on AI Msg</span></label>
+                        <label class="nm-toggle-item"><input type="checkbox" data-wkw-setting="autoExtractOnUser"><span>Auto-Extract on User Msg</span></label>
+                        <label class="nm-toggle-item"><input type="checkbox" data-wkw-setting="filterByPresentChars"><span>Filter by Present Chars</span></label>
+                        <label class="nm-toggle-item"><input type="checkbox" data-wkw-setting="hideUnknownFacts"><span>Hide Unknown Facts</span></label>
+                    </div>
+                    <div class="nm-grid-3">
+                        <label class="nm-field"><span>Max Output Tokens</span><input type="number" min="64" max="65536" class="text_pole" data-wkw-setting="maxOutputTokens"></label>
+                        <label class="nm-field"><span>Batch Size</span><input type="number" min="1" max="100" class="text_pole" data-wkw-setting="batchSize"></label>
+                        <label class="nm-field"><span>Lookback Window</span><input type="number" min="1" max="10000" class="text_pole" data-wkw-setting="lookbackWindow"></label>
+                        <label class="nm-field"><span>Max Token Budget</span><input type="number" min="0" max="200000" class="text_pole" data-wkw-setting="maxTokenBudget"></label>
+                        <label class="nm-field"><span>Injection Depth</span><input type="number" min="0" max="99" class="text_pole" data-wkw-setting="injectionDepth"></label>
+                    </div>
+                    <div class="nm-row-between">
+                        <button type="button" id="wkw-btn-export-json" class="menu_button"><i class="fa-solid fa-file-export"></i> Export WKW JSON</button>
+                        <button type="button" id="wkw-btn-import-json" class="menu_button"><i class="fa-solid fa-file-import"></i> Import WKW JSON</button>
+                        <input type="file" id="wkw-import-file" accept=".json,application/json" style="display:none;">
+                    </div>
+                    <div id="wkw-status-pill" class="nm-status-pill">Idle</div>
+                    <div id="wkw-entry-count" class="nm-hint">0 entries</div>
+                    <div id="wkw-entry-list" class="nm-entry-list"></div>
+                </div>
+            </details>
+
             <!-- Section 6: Inline Character Name Avatars -->
             <details id="nm-ica-section" class="nm-section">
                 <summary class="nm-section-summary">Inline Character Name Avatars</summary>
