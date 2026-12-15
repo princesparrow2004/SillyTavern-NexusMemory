@@ -2024,6 +2024,23 @@ function refreshWkwEntryList() {
     renderWkwEntryList();
 }
 
+function scrollEditorIntoView(element) {
+    if (!element) return;
+    try {
+        element.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    } catch { /* ignore layout/scroll failures */ }
+}
+
+function scheduleScrollEditorIntoView(element) {
+    if (!element) return;
+    // Allow the browser to lay out the newly-shown editor before scrolling into it.
+    if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => scrollEditorIntoView(element));
+    } else {
+        setTimeout(() => scrollEditorIntoView(element), 0);
+    }
+}
+
 function openWkwEntryEditor(entryId = null) {
     const mem = getWkwChatData();
     const entry = entryId ? mem.items.find(i => i.id === entryId) : null;
@@ -2049,7 +2066,11 @@ function openWkwEntryEditor(entryId = null) {
     if (unkInp) unkInp.value = wkwRuntime.entryEditor.unknownTo;
     const editorStatus = document.getElementById('wkw-editor-status');
     if (editorStatus) editorStatus.textContent = '';
-    if (editorPanel) editorPanel.style.display = 'block';
+    if (editorPanel) {
+        editorPanel.style.display = 'block';
+        // Auto-scroll the WKW entry editor (and its first input) into the visible viewport.
+        scheduleScrollEditorIntoView(document.getElementById('wkw-edit-fact') || editorPanel);
+    }
 }
 
 function saveWkwManualEntry() {
@@ -5364,6 +5385,14 @@ function renderInspectorTierList() {
         </div>`).join('');
 
     listContainer.innerHTML = `${editorHtml}${rowsHtml || '<div class="nm-hint">No entries in this tier yet.</div>'}`;
+    // Auto-scroll the inspector entry editor into view when an editor is open.
+    if (runtime.editingItem) {
+        scheduleScrollEditorIntoView(
+            document.getElementById('nm-ed-title') ||
+            document.getElementById('nm-ed-body') ||
+            listContainer
+        );
+    }
 }
 
 function renderInspectorBody() {
