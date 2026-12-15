@@ -2034,6 +2034,7 @@ function openWkwEntryEditor(entryId = null) {
     const saveBtn = document.getElementById('wkw-btn-save-entry');
     const delBtn = document.getElementById('wkw-btn-delete-entry');
     wkwRuntime.entryEditor = { id: entryId, fact: '', knownBy: '', unknownTo: '' };
+    const editorPanel = document.getElementById('wkw-entry-editor');
     if (entry) {
         wkwRuntime.entryEditor = { id: entry.id, fact: entry.fact, knownBy: (entry.knownBy || []).join(', '), unknownTo: (entry.unknownTo || []).join(', ') };
         if (saveBtn) saveBtn.textContent = 'Save Entry';
@@ -2046,6 +2047,9 @@ function openWkwEntryEditor(entryId = null) {
     if (factInp) factInp.value = wkwRuntime.entryEditor.fact;
     if (knownInp) knownInp.value = wkwRuntime.entryEditor.knownBy;
     if (unkInp) unkInp.value = wkwRuntime.entryEditor.unknownTo;
+    const editorStatus = document.getElementById('wkw-editor-status');
+    if (editorStatus) editorStatus.textContent = '';
+    if (editorPanel) editorPanel.style.display = 'block';
 }
 
 function saveWkwManualEntry() {
@@ -2117,6 +2121,8 @@ function closeWkwEntryEditor() {
     if (knownInp) knownInp.value = '';
     if (unkInp) unkInp.value = '';
     if (idInp) idInp.value = '';
+    const editorPanel = document.getElementById('wkw-entry-editor');
+    if (editorPanel) editorPanel.style.display = 'none';
 }
 
 function exportWkwJson() {
@@ -5897,6 +5903,22 @@ function bindSettingsUIEvents() {
             return;
         }
 
+        const wkEditBtn = t.closest?.('.wkw-btn-edit');
+        if (wkEditBtn) {
+            const entryId = wkEditBtn.dataset.id;
+            if (entryId) openWkwEntryEditor(entryId);
+            return;
+        }
+        const wkDelBtn = t.closest?.('.wkw-btn-delete');
+        if (wkDelBtn) {
+            const entryId = wkDelBtn.dataset.id;
+            if (entryId) {
+                if (typeof globalThis.confirm === 'function' && !globalThis.confirm('Delete this entry?')) return;
+                deleteWkwManualEntry(entryId);
+            }
+            return;
+        }
+
         const btn = t.closest?.('button');
         if (!btn) return;
         try {
@@ -5972,6 +5994,21 @@ function bindSettingsUIEvents() {
                     break;
                 case 'wkw-btn-import-json':
                     document.getElementById('wkw-import-file')?.click();
+                    break;
+                case 'wkw-btn-save-entry':
+                    saveWkwManualEntry();
+                    break;
+                case 'wkw-btn-delete-entry': {
+                    const idInp = document.getElementById('wkw-edit-entry-id');
+                    const entryId = idInp ? idInp.value : '';
+                    if (entryId) {
+                        if (typeof globalThis.confirm === 'function' && !globalThis.confirm('Delete this entry?')) return;
+                        deleteWkwManualEntry(entryId);
+                    }
+                    break;
+                }
+                case 'wkw-btn-cancel-entry':
+                    closeWkwEntryEditor();
                     break;
                 case 'nm-btn-reset-chat':
                     if (confirm('Reset Nexus Memory for this chat? (A checkpoint will be saved first.)')) {

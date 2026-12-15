@@ -389,6 +389,21 @@
                     <div id="wkw-status-pill" class="nm-status-pill">Idle</div>
                     <div id="wkw-entry-count" class="nm-hint">0 entries</div>
                     <div id="wkw-entry-list" class="nm-entry-list"></div>
+
+                    <!-- WKW Entry Editor -->
+                    <div id="wkw-entry-editor" class="nm-section" style="margin-top:8px;padding:8px;border:1px solid var(--SmartThemeBorderColor, rgba(255,255,255,0.14));border-radius:6px;background:rgba(0,0,0,0.12);display:none;">
+                        <div class="nm-subhead" style="margin-top:0;margin-bottom:6px;">Entry Editor</div>
+                        <input type="hidden" id="wkw-edit-entry-id">
+                        <label class="nm-field"><span>Fact / Secret</span><input type="text" id="wkw-edit-fact" class="text_pole" placeholder="Enter the fact or secret"></label>
+                        <label class="nm-field"><span>Known By (comma-separated)</span><input type="text" id="wkw-edit-knownby" class="text_pole" placeholder="Alice, Bob"></label>
+                        <label class="nm-field"><span>Unknown To (comma-separated)</span><input type="text" id="wkw-edit-unknownto" class="text_pole" placeholder="Carol"></label>
+                        <div class="nm-row-between" style="margin-top:8px;">
+                            <button type="button" id="wkw-btn-save-entry" class="menu_button nm-btn-save">Save Entry</button>
+                            <button type="button" id="wkw-btn-delete-entry" class="menu_button" style="display:none;">Delete</button>
+                            <button type="button" id="wkw-btn-cancel-entry" class="menu_button">Cancel</button>
+                        </div>
+                        <div id="wkw-editor-status" class="nm-hint" style="margin-top:6px;"></div>
+                    </div>
                 </div>
             </details>
 
