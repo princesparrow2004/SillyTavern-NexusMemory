@@ -67,7 +67,7 @@
 
             <!-- Section 1: All 20 Toggles -->
             <details class="nm-section" open id="nm-section-core">
-                <summary class="nm-section-summary">Core Switches &amp; Behavior (20 Toggles)</summary>
+                <summary class="nm-section-summary">Core Switches &amp; Behavior</summary>
                 <div class="nm-toggle-grid">
                     <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="enabled"><span>1. Master Enable</span></label>
                     <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="enableInjection"><span>2. Enable Context Injection</span></label>
@@ -75,7 +75,8 @@
                     <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="autoRunOnAi"><span>4. Auto-Run on AI Msg</span></label>
                     <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="autoRunOnUser"><span>5. Auto-Run on User Msg</span></label>
                     <label class="nm-toggle-item" title="Off opens interactive Diff Review modal"><input type="checkbox" data-nm-setting="autoApply"><span>6. Auto-Apply (Off = Diff Review)</span></label>
-                    <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="autoMergeChapters"><span>7. Auto-Merge Chapters</span></label>
+                    <label class="nm-toggle-item" title="Automatically apply supported memory changes (CREATE/UPDATE/MERGE/SUPERSEDE/DISPROVE/ARCHIVE) without a mandatory review step"><input type="checkbox" data-nm-setting="autoReconcile" checked><span>7. Auto-Reconcile (Automatic Mode)</span></label>
+                    <label class="nm-toggle-item"><input type="checkbox" data-nm-setting="autoMergeChapters"><span>8. Auto-Merge Chapters</span></label>
                     <label class="nm-toggle-item" title="Freezes byte-identical static block for N turns"><input type="checkbox" data-nm-setting="cacheLockMode"><span>8. Cache-Lock Mode</span></label>
                     <label class="nm-toggle-item" title="Tracks exact witnesses in knownBy"><input type="checkbox" data-nm-setting="sharedSceneEpistemic"><span>9. Shared-Scene Epistemic Rule</span></label>
                     <label class="nm-toggle-item" title="Injects strict epistemic boundary rule"><input type="checkbox" data-nm-setting="knowledgeBoundaries"><span>10. Knowledge Boundaries</span></label>

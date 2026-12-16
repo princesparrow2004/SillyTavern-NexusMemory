@@ -179,6 +179,7 @@ const DEFAULT_SETTINGS = {
     autoRunOnAi: true,
     autoRunOnUser: false,
     autoApply: true,
+    autoReconcile: true,
     autoMergeChapters: true,
     cacheLockMode: true,
     sharedSceneEpistemic: true,
@@ -1095,13 +1096,22 @@ function getWkwChatData() {
             const ut = Array.isArray(e.unknownTo) ? e.unknownTo
                 : (typeof e.unknownTo === 'string' ? e.unknownTo.split(/[,;]/) : []);
             const sep = separateKnownUnknown(kb, ut);
-            return {
+            const normalized = {
                 id: (typeof e.id === 'string' && e.id.trim()) ? e.id : uid('wkw_item'),
                 fact: String(e.fact || '').trim(),
                 knownBy: sep.knownBy,
                 unknownTo: sep.unknownTo,
                 manualEdited: Boolean(e.manualEdited),
             };
+            // Preserve new reconciliation/epistemic fields when present; defaults keep
+            // older entries fully functional (backward compatible).
+            if (typeof e.status === 'string') normalized.status = e.status;
+            if (typeof e.knowledgeCategory === 'string') normalized.knowledgeCategory = e.knowledgeCategory;
+            if (typeof e.acquisitionMethod === 'string') normalized.acquisitionMethod = e.acquisitionMethod;
+            if (isPlainObj(e.evidence)) normalized.evidence = deepClone(e.evidence);
+            if (Array.isArray(e.revisions)) normalized.revisions = deepClone(e.revisions);
+            normalizeWkwItem(normalized);
+            return normalized;
         });
     }
     return meta[WKW_MODULE_NAME];
@@ -1226,6 +1236,53 @@ function buildWkwInjectionText(items, presentChars, s) {
     if (knownLines.length) parts.push('### Known Facts\n' + knownLines.join('\n'));
     if (unknownLines.length) parts.push('### Unknown to Present Characters (Do Not Leak)\n' + unknownLines.join('\n'));
     return parts.filter(Boolean).join('\n\n');
+}
+
+// --- WKW knowledge reconciliation: update existing facts instead of duplicating ---
+
+function normalizeWkwItem(item) {
+    if (!isPlainObj(item)) return item;
+    if (typeof item.status !== 'string') item.status = ENTRY_STATUS.ACTIVE;
+    if (!Array.isArray(item.revisions)) item.revisions = [];
+    if (!isPlainObj(item.evidence)) item.evidence = {};
+    if (!Array.isArray(item.knownBy)) item.knownBy = [];
+    if (!Array.isArray(item.unknownTo)) item.unknownTo = [];
+    const sep = separateKnownUnknown(item.knownBy, item.unknownTo);
+    item.knownBy = sep.knownBy;
+    item.unknownTo = sep.unknownTo;
+    return item;
+}
+
+function findWkwFactMatch(mem, fact) {
+    if (!mem || !Array.isArray(mem.items)) return null;
+    let best = null;
+    let bestSim = 0;
+    for (const existing of mem.items) {
+        if (!isPlainObj(existing) || Boolean(existing.manualEdited)) continue;
+        const sim = jaccardSim(fact, existing.fact || '');
+        if (sim >= 0.72 && sim > bestSim) { bestSim = sim; best = existing; }
+    }
+    return best;
+}
+
+function mergeWkwKnowledge(existing, knownBy, unknownTo, { knowledgeCategory, acquisitionMethod, evidence, sourceMsgIdx, reason, confidence } = {}) {
+    const prev = deepClone(existing);
+    const kb = [...new Set([...(existing.knownBy || []), ...(knownBy || [])])];
+    const ut = [...new Set([...(existing.unknownTo || []), ...(unknownTo || [])])];
+    const sep = separateKnownUnknown(kb, ut);
+    existing.knownBy = sep.knownBy;
+    existing.unknownTo = sep.unknownTo;
+    existing.evidence = isPlainObj(evidence) ? evidence : existing.evidence;
+    if (knowledgeCategory) existing.knowledgeCategory = knowledgeCategory;
+    if (acquisitionMethod) existing.acquisitionMethod = acquisitionMethod;
+    existing.status = ENTRY_STATUS.ACTIVE;
+    pushRevision(existing, revisionRecord(RECONCILE_OPS.KNOWLEDGE_UPDATE, prev, {
+        knownBy: existing.knownBy,
+        unknownTo: existing.unknownTo,
+        knowledgeCategory: existing.knowledgeCategory,
+        acquisitionMethod: existing.acquisitionMethod,
+    }, typeof sourceMsgIdx === 'number' ? sourceMsgIdx : -1, evidence, reason || 'Knowledge distribution updated', confidence || CONFIDENCE.MEDIUM));
+    return existing;
 }
 
 async function runWkwExtraction({ manual = false } = {}) {
@@ -1371,17 +1428,48 @@ async function runWkwExtraction({ manual = false } = {}) {
                 knownBy = sep.knownBy;
                 unknownTo = sep.unknownTo;
 
-                const isDup = [...stagedItems, ...mem.items].some(existing => {
-                    if (Boolean(existing.manualEdited)) return false;
-                    return jaccardSim(fact, existing.fact || '') >= 0.8;
+                const existingMatch = [...stagedItems, ...mem.items].find(existing => {
+                    if (!isPlainObj(existing) || Boolean(existing.manualEdited)) return false;
+                    return jaccardSim(fact, existing.fact || '') >= 0.72;
                 });
-                if (isDup) continue;
+
+                if (existingMatch) {
+                    // A character (re)learning an already-tracked fact updates the
+                    // existing entry's knowledge distribution instead of creating a duplicate.
+                    const ev = {
+                        sourceMsgIdx: cursorIdx >= 0 ? cursorIdx : -1,
+                        sourceText: fact,
+                        statementType: normalizeStatementType(it.statementType || 'narration'),
+                        method: normalizeStatementType(it.method || 'narration'),
+                        speakerReliable: it.speakerReliable !== undefined ? it.speakerReliable : null,
+                    };
+                    mergeWkwKnowledge(existingMatch, knownBy, unknownTo, {
+                        knowledgeCategory: it.knowledgeCategory,
+                        acquisitionMethod: it.acquisitionMethod,
+                        evidence: ev,
+                        sourceMsgIdx: ev.sourceMsgIdx,
+                        reason: `${it.acquisitionMethod || 'information'} integrated into existing fact`,
+                        confidence: computeEvidenceConfidence(ev),
+                    });
+                    continue;
+                }
 
                 newItems.push({
                     id: uid('wkw_item'),
                     fact,
                     knownBy,
                     unknownTo,
+                    status: ENTRY_STATUS.ACTIVE,
+                    knowledgeCategory: it.knowledgeCategory || undefined,
+                    acquisitionMethod: it.acquisitionMethod || undefined,
+                    evidence: {
+                        sourceMsgIdx: cursorIdx >= 0 ? cursorIdx : -1,
+                        sourceText: fact,
+                        statementType: normalizeStatementType(it.statementType || 'narration'),
+                        method: normalizeStatementType(it.method || 'narration'),
+                        speakerReliable: it.speakerReliable !== undefined ? it.speakerReliable : null,
+                    },
+                    revisions: [],
                     manualEdited: false,
                 });
             }
@@ -2343,6 +2431,17 @@ function getChatMemory() {
                     }
                     return fb;
                 });
+            }
+        }
+        // Back-compat: ensure every memory entry carries optional reconciliation fields.
+        // Older entries without them are treated as 'active' and keep working unchanged.
+        for (const tierKey of Object.keys(cur.tiers || {})) {
+            const tierList = cur.tiers[tierKey];
+            if (!Array.isArray(tierList)) continue;
+            for (const entry of tierList) {
+                if (!isPlainObj(entry)) continue;
+                normalizeReconcileEntry(entry);
+                hydrateEntryReconcileFields(entry);
             }
         }
         if (!isPlainObj(cur.cacheLock)) cur.cacheLock = def.cacheLock;
@@ -3732,7 +3831,532 @@ async function applyDiffItems(items, msgEndIdx, label = 'Extraction Apply') {
     buildInjectionPrompts();
     updateStatusPill();
     return { applied, skipped, deduped };
-}function budgetListToText(entries, formatFn, maxTok, { newestFirst = false } = {}) {
+}
+
+// ============================================================================
+// Automatic Memory Reconciliation Engine
+// ============================================================================
+// Compares newly extracted information against existing memory before committing
+// changes. Supports CREATE / UPDATE / MERGE / SUPERSEDE / DISPROVE / ARCHIVE /
+// KNOWLEDGE_UPDATE operations with revision history, evidence tracking, confidence
+// thresholds and canon protection. All lifecycle fields are optional and backward
+// compatible: older entries without them are treated as 'active'.
+
+const RECONCILE_OPS = {
+    CREATE: 'create',
+    UPDATE: 'update',
+    MERGE: 'merge',
+    SUPERSEDE: 'supersede',
+    DISPROVE: 'disprove',
+    ARCHIVE: 'archive',
+    KNOWLEDGE_UPDATE: 'knowledge_update',
+};
+
+const ENTRY_STATUS = {
+    ACTIVE: 'active',
+    SUPERSEDED: 'superseded',
+    DISPROVEN: 'disproven',
+    ARCHIVED: 'archived',
+};
+
+const CONFIDENCE = { HIGH: 'high', MEDIUM: 'medium', LOW: 'low' };
+
+const STATE_FIELDS = ['location', 'mood', 'status', 'inventory', 'relationships', 'goals'];
+
+function normalizeReconcileEntry(entry) {
+    if (!isPlainObj(entry)) return entry;
+    if (typeof entry.status !== 'string') entry.status = ENTRY_STATUS.ACTIVE;
+    if (!Array.isArray(entry.revisions)) entry.revisions = [];
+    if (!isPlainObj(entry.evidence)) entry.evidence = {};
+    return entry;
+}
+
+function hydrateEntryReconcileFields(entry) {
+    if (!isPlainObj(entry)) return entry;
+    normalizeReconcileEntry(entry);
+    if (typeof entry.supersededBy !== 'string' && entry.supersededBy != null) entry.supersededBy = String(entry.supersededBy || '');
+    if (typeof entry.supersedes !== 'string' && entry.supersedes != null) entry.supersedes = String(entry.supersedes || '');
+    return entry;
+}
+
+function isEntryActive(entry) {
+    return isPlainObj(entry) && entry.status === ENTRY_STATUS.ACTIVE;
+}
+
+// An entry is "current truth" for injection if it is active or has no lifecycle
+// status (legacy entries). Superseded/disproven/archived entries are excluded
+// from ordinary current-memory injection but remain stored and retrievable.
+function isCurrentEntry(entry) {
+    if (!isPlainObj(entry)) return false;
+    const st = entry.status;
+    return st === ENTRY_STATUS.ACTIVE || st === undefined || st === null || st === '';
+}
+
+function revisionRecord(op, previousValues, newValues, sourceMsgIdx, evidence, reason, confidence) {
+    return {
+        op,
+        previousValues: isPlainObj(previousValues) ? deepClone(previousValues) : {},
+        newValues: isPlainObj(newValues) ? deepClone(newValues) : {},
+        sourceMsgIdx: typeof sourceMsgIdx === 'number' ? sourceMsgIdx : -1,
+        timestamp: Date.now(),
+        evidence: isPlainObj(evidence) ? deepClone(evidence) : {},
+        reason: String(reason || ''),
+        confidence: confidence || CONFIDENCE.MEDIUM,
+    };
+}
+
+function pushRevision(entry, rec) {
+    if (!isPlainObj(entry)) return;
+    if (!Array.isArray(entry.revisions)) entry.revisions = [];
+    entry.revisions.push(rec);
+    if (entry.revisions.length > 50) entry.revisions = entry.revisions.slice(-50);
+}
+
+function entryMatchKey(tier, entry) {
+    if (!isPlainObj(entry)) return '';
+    const title = String(entry.title || entry.name || entry.character || '').trim();
+    return normalizeName(title);
+}
+
+function findReconcileMatch(tier, candidate, mem) {
+    if (!isPlainObj(mem) || !isPlainObj(mem.tiers)) return null;
+    const list = mem.tiers[tier];
+    if (!Array.isArray(list)) return null;
+    const key = entryMatchKey(tier, candidate);
+    if (!key) return null;
+    // Prefer an exact same-key active entry.
+    let best = null;
+    let bestSim = 0;
+    for (const entry of list) {
+        if (!isPlainObj(entry)) continue;
+        const eKey = entryMatchKey(tier, entry);
+        if (!eKey) continue;
+        if (eKey === key) {
+            // Exact key match: exact same entry is a dedup; different content is a change candidate.
+            return entry;
+        }
+        const sim = jaccardSim(`${entry.title || entry.name || entry.character || ''} ${getEntryText(tier, entry) || ''}`,
+            `${candidate.title || candidate.name || candidate.character || ''} ${candidate.content || candidate.secret || ''}`);
+        if (sim > bestSim) { bestSim = sim; best = entry; }
+    }
+    // Near-duplicate threshold for merge consideration.
+    if (best && bestSim >= 0.72) return best;
+    return null;
+}
+
+function statementTypeScore(statementType) {
+    const t = String(statementType || '').toLowerCase();
+    if (t === 'narration') return 0.9;
+    if (t === 'directly_told' || t === 'told') return 0.75;
+    if (t === 'dialogue') return 0.6;
+    if (t === 'overheard') return 0.5;
+    if (t === 'discovered' || t === 'independently_discovered') return 0.65;
+    if (t === 'secondhand') return 0.35;
+    if (t === 'suspected') return 0.2;
+    if (t === 'speculation') return 0.25;
+    if (t === 'deception' || t === 'belief' || t === 'rumour' || t === 'rumor') return 0.1;
+    return 0.5;
+}
+
+function speakerReliabilityScore(reliable) {
+    if (reliable === true) return 1.0;
+    if (reliable === false) return 0.2;
+    return 0.6; // unknown
+}
+
+function computeEvidenceConfidence(evidence) {
+    if (!isPlainObj(evidence)) return CONFIDENCE.LOW;
+    const st = statementTypeScore(evidence.statementType);
+    const rel = speakerReliabilityScore(evidence.speakerReliable);
+    const method = statementTypeScore(evidence.method);
+    // Direct, well-attributed narration is strongest; speculation/deception/rumour are weak.
+    let score = (st * 0.4) + (rel * 0.3) + (method * 0.3);
+    if (evidence.conflictsWithCanon) score *= 0.25;
+    if (evidence.conflictsWithExisting) score *= 0.7;
+    if (evidence.temporaryCondition) score *= 0.9; // temporary changes are treated cautiously
+    if (score >= 0.7) return CONFIDENCE.HIGH;
+    if (score >= 0.4) return CONFIDENCE.MEDIUM;
+    return CONFIDENCE.LOW;
+}
+
+function normalizeStatementType(v) {
+    const t = String(v || '').toLowerCase();
+    const map = {
+        narration: 'narration', narrative: 'narration',
+        told: 'directly_told', directly_told: 'directly_told',
+        dialogue: 'dialogue', spoken: 'dialogue',
+        overheard: 'overheard', heard: 'overheard',
+        discovered: 'discovered', independently_discovered: 'discovered',
+        secondhand: 'secondhand', indirect: 'secondhand',
+        suspected: 'suspected', suspicion: 'suspected',
+        speculation: 'speculation', speculation: 'speculation',
+        deception: 'deception', lie: 'deception', false: 'deception',
+        belief: 'belief', rumour: 'rumour', rumor: 'rumour',
+    };
+    return map[t] || t;
+}
+
+function buildEvidence(candidate, sourceMsgIdx, existing, mem) {
+    const ev = isPlainObj(candidate.evidence) ? candidate.evidence : {};
+    const statementType = normalizeStatementType(ev.statementType || candidate.statementType || 'narration');
+    const method = normalizeStatementType(ev.method || candidate.method || 'narration');
+    const conflictsWithCanon = Boolean(candidate.canonConflict);
+    const conflictsWithExisting = Boolean(existing && (
+        factValuesConflict(getEntryText(existing.tier || 'recaps', existing) || '', candidate.content || candidate.secret || '')
+        || factValuesConflict(String(existing.title || existing.name || existing.character || ''), String(candidate.title || candidate.name || candidate.character || ''))
+    ));
+    return {
+        sourceMsgIdx: typeof sourceMsgIdx === 'number' ? sourceMsgIdx : -1,
+        sourceText: String(candidate.content || candidate.secret || candidate.title || '').slice(0, 300),
+        statementType,
+        method,
+        speakerReliable: ev.speakerReliable !== undefined ? ev.speakerReliable : null,
+        temporaryCondition: Boolean(ev.temporaryCondition || candidate.temporaryCondition),
+        conflictsWithCanon,
+        conflictsWithExisting,
+    };
+}
+
+function classifyReconcileOperation(tier, existing, candidate, confidence, s) {
+    // Canon protection: never auto-reconcile pinned canon or protected entries.
+    if (existing && (existing.pinned || existing.manualEdited)) {
+        if (s.preserveManualEdits) return { op: RECONCILE_OPS.CREATE, reason: 'protected entry preserved; no duplicate created', confidence: CONFIDENCE.LOW, preserve: true };
+    }
+    if (tier === 'pinned') {
+        // New pinned canon may be created, but an existing pinned entry is never
+        // overwritten or duplicated by automatic reconciliation.
+        if (existing) return { op: RECONCILE_OPS.CREATE, reason: 'pinned canon is never overwritten by reconciliation', confidence: CONFIDENCE.LOW, preserve: true };
+        return { op: RECONCILE_OPS.CREATE, reason: 'new pinned canon entry', confidence: CONFIDENCE.HIGH };
+    }
+    if (!existing) {
+        return { op: RECONCILE_OPS.CREATE, reason: 'no existing entry; creating new memory', confidence };
+    }
+    const oldBody = getEntryText(tier, existing) || '';
+    const newBody = candidate.content || candidate.secret || '';
+    const sameKey = entryMatchKey(tier, existing) === entryMatchKey(tier, candidate);
+    const sim = jaccardSim(oldBody, newBody);
+    if (sim >= 0.90 && normalizeFactValue(oldBody) === normalizeFactValue(newBody)) {
+        return { op: RECONCILE_OPS.CREATE, reason: 'existing entry already equivalent; no change needed', confidence: CONFIDENCE.HIGH, dedup: true };
+    }
+    // Temporary vs permanent: temporary conditions update in place without superseding history.
+    const isTemporary = Boolean(candidate.evidence && candidate.evidence.temporaryCondition);
+    if (sameKey && tier === 'states') {
+        // Character state: update in place (current state), keep history via revisions.
+        return { op: RECONCILE_OPS.UPDATE, reason: 'character state updated in place', confidence };
+    }
+    if (sim >= 0.88) {
+        // Near-identical restatement: dedup, possibly refresh evidence.
+        return { op: RECONCILE_OPS.CREATE, reason: 'content near-identical to existing; deduplicated', confidence: CONFIDENCE.HIGH, dedup: true };
+    }
+    if (isTemporary) {
+        return { op: RECONCILE_OPS.UPDATE, reason: 'temporary condition updated in place', confidence };
+    }
+    if (factValuesConflict(oldBody, newBody)) {
+        // Direct contradiction of an established fact.
+        if (confidence === CONFIDENCE.HIGH) {
+            return { op: RECONCILE_OPS.SUPERSEDE, reason: 'reliable evidence supersedes outdated claim; history retained', confidence };
+        }
+        return { op: RECONCILE_OPS.CREATE, reason: 'conflicting evidence is ambiguous; preserving existing entry', confidence: CONFIDENCE.LOW, preserve: true };
+    }
+    // Complementary new detail: merge into existing.
+    return { op: RECONCILE_OPS.MERGE, reason: 'complementary information merged into existing entry', confidence };
+}
+
+function applyReconcileOperation(tier, mem, operation, existing, candidate, msgEndIdx, evidence) {
+    const s = getSettings();
+    const baseFields = {
+        msgIndex: msgEndIdx,
+        timestamp: Date.now(),
+        pinned: tier === 'pinned',
+        manualEdited: Boolean(candidate.manualEdited),
+    };
+    normalizeReconcileEntry(candidate);
+    if (operation.dedup) {
+        // Refresh evidence on the existing entry without changing content.
+        if (existing) {
+            existing.evidence = evidence;
+            existing.timestamp = Date.now();
+            pushRevision(existing, revisionRecord(RECONCILE_OPS.UPDATE, {}, { evidenceRefreshed: true }, msgEndIdx, evidence, 'Evidence refreshed; content unchanged', CONFIDENCE.LOW));
+        }
+        return { applied: 0, created: 0, skipped: 1, operation: 'dedup' };
+    }
+    if (operation.preserve) {
+        return { applied: 0, created: 0, skipped: 1, operation: 'preserved' };
+    }
+    const op = operation.op;
+
+    if (op === RECONCILE_OPS.CREATE) {
+        // Never create a duplicate when a protected (pinned or manually edited)
+        // entry with the same key already exists; preserve it instead.
+        const s = getSettings();
+        if (existing && (existing.pinned || existing.manualEdited) && s.preserveManualEdits !== false) {
+            pushRevision(existing, revisionRecord(RECONCILE_OPS.UPDATE, deepClone(existing), existing, msgEndIdx, evidence, 'Protected entry preserved; duplicate creation skipped', CONFIDENCE.LOW));
+            return { applied: 0, created: 0, skipped: 1, operation: 'preserved' };
+        }
+        const entry = {
+            id: candidate.id || uid(`${tier.slice(0, 3)}`),
+            status: ENTRY_STATUS.ACTIVE,
+            ...baseFields,
+            ...(tier === 'recaps' ? { title: candidate.title, content: candidate.content, actors: candidate.meta?.actors || [], secondhand: candidate.meta?.secondhand || false, msgStart: msgEndIdx, msgEnd: msgEndIdx } : {}),
+            ...(tier === 'chapters' ? { chapterNum: Math.max(0, ...mem.tiers.chapters.map(c => Number(c.chapterNum) || 0)) + 1, title: candidate.title, content: candidate.content, tags: candidate.meta?.tags || [], msgStart: msgEndIdx, msgEnd: msgEndIdx } : {}),
+            ...(tier === 'wiki' ? { name: candidate.title, category: candidate.meta?.category || 'Lore', aliases: candidate.meta?.aliases || [], keywords: candidate.meta?.keywords || [candidate.title], content: candidate.content, knownBy: candidate.meta?.knownBy || [], secondhand: candidate.meta?.secondhand || false } : {}),
+            ...(tier === 'states' ? { character: candidate.meta?.character || candidate.title, location: candidate.meta?.location || '', mood: candidate.meta?.mood || '', status: candidate.meta?.status || '', inventory: candidate.meta?.inventory || '', relationships: candidate.meta?.relationships || '', goals: candidate.meta?.goals || '', content: candidate.content } : {}),
+            ...(tier === 'secrets' ? { title: candidate.title, secret: candidate.content, knownBy: candidate.meta?.knownBy || [], unknownTo: candidate.meta?.unknownTo || [], severity: candidate.meta?.severity || 'medium', keywords: candidate.meta?.keywords || [], suspectedBy: candidate.meta?.suspectedBy || [], falseBeliefs: candidate.meta?.falseBeliefs || [], hidingFrom: candidate.meta?.hidingFrom || [] } : {}),
+            ...(tier === 'pinned' ? { title: candidate.title, content: candidate.content, category: candidate.meta?.category || 'Canon', pinned: true } : {}),
+        };
+        if (candidate.knowledgeCategory) entry.knowledgeCategory = candidate.knowledgeCategory;
+        if (candidate.acquisitionMethod) entry.acquisitionMethod = candidate.acquisitionMethod;
+        entry.evidence = evidence;
+        pushRevision(entry, revisionRecord(RECONCILE_OPS.CREATE, {}, entry, msgEndIdx, evidence, operation.reason, operation.confidence));
+        mem.tiers[tier].push(entry);
+        return { applied: 1, created: 1, skipped: 0, operation: 'create', entryId: entry.id };
+    }
+
+    if (op === RECONCILE_OPS.UPDATE) {
+        const prev = deepClone(existing);
+        const updated = { ...existing, ...baseFields, evidence };
+        if (tier === 'wiki') { updated.name = candidate.title; updated.content = candidate.content; if (candidate.meta) { updated.category = candidate.meta.category || updated.category; updated.aliases = candidate.meta.aliases || updated.aliases; updated.keywords = candidate.meta.keywords || updated.keywords; } }
+        else if (tier === 'states') {
+            updated.character = candidate.meta?.character || candidate.title;
+            for (const k of STATE_FIELDS) { if (candidate.meta && candidate.meta[k] !== undefined) updated[k] = candidate.meta[k]; }
+            updated.content = candidate.content;
+        }
+        else if (tier === 'secrets') { updated.title = candidate.title; updated.secret = candidate.content; if (candidate.meta) { updated.knownBy = candidate.meta.knownBy || updated.knownBy; updated.unknownTo = candidate.meta.unknownTo || updated.unknownTo; updated.severity = candidate.meta.severity || updated.severity; updated.keywords = candidate.meta.keywords || updated.keywords; } }
+        else { updated.title = candidate.title; updated.content = candidate.content; }
+        pushRevision(updated, revisionRecord(RECONCILE_OPS.UPDATE, prev, updated, msgEndIdx, evidence, operation.reason, operation.confidence));
+        const idx = mem.tiers[tier].findIndex(e => e.id === existing.id);
+        if (idx >= 0) mem.tiers[tier][idx] = updated;
+        return { applied: 1, created: 0, skipped: 0, operation: 'update', entryId: existing.id };
+    }
+
+    if (op === RECONCILE_OPS.SUPERSEDE) {
+        // Retire the existing entry (history retained) and create a replacement.
+        const prev = deepClone(existing);
+        existing.status = ENTRY_STATUS.SUPERSEDED;
+        existing.supersededBy = candidate.id || uid(`${tier.slice(0, 3)}`);
+        existing.evidence = evidence;
+        pushRevision(existing, revisionRecord(RECONCILE_OPS.SUPERSEDE, prev, { status: ENTRY_STATUS.SUPERSEDED, supersededBy: existing.supersededBy }, msgEndIdx, evidence, operation.reason, operation.confidence));
+        const replacement = {
+            id: existing.supersededBy,
+            status: ENTRY_STATUS.ACTIVE,
+            supersedes: existing.id,
+            ...baseFields,
+            ...(tier === 'recaps' ? { title: candidate.title, content: candidate.content, actors: candidate.meta?.actors || [], secondhand: candidate.meta?.secondhand || false, msgStart: msgEndIdx, msgEnd: msgEndIdx } : {}),
+            ...(tier === 'chapters' ? { chapterNum: Math.max(0, ...mem.tiers.chapters.map(c => Number(c.chapterNum) || 0)) + 1, title: candidate.title, content: candidate.content, tags: candidate.meta?.tags || [], msgStart: msgEndIdx, msgEnd: msgEndIdx } : {}),
+            ...(tier === 'wiki' ? { name: candidate.title, category: candidate.meta?.category || 'Lore', aliases: candidate.meta?.aliases || [], keywords: candidate.meta?.keywords || [candidate.title], content: candidate.content, knownBy: candidate.meta?.knownBy || [], secondhand: candidate.meta?.secondhand || false } : {}),
+            ...(tier === 'states' ? { character: candidate.meta?.character || candidate.title, location: candidate.meta?.location || '', mood: candidate.meta?.mood || '', status: candidate.meta?.status || '', inventory: candidate.meta?.inventory || '', relationships: candidate.meta?.relationships || '', goals: candidate.meta?.goals || '', content: candidate.content } : {}),
+            ...(tier === 'secrets' ? { title: candidate.title, secret: candidate.content, knownBy: candidate.meta?.knownBy || [], unknownTo: candidate.meta?.unknownTo || [], severity: candidate.meta?.severity || 'medium', keywords: candidate.meta?.keywords || [], suspectedBy: candidate.meta?.suspectedBy || [], falseBeliefs: candidate.meta?.falseBeliefs || [], hidingFrom: candidate.meta?.hidingFrom || [] } : {}),
+            ...(tier === 'pinned' ? { title: candidate.title, content: candidate.content, category: candidate.meta?.category || 'Canon', pinned: true } : {}),
+        };
+        replacement.evidence = evidence;
+        pushRevision(replacement, revisionRecord(RECONCILE_OPS.CREATE, {}, replacement, msgEndIdx, evidence, 'Replacement created after supersession', operation.confidence));
+        mem.tiers[tier].push(replacement);
+        return { applied: 1, created: 1, skipped: 0, operation: 'supersede', entryId: replacement.id, supersededId: existing.id };
+    }
+
+    if (op === RECONCILE_OPS.MERGE) {
+        const prev = deepClone(existing);
+        const merged = { ...existing, ...baseFields, evidence };
+        // Combine details without losing existing information.
+        if (tier === 'wiki') {
+            merged.content = [existing.content, candidate.content].filter(Boolean).join(' \n').trim();
+            merged.aliases = [...new Set([...(merged.aliases || []), ...(candidate.meta?.aliases || [])])];
+            merged.keywords = [...new Set([...(merged.keywords || []), ...(candidate.meta?.keywords || [])])];
+            merged.knownBy = [...new Set([...(merged.knownBy || []), ...(candidate.meta?.knownBy || [])])];
+        } else if (tier === 'secrets') {
+            merged.secret = [existing.secret || existing.content, candidate.content].filter(Boolean).join(' \n').trim();
+            merged.knownBy = [...new Set([...(merged.knownBy || []), ...(candidate.meta?.knownBy || [])])];
+            merged.unknownTo = separateKnownUnknown(merged.knownBy, merged.unknownTo || []).unknownTo;
+            merged.suspectedBy = [...new Set([...(merged.suspectedBy || []), ...(candidate.meta?.suspectedBy || [])])];
+        } else if (tier === 'states') {
+            for (const k of STATE_FIELDS) { if (candidate.meta && candidate.meta[k]) merged[k] = candidate.meta[k]; }
+            merged.content = [existing.content, candidate.content].filter(Boolean).join(' \n').trim();
+        } else {
+            merged.content = [existing.content, candidate.content].filter(Boolean).join(' \n').trim();
+        }
+        pushRevision(merged, revisionRecord(RECONCILE_OPS.MERGE, prev, merged, msgEndIdx, evidence, operation.reason, operation.confidence));
+        const idx = mem.tiers[tier].findIndex(e => e.id === existing.id);
+        if (idx >= 0) mem.tiers[tier][idx] = merged;
+        return { applied: 1, created: 0, skipped: 0, operation: 'merge', entryId: existing.id };
+    }
+
+    if (op === RECONCILE_OPS.DISPROVE) {
+        const prev = deepClone(existing);
+        existing.status = ENTRY_STATUS.DISPROVEN;
+        existing.evidence = evidence;
+        pushRevision(existing, revisionRecord(RECONCILE_OPS.DISPROVE, prev, { status: ENTRY_STATUS.DISPROVEN }, msgEndIdx, evidence, operation.reason, operation.confidence));
+        return { applied: 1, created: 0, skipped: 0, operation: 'disprove', entryId: existing.id };
+    }
+
+    if (op === RECONCILE_OPS.ARCHIVE) {
+        const prev = deepClone(existing);
+        existing.status = ENTRY_STATUS.ARCHIVED;
+        existing.evidence = evidence;
+        pushRevision(existing, revisionRecord(RECONCILE_OPS.ARCHIVE, prev, { status: ENTRY_STATUS.ARCHIVED }, msgEndIdx, evidence, operation.reason, operation.confidence));
+        return { applied: 1, created: 0, skipped: 0, operation: 'archive', entryId: existing.id };
+    }
+
+    return { applied: 0, created: 0, skipped: 1, operation: 'unknown' };
+}
+
+function reconcileDiffItems(diffItems, msgEndIdx, presentChars, mem) {
+    if (!Array.isArray(diffItems)) return diffItems;
+    const s = getSettings();
+    if (s.autoReconcile === false) return diffItems;
+    const out = [];
+    for (const it of diffItems) {
+        if (!isPlainObj(it)) { out.push(it); continue; }
+        if (!it.checked || it.action === 'dedup' || it.action === 'canon-conflict') { out.push(it); continue; }
+        const tier = it.tier;
+        const candidate = {
+            id: it.id,
+            tier,
+            title: it.title,
+            content: it.content,
+            secret: it.content,
+            checked: true,
+            action: it.action,
+            existingId: it.existingId,
+            manualEdited: it.manualEdited,
+            forceOverride: it.forceOverride,
+            canonConflict: it.canonConflict,
+            canonConflicts: it.canonConflicts,
+            meta: it.meta || {},
+        };
+        candidate.evidence = buildEvidence(candidate, msgEndIdx, null, mem);
+        let existing = null;
+        if (it.existingId) {
+            existing = mem.tiers[tier] && mem.tiers[tier].find(e => e && e.id === it.existingId);
+        }
+        if (!existing) {
+            existing = findReconcileMatch(tier, candidate, mem);
+        }
+        const operation = classifyReconcileOperation(tier, existing, candidate, candidate.evidence.confidence || CONFIDENCE.MEDIUM, s);
+        candidate.existingId = existing ? existing.id : null;
+        candidate.operation = operation;
+        candidate.evidence.confidence = operation.confidence;
+        // Map the reconcile op to a display action for the diff-review modal.
+        if (operation.dedup || operation.preserve) { candidate.action = 'dedup'; candidate.checked = false; }
+        else if (operation.op === RECONCILE_OPS.CREATE) candidate.action = 'add';
+        else candidate.action = 'update';
+        out.push(candidate);
+    }
+    return out;
+}
+
+async function applyReconciledItems(items, msgEndIdx, label = 'Reconciliation Apply') {
+    const mem = getChatMemory();
+    const s = getSettings();
+    let applied = 0, created = 0, skipped = 0, deduped = 0;
+    let staticTouched = false;
+
+    const hasChanges = items.some(it => it && it.checked && it.operation && !it.operation.dedup && !it.operation.preserve);
+    if (hasChanges) createCheckpoint(label);
+
+    // Transaction safety: snapshot mutable state so a failed save can be rolled back and
+    // the batch is never marked reconciled until it is safely persisted.
+    const tiersSnapshot = deepClone(mem.tiers);
+    const statsSnapshot = deepClone(mem.stats);
+    const zones = s.injectionZone || {};
+    try {
+        for (const it of items) {
+        if (!isPlainObj(it) || !it.checked) {
+            if (it && it.operation && it.operation.dedup) deduped++;
+            else if (it) skipped++;
+            continue;
+        }
+        const tier = it.tier;
+        if (s.canonFactGuard !== false && ['recaps', 'states', 'secrets'].includes(tier)) {
+            const canonCheck = validateAgainstPinnedCanon(it, mem);
+            if (!canonCheck.ok && !it.forceOverride) {
+                it.canonConflict = true;
+                it.canonConflicts = canonCheck.conflicts || [];
+                it.action = 'canon-conflict';
+                skipped++;
+                continue;
+            }
+            if (it.forceOverride) it.canonConflict = false;
+        }
+        if (zones[tier] === 'static' || tier === 'chapters' || tier === 'pinned') staticTouched = true;
+
+        const result = applyReconcileOperation(tier, mem, it.operation || {}, it.existingId ? mem.tiers[tier]?.find(e => e.id === it.existingId) : null, it, msgEndIdx, it.evidence);
+        applied += result.applied;
+        created += result.created;
+        skipped += result.skipped;
+        deduped += Number(result.deduped) || 0;
+        if (result.operation === 'supersede' && result.supersededId) {
+            // nothing extra needed; both entries already written to tier array
+        }
+    }
+
+    mem.stats.done = (mem.stats.done || 0) + applied;
+    mem.stats.skip = (mem.stats.skip || 0) + skipped;
+    mem.stats.dedup = (mem.stats.dedup || 0) + deduped;
+    if (staticTouched && !s.cacheLockMode) invalidateCacheLock();
+
+    await saveChatMemory();
+    } catch (err) {
+        mem.tiers = tiersSnapshot;
+        mem.stats = statsSnapshot;
+        throw err;
+    }
+    buildInjectionPrompts();
+    updateStatusPill();
+    return { applied, created, skipped, deduped };
+}
+
+function getEntryRevisions(mem, tier, entryId) {
+    if (!isPlainObj(mem) || !isPlainObj(mem.tiers)) return [];
+    const list = mem.tiers[tier];
+    if (!Array.isArray(list)) return [];
+    const entry = list.find(e => e && e.id === entryId);
+    return entry ? (Array.isArray(entry.revisions) ? entry.revisions : []) : [];
+}
+
+function restoreEntryRevision(mem, tier, entryId, revisionIndex) {
+    if (!isPlainObj(mem) || !isPlainObj(mem.tiers)) return false;
+    const list = mem.tiers[tier];
+    if (!Array.isArray(list)) return false;
+    const entry = list.find(e => e && e.id === entryId);
+    if (!entry || !Array.isArray(entry.revisions)) return false;
+    const rev = entry.revisions[revisionIndex];
+    if (!rev || !isPlainObj(rev.previousValues)) return false;
+    const restored = { ...entry, ...rev.previousValues, id: entry.id };
+    // Re-normalize status so a restore from superseded/disproven becomes active again unless previousValues say otherwise.
+    if (typeof restored.status !== 'string') restored.status = ENTRY_STATUS.ACTIVE;
+    const idx = list.findIndex(e => e && e.id === entryId);
+    if (idx < 0) return false;
+    pushRevision(entry, revisionRecord(RECONCILE_OPS.UPDATE, deepClone(entry), restored, -1, {}, `Restored revision #${revisionIndex}`, CONFIDENCE.MEDIUM));
+    list[idx] = restored;
+    return true;
+}
+
+function getActiveEntries(mem, tier) {
+    if (!isPlainObj(mem) || !isPlainObj(mem.tiers)) return [];
+    const list = mem.tiers[tier];
+    if (!Array.isArray(list)) return [];
+    return list.filter(e => isPlainObj(e) && e.status === ENTRY_STATUS.ACTIVE);
+}
+
+function getArchivedOrInactiveEntries(mem, tier) {
+    if (!isPlainObj(mem) || !isPlainObj(mem.tiers)) return [];
+    const list = mem.tiers[tier];
+    if (!Array.isArray(list)) return [];
+    return list.filter(e => isPlainObj(e) && e.status !== ENTRY_STATUS.ACTIVE);
+}
+
+function countInactive(mem) {
+    if (!isPlainObj(mem) || !isPlainObj(mem.tiers)) return 0;
+    let n = 0;
+    for (const k of Object.keys(mem.tiers)) {
+        n += getArchivedOrInactiveEntries(mem, k).length;
+    }
+    return n;
+}
+
+// ============================================================================
+
+function budgetListToText(entries, formatFn, maxTok, { newestFirst = false } = {}) {
     if (!entries.length) return { text: '', used: 0, max: maxTok, trimmed: false, overflow: false };
     const lines = [];
     let used = 0;
@@ -3816,21 +4440,21 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
         return String(a?.content || a?.secret || '').localeCompare(String(b?.content || b?.secret || ''));
     });
     const chapList = stableStaticSort(
-        mem.tiers.chapters.filter(guardFn),
+        mem.tiers.chapters.filter(guardFn).filter(isCurrentEntry),
         c => `${String(c.chapterNum ?? 0).padStart(8, '0')}|${String(c.title || '')}`,
     );
     const pinList = stableStaticSort(
-        mem.tiers.pinned.filter(guardFn),
+        mem.tiers.pinned.filter(guardFn).filter(isCurrentEntry),
         p => `${String(p.category || '')}|${String(p.title || '')}`,
     );
-    const recapsList = [...mem.tiers.recaps].filter(guardFn).slice(-12);
-    const statesList = [...mem.tiers.states].filter(guardFn).sort((a, b) => {
+    const recapsList = [...mem.tiers.recaps].filter(guardFn).filter(isCurrentEntry).slice(-12);
+    const statesList = [...mem.tiers.states].filter(guardFn).filter(isCurrentEntry).sort((a, b) => {
         const aPres = presentLower.has(String(a.character || '').toLowerCase()) ? 1 : 0;
         const bPres = presentLower.has(String(b.character || '').toLowerCase()) ? 1 : 0;
         return bPres - aPres;
     });
 
-    const secretsList = stableStaticSort(mem.tiers.secrets.filter(guardFn).filter(sec => {
+    const secretsList = stableStaticSort(mem.tiers.secrets.filter(guardFn).filter(isCurrentEntry).filter(sec => {
         if (!s.filterSecretsByPresentChars) return true;
         if (!presentChars.length) return false; // no one detected present → reveal nothing (epistemic safety)
         const kb = (sec.knownBy || []).map(x => x.toLowerCase());
@@ -3854,7 +4478,7 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
     const knownSecretsList = secretsList.filter(sec => isSecretKnownToPresent(sec) && !isSecretHiddenFromPresent(sec));
     const hiddenSecretsList = secretsList.filter(sec => !isSecretKnownToPresent(sec) || isSecretHiddenFromPresent(sec));
 
-    const wikiList = stableStaticSort(mem.tiers.wiki.filter(guardFn).filter(w => {
+    const wikiList = stableStaticSort(mem.tiers.wiki.filter(guardFn).filter(isCurrentEntry).filter(w => {
         if (zones.wiki === 'static' || w.pinned || !s.filterWikiByRecentMention || !recentText) return true;
         const terms = [w.name, ...(w.aliases || []), ...(w.keywords || [])].filter(Boolean);
         return terms.some(t => textContainsTerm(recentText, t));
@@ -3877,7 +4501,7 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
     // Scans all secrets (not just presence-filtered ones) because a false belief is keyed to the
     // character holding it, not to the secret's knownBy/unknownTo lists.
     const falseBeliefParts = [];
-    for (const sec of mem.tiers.secrets.filter(guardFn)) {
+    for (const sec of mem.tiers.secrets.filter(guardFn).filter(isCurrentEntry)) {
         const fbs = Array.isArray(sec.falseBeliefs) ? sec.falseBeliefs.map(fb => {
             if (typeof fb === 'string') {
                 const colonIdx = fb.indexOf(':');
@@ -4204,6 +4828,7 @@ async function scanAndExtract({ manual = false } = {}) {
             }
             const { presentChars } = getRecentChatWindow(Number(s.lookbackWindowMsgs) || 10, endMsg);
             const diffItems = computeDiffItems(parsed.data, endMsg, presentChars);
+            const reconciledItems = s.autoReconcile !== false ? reconcileDiffItems(diffItems, endMsg, presentChars, mem) : diffItems;
 
             if (!s.autoApply && diffItems.length) {
                 openedReview = true;
@@ -4211,9 +4836,9 @@ async function scanAndExtract({ manual = false } = {}) {
                 runtime.queueCount = 0;
                 updateStatusPill();
                 const hasMoreBatches = bIdx < batches.length - 1;
-                openDiffReviewModal(diffItems, async (editedItems) => {
+                openDiffReviewModal(reconciledItems, async (editedItems) => {
                     if (epoch !== runtime.chatEpoch) return;
-                    await applyDiffItems(editedItems, endMsg, `Review #${startMsg + 1}-#${endMsg + 1}`);
+                    await applyReconciledItems(editedItems, endMsg, `Review #${startMsg + 1}-#${endMsg + 1}`);
                     if (skippedCount > 0) { mem.stats.skip = (mem.stats.skip || 0) + skippedCount; skippedCount = 0; }
                     mem.lastProcessedMsgIdx = hasMoreBatches ? endMsg : maxProcessable;
                     mem.lastProcessedMsgHash = computeChatTailHash(mem.lastProcessedMsgIdx);
@@ -4235,7 +4860,7 @@ async function scanAndExtract({ manual = false } = {}) {
                 return { ok: true, awaitingReview: true };
             }
 
-            const res = await applyDiffItems(diffItems, endMsg, `Batch #${startMsg + 1}-#${endMsg + 1}`);
+            const res = await applyReconciledItems(reconciledItems, endMsg, `Batch #${startMsg + 1}-#${endMsg + 1}`);
             if (epoch !== runtime.chatEpoch) {
                 stoppedMidway = true;
                 break;
@@ -4411,15 +5036,17 @@ async function clipMemory(clipText) {
         const activeChat = getActiveChat();
         const msgIdx = activeChat.length > 0 ? activeChat.length - 1 : -1;
         const { presentChars } = getRecentChatWindow(Number(s.lookbackWindowMsgs) || 10);
+        const mem = getChatMemory();
         const diffItems = computeDiffItems(parsed.data, msgIdx, presentChars);
+        const reconciledItems = s.autoReconcile !== false ? reconcileDiffItems(diffItems, msgIdx, presentChars, mem) : diffItems;
         if (!s.autoApply && diffItems.length) {
-            openDiffReviewModal(diffItems, async (edited) => {
+            openDiffReviewModal(reconciledItems, async (edited) => {
                 if (epoch !== runtime.chatEpoch) return;
-                await applyDiffItems(edited, msgIdx, 'Clip Review');
+                await applyReconciledItems(edited, msgIdx, 'Clip Review');
             });
             return 'Opened Diff Review for /nm-clip.';
         }
-        const res = await applyDiffItems(diffItems, msgIdx, 'Clip Apply');
+        const res = await applyReconciledItems(reconciledItems, msgIdx, 'Clip Apply');
         return `Clipped ${res.applied} entry/entries.`;
     } finally {
         runtime.busy = false;
@@ -5311,6 +5938,7 @@ function renderInspectorTabs() {
     }));
     const utilTabs = [
         { id: 'checkpoints', label: `Checkpoints (${mem.checkpoints?.length || 0})` },
+        { id: 'archived', label: `Archived / Inactive (${countInactive(mem)})` },
         { id: 'radar', label: 'Trigger Radar' },
         { id: 'conflicts', label: 'Conflicts' },
         { id: 'dedup', label: 'Dedup' },
@@ -5335,7 +5963,32 @@ function renderInspectorTierList() {
     let editorHtml = '';
     if (runtime.editingItem && runtime.editingItem.tier === tab) {
         const ed = runtime.editingItem;
-        editorHtml = `
+        if (ed._viewRevisions) {
+            const mem = getChatMemory();
+            const list = mem.tiers[tab] || [];
+            const entry = list.find(e => e && e.id === ed.id);
+            const revs = Array.isArray(entry && entry.revisions) ? entry.revisions : [];
+            const rows = revs.map((r, i) => `
+                <div class="nm-entry-card">
+                    <div class="nm-entry-head">
+                        <b>Revision #${i + 1}</b>
+                        <span class="nm-pill nm-pill-muted">${escapeHtml(r.op || '')}</span>
+                        ${r.confidence ? `<span class="nm-pill nm-pill-muted">${escapeHtml(String(r.confidence).toUpperCase())}</span>` : ''}
+                        <button type="button" class="menu_button" data-nm-restore-rev="${escapeHtml(ed.id)}" data-nm-tier="${escapeHtml(tab)}" data-nm-rev="${i}">Restore</button>
+                    </div>
+                    <div class="nm-hint">${new Date(r.timestamp || 0).toLocaleString()} • ${escapeHtml(r.reason || '')}</div>
+                    <div style="white-space:pre-wrap;font-size:12px;">${escapeHtml(JSON.stringify(r.newValues || {}, null, 2).slice(0, 600))}</div>
+                </div>`).join('');
+            editorHtml = `
+                <div class="nm-entry-card" style="border:1px solid var(--SmartThemeQuoteColor, #38bdf8);">
+                    <div class="nm-subhead">Revision History — ${escapeHtml(entry ? getEntryTitle(tab, entry) : 'Entry')}</div>
+                    ${revs.length ? rows : '<div class="nm-hint">No revision history for this entry.</div>'}
+                    <div class="nm-row-between" style="margin-top:8px;">
+                        <button type="button" id="nm-ed-cancel" class="menu_button">Back</button>
+                    </div>
+                </div>`;
+        } else {
+            editorHtml = `
             <div class="nm-entry-card" style="border:1px solid var(--SmartThemeQuoteColor, #38bdf8);">
                 <div class="nm-subhead">${ed.id ? 'Edit Entry' : 'New Entry'} (${escapeHtml(TIER_LABELS[tab])})</div>
                 <input id="nm-ed-title" type="text" class="text_pole" placeholder="Title / Name / Character" value="${escapeHtml(ed.title || '')}">
@@ -5356,6 +6009,7 @@ function renderInspectorTierList() {
                     <button type="button" id="nm-ed-save" class="menu_button nm-btn-save">Save Entry</button>
                 </div>
             </div>`;
+        }
     }
 
     const rowsHtml = filtered.map(item => `
@@ -5370,10 +6024,14 @@ function renderInspectorTierList() {
                 <div class="nm-entry-actions">
                     <button type="button" class="menu_button" data-nm-pin="${escapeHtml(item.id)}" title="Pin/Protect">${item.pinned ? 'Unpin' : 'Pin'}</button>
                     <button type="button" class="menu_button" data-nm-edit="${escapeHtml(item.id)}">Edit</button>
+                    ${item.revisions && item.revisions.length
+                        ? `<button type="button" class="menu_button" data-nm-revisions="${escapeHtml(item.id)}" data-nm-tier="${escapeHtml(tab)}">Revisions</button>`
+                        : ''}
                     <button type="button" class="menu_button" data-nm-del="${escapeHtml(item.id)}">Del</button>
                 </div>
             </div>
             <div style="white-space:pre-wrap;">${escapeHtml(getEntryText(tab, item))}</div>
+            ${item.status && item.status !== ENTRY_STATUS.ACTIVE ? `<div class="nm-hint">Status: ${escapeHtml(item.status)}</div>` : ''}
             ${item.category ? `<div class="nm-hint">Category: ${escapeHtml(item.category)}</div>` : ''}
             ${item.aliases?.length ? `<div class="nm-hint">Aliases: ${escapeHtml(item.aliases.join(', '))}</div>` : ''}
             ${item.keywords?.length ? `<div class="nm-hint">Keywords: ${escapeHtml(item.keywords.join(', '))}</div>` : ''}
@@ -5416,6 +6074,34 @@ function renderInspectorBody() {
                 <button type="button" id="nm-ins-new-cp" class="menu_button nm-btn-primary">+ Create Checkpoint</button>
             </div>
             <div class="nm-entry-list">${rows || '<div class="nm-hint">No checkpoints yet.</div>'}</div>`;
+        return;
+    }
+
+    if (tab === 'archived') {
+        const tierOrder = ['recaps', 'chapters', 'wiki', 'states', 'secrets', 'pinned'];
+        let html = '<div class="nm-toolbar nm-row-between"><span class="nm-hint">Superseded, disproven, and archived entries remain stored and recoverable.</span><button type="button" id="nm-ins-refresh-archived" class="menu_button">Refresh</button></div>';
+        let any = false;
+        for (const tierKey of tierOrder) {
+            const entries = getArchivedOrInactiveEntries(mem, tierKey);
+            if (!entries.length) continue;
+            any = true;
+            html += `<div class="nm-subhead">${escapeHtml(TIER_LABELS[tierKey] || tierKey)} (${entries.length})</div><div class="nm-entry-list">`;
+            for (const e of entries) {
+                const rev = Array.isArray(e.revisions) && e.revisions.length ? e.revisions[e.revisions.length - 1] : null;
+                html += [
+                    '<div class="nm-entry-card">',
+                    `<div class="nm-entry-head"><b>${escapeHtml(getEntryTitle(tierKey, e))}</b>`,
+                    `<span class="nm-pill ${e.status === 'disproven' ? 'nm-pill-conflict' : e.status === 'superseded' ? 'nm-pill-muted' : 'nm-pill-warn'}">${escapeHtml(e.status || 'inactive')}</span>`,
+                    `<button type="button" class="menu_button" data-nm-restore-archived="${escapeHtml(e.id)}" data-nm-tier="${escapeHtml(tierKey)}">Restore</button>`,
+                    '</div>',
+                    `<div class="nm-hint">${escapeHtml(getEntryText(tierKey, e) || '').slice(0, 220)}${rev ? ` • last op: ${escapeHtml(rev.op)}` : ''}</div>`,
+                    '</div>',
+                ].join('');
+            }
+            html += '</div>';
+        }
+        if (!any) html += '<div class="nm-hint">No archived, superseded, or disproven entries.</div>';
+        body.innerHTML = html;
         return;
     }
 
@@ -5733,6 +6419,32 @@ function bindDocumentDelegatedEvents() {
             return;
         }
 
+        const revisionsBtn = target.closest?.('[data-nm-revisions]');
+        if (revisionsBtn) {
+            const tier = revisionsBtn.dataset.nmTier;
+            const id = revisionsBtn.dataset.nmRevisions;
+            runtime.editingItem = { tier, id, _viewRevisions: true };
+            renderInspectorBody();
+            return;
+        }
+
+        const restoreRevBtn = target.closest?.('[data-nm-restore-rev]');
+        if (restoreRevBtn) {
+            const tier = restoreRevBtn.dataset.nmTier;
+            const id = restoreRevBtn.dataset.nmRestoreRev;
+            const revIdx = Number(restoreRevBtn.dataset.nmRev);
+            const mem = getChatMemory();
+            if (restoreEntryRevision(mem, tier, id, revIdx)) {
+                await saveChatMemory();
+                buildInjectionPrompts({ forceRefreshStatic: true });
+                renderInspectorBody();
+                showSuccessBanner('Revision restored.');
+            } else {
+                showErrorBanner('Could not restore that revision.');
+            }
+            return;
+        }
+
         const pinBtn = target.closest?.('[data-nm-pin]');
         if (pinBtn) {
             const tier = runtime.inspectorTab;
@@ -5774,6 +6486,29 @@ function bindDocumentDelegatedEvents() {
             renderInspectorTabs();
             renderInspectorBody();
             showSuccessBanner('Checkpoint restored.');
+            return;
+        }
+
+        const restoreArchivedBtn = target.closest?.('[data-nm-restore-archived]');
+        if (restoreArchivedBtn) {
+            const tier = restoreArchivedBtn.dataset.nmTier;
+            const id = restoreArchivedBtn.dataset.nmRestoreArchived;
+            const mem = getChatMemory();
+            const list = mem.tiers[tier];
+            if (Array.isArray(list)) {
+                const entry = list.find(e => e && e.id === id);
+                if (entry) {
+                    entry.status = ENTRY_STATUS.ACTIVE;
+                    delete entry.supersededBy;
+                    delete entry.supersedes;
+                    pushRevision(entry, revisionRecord(RECONCILE_OPS.UPDATE, {}, { status: ENTRY_STATUS.ACTIVE }, -1, {}, 'Restored from archived/inactive status', CONFIDENCE.MEDIUM));
+                    await saveChatMemory();
+                    buildInjectionPrompts({ forceRefreshStatic: true });
+                    renderInspectorTabs();
+                    renderInspectorBody();
+                    showSuccessBanner('Entry restored to active status.');
+                }
+            }
             return;
         }
 
@@ -8064,4 +8799,18 @@ export {
     callWkwApi,
     buildWkwInjectionText,
     EPISTEMIC_PREFIX,
+    reconcileDiffItems,
+    applyReconciledItems,
+    mergeWkwKnowledge,
+    findWkwFactMatch,
+    restoreEntryRevision,
+    getEntryRevisions,
+    getActiveEntries,
+    getArchivedOrInactiveEntries,
+    classifyReconcileOperation,
+    computeEvidenceConfidence,
+    saveChatMemory,
+    saveWkwChatData,
+    getDefaultChatMemory,
+    createCheckpoint,
 };
