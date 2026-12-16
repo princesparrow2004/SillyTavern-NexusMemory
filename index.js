@@ -105,7 +105,9 @@ const PRESET_TEMPLATES = {
             '{{SIDE_PROMPTS}}',
             'Existing Memory Summary:\n{{EXISTING_MEMORY}}',
             'Transcript:\n{{TRANSCRIPT}}',
-            'Return strict JSON with keys: recaps (array of {title,content,actors}), wiki (array of {name,category,aliases,keywords,content,knownBy}), states (array of {character,location,mood,status,inventory,relationships,goals,content}), secrets (array of {title,secret,knownBy,unknownTo,severity,keywords,suspectedBy,falseBeliefs,hidingFrom}), pinned (array of {title,content,category}). Keep every line terse.',
+            'Return strict JSON with keys: recaps (array of {title,content,actors}), wiki (array of {name,category,aliases,keywords,content,knownBy}), states (array of {character,location,mood,status,inventory,relationships,goals,content}), secrets (array of {title,secret,knownBy,unknownTo,severity,keywords,suspectedBy,falseBeliefs,hidingFrom}), pinned (array of {title,content,category}).',
+            'PINNED CANON: only durable, consequential facts that matter for future story continuity — major revelations or confirmed secrets, lasting character or relationship changes, important promises or irreversible decisions, established world rules and major historical facts.',
+            'Do NOT pin: routine actions, temporary events, minor advice/observations/conversations, one-off demonstrations, ordinary scene descriptions, or unconfirmed rumours and speculation. Keep every line terse.',
         ].join('\n\n'),
         merge: [
             'Merge these Rolling Recaps into ONE concise Chapter Archive JSON object.',
@@ -114,6 +116,8 @@ const PRESET_TEMPLATES = {
         ].join('\n\n'),
         clip: [
             'Extract compact canonical facts from this clip into JSON ({recaps, wiki, states, secrets, pinned}).',
+            'PINNED CANON: only durable, consequential facts that matter for future story continuity — major revelations or confirmed secrets, lasting character or relationship changes, important promises or irreversible decisions, established world rules and major historical facts.',
+            'Do NOT pin: routine actions, temporary events, minor advice/observations/conversations, one-off demonstrations, ordinary scene descriptions, or unconfirmed rumours and speculation.',
             'Characters: {{CHARACTERS}}\nClip:\n{{CLIP_TEXT}}',
         ].join('\n\n'),
     },
@@ -126,6 +130,8 @@ const PRESET_TEMPLATES = {
             'Existing Memory:\n{{EXISTING_MEMORY}}',
             'New Transcript:\n{{TRANSCRIPT}}',
             'Respond with valid JSON ONLY: {"recaps":[{"title":"","content":"","actors":[]}],"wiki":[{"name":"","category":"","aliases":[],"keywords":[],"content":"","knownBy":[]}],"states":[{"character":"","location":"","mood":"","status":"","inventory":"","relationships":"","goals":"","content":""}],"secrets":[{"title":"","secret":"","knownBy":[],"unknownTo":[],"severity":"medium","keywords":[],"suspectedBy":[],"falseBeliefs":[{"character":"","belief":""}],"hidingFrom":[]}],"pinned":[{"title":"","content":"","category":""}]}',
+            'PINNED CANON: only durable, consequential facts that matter for future story continuity — major revelations or confirmed secrets, lasting character or relationship changes, important promises or irreversible decisions, established world rules and major historical facts.',
+            'Do NOT pin: routine actions, temporary events, minor advice/observations/conversations, one-off demonstrations, ordinary scene descriptions, or unconfirmed rumours and speculation.',
         ].join('\n\n'),
         merge: [
             'Condense the following Rolling Recaps into a cohesive Chapter Archive entry preserving key plot turns, promises, and consequences.',
@@ -134,6 +140,8 @@ const PRESET_TEMPLATES = {
         ].join('\n\n'),
         clip: [
             'Parse the following manual memory clip into structured Nexus Memory JSON ({recaps, wiki, states, secrets, pinned}).',
+            'PINNED CANON: only durable, consequential facts that matter for future story continuity — major revelations or confirmed secrets, lasting character or relationship changes, important promises or irreversible decisions, established world rules and major historical facts.',
+            'Do NOT pin: routine actions, temporary events, minor advice/observations/conversations, one-off demonstrations, ordinary scene descriptions, or unconfirmed rumours and speculation.',
             'Characters: {{CHARACTERS}}\nClip:\n{{CLIP_TEXT}}',
         ].join('\n\n'),
     },
@@ -146,6 +154,8 @@ const PRESET_TEMPLATES = {
             'Existing Memory:\n{{EXISTING_MEMORY}}',
             'New Transcript:\n{{TRANSCRIPT}}',
             'Respond with valid JSON ONLY: {"recaps":[{"title":"","content":"","actors":[]}],"wiki":[{"name":"","category":"","aliases":[],"keywords":[],"content":"","knownBy":[]}],"states":[{"character":"","location":"","mood":"","status":"","inventory":"","relationships":"","goals":"","content":""}],"secrets":[{"title":"","secret":"","knownBy":[],"unknownTo":[],"severity":"high","keywords":[],"suspectedBy":[],"falseBeliefs":[{"character":"","belief":""}],"hidingFrom":[]}],"pinned":[{"title":"","content":"","category":""}]}',
+            'PINNED CANON: only durable, consequential facts that matter for future story continuity — major revelations or confirmed secrets, lasting character or relationship changes, important promises or irreversible decisions, established world rules and major historical facts.',
+            'Do NOT pin: routine actions, temporary events, minor advice/observations/conversations, one-off demonstrations, ordinary scene descriptions, or unconfirmed rumours and speculation.',
         ].join('\n\n'),
         merge: [
             'Synthesize these Rolling Recaps into a richly detailed Chapter Archive retaining exact numbers, item counts, injuries, debts, oaths, and timeline order.',
@@ -154,6 +164,8 @@ const PRESET_TEMPLATES = {
         ].join('\n\n'),
         clip: [
             'Extract detailed, exact-number structured memory JSON ({recaps, wiki, states, secrets, pinned}) from this clip.',
+            'PINNED CANON: only durable, consequential facts that matter for future story continuity — major revelations or confirmed secrets, lasting character or relationship changes, important promises or irreversible decisions, established world rules and major historical facts.',
+            'Do NOT pin: routine actions, temporary events, minor advice/observations/conversations, one-off demonstrations, ordinary scene descriptions, or unconfirmed rumours and speculation.',
             'Characters: {{CHARACTERS}}\nClip:\n{{CLIP_TEXT}}',
         ].join('\n\n'),
     },
@@ -4100,6 +4112,55 @@ function isGenuineStateProgression(candidate, confidence) {
     return true;
 }
 
+// Conservative, deterministic eligibility gate for newly created automatic Pinned Canon
+// entries. It does not rely on isolated keywords or character names. It combines existing
+// confidence and epistemic signals with structural/linguistic heuristics to keep ordinary
+// scene details out of Pinned Canon while preserving genuinely durable, consequential facts.
+//
+// Returns true when the candidate is eligible for automatic Pinned Canon creation.
+// Rejected callers are expected to route the candidate to a non-pinned tier (e.g. wiki)
+// rather than discard it.
+function isAutomaticPinnedEligible(candidate) {
+    // Manually created / manually pinned entries bypass the automatic gate entirely.
+    if (candidate?.manualEdited) return true;
+    const ev = isPlainObj(candidate?.evidence) ? candidate.evidence : {};
+    const confidence = String(ev.confidence || '').toLowerCase();
+    const statementType = normalizeStatementType(ev.statementType || candidate.statementType || 'narration');
+    const method = normalizeStatementType(ev.method || candidate.method || 'narration');
+    const speakerReliable = ev.speakerReliable;
+    const temporaryCondition = Boolean(ev.temporaryCondition || candidate.temporaryCondition);
+
+    // Hard rejections: unconfirmed, speculative, rumour-based, unreliable, or transient.
+    const weakEpistemic = ['speculation', 'rumour', 'rumor', 'deception', 'lie', 'belief', 'suspected', 'suspicion', 'secondhand', 'indirect'];
+    if (weakEpistemic.includes(statementType)) return false;
+    if (weakEpistemic.includes(method)) return false;
+    if (speakerReliable === false) return false;
+    if (temporaryCondition === true) return false;
+    // Pinned canon should be confirmed and consequential; low-confidence guesses never qualify.
+    if (confidence !== CONFIDENCE.HIGH && confidence !== CONFIDENCE.MEDIUM) return false;
+
+    const content = String(candidate.content || candidate.secret || candidate.title || '');
+    const title = String(candidate.title || '');
+    const body = (title + ' ' + content).trim();
+    const isBrief = body.length < 50;
+
+    // Momentary / one-off actions and demonstrations: transient, not durable story facts.
+    const momentaryAction = /\b(conjur\w*|cast\w*|lit\w*|drew\w*|ate\w*|drank\w*|slept\w*|sat\w*|stood\w*|walked\w*|ran\w*|jumped\w*|knocked\w*|opened\w*|closed\w*|threw\w*|caught\w*|gave\w*|took\w*|waved\w*|nodded\w*|smiled\w*|laughed\w*|sighed\w*|blinked\w*|stared\w*|glanced\w*|looked\w*|watched\w*|observed\w*|noticed\w*|performed\w*|demonstrat\w*|showed\w*|practiced\w*|trained\w*|exercis\w*|greeted\w*|bowed\w*|curtsied\w*|kissed\w*|hugged\w*|shook\w*|handed\w*|passed\w*|dropped\w*|picked\w*|lifted\w*|held\w*|wore\w*|put on\w*|removed\w*|entered\w*|left\w*|departed\w*|arrived\w*|appeared\w*|vanished\w*)\b/i.test(body);
+
+    // Minor advice, observation, or passing conversation.
+    const minorAdvice = /\b(advice|tip|suggestion|reminder|observation|remark|comment|mention|whispered|muttered)\b/i.test(body);
+
+    // Ordinary temporary scene activity (patrol, watch, guard duty, waiting).
+    const temporaryActivity = /\b(watch|patrol|guard|lookout|stood guard|kept watch)\b/i.test(body);
+
+    // Reject brief content that is a momentary action, minor advice/observation, or
+    // temporary scene activity. Important but short facts (e.g. "The king is dead.")
+    // do not match these patterns and remain eligible.
+    if (isBrief && (momentaryAction || minorAdvice || temporaryActivity)) return false;
+
+    return true;
+}
+
 function applyReconcileOperation(tier, mem, operation, existing, candidate, msgEndIdx, evidence) {
     const s = getSettings();
     const baseFields = {
@@ -4245,7 +4306,7 @@ function reconcileDiffItems(diffItems, msgEndIdx, presentChars, mem) {
     for (const it of diffItems) {
         if (!isPlainObj(it)) { out.push(it); continue; }
         if (!it.checked || it.action === 'dedup' || it.action === 'canon-conflict') { out.push(it); continue; }
-        const tier = it.tier;
+        let tier = it.tier;
         const candidate = {
             id: it.id,
             tier,
@@ -4272,6 +4333,20 @@ function reconcileDiffItems(diffItems, msgEndIdx, presentChars, mem) {
         }
         if (!existing) {
             existing = findReconcileMatch(tier, candidate, mem);
+        }
+        // Automatic pinned-eligibility gate: ordinary scene details must not be
+        // auto-promoted to Pinned Canon. Rejected candidates are routed to the wiki
+        // tier instead of being created as pinned entries. Existing pinned entries,
+        // manually created entries, and genuinely consequential confirmed facts are
+        // unaffected (existing pinned entries are handled by classifyReconcileOperation
+        // and manual entries bypass the gate via isAutomaticPinnedEligible).
+        if (tier === 'pinned' && !existing && !isAutomaticPinnedEligible(candidate)) {
+            tier = 'wiki';
+            it.tier = 'wiki';
+            candidate.tier = 'wiki';
+            candidate.meta = { ...candidate.meta, category: candidate.meta?.category || 'Lore' };
+            existing = null;
+            existing = findReconcileMatch('wiki', candidate, mem);
         }
         const operation = classifyReconcileOperation(tier, existing, candidate, candidate.evidence.confidence, s);
         candidate.existingId = existing ? existing.id : null;
