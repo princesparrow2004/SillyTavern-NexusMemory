@@ -19,11 +19,10 @@ const LS_BACKUP_KEY = 'nm_settings_backup';
 
 const WKW_MODULE_NAME = 'whoKnowsWhat';
 
-// Fixed 4-message lag for automatic WKW extraction. The newest four messages of
-// the current conversation are never eligible for automatic processing, so
-// messages that may still be regenerated, edited, or deleted are excluded.
-// Manual scans (runWkwFullChatScan) are intentionally unaffected.
-const WKW_AUTO_LAG = 4;
+// Debounce delay (ms) for automatic WKW extraction. The timer restarts on every
+// qualifying message event so extraction only starts after the conversation has
+// been quiet for the full interval. Manual scans are intentionally unaffected.
+const WKW_AUTO_DEBOUNCE_MS = 15000;
 
 let __nmBooted = false;
 let __nmActive = false;
@@ -1293,6 +1292,11 @@ function mergeWkwKnowledge(existing, knownBy, unknownTo, { knowledgeCategory, ac
 }
 
 async function runWkwExtraction({ manual = false } = {}) {
+    // A manual scan cancels any pending automatic debounce timer and runs immediately.
+    if (manual && wkwRuntime.scanTimer) {
+        clearTimeout(wkwRuntime.scanTimer);
+        wkwRuntime.scanTimer = null;
+    }
     if (wkwRuntime.busy) {
         if (manual) setWkwStatus('Scan already in progress.', false);
         return { ok: false, reason: 'busy' };
@@ -1313,9 +1317,7 @@ async function runWkwExtraction({ manual = false } = {}) {
         }
 
         const mem = getWkwChatData();
-        // Automatic extraction excludes the newest WKW_AUTO_LAG messages so
-        // recently added / still-volatile messages are never processed.
-        const maxProcessable = activeChat.length - 1 - WKW_AUTO_LAG;
+        const maxProcessable = activeChat.length - 1;
         if (maxProcessable <= mem.lastProcessedMsgIdx) {
             setWkwStatus('Idle');
             return { ok: true, processed: 0 };
@@ -7177,11 +7179,28 @@ function registerWkwEvents() {
     if (!evSource || !evTypes) return;
 
     const triggerAutoScan = async () => {
+        const s = getWkwSettings();
+        if (!s.autoExtractOnAi && !s.autoExtractOnUser) return;
         if (wkwRuntime.busy) {
             wkwRuntime.pendingScan = true;
             return;
         }
-        await runWkwExtraction({ manual: false });
+        // Debounce: cancel any existing timer so only one 15s countdown exists at a time.
+        if (wkwRuntime.scanTimer) {
+            clearTimeout(wkwRuntime.scanTimer);
+            wkwRuntime.scanTimer = null;
+        }
+        const epoch = wkwRuntime.chatEpoch;
+        wkwRuntime.scanTimer = setTimeout(async () => {
+            wkwRuntime.scanTimer = null;
+            // Abort if the chat changed while waiting for the debounce window.
+            if (epoch !== wkwRuntime.chatEpoch) return;
+            if (wkwRuntime.busy) {
+                wkwRuntime.pendingScan = true;
+                return;
+            }
+            await runWkwExtraction({ manual: false }).catch(err => setWkwStatus(`Auto scan error: ${err?.message || err}`, true));
+        }, WKW_AUTO_DEBOUNCE_MS);
     };
 
     wkwHandlers = [];
@@ -7202,16 +7221,19 @@ function registerWkwEvents() {
     }
     if (evTypes.MESSAGE_DELETED) {
         wkwHandlers.push([evTypes.MESSAGE_DELETED, async () => {
+            if (wkwRuntime.scanTimer) { clearTimeout(wkwRuntime.scanTimer); wkwRuntime.scanTimer = null; }
             try { await reconcileWkwOnMessageChange(); } catch (err) { setWkwStatus(`Delete reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
     if (evTypes.MESSAGE_SWIPED) {
         wkwHandlers.push([evTypes.MESSAGE_SWIPED, async (idx) => {
+            if (wkwRuntime.scanTimer) { clearTimeout(wkwRuntime.scanTimer); wkwRuntime.scanTimer = null; }
             try { await reconcileWkwOnSwipe(idx); } catch (err) { setWkwStatus(`Swipe reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
     if (evTypes.MESSAGE_UPDATED) {
         wkwHandlers.push([evTypes.MESSAGE_UPDATED, async () => {
+            if (wkwRuntime.scanTimer) { clearTimeout(wkwRuntime.scanTimer); wkwRuntime.scanTimer = null; }
             try { await reconcileWkwOnMessageChange(); } catch (err) { setWkwStatus(`Update reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
