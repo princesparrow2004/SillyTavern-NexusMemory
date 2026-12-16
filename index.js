@@ -19,6 +19,12 @@ const LS_BACKUP_KEY = 'nm_settings_backup';
 
 const WKW_MODULE_NAME = 'whoKnowsWhat';
 
+// Fixed 4-message lag for automatic WKW extraction. The newest four messages of
+// the current conversation are never eligible for automatic processing, so
+// messages that may still be regenerated, edited, or deleted are excluded.
+// Manual scans (runWkwFullChatScan) are intentionally unaffected.
+const WKW_AUTO_LAG = 4;
+
 let __nmBooted = false;
 let __nmActive = false;
 let __nmEventsRegistered = false;
@@ -1307,7 +1313,9 @@ async function runWkwExtraction({ manual = false } = {}) {
         }
 
         const mem = getWkwChatData();
-        const maxProcessable = activeChat.length - 1;
+        // Automatic extraction excludes the newest WKW_AUTO_LAG messages so
+        // recently added / still-volatile messages are never processed.
+        const maxProcessable = activeChat.length - 1 - WKW_AUTO_LAG;
         if (maxProcessable <= mem.lastProcessedMsgIdx) {
             setWkwStatus('Idle');
             return { ok: true, processed: 0 };
