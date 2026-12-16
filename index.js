@@ -195,6 +195,7 @@ const DEFAULT_SETTINGS = {
     debugLogging: false,
     canonFactGuard: true,
     strictCanonGrounding: true,
+    autoUpdatePinnedCanon: true,
     shortTermKeptMsgs: 8,
     extractionBatchSize: 6,
     chapterMergeThreshold: 5,
@@ -4018,9 +4019,21 @@ function buildEvidence(candidate, sourceMsgIdx, existing, mem) {
 }
 
 function classifyReconcileOperation(tier, existing, candidate, confidence, s) {
-    // Canon protection: never auto-reconcile pinned canon or protected entries.
-    if (existing && (existing.pinned || existing.manualEdited)) {
-        if (s.preserveManualEdits) return { op: RECONCILE_OPS.CREATE, reason: 'protected entry preserved; no duplicate created', confidence: CONFIDENCE.LOW, preserve: true };
+    // Manual-edit protection is absolute: a manually edited entry is never auto-overwritten,
+    // even by high-confidence state-progression evidence.
+    if (existing && existing.manualEdited && s.preserveManualEdits !== false) {
+        return { op: RECONCILE_OPS.CREATE, reason: 'manually edited entry preserved; no auto-overwrite', confidence: CONFIDENCE.LOW, preserve: true };
+    }
+    // Pinned canon protection: pinned entries are protected from speculation, weak evidence,
+    // rumours, and accidental changes. Genuine, high-confidence, explicitly confirmed
+    // state-progression evidence (e.g. a sorting ceremony assigning a Hall) may update a
+    // pinned entry in place, preserving its ID, pinned flag, metadata, aliases, categories
+    // and relationships.
+    if (existing && existing.pinned) {
+        if (s.autoUpdatePinnedCanon !== false && isGenuineStateProgression(candidate, confidence)) {
+            return { op: RECONCILE_OPS.UPDATE, reason: 'high-confidence explicit state progression updates pinned canon', confidence: CONFIDENCE.HIGH };
+        }
+        return { op: RECONCILE_OPS.CREATE, reason: 'pinned canon preserved against unconfirmed or weak evidence', confidence: CONFIDENCE.LOW, preserve: true };
     }
     if (tier === 'pinned') {
         // New pinned canon may be created, but an existing pinned entry is never
@@ -4060,6 +4073,21 @@ function classifyReconcileOperation(tier, existing, candidate, confidence, s) {
     }
     // Complementary new detail: merge into existing.
     return { op: RECONCILE_OPS.MERGE, reason: 'complementary information merged into existing entry', confidence };
+}
+
+// Returns true only when evidence clearly and explicitly establishes that the canon state
+// has progressed (direct narration or an explicitly confirmed/told statement from a reliable
+// source, high confidence, non-speculative, non-temporary). Rumour, speculation, deception,
+// belief, suspicion and secondhand/uncertain narration never qualify.
+function isGenuineStateProgression(candidate, confidence) {
+    if (confidence !== CONFIDENCE.HIGH) return false;
+    const ev = isPlainObj(candidate?.evidence) ? candidate.evidence : {};
+    const st = normalizeStatementType(ev.statementType || candidate.statementType || 'narration');
+    if (st !== 'narration' && st !== 'directly_told' && st !== 'told') return false;
+    if (['speculation', 'rumour', 'rumor', 'deception', 'lie', 'belief', 'suspected', 'suspicion', 'secondhand', 'indirect'].includes(st)) return false;
+    if (ev.speakerReliable === false) return false;
+    if (ev.temporaryCondition === true) return false;
+    return true;
 }
 
 function applyReconcileOperation(tier, mem, operation, existing, candidate, msgEndIdx, evidence) {
@@ -4221,9 +4249,13 @@ function reconcileDiffItems(diffItems, msgEndIdx, presentChars, mem) {
             forceOverride: it.forceOverride,
             canonConflict: it.canonConflict,
             canonConflicts: it.canonConflicts,
+            evidence: it.evidence,
             meta: it.meta || {},
         };
         candidate.evidence = buildEvidence(candidate, msgEndIdx, null, mem);
+        // Score the evidence once so high-confidence, explicitly confirmed progression can be
+        // distinguished from rumour, speculation and unreliable narration.
+        candidate.evidence.confidence = computeEvidenceConfidence(candidate.evidence);
         let existing = null;
         if (it.existingId) {
             existing = mem.tiers[tier] && mem.tiers[tier].find(e => e && e.id === it.existingId);
@@ -4231,7 +4263,7 @@ function reconcileDiffItems(diffItems, msgEndIdx, presentChars, mem) {
         if (!existing) {
             existing = findReconcileMatch(tier, candidate, mem);
         }
-        const operation = classifyReconcileOperation(tier, existing, candidate, candidate.evidence.confidence || CONFIDENCE.MEDIUM, s);
+        const operation = classifyReconcileOperation(tier, existing, candidate, candidate.evidence.confidence, s);
         candidate.existingId = existing ? existing.id : null;
         candidate.operation = operation;
         candidate.evidence.confidence = operation.confidence;
