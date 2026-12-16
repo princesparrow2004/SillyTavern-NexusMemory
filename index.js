@@ -8431,7 +8431,17 @@ function registerInlineAvatarEvents() {
         const scope = s.messageScope || 'both';
         if (!force && ((scope === 'ai' && expectedIsUser) || (scope === 'user' && !expectedIsUser))) return;
         const mesEl = findMessageElementByEventArg(arg);
-        if (mesEl) decorateMessageElement(mesEl, null, s, null, force);
+        if (force) {
+            // Refresh the scene context on forced updates (message edits/updates) so
+            // recent-message info (combinedRecent) is never stale. The matcher cache
+            // is intentionally left intact: unchanged matchers are served from cache
+            // and only recompiled when the scene/config signature actually changes.
+            icaRuntime.sceneCtxCache = null;
+            icaRuntime.sceneCtxKey = '';
+        }
+        const sceneCtx = getIcaSceneContextCached();
+        const compiled = getCompiledAvatarMatchersCached(s, sceneCtx);
+        if (mesEl) decorateMessageElement(mesEl, compiled, s, sceneCtx, force);
         else scheduleIcaReprocess({ force });
     };
     const onChatChanged = () => {
@@ -8810,6 +8820,10 @@ export {
     initInlineAvatars,
     enableInlineAvatars,
     disableInlineAvatars,
+    registerInlineAvatarEvents,
+    getIcaSceneContextCached,
+    getCompiledAvatarMatchersCached,
+    invalidateIcaMatcherCache,
     decorateMessageElement,
     reprocessAllRenderedMessages,
     unwrapIcaDecorations,
