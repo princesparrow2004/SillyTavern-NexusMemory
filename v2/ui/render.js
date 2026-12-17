@@ -182,17 +182,7 @@ function renderList(items, renderItem, emptyText = 'No entries.') {
 
 function entryTitle(entry) {
     if (!isPlainObject(entry)) return '';
-    return String(
-        entry.title
-        || entry.name
-        || entry.fact
-        || entry.statement
-        || entry.claim
-        || entry.summary
-        || entry.text
-        || entry.recordId
-        || '',
-    );
+    return recordTitle(entry) || String(entry.text || entry.fact || entry.statement || entry.claim || entry.recordId || '');
 }
 
 function entryText(entry) {
@@ -716,7 +706,7 @@ export function renderWkwList(records, state) {
     const slice = filtered.slice(0, limit);
     const cards = slice.map(record => {
         const wkw = isPlainObject(record.extensions?.wkw) ? record.extensions.wkw : {};
-        const fact = wkw.fact || record.claim || record.id;
+        const fact = recordTitle(record) || wkw.fact || record.claim || record.id;
         return `
             <div class="nmv2-card nmv2-type-knowledge_claim">
                 <div class="nmv2-row-between">
