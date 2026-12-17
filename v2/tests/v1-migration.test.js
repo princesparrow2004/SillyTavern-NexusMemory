@@ -533,3 +533,16 @@ test('legacy v1 backup envelopes normalize without losing original fields', () =
     assert.equal(wrapped.sourceBackup.backup.extraLegacyField.preserve, true);
     assert.equal(normalizeV1BackupSnapshot({ records: [], schemaVersion: 1 }), null);
 });
+
+test('normalized legacy snapshots remain stable when passed through the migration service', async () => {
+    const raw = { chatMetadata: { nexusMemory: { tiers: { wiki: [{ id: 'stable_wiki', name: 'Stable Gate', content: 'A gate.' }] } } } };
+    const snapshot = normalizeV1BackupSnapshot(raw);
+    const harness = await createMigrationHarness({ snapshot });
+    const preview = harness.migration.preview({ chatId: 'stable-chat', snapshot });
+    assert.equal(preview.ok, true);
+    assert.equal(preview.summary.sourceEntryCount, 1);
+    const result = await harness.migration.migrate({ chatId: 'stable-chat', snapshot, apply: false });
+    assert.equal(result.document.records.some(record => record.id === 'stable_wiki'), true);
+    assert.deepEqual(result.v1.sourceBackup, raw);
+    await harness.kernel.dispose();
+});
