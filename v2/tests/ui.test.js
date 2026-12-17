@@ -769,8 +769,8 @@ test('manual WKW extraction opens a range-selection dialog with arbitrary numeri
 
 test('memory entry titles are concise and meaningful instead of copying long entry text', () => {
     const statement = 'The northern kingdom declared war on the eastern empire.';
-    assert.equal(recordTitle({ type: 'fact', statement }), 'northern kingdom declared war eastern empire');
+    assert.equal(recordTitle({ type: 'fact', statement }), 'Northern Kingdom Declared War Eastern Empire');
     const longTitle = 'Qiu Meihua has known the protagonist since childhood and trusts them.';
-    assert.equal(recordTitle({ type: 'fact', title: longTitle, statement: longTitle }), 'Qiu Meihua known protagonist since childhood trusts');
+    assert.equal(recordTitle({ type: 'fact', title: longTitle, statement: longTitle }), 'Qiu Meihua Known Protagonist Since Childhood Trusts');
     assert.equal(recordTitle({ type: 'entity', name: 'Qiu Meihua', description: 'A long character description.' }), 'Qiu Meihua');
 });
