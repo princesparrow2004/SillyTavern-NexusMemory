@@ -69,6 +69,16 @@ export function createSillyTavernPlatformAdapter({ sillyTavern = globalThis.Sill
             return currentId === undefined || currentId === null ? '' : String(currentId);
         },
         getMessages: () => readContext().chat,
+        getActiveCharacterId: () => {
+            const context = readContext();
+            const character = context.characters?.[context.characterId];
+            if (!character?.avatar || character.avatar === 'none') return null;
+            if (context.groupId) {
+                const group = context.groups?.find(item => String(item.id) === String(context.groupId));
+                if (!group?.members?.some(member => String(member) === String(character.avatar))) return null;
+            }
+            return String(character.avatar);
+        },
         getCharacters: () => {
             const context = readContext();
             return activeCharacters(context).map(character => {
