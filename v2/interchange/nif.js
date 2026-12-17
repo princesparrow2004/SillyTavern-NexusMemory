@@ -665,7 +665,24 @@ export function importNif(input, options = {}) {
         incomingDocument.records = incomingDocument.records.map(record => {
             const scope = isPlainObject(record?.scope) ? record.scope : {};
             const kind = String(scope.kind || '').toLowerCase();
-            if (kind !== 'story' && kind !== 'chat') return record;
+            const scopeMetadata = isPlainObject(scope.metadata) ? scope.metadata : {};
+            const explicitlySharedGlobal = kind === 'global' && (scope.shared === true || scopeMetadata.shared === true);
+            if (explicitlySharedGlobal) {
+                return {
+                    ...record,
+                    scope: {
+                        ...scope,
+                        kind: 'global',
+                        id: null,
+                        label: scope.label || 'Global',
+                        shared: true,
+                        metadata: { ...scopeMetadata, owner: 'global', shared: true },
+                    },
+                };
+            }
+            // Imported chat/story records belong to the destination scenario. Records
+            // with missing, custom, or malformed scope are also assigned safely rather
+            // than becoming invisible in every story-scoped view.
             return {
                 ...record,
                 scope: {
@@ -673,7 +690,8 @@ export function importNif(input, options = {}) {
                     kind: 'story',
                     id: targetStoryId,
                     label: targetStoryId,
-                    metadata: { ...(isPlainObject(scope.metadata) ? scope.metadata : {}), owner: targetStoryId, shared: false },
+                    shared: false,
+                    metadata: { ...scopeMetadata, owner: targetStoryId, shared: false },
                 },
             };
         });
