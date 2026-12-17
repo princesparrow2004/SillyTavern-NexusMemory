@@ -39,7 +39,11 @@ Provide reliable, story-scoped, character-aware long-term memory for SillyTavern
    - Preserve unknown extension fields where safe; quarantine invalid records instead of silently accepting them.
 8. **ICA (In-Character Assistant / scene compatibility)**
    - Native compatibility layer and configurable settings.
-   - Character photos/avatars must display in the ICA interface, including supported imported package assets and existing SillyTavern character avatar sources.
+   - Character photos/avatars must display reliably inline beside matching character names.
+   - Support per-character default and alternate portrait slots, aliases/name matching, configurable display frequency/scope/size/shape, optional name highlighting and safe variant selection.
+   - Support individual image upload, PNG-card metadata/embedded-image extraction, and ZIP image packs with preview, duplicate detection, ambiguity handling and manual reassignment.
+   - Migrate V1 avatar settings and both portrait slots through a dedicated compatibility importer; never discard legacy asset references silently.
+   - Resolve imported assets, native SillyTavern avatar paths and approved local image sources through a documented priority chain.
    - Image failures must degrade gracefully to initials/placeholder and must not break ICA.
    - No assumption that a character image URL is publicly fetchable; use platform-supported local/avatar resolution and safe fallbacks.
 9. **Lorebook/world-info compatibility**
