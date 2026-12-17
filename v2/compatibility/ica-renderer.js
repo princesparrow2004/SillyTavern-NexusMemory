@@ -163,16 +163,22 @@ export class IcaInlineRenderer {
         }
         const nodes = textNodes(root, doc);
         let inserted = 0;
+        let textOffset = 0;
         for (const node of nodes) {
             const source = String(node.data || '');
-            const localMatches = display.filter(match => match.start >= 0 && match.end <= source.length
-                && source.slice(match.start, match.end).toLocaleLowerCase() === match.matchedText.toLocaleLowerCase());
+            const nodeStart = textOffset;
+            const nodeEnd = nodeStart + source.length;
+            textOffset = nodeEnd;
+            const localMatches = display.filter(match => match.start >= nodeStart && match.end <= nodeEnd
+                && source.slice(match.start - nodeStart, match.end - nodeStart).toLocaleLowerCase() === match.matchedText.toLocaleLowerCase());
             for (const match of localMatches.sort((a, b) => b.start - a.start)) {
+                const localStart = match.start - nodeStart;
+                const localEnd = match.end - nodeStart;
                 const asset = assetsByCharacter.get(match.characterId);
                 const url = this._assetUrl(asset);
                 if (!url || typeof node.splitText !== 'function') continue;
-                const afterStart = node.splitText(match.start);
-                afterStart.splitText(match.end - match.start);
+                const afterStart = node.splitText(localStart);
+                afterStart.splitText(localEnd - localStart);
                 const image = doc.createElement('img');
                 image.src = url;
                 image.alt = '';
