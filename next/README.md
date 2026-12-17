@@ -4,7 +4,7 @@ A clean-room successor to Nexus Memory V1/V2. This implementation is independent
 
 ## Status
 
-**Active implementation, not release-ready.** The development branch now has a root SillyTavern manifest and entry point that load the Next runtime, but it has not yet passed live-instance acceptance. Do not replace a working installation with this branch until the release gates pass.
+**Active implementation, not release-ready.** The development branch has a root SillyTavern manifest and entry point, and 149 automated tests pass. It has not yet passed clean-instance live SillyTavern acceptance. Do not replace a working installation with this branch until the release gates pass.
 
 ## Implemented modules
 
@@ -14,7 +14,7 @@ A clean-room successor to Nexus Memory V1/V2. This implementation is independent
 - Character-aware retrieval and extension-prompt injection without editing chat messages.
 - Evidence-gated character knowledge and scene presence.
 - Inline character photo rendering, V1 avatar migration, native/imported source priority, PNG card/ZIP/standalone image import.
-- Native World Info adapter with preview-first synchronization.
+- Native World Info adapter with preview-first, one-way memory-to-lorebook synchronization.
 - Memory dashboard, record inspection/edit/protection, settings, and checksummed memory package import/export.
 
 See ROADMAP.md for verified progress and remaining release blockers.
