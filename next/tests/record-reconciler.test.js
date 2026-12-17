@@ -88,7 +88,10 @@ test('entity auto-merge is opt-in and respects the configured similarity thresho
         title: 'Ari',
         metadata: { aliases: ['Ari Voss'] },
     });
-    const incoming = makeRecord('entity-2', 'entity', { kind: 'person' }, { title: 'Ari Voss' });
+    const incoming = makeRecord('entity-2', 'entity', { kind: 'person' }, {
+        title: 'Ari Voss',
+        sourceEvidence: [{ kind: 'observed_event', messageId: 'm2' }],
+    });
     const reconciler = new RecordReconciler();
     const disabled = reconciler.reconcile(makeDocument([existing]), [incoming]);
     assert.equal(disabled.document.records.length, 2);
