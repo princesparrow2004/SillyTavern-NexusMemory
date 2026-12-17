@@ -91,6 +91,8 @@ export function createSillyTavernPlatformAdapter({ sillyTavern = globalThis.Sill
                     id: String(character.avatar || character.name || ''),
                     name: String(character.name || ''),
                     avatar,
+                    avatarId: String(character.avatar || ''),
+                    nativeAvatarUrl: avatar,
                     aliases: character.aliases || character.data?.extensions?.nexusMemoryNext?.aliases || [],
                 };
             });
