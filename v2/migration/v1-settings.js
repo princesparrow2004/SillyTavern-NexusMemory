@@ -1,4 +1,5 @@
 import { deepClone, isPlainObject } from '../core/validation.js';
+import { normalizeIcaSettings } from '../compatibility/ica-settings.js';
 
 function clampInt(value, min, max, fallback) {
     const number = Number(value);
@@ -12,9 +13,10 @@ function clampNumber(value, min, max, fallback) {
     return Math.min(max, Math.max(min, number));
 }
 
-export function mapV1SettingsToV2Config(v1Settings = {}, v1WkwSettings = {}) {
+export function mapV1SettingsToV2Config(v1Settings = {}, v1WkwSettings = {}, v1IcaSettings = {}) {
     const settings = isPlainObject(v1Settings) ? v1Settings : {};
     const wkwSettings = isPlainObject(v1WkwSettings) ? v1WkwSettings : {};
+    const inlineAvatars = isPlainObject(v1IcaSettings) ? v1IcaSettings : {};
     const patch = {};
 
     if (typeof settings.enabled === 'boolean') patch.enabled = settings.enabled;
@@ -25,7 +27,9 @@ export function mapV1SettingsToV2Config(v1Settings = {}, v1WkwSettings = {}) {
     if (typeof settings.autoRunOnAi === 'boolean') integration.autoWkw = settings.autoRunOnAi;
     if (typeof settings.autoReconcile === 'boolean') integration.autoReconcile = settings.autoReconcile;
     if (typeof settings.lorebook?.enabled === 'boolean') integration.autoLorebook = settings.lorebook.enabled;
+    if (typeof inlineAvatars.enabled === 'boolean') integration.enableIca = inlineAvatars.enabled;
     if (Object.keys(integration).length) patch.integration = integration;
+    if (Object.keys(inlineAvatars).length) patch.ica = normalizeIcaSettings(inlineAvatars);
 
     const wkw = {};
     if (typeof settings.autoExtract === 'boolean') wkw.autoExtract = settings.autoExtract;
@@ -107,11 +111,12 @@ export async function applyV1SettingsToConfig({
     }
     const v1Settings = compatibility?.readV1Settings?.() || null;
     const v1WkwSettings = compatibility?.readV1WkwSettings?.() || null;
-    if (!v1Settings && !v1WkwSettings) return { applied: false, reason: 'no-v1-settings' };
+    const v1IcaSettings = compatibility?.readV1InlineAvatars?.() || null;
+    if (!v1Settings && !v1WkwSettings && !v1IcaSettings) return { applied: false, reason: 'no-v1-settings' };
     if (!force && config.get('compatibility.v1SettingsApplied') === true) {
         return { applied: false, reason: 'already-applied' };
     }
-    const patch = mapV1SettingsToV2Config(v1Settings || {}, v1WkwSettings || {});
+    const patch = mapV1SettingsToV2Config(v1Settings || {}, v1WkwSettings || {}, v1IcaSettings || {});
     patch.compatibility = {
         ...(isPlainObject(patch.compatibility) ? patch.compatibility : {}),
         v1SettingsApplied: true,
