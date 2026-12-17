@@ -1,28 +1,30 @@
 # Nexus Memory Next
 
-A clean-room successor to Nexus Memory V1/V2. This workspace is a new implementation, not a refactor or copy of either legacy codebase.
+A clean-room successor to Nexus Memory V1/V2. This implementation is independently designed; legacy code is reference-only.
 
 ## Status
-**Discovery and architecture phase.** No production implementation is considered complete until the acceptance gates in [ACCEPTANCE.md](./ACCEPTANCE.md) pass.
 
-## Source of truth
-- [PRODUCT_SPEC.md](./PRODUCT_SPEC.md) — feature promises and expected behaviour.
-- [ARCHITECTURE.md](./ARCHITECTURE.md) — boundaries, data flow and safety invariants.
-- [CONFIGURATION.md](./CONFIGURATION.md) — settings catalogue and configurability policy.
-- [AUDIT.md](./AUDIT.md) — V1/V2 reference audit, evidence and unresolved questions.
-- [PLATFORM_COMPATIBILITY.md](./PLATFORM_COMPATIBILITY.md) — official SillyTavern API and storage constraints.
-- [DECISIONS.md](./DECISIONS.md) — architectural decisions and rationale.
-- [ROADMAP.md](./ROADMAP.md) — implementation sequence and completion state.
-- [ACCEPTANCE.md](./ACCEPTANCE.md) — release-blocking tests.
+**Active implementation, not release-ready.** The development branch now has a root SillyTavern manifest and entry point that load the Next runtime, but it has not yet passed live-instance acceptance. Do not replace a working installation with this branch until the release gates pass.
 
-## Clean-room rules
-1. Legacy code is read-only reference material. Do not copy, port, transplant, or mechanically adapt its implementation.
-2. Reimplement desired behaviour using independently designed modules and tests.
-3. Never mutate, replace, truncate, reorder, or save SillyTavern transcript messages. Nexus Memory is a read-only observer of chat content.
-4. All persistent writes are scoped to the active chat/story and use validated, versioned, recoverable memory storage.
-5. Defaults must be useful, but operational behaviour should be configurable wherever it is safe and meaningful.
-6. No platform, story, character, provider, model, or website names are hardcoded into core logic. Use adapters, registries and configuration.
-7. V1/V2 remain untouched on the base branch. Development occurs on `greenfield-next` until independently validated.
+## Implemented modules
 
-## Naming
-The user-facing extension name remains **Nexus Memory** unless changed deliberately. The internal workspace is called **Nexus Memory Next** to distinguish it during development.
+- Read-only Sillytavern transcript adapter and static transcript-write guard.
+- Scoped IndexedDB memory, snapshots, engine state, assets and durable jobs.
+- Incremental ingestion, configurable WKW extraction, provider abstraction, bounded context and timeouts.
+- Character-aware retrieval and extension-prompt injection without editing chat messages.
+- Evidence-gated character knowledge and scene presence.
+- Inline character photo rendering, V1 avatar migration, native/imported source priority, PNG card/ZIP/standalone image import.
+- Native World Info adapter with preview-first synchronization.
+- Memory dashboard, record inspection/edit/protection, settings, and checksummed memory package import/export.
+
+See ROADMAP.md for verified progress and remaining release blockers.
+
+## Safety invariants
+
+1. Nexus Memory only reads SillyTavern transcripts; it never mutates or saves chat messages.
+2. Story memory, ingestion state, jobs and assets are scoped separately from transcript files.
+3. Imported packages never import transcript messages or source ingestion/runtime state.
+4. Character knowledge and physical presence require explicit evidence.
+5. Destructive or cross-system writes require preview and confirmation.
+6. Operational limits and feature behaviour use validated settings rather than story/provider/site hardcoding.
+7. V1/V2 remain untouched on main; replacement work stays on greenfield-next until independently validated.
