@@ -118,8 +118,9 @@ export function completeAutomaticExtractionBatch(state, engine, completedMessage
     const completed = new Set((Array.isArray(completedMessageIds) ? completedMessageIds : []).map(String));
     if (!completed.size) return next;
     queue.pending = queue.pending.filter(item => !completed.has(item.id));
-    queue.messagesSinceRun = queue.pending.length;
-    queue.lastCompletedMessageId = [...completed].at(-1) || queue.lastCompletedMessageId;
+    queue.messagesSinceRun = Math.max(0, queue.messagesSinceRun - completed.size);
+    const completedIds = [...completed];
+    queue.lastCompletedMessageId = completedIds[completedIds.length - 1] || queue.lastCompletedMessageId;
     queue.lastRunAt = Number.isFinite(completedAt) ? completedAt : Date.now();
     return next;
 }
