@@ -174,7 +174,8 @@ export async function createNexusMemoryNext({
         maxImageBytes: settings.ica.maxImageBytes,
         resolveNativeAvatar: character => {
             const context = sillyTavern.getContext();
-            const id = character?.avatar;
+            if (character?.nativeAvatarUrl) return character.nativeAvatarUrl;
+            const id = character?.avatarId;
             if (!id || id === 'none') return '';
             return typeof context.getThumbnailUrl === 'function'
                 ? context.getThumbnailUrl('avatar', id)
