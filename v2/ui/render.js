@@ -34,17 +34,11 @@ export const VIEW_LABELS = Object.freeze({
 });
 
 export const NAV_ITEMS = Object.freeze([
-    { id: 'dashboard', label: 'Dashboard' },
-    { id: 'rolling_recaps', label: 'Rolling Recaps', view: true },
-    { id: 'chapter_archives', label: 'Chapter Archives', view: true },
-    { id: 'dynamic_wiki', label: 'Dynamic Wiki', view: true },
-    { id: 'character_states', label: 'Character States', view: true },
-    { id: 'secrets', label: 'Secrets', view: true },
-    { id: 'pinned_canon', label: 'Pinned Canon', view: true },
+    { id: 'dashboard', label: 'Overview' },
     { id: 'records', label: 'Records' },
     { id: 'wkw', label: 'WKW' },
+    { id: 'tools', label: 'ICA' },
     { id: 'settings', label: 'Settings' },
-    { id: 'tools', label: 'Tools' },
 ]);
 
 export const SETTINGS_SECTIONS = Object.freeze([
@@ -309,7 +303,7 @@ function renderSectionedEntries(sections, state, { emptyText = 'No entries.' } =
 
 export function renderNav(state) {
     return NAV_ITEMS.map(item => {
-        const active = state.nav === item.id || (item.view && state.nav === item.id);
+        const active = item.id === 'dashboard' ? (state.nav === 'dashboard' || Boolean(VIEW_LABELS[state.nav])) : state.nav === item.id;
         return `<button type="button" class="nmv2-nav-item${active ? ' active' : ''}" data-action="nav" data-nav="${escapeHtml(item.id)}" aria-current="${active ? 'page' : 'false'}">${escapeHtml(item.label)}</button>`;
     }).join('');
 }
