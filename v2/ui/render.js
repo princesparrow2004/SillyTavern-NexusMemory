@@ -324,45 +324,29 @@ export function renderStatus(status = {}) {
 
 export function renderDashboard(ctx) {
     const { doc, counts, viewCounts, status, migrationState, v1Summary } = ctx;
-    const typeCards = RECORD_TYPES.map(type => `<div class="nmv2-card nmv2-type-${escapeHtml(type)}"><div class="nmv2-hint">${escapeHtml(RECORD_TYPE_LABELS[type] || type)}</div><div class="nmv2-card-title">${counts.byType[type] || 0}</div></div>`).join('');
+    const typeCards = RECORD_TYPES.map(type => '<span class="nmv2-type-chip nmv2-type-' + escapeHtml(type) + '"><b>' + escapeHtml(RECORD_TYPE_LABELS[type] || type) + '</b><strong>' + (counts.byType[type] || 0) + '</strong></span>').join('');
     const viewCards = Object.entries(VIEW_LABELS).map(([viewName, label]) => `
         <div class="nmv2-card nmv2-card-clickable" data-action="nav" data-nav="${escapeHtml(viewName)}" role="button" tabindex="0">
             <div class="nmv2-card-title">${escapeHtml(label)}</div>
             <div class="nmv2-hint">${Number.isFinite(viewCounts[viewName]) ? `${viewCounts[viewName]} entries` : 'View available'}</div>
         </div>`).join('');
-    const actions = [
-        ['ingest-chat', 'Ingest Chat', 'primary'],
-        ['run-wkw', 'Run WKW Extraction', 'primary'],
-        ['generate-recap', 'Generate Recap', ''],
-        ['merge-recaps-chapter', 'Merge Recaps into Chapter', ''],
-        ['rebuild-indexes', 'Rebuild Indexes', ''],
-        ['maintenance', 'Run Maintenance', ''],
-        ['create-snapshot', 'Create Snapshot', ''],
-        ['validate-stored', 'Validate Stored Data', ''],
-        ['preview-prompt', 'Preview Prompt Context', ''],
-        ['sync-lorebook', 'Sync Lorebook', ''],
-        ['refresh-views', 'Refresh Views & Cache', ''],
-        ['export-nif', 'Export NIF', ''],
-        ['export-json', 'Export Canonical JSON', ''],
-        ['import-json', 'Import JSON / NIF', ''],
-        ['migration-preview', 'Preview v1 Migration', ''],
-        ['reset-chat', 'Reset Chat', 'danger'],
-    ].map(([action, label, variant]) => `<button type="button" class="nmv2-btn ${variant === 'primary' ? 'nmv2-btn-primary' : variant === 'danger' ? 'nmv2-btn-danger' : ''}" data-action="${escapeHtml(action)}">${escapeHtml(label)}</button>`).join('');
+    const actions = [['run-wkw', 'Run Extraction'], ['migration-preview', 'Migrate v1'], ['sync-lorebook', 'Sync Lorebook']].map(([action, label], index) => '<button type="button" class="nmv2-action-pill' + (index === 0 ? ' nmv2-action-primary' : '') + '" data-action="' + escapeHtml(action) + '">' + escapeHtml(label) + '</button>').join('');
     return `
         <div class="nmv2-section">
             <div class="nmv2-section-title"><span>Dashboard</span><span class="nmv2-hint">${escapeHtml(status.chatId || '')}</span></div>
-            <div class="nmv2-grid">
-                <div class="nmv2-card"><div class="nmv2-hint">Total records</div><div class="nmv2-card-title">${counts.total}</div></div>
-                <div class="nmv2-card"><div class="nmv2-hint">Active</div><div class="nmv2-card-title">${counts.active}</div></div>
-                <div class="nmv2-card nmv2-stat-protected"><div class="nmv2-hint">Protected / pinned</div><div class="nmv2-card-title">${counts.protected}</div></div>
-                <div class="nmv2-card nmv2-stat-conflict"><div class="nmv2-hint">Conflicts</div><div class="nmv2-card-title">${counts.conflicts}</div></div>
-                <div class="nmv2-card nmv2-stat-v1"><div class="nmv2-hint">v1 data</div><div class="nmv2-card-title">${v1Summary?.hasV1Data ? 'Present' : 'None'}</div></div>
-                <div class="nmv2-card"><div class="nmv2-hint">Migration</div><div class="nmv2-card-title">${escapeHtml(migrationState?.status || 'not started')}</div></div>
+            <div class="nmv2-kpi-grid">
+                <div class="nmv2-kpi"><span>Total records</span><strong>${counts.total}</strong></div>
+                <div class="nmv2-kpi"><span>Active</span><strong>${counts.active}</strong></div>
+                <div class="nmv2-kpi nmv2-kpi-protected"><span>Protected / pinned</span><strong>${counts.protected}</strong></div>
+                <div class="nmv2-kpi nmv2-kpi-conflict"><span>Conflicts</span><strong>${counts.conflicts}</strong></div>
+                <div class="nmv2-kpi"><span>v1 data</span><strong>${v1Summary?.hasV1Data ? 'Present' : 'None'}</strong></div>
+                <div class="nmv2-kpi"><span>Migration</span><strong>${escapeHtml(migrationState?.status || 'not started')}</strong></div>
             </div>
+            <div class="nmv2-quick-actions">${actions}</div>/div>
         </div>
         <div class="nmv2-section">
             <div class="nmv2-section-title"><span>Canonical records by type</span></div>
-            <div class="nmv2-grid">${typeCards}</div>
+            <div class="nmv2-type-strip">${typeCards}</div>
         </div>
         <div class="nmv2-section">
             <div class="nmv2-section-title"><span>Six memory views</span></div>
@@ -370,7 +354,7 @@ export function renderDashboard(ctx) {
         </div>
         <div class="nmv2-section">
             <div class="nmv2-section-title"><span>Actions</span></div>
-            <div class="nmv2-row">${actions}</div>
+            <div class="nmv2-quick-actions">${actions}</div>
         </div>
         <div class="nmv2-section">
             <div class="nmv2-section-title"><span>Current document</span></div>
