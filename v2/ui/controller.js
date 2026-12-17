@@ -692,6 +692,14 @@ export class UiController {
             viewCounts: this.state.nav === 'dashboard' ? this._computeViewCounts(doc, this._storyId()) : {},
             status: this._computeStatus(doc),
             config: this.config?.get?.() || {},
+            ai: (() => {
+                try {
+                    const service = this._requireService('extraction.ai');
+                    return { status: service.getStatus(), profiles: service.getConnectionProfiles() };
+                } catch {
+                    return { status: {}, profiles: [] };
+                }
+            })(),
             v1Summary: this._v1Summary,
             migrationState: this._migrationState(doc),
             snapshots: this._snapshots,
@@ -1337,6 +1345,9 @@ export class UiController {
             case 'wkw-delete':
                 await this._handleWkwDelete(recordId);
                 return;
+            case 'test-ai-connection':
+                await this._handleTestAiConnection();
+                return;
             case 'settings-save':
                 await this._handleSettingsSave();
                 return;
@@ -1715,6 +1726,15 @@ export class UiController {
         this._renderChrome();
         this._renderMain();
         this._showSuccess('WKW entry deleted.');
+    }
+
+    async _handleTestAiConnection() {
+        const ai = this._requireService('extraction.ai');
+        const result = await ai.testConnection();
+        const model = result.model ? ` (model: ${result.model})` : '';
+        this._lastAction = `AI connection verified: ${result.profile}`;
+        this._showSuccess(`AI connection successful using "${result.profile}"${model}.`);
+        this._renderMain();
     }
 
     async _handleSettingsSave() {
