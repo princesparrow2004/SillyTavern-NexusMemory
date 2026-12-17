@@ -10,6 +10,7 @@ A clean-room successor to Nexus Memory V1/V2. This workspace is a new implementa
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — boundaries, data flow and safety invariants.
 - [CONFIGURATION.md](./CONFIGURATION.md) — settings catalogue and configurability policy.
 - [AUDIT.md](./AUDIT.md) — V1/V2 reference audit, evidence and unresolved questions.
+- [PLATFORM_COMPATIBILITY.md](./PLATFORM_COMPATIBILITY.md) — official SillyTavern API and storage constraints.
 - [DECISIONS.md](./DECISIONS.md) — architectural decisions and rationale.
 - [ROADMAP.md](./ROADMAP.md) — implementation sequence and completion state.
 - [ACCEPTANCE.md](./ACCEPTANCE.md) — release-blocking tests.
