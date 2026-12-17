@@ -304,6 +304,19 @@ test('UI service mounts the v2 template, renders dashboard/navigation and cleans
     }
 });
 
+test('UI startup without an active chat never reads a synthetic default canonical key', async () => {
+    const harness = await createUiHarness({ chatId: null });
+    const { controller } = harness;
+    try {
+        assert.equal(controller._currentChatId(), '');
+        await controller.refresh({ reloadDoc: true });
+        assert.equal(controller._doc?.metadata?.chatId, '');
+        assert.equal(controller._currentChatId(), '');
+    } finally {
+        await harness.app.shutdown();
+    }
+});
+
 test('all six memory views render and view search/filter updates incrementally', async () => {
     const harness = await createUiHarness({ seedDocs: { 'chat-1': makeFixtureDoc('chat-1') } });
     const { app, controller } = harness;
