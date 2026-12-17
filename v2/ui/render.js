@@ -342,7 +342,7 @@ export function renderDashboard(ctx) {
                 <div class="nmv2-kpi"><span>v1 data</span><strong>${v1Summary?.hasV1Data ? 'Present' : 'None'}</strong></div>
                 <div class="nmv2-kpi"><span>Migration</span><strong>${escapeHtml(migrationState?.status || 'not started')}</strong></div>
             </div>
-            <div class="nmv2-quick-actions">${actions}</div>/div>
+            <div class="nmv2-quick-actions">${actions}</div>
         </div>
         <div class="nmv2-section">
             <div class="nmv2-section-title"><span>Canonical records by type</span></div>
@@ -351,10 +351,6 @@ export function renderDashboard(ctx) {
         <div class="nmv2-section">
             <div class="nmv2-section-title"><span>Six memory views</span></div>
             <div class="nmv2-grid">${viewCards}</div>
-        </div>
-        <div class="nmv2-section">
-            <div class="nmv2-section-title"><span>Actions</span></div>
-            <div class="nmv2-quick-actions">${actions}</div>
         </div>
         <div class="nmv2-section">
             <div class="nmv2-section-title"><span>Current document</span></div>
