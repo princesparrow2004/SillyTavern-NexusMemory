@@ -980,9 +980,9 @@ export class UiController {
         } else {
             this._v1Summary = null;
         }
-        if (store?.indexedDB && typeof store.indexedDB.listAssets === 'function') {
+        if (store?.indexedDB && (typeof store.indexedDB.listAssetMetadata === 'function' || typeof store.indexedDB.listAssets === 'function')) {
             try {
-                const assets = await store.indexedDB.listAssets(chatId);
+                const assets = await (typeof store.indexedDB.listAssetMetadata === 'function' ? store.indexedDB.listAssetMetadata(chatId) : store.indexedDB.listAssets(chatId));
                 this._icaAssets = assets.filter(asset => asset?.kind === 'ica-image').map(asset => ({
                     assetId: asset.assetId, label: asset.label, category: asset.category,
                     assetType: asset.assetType, characterName: asset.characterName,
@@ -2240,7 +2240,7 @@ export class UiController {
             }
             const mode = this.root.querySelector('[data-modal-field="import-mode"]')?.value || 'merge';
             const conflictPolicy = this.root.querySelector('[data-modal-field="import-conflict-policy"]')?.value || 'preserve';
-            const existingAssets = await indexedDB.listAssets(chatId);
+            const existingAssets = await (typeof indexedDB.listAssetMetadata === 'function' ? indexedDB.listAssetMetadata(chatId) : indexedDB.listAssets(chatId));
             const existingKeys = new Set(existingAssets.map(asset => asset.key));
             const packageText = JSON.stringify(pending.package.packageManifest);
             const encoder = new TextEncoder();
