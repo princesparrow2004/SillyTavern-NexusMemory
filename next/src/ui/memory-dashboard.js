@@ -32,6 +32,7 @@ export class MemoryDashboard {
         this.getSettings = getSettings;
         this.onStatus = onStatus;
         this.listeners = [];
+        this.renderListeners = [];
         this.currentDocument = null;
         this.filter = '';
         this.typeFilter = 'all';
@@ -126,6 +127,9 @@ export class MemoryDashboard {
             ? this.currentDocument.metadata.conflicts.length : 0;
         this.healthElement.textContent = records.length + ' records · ' + active + ' active · ' + pinned
             + ' pinned · ' + conflicts + ' conflicts';
+        for (const remove of this.renderListeners.splice(0)) {
+            try { remove(); } catch { /* detach old record actions */ }
+        }
         const visible = this._visibleRecords();
         const pageSize = Math.max(5, Math.min(200, Number(this.getSettings().ui?.pageSize) || 50));
         const pageCount = Math.max(1, Math.ceil(visible.length / pageSize));
@@ -194,10 +198,10 @@ export class MemoryDashboard {
         edit.addEventListener('click', onEdit);
         pin.addEventListener('click', onPin);
         archive.addEventListener('click', onArchive);
-        this.listeners.push(() => inspect.removeEventListener('click', onInspect));
-        this.listeners.push(() => edit.removeEventListener('click', onEdit));
-        this.listeners.push(() => pin.removeEventListener('click', onPin));
-        this.listeners.push(() => archive.removeEventListener('click', onArchive));
+        this.renderListeners.push(() => inspect.removeEventListener('click', onInspect));
+        this.renderListeners.push(() => edit.removeEventListener('click', onEdit));
+        this.renderListeners.push(() => pin.removeEventListener('click', onPin));
+        this.renderListeners.push(() => archive.removeEventListener('click', onArchive));
         actions.append(inspect, edit, pin, archive);
         card.append(heading, content, evidence, actions);
         return card;
@@ -228,8 +232,8 @@ export class MemoryDashboard {
         const onCancel = () => editor.remove();
         save.addEventListener('click', onSave);
         cancel.addEventListener('click', onCancel);
-        this.listeners.push(() => save.removeEventListener('click', onSave));
-        this.listeners.push(() => cancel.removeEventListener('click', onCancel));
+        this.renderListeners.push(() => save.removeEventListener('click', onSave));
+        this.renderListeners.push(() => cancel.removeEventListener('click', onCancel));
         editor.append(title, content, save, cancel);
         card.appendChild(editor);
     }
@@ -248,6 +252,9 @@ export class MemoryDashboard {
     }
 
     unmount() {
+        for (const remove of this.renderListeners.splice(0)) {
+            try { remove(); } catch { /* cleanup */ }
+        }
         for (const remove of this.listeners.splice(0)) {
             try { remove(); } catch { /* cleanup */ }
         }
