@@ -18,7 +18,7 @@
 | Ingestion | Manual/automatic mode, trigger interval, debounce, message batch size, backlog cap, edit/delete handling |
 | Extraction | Engine toggles, record categories, provider/model selection, temperature where supported, output limits, timeout, retries |
 | Context | Recent-message window, maximum input tokens, summarization strategy, context redaction |
-| WKW / incremental knowledge | Enablement, trigger policy, batch size, bounded context, checkpoint interval, retry policy |
+| WKW / incremental knowledge | Enablement, trigger policy, batch size, bounded context, checkpoint interval, maximum tracked message revisions, retry policy |
 | Reconciliation | Auto-merge thresholds, duplicate detection, conflict policy, protected fields, confirmation requirements |
 | Character knowledge | Strictness, inference policy, disclosure handling, remote/physical presence rules |
 | Retrieval | Token budget, record budget, ranking weights, recency, confidence threshold, category filters, global-memory inclusion |
