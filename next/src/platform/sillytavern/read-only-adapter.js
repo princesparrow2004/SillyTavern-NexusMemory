@@ -98,10 +98,12 @@ export class ReadOnlySillyTavernAdapter {
             const explicitId = message?.message_id ?? message?.uuid ?? message?.id;
             let id;
             let identityQuality;
-            let timestamp = Number.isFinite(Number(message?.send_date))
-                ? Number(message.send_date)
-                : (typeof message?.send_date === 'string' && Number.isFinite(Date.parse(message.send_date))
-                    ? Date.parse(message.send_date) : null);
+            const rawTimestamp = message?.send_date;
+            let timestamp = rawTimestamp !== null && rawTimestamp !== undefined && rawTimestamp !== ''
+                && Number.isFinite(Number(rawTimestamp))
+                ? Number(rawTimestamp)
+                : (typeof rawTimestamp === 'string' && Number.isFinite(Date.parse(rawTimestamp))
+                    ? Date.parse(rawTimestamp) : null);
             if (explicitId !== null && explicitId !== undefined && String(explicitId).trim()) {
                 id = 'id:' + String(explicitId);
                 identityQuality = 'explicit';
