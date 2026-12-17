@@ -1916,12 +1916,14 @@ export class UiController {
         const total = Array.isArray(chat) ? chat.length : 0;
         if (!total) throw new NexusError('There are no chat messages available to extract.', { code: ErrorCodes.VALIDATION_ERROR });
         const body = `
-            <div class="nmv2-hint">Choose which part of this conversation to extract. Enter any positive message count; there are no preset-only limits.</div>
+            <div class="nmv2-hint">Choose the memory categories to extract. Select one, several, or all three.</div>
+            <label class="nmv2-field"><span>Extraction mode</span><select class="nmv2-select" data-modal-field="manual-mode"><option value="all">All memory categories</option><option value="dynamic_wiki">Dynamic Wiki only</option><option value="character_states">Character States only</option><option value="wkw">WKW only</option><option value="custom">Custom combination</option></select></label>
+            <div class="nmv2-section"><label class="nmv2-check"><input type="checkbox" value="dynamic_wiki" data-modal-category checked><span>Dynamic Wiki</span></label><label class="nmv2-check"><input type="checkbox" value="character_states" data-modal-category checked><span>Character States</span></label><label class="nmv2-check"><input type="checkbox" value="wkw" data-modal-category checked><span>WKW</span></label></div>
             <label class="nmv2-field"><span>Message range</span><select class="nmv2-select" data-modal-field="manual-range"><option value="last">Last N messages</option><option value="first">First N messages</option></select></label>
             <label class="nmv2-field"><span>Number of messages (1–${total})</span><input class="nmv2-input" type="number" min="1" max="${total}" step="1" value="${total}" data-modal-field="manual-count" inputmode="numeric"></label>
             <div class="nmv2-hint">Available messages: ${total}. Manual extraction processes the selected range in bounded batches.</div>`;
         this._openModal({
-            title: 'Manual WKW extraction',
+            title: 'Manual Memory Extraction',
             body,
             actions: [{ label: 'Extract messages', action: 'run-manual-extraction', variant: 'primary' }, { label: 'Cancel', action: 'close' }],
         });
@@ -1940,27 +1942,30 @@ export class UiController {
         const count = Math.min(rawCount, total);
         const start = mode === 'first' ? 0 : total - count;
         const end = mode === 'first' ? count - 1 : total - 1;
+        const extractionMode = this.root.querySelector('[data-modal-field="manual-mode"]')?.value || 'all';
+        const categories = extractionMode === 'all' ? ['dynamic_wiki', 'character_states', 'wkw']
+            : extractionMode === 'custom'
+                ? [...(this.root.querySelectorAll('[data-modal-category]') || [])].filter(input => input.checked).map(input => input.value)
+                : [extractionMode];
+        if (!categories.length || categories.some(category => !['dynamic_wiki', 'character_states', 'wkw'].includes(category))) {
+            throw new NexusError('Select at least one valid memory category.', { code: ErrorCodes.VALIDATION_ERROR });
+        }
         const chatId = this._currentChatId();
         const jobs = this._requireService('jobs.service');
         this._closeModal();
-        const job = await jobs.enqueue('wkw.extract', {
-            chatId,
-            usePlatformChat: true,
-            storyId: chatId,
-            includeGlobal: false,
-            manual: true,
-            reprocessSelected: true,
+        const job = await jobs.enqueue('memory.manualExtract', {
+            chatId, usePlatformChat: true, storyId: chatId, includeGlobal: false, categories,
             messageRange: { start, end },
         }, {
-            dedupeKey: `ui:wkw-manual:${chatId}:${start}:${end}:${this.clock()}`,
-            orderingKey: `wkw:${chatId}`,
+            dedupeKey: `ui:manual-extract:${chatId}:${start}:${end}:${categories.slice().sort().join(',')}:${this.clock()}`,
+            orderingKey: `manual-extract:${chatId}`,
             scopeKey: chatId,
         });
-        this._lastAction = `Manual WKW extraction queued ${job.id} (${count} messages)`;
+        this._lastAction = `Manual memory extraction queued ${job.id} (${categories.join(', ')}; ${count} messages)`;
         await this._refreshAuxData();
         this._renderChrome();
         if (this.state.nav === 'dashboard' || this.state.nav === 'tools') this._renderMain();
-        this._showSuccess(`Manual extraction queued for ${count} message(s) (${job.id}).`);
+        this._showSuccess(`Manual extraction queued for ${categories.join(', ')} across ${count} message(s) (${job.id}).`);
         return job;
     }
 
