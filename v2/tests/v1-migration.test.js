@@ -13,7 +13,7 @@ import { createChatMemoryModule } from '../persistence/chat-memory.js';
 import { createCanonicalPersistenceModule } from '../persistence/canonical-store.js';
 import { createNifModule, validateNif } from '../interchange/nif.js';
 import { createV1CompatibilityModule } from '../compatibility/v1-bridge.js';
-import { createV1MigrationModule } from '../migration/v1-migration.js';
+import { createV1MigrationModule, normalizeV1BackupSnapshot } from '../migration/v1-migration.js';
 import { createFakeIndexedDBFactory } from './helpers/fake-indexeddb.js';
 
 const NOW = Date.UTC(2026, 0, 1, 0, 0, 0);
@@ -516,4 +516,20 @@ test('v1 migration NIF backup can be validated and imported into another chat', 
     assert.equal(imported.checkpoints.length, 1);
     assert.equal(imported.lorebook.targetName, '<Char> - Nexus Memory');
     await harness.kernel.dispose();
+});
+
+test('legacy v1 backup envelopes normalize without losing original fields', () => {
+    const legacy = { version: 1, chatId: 'legacy-chat', chatMetadata: { nexusMemory: { version: 1, tiers: { wiki: [{ id: 'old_wiki', name: 'Old Gate', content: 'An old gate.' }] }, checkpoints: [] }, whoKnowsWhat: { lastProcessedMsgIdx: 7, items: [{ id: 'old_wkw', fact: 'Alice knows the code.', knownBy: ['Alice'] }] } }, extensionSettings: { nexusMemory: { enabled: true, customLegacySetting: 'keep' }, whoKnowsWhat: { enablePromptInjection: true }, nexusMemoryInlineAvatars: { enabled: true, characters: { alice: { name: 'Alice' } } } }, extraLegacyField: { preserve: true } };
+    const snapshot = normalizeV1BackupSnapshot(legacy);
+    assert.equal(snapshot.chatId, 'legacy-chat');
+    assert.equal(snapshot.chatMemory.tiers.wiki[0].id, 'old_wiki');
+    assert.equal(snapshot.wkwData.items[0].id, 'old_wkw');
+    assert.equal(snapshot.settings.customLegacySetting, 'keep');
+    assert.equal(snapshot.wkwSettings.enablePromptInjection, true);
+    assert.equal(snapshot.inlineAvatars.characters.alice.name, 'Alice');
+    assert.deepEqual(snapshot.sourceBackup, legacy);
+    const wrapped = normalizeV1BackupSnapshot({ format: 'legacy-export', backup: legacy });
+    assert.equal(wrapped.chatMemory.tiers.wiki[0].id, 'old_wiki');
+    assert.equal(wrapped.sourceBackup.backup.extraLegacyField.preserve, true);
+    assert.equal(normalizeV1BackupSnapshot({ records: [], schemaVersion: 1 }), null);
 });
