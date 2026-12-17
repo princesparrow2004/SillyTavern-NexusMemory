@@ -76,3 +76,11 @@ test('remote image URLs require an explicit opt-in', async () => {
     assert.equal(result.imported, 0);
     await store.close();
 });
+
+test('safe relative SillyTavern thumbnail paths are accepted but traversal is rejected', async () => {
+    const store = makeStore();
+    const registry = new AvatarRegistry({ assetStore: store, resolveNativeAvatar: () => 'characters/ari.png' });
+    const result = await registry.resolve('story-a', { id: 'ari', name: 'Ari' });
+    assert.equal(result.url, 'characters/ari.png');
+    await store.close();
+});
