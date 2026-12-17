@@ -254,6 +254,21 @@ export class IndexedDBAdapter {
         });
     }
 
+    async listAssetMetadata(chatId) {
+        return this._tx(['assets'], 'readonly', async (_tx, assets) => {
+            let records;
+            if (typeof assets.index === 'function') {
+                records = await requestToPromise(assets.index('byChat').getAll(chatId));
+            } else {
+                records = (await requestToPromise(assets.getAll())).filter(item => item.chatId === chatId);
+            }
+            return records.map(record => {
+                const { data, ...metadata } = record;
+                return deepClone(metadata);
+            });
+        });
+    }
+
     async writeHybridState({ chatId, extensions = {}, summary = null, index = null, snapshot = null }) {
         return this._tx(['state', 'indexes', 'snapshots'], 'readwrite', async (_tx, state, indexes, snapshots) => {
             const now = isoNow(this.clock());
