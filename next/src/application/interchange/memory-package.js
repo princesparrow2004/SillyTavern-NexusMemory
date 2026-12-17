@@ -52,7 +52,7 @@ function validatePackage(pkg) {
         || !pkg.payload || typeof pkg.payload !== 'object' || Array.isArray(pkg.payload)) {
         throw new TypeError('Unsupported or malformed Nexus Memory package');
     }
-    const { checksum: supplied, ...unsigned } = pkg;
+    const { checksum: supplied, warnings: packageWarnings, ...unsigned } = pkg;
     if (typeof supplied !== 'string' || checksum(unsigned) !== supplied) {
         const error = new Error('Nexus Memory package checksum validation failed');
         error.code = 'PACKAGE_CHECKSUM_FAILURE';
