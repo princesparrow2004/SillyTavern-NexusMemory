@@ -80,7 +80,7 @@ test('character roster exposes only a detached minimal projection', () => {
         getCharacters: () => source,
     });
     const roster = adapter.getCharacterRoster();
-    assert.deepEqual(roster, [{ id: 'ari.png', name: 'Ari', avatar: 'ari.png', avatarId: '', nativeAvatarUrl: '' }]);
+    assert.deepEqual(roster, [{ id: 'ari.png', name: 'Ari', avatar: 'ari.png', avatarId: 'ari.png', nativeAvatarUrl: '' }]);
     assert.equal('secret' in roster[0], false);
 });
 
