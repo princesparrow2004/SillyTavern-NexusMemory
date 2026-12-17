@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { findIcaNameMatches, normalizeIcaSettings, resolveIcaCharacterSettings } from '../compatibility/ica-settings.js';
+
+test('ICA settings normalize legacy v1 frequency, source, size, aliases and default avatar fields', () => {
+    const settings = normalizeIcaSettings({
+        enabled: true,
+        displayFrequency: 'first',
+        messageScope: 'both',
+        variantMode: 'default',
+        avatarSize: 30,
+        characters: {
+            c1: { id: 'c1', name: 'Alice Smith', aliases: 'Ali, A. Smith', defaultAvatar: { url: '/alice.png' } },
+        },
+        uploadedAssets: { ignoredForV2Storage: true },
+    });
+    assert.equal(settings.enabled, true);
+    assert.equal(settings.displayFrequency, 'first');
+    assert.equal(settings.messageScope, 'both');
+    assert.equal(settings.avatarMode, 'default-only');
+    assert.equal(settings.avatarSize, 30);
+    assert.deepEqual(settings.characters.c1.aliases, ['Ali', 'A. Smith']);
+    assert.equal(settings.characters.c1.defaultAvatar.url, '/alice.png');
+    assert.equal(Object.hasOwn(settings, 'uploadedAssets'), false);
+});
+
+test('per-character settings override global defaults without mutating either object', () => {
+    const settings = normalizeIcaSettings({
+        displayFrequency: 'every',
+        avatarSize: 22,
+        characters: { c1: { id: 'c1', name: 'Alice', displayFrequency: 'first', avatarSize: 40, aliases: ['Ali'] } },
+    });
+    const resolved = resolveIcaCharacterSettings(settings, { id: 'c1', name: 'Alice' });
+    assert.equal(resolved.displayFrequency, 'first');
+    assert.equal(resolved.avatarSize, 40);
+    assert.equal(settings.displayFrequency, 'every');
+});
+
+test('ICA name matching supports selected name forms, aliases, exclusions and longest-match precedence', () => {
+    const settings = normalizeIcaSettings({
+        nameMatch: 'first-and-full',
+        characters: {
+            julian: { id: 'julian', name: 'Julian', recognitionMode: 'full' },
+            julianCross: { id: 'julianCross', name: 'Julian Cross', recognitionMode: 'full', aliases: ['Jules'], excludedNames: ['Jules'] },
+        },
+    });
+    const matches = findIcaNameMatches('Julian Cross met Julian. Then Jules arrived.', [
+        { id: 'julian', name: 'Julian' },
+        { id: 'julianCross', name: 'Julian Cross' },
+    ], settings);
+    assert.equal(matches.length, 2);
+    assert.equal(matches[0].characterId, 'julianCross');
+    assert.equal(matches[0].matchedText, 'Julian Cross');
+    assert.equal(matches[1].characterId, 'julian');
+});
+
+test('identical aliases shared by two characters are marked ambiguous', () => {
+    const settings = normalizeIcaSettings({
+        nameMatch: 'aliases-only',
+        characters: {
+            one: { id: 'one', name: 'One Person', aliases: ['Alex'] },
+            two: { id: 'two', name: 'Two Person', aliases: ['Alex'] },
+        },
+    });
+    const matches = findIcaNameMatches('Alex arrived.', [
+        { id: 'one', name: 'One Person' },
+        { id: 'two', name: 'Two Person' },
+    ], settings);
+    assert.equal(matches.length, 1);
+    assert.equal(matches[0].ambiguous, true);
+    assert.deepEqual(matches[0].candidateCharacterIds.sort(), ['one', 'two']);
+});
