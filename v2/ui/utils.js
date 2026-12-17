@@ -42,19 +42,26 @@ export function truncate(text, maxLength = 240) {
     return `${value.slice(0, maxLength)}…`;
 }
 
+function compactMemoryTitle(value) {
+    const source = String(value ?? '').replace(/\s+/g, ' ').trim();
+    if (!source) return '';
+    const sentence = source.split(/(?<=[.!?])\s+/)[0] || source;
+    const stop = new Set(['the', 'a', 'an', 'has', 'have', 'had', 'is', 'are', 'was', 'were', 'been', 'being', 'to', 'of', 'in', 'on', 'at', 'and', 'that', 'which', 'who', 'with', 'by', 'for', 'from', 'their', 'them', 'they', 'it', 'its', 'as', 'after', 'before']);
+    const words = sentence.replace(/[^\p{L}\p{N}'’-]+/gu, ' ').split(/\s+/).filter(word => word && !stop.has(word.toLocaleLowerCase()));
+    const compact = words.slice(0, 7).join(' ').replace(/[.!?;:,]+$/g, '');
+    const result = compact || sentence;
+    return result.length > 64 ? result.slice(0, 61).trimEnd() + '…' : result;
+}
+
 export function recordTitle(record) {
     if (!isPlainObject(record)) return '';
-    return String(
-        record.title
-        || record.name
-        || record.statement
-        || record.claim
-        || record.summary
-        || record.description
-        || record.extensions?.wkw?.fact
-        || record.id
-        || '',
-    );
+    if (typeof record.shortTitle === 'string' && record.shortTitle.trim()) return record.shortTitle.trim();
+    if (typeof record.name === 'string' && record.name.trim()) return record.name.trim();
+    const raw = String(record.title || record.statement || record.claim || record.summary || record.description || record.extensions?.wkw?.fact || record.id || '').trim();
+    if (!raw) return '';
+    const comparison = String(record.statement || record.claim || record.summary || record.description || record.extensions?.wkw?.fact || '').trim();
+    if (raw.length <= 64 && raw.toLocaleLowerCase() !== comparison.toLocaleLowerCase()) return raw;
+    return compactMemoryTitle(raw);
 }
 
 export function recordText(record) {
