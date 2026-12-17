@@ -982,10 +982,22 @@ export function renderIca(ctx) {
             <div class="nmv2-section-title"><span>Lorebook & ICA</span><span class="nmv2-row">${badge(icaSettings?.enabled ? 'ICA enabled' : 'ICA disabled', icaSettings?.enabled ? 'ok' : 'warn')}</span></div>
             <div class="nmv2-hint">Manage character-aware compatibility and lorebook synchronization without changing your existing v1 data.</div>
             <div class="nmv2-grid">
-                ${renderSettingField(config, { path: 'integration.enableIca', label: 'Enable v2 ICA compatibility', type: 'boolean' })}
+                ${renderSettingField(config, { path: 'ica.enabled', label: 'Enable inline character avatars', type: 'boolean' })}
+                ${renderSettingField(config, { path: 'ica.displayFrequency', label: 'Avatar frequency', type: 'select', options: ['every', 'first', 'once-per-message', 'every-nth'] })}
+                ${renderSettingField(config, { path: 'ica.everyNth', label: 'Every Nth mention', type: 'number', min: 2, max: 100 })}
+                ${renderSettingField(config, { path: 'ica.messageScope', label: 'Apply to messages', type: 'select', options: ['both', 'assistant', 'user'] })}
+                ${renderSettingField(config, { path: 'ica.avatarMode', label: 'Avatar image mode', type: 'select', options: ['default-only', 'mapped'] })}
+                ${renderSettingField(config, { path: 'ica.avatarSize', label: 'Avatar size (px)', type: 'number', min: 8, max: 256 })}
+                ${renderSettingField(config, { path: 'ica.avatarWidth', label: 'Avatar width (px)', type: 'number', min: 8, max: 512 })}
+                ${renderSettingField(config, { path: 'ica.avatarHeight', label: 'Avatar height (px)', type: 'number', min: 8, max: 512 })}
+                ${renderSettingField(config, { path: 'ica.avatarShape', label: 'Avatar shape', type: 'select', options: ['circle', 'rounded', 'square'] })}
+                ${renderSettingField(config, { path: 'ica.nameMatch', label: 'Recognize character names by', type: 'select', options: ['first', 'full', 'last', 'first-and-full', 'first-and-last', 'all', 'aliases-only'] })}
+                ${renderSettingField(config, { path: 'ica.caseSensitive', label: 'Case-sensitive name matching', type: 'boolean' })}
+                ${renderSettingField(config, { path: 'ica.exactWordMatch', label: 'Require exact word boundaries', type: 'boolean' })}
                 ${renderSettingField(config, { path: 'lorebook.enabled', label: 'Enable lorebook synchronization', type: 'boolean' })}
                 ${renderSettingField(config, { path: 'integration.autoLorebook', label: 'Automatically sync lorebook', type: 'boolean' })}
             </div>
+            <div class="nmv2-hint">Global defaults apply to every character. Per-character aliases, exclusions, recognition rules, frequency and image mappings are managed separately. Avatar placement is fixed immediately before the matched name.</div>
             <div class="nmv2-row">
                 <button type="button" class="nmv2-action-pill nmv2-action-primary" data-action="sync-lorebook">Sync Lorebook</button>
                 <button type="button" class="nmv2-action-pill" data-action="refresh-ica">Refresh ICA</button>
