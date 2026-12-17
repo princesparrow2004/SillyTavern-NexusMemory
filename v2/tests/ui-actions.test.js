@@ -338,11 +338,15 @@ test('UI async actions cover refresh, extraction jobs, snapshots, validation, pr
         assert.ok(jobs.listJobs({ type: 'ingestion.ingestChat' }).length > 0);
         await jobs.waitForIdle({ timeoutMs: 5000 });
         await controller._handleAction('run-wkw', findAction(controller, 'run-wkw'));
-        assert.equal(controller.state.modal.title, 'Manual WKW extraction');
+        assert.equal(controller.state.modal.title, 'Manual Memory Extraction');
+        assert.match(controller.state.modal.body, /value="dynamic_wiki"/);
+        assert.match(controller.state.modal.body, /value="character_states"/);
+        assert.match(controller.state.modal.body, /value="wkw"/);
+        controller.root.querySelector('[data-modal-field="manual-mode"]').value = 'all';
         controller.root.querySelector('[data-modal-field="manual-range"]').value = 'last';
         controller.root.querySelector('[data-modal-field="manual-count"]').value = '2';
         await controller._handleModalAction('run-manual-extraction');
-        assert.ok(jobs.listJobs({ type: 'wkw.extract' }).length > 0);
+        assert.ok(jobs.listJobs({ type: 'memory.manualExtract' }).length > 0);
         await jobs.waitForIdle({ timeoutMs: 5000 });
         await controller._handleAction('generate-recap', findAction(controller, 'generate-recap'));
         assert.ok(jobs.listJobs({ type: 'recap.generate' }).length > 0);
