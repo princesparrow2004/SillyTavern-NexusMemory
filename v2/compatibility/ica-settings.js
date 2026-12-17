@@ -72,6 +72,7 @@ function normalizeCharacter(raw) {
     for (const key of ['id', 'name', 'displayFrequency', 'messageScope', 'recognitionMode', 'avatarMode', 'defaultAvatarsOnly', 'defaultAssetId', 'variantMode']) {
         if (typeof raw[key] === 'string') character[key] = boundedString(raw[key]);
     }
+    if (typeof raw.defaultAvatarsOnly === 'boolean') character.defaultAvatarsOnly = raw.defaultAvatarsOnly;
     for (const key of ['avatarSize', 'avatarWidth', 'avatarHeight']) {
         if (Number.isFinite(Number(raw[key]))) character[key] = Math.max(8, Math.min(512, Math.round(Number(raw[key]))));
     }
@@ -99,7 +100,7 @@ export function normalizeIcaSettings(input = {}) {
         displayFrequency: FREQUENCIES.has(source.displayFrequency) ? source.displayFrequency : ICA_DEFAULTS.displayFrequency,
         everyNth: Number.isFinite(Number(source.everyNth)) ? Math.max(2, Math.min(100, Math.trunc(Number(source.everyNth)))) : ICA_DEFAULTS.everyNth,
         messageScope: MESSAGE_SCOPES.has(source.messageScope) ? source.messageScope : ICA_DEFAULTS.messageScope,
-        avatarMode: source.defaultAvatarsOnly === false ? 'mapped' : (AVATAR_MODES.has(source.avatarMode) ? source.avatarMode : ICA_DEFAULTS.avatarMode),
+        avatarMode: typeof source.defaultAvatarsOnly === 'boolean' ? (source.defaultAvatarsOnly ? 'default-only' : 'mapped') : (AVATAR_MODES.has(source.avatarMode) ? source.avatarMode : ICA_DEFAULTS.avatarMode),
         defaultAvatarsOnly: typeof source.defaultAvatarsOnly === 'boolean' ? source.defaultAvatarsOnly : (source.avatarMode ? source.avatarMode === 'default-only' : true),
         variantMode: boundedString(source.variantMode || ICA_DEFAULTS.variantMode, 40),
         avatarSize: Number.isFinite(Number(source.avatarSize)) ? Math.max(8, Math.min(256, Math.round(Number(source.avatarSize)))) : ICA_DEFAULTS.avatarSize,

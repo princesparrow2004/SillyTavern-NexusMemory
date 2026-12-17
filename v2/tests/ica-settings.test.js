@@ -70,3 +70,16 @@ test('identical aliases shared by two characters are marked ambiguous', () => {
     assert.equal(matches[0].ambiguous, true);
     assert.deepEqual(matches[0].candidateCharacterIds.sort(), ['one', 'two']);
 });
+
+test('default avatars only toggle overrides image mode and per-character toggle is retained', () => {
+    const settings = normalizeIcaSettings({
+        avatarMode: 'mapped',
+        defaultAvatarsOnly: true,
+        characters: { alice: { id: 'alice', name: 'Alice', defaultAvatarsOnly: false, variantMode: 'happy' } },
+    });
+    assert.equal(settings.avatarMode, 'default-only');
+    assert.equal(settings.defaultAvatarsOnly, true);
+    const resolved = resolveIcaCharacterSettings(settings, { id: 'alice', name: 'Alice' });
+    assert.equal(resolved.avatarMode, 'mapped');
+    assert.equal(resolved.variantMode, 'happy');
+});
