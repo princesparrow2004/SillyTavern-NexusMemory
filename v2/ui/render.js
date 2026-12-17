@@ -844,7 +844,19 @@ export function renderTools(ctx) {
             </div>`).join('')
         : '<div class="nmv2-empty">No snapshots available (hybrid IndexedDB persistence may be disabled).</div>';
     const jobRows = Array.isArray(jobs?.recent) && jobs.recent.length
-        ? jobs.recent.map(job => `<div class="nmv2-card"><div class="nmv2-row-between"><span class="nmv2-card-title">${escapeHtml(job.type)}</span>${badge(job.status, job.status === 'completed' ? 'ok' : job.status === 'failed' ? 'danger' : 'warn')}</div><div class="nmv2-hint">${escapeHtml(job.id)}${job.lastError ? ` • ${escapeHtml(job.lastError)}` : ''}</div></div>`).join('')
+        ? jobs.recent.map(job => {
+            const checkpoint = isPlainObject(job.checkpoint) ? job.checkpoint : {};
+            const processed = Number.isFinite(checkpoint.processed) ? checkpoint.processed : null;
+            const total = Number.isFinite(checkpoint.total) && checkpoint.total > 0 ? checkpoint.total : null;
+            const hasCount = processed !== null && total !== null;
+            const rawProgress = Number.isFinite(job.progress) ? Math.max(0, Math.min(100, job.progress)) : null;
+            const progress = job.status === 'completed' ? 100 : (hasCount ? Math.round((processed / total) * 100) : rawProgress);
+            const isActive = ['running', 'retrying'].includes(job.status);
+            const progressHtml = isActive
+                ? `<div class="nmv2-job-progress"><div class="nmv2-job-progress-label">${hasCount ? `${processed} / ${total} messages • ${progress}%` : (progress !== null && progress > 0 ? `${progress}% complete` : 'Working…')}</div><progress class="nmv2-progress${progress === null || (!hasCount && (progress === null || progress === 0)) ? ' nmv2-progress-indeterminate' : ''}" ${progress !== null && (hasCount || progress > 0) ? `value="${progress}" max="100"` : ''}></progress></div>`
+                : '';
+            return `<div class="nmv2-card"><div class="nmv2-row-between"><span class="nmv2-card-title">${escapeHtml(job.type)}</span>${badge(job.status, job.status === 'completed' ? 'ok' : job.status === 'failed' ? 'danger' : 'warn')}</div><div class="nmv2-hint">${escapeHtml(job.id)}${job.lastError ? ` • ${escapeHtml(job.lastError)}` : ''}</div>${progressHtml}</div>`;
+        }).join('')
         : '<div class="nmv2-empty">No jobs recorded.</div>';
     return `
         <div class="nmv2-section nmv2-v1">
