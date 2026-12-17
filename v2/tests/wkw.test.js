@@ -418,3 +418,33 @@ test('WKW module registers its service and exposes defaults', async () => {
     assert.equal(typeof engine.isKnownBy, 'function');
     await kernel.dispose();
 });
+
+
+test('manual WKW extraction honors a selected range and is not truncated by automatic-run caps', async () => {
+    const { kernel, engine } = await createEngine();
+    try {
+        const doc = createCanonicalDocument({ metadata: { chatId: 'manual-range' } }, { now: NOW });
+        const seen = [];
+        const result = await engine.extractManual(doc, {
+            chatId: 'manual-range',
+            messages: makeMessages(10),
+            messageRange: { start: 3, end: 5 },
+            reprocessSelected: true,
+            now: NOW,
+            settings: { enabled: false, autoExtract: false, messageInterval: 100, batchSize: 1, maxCyclesPerRun: 1, maxMessagesPerRun: 1, maxRetries: 0 },
+            extractor: async ({ batch }) => {
+                seen.push(batch[0].index);
+                return [{ fact: `Selected memory ${batch[0].index}`, knownBy: ['Alice'] }];
+            },
+        });
+        assert.deepEqual(seen, [3, 4, 5]);
+        assert.equal(result.report.manual, true);
+        assert.equal(result.report.skipped, false);
+        assert.equal(result.report.cycles, 3);
+        assert.equal(result.report.processedMessageIds.length, 3);
+        assert.equal(result.report.createdRecords, 3);
+        assert.equal(result.doc.records.filter(record => record.type === 'knowledge_claim').length, 3);
+    } finally {
+        await kernel.dispose();
+    }
+});
