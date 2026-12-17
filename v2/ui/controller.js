@@ -398,6 +398,7 @@ export class UiController {
             'jobs:failed',
             'jobs:cancelled',
             'jobs:progress',
+            'jobs:checkpoint',
             'ingestion:completed',
             'wkw:completed',
             'migration:progress',
@@ -431,9 +432,12 @@ export class UiController {
             this._showError('Generation configuration changed during context refresh.');
             return;
         }
-        if (event === 'jobs:progress') {
-            this._lastAction = `Job ${payload?.jobId || ''} ${payload?.progress ?? ''}`.trim();
-            this._renderStatusOnly();
+        if (event === 'jobs:progress' || event === 'jobs:checkpoint') {
+            this._lastAction = `Job ${payload?.jobId || ''} progress updated`.trim();
+            void this._refreshAuxData().then(() => {
+                if (this.state.nav === 'tools') this._renderMain();
+                else this._renderStatusOnly();
+            }).catch(error => this._showError(error));
             return;
         }
         if (['jobs:enqueued', 'jobs:completed', 'jobs:failed', 'jobs:cancelled', 'ingestion:completed', 'wkw:completed', 'migration:completed', 'migration:failed'].includes(event)) {
