@@ -34,13 +34,13 @@ SillyTavern Adapter (read-only chat observer, events, avatar/world-info adapters
 - `application/jobs`: durable queue, cancellation, retries, backpressure and progress.
 - `application/interchange`: package schema, validation, preview, merge/replace and checksums.
 - `application/migration`: explicit, previewable migration from supported legacy formats.
-- `persistence`: storage ports, per-chat repositories, snapshots, integrity, recovery and assets.
+- `persistence`: IndexedDB-backed per-chat repositories, snapshots, integrity, recovery and assets. Do not persist story memory through SillyTavern `chat_metadata` or any API that saves the full chat file. Use the active chat ID only as a read-only scope key.
 - `compatibility/ica`: ICA orchestration, settings, character-image resolver and safe renderer.
 - `compatibility/lorebook`: optional world-info adapter and conflict-safe synchronization.
 - `ui`: dashboard, views, record editor, settings, job monitor and diagnostics.
 
 ## Hard safety invariants
-1. **Transcript is read-only.** No chat array mutation, no transcript save APIs, no chat replacement, no transcript import. The adapter exposes immutable snapshots only. Add automated static checks that reject forbidden transcript mutation/save APIs in Nexus code.
+1. **Transcript is read-only.** No chat array mutation, no transcript save APIs, no chat replacement, no transcript import, and no writes to `chat_metadata`. The adapter exposes immutable snapshots and the active chat ID only. Story memory lives in IndexedDB under the chat ID; global settings use the extension settings namespace. Add automated static checks that reject forbidden transcript mutation/save APIs and metadata writes in Nexus code.
 2. **Explicit scope.** Every record and job is bound to a stable story/chat scope. No implicit global fallback.
 3. **Character knowledge isolation.** Retrieval is filtered by the active character's knowledge and scene context; uncertainty is preserved.
 4. **Idempotency.** Reprocessing identical message revisions produces no duplicate evidence or records.
@@ -54,7 +54,7 @@ SillyTavern Adapter (read-only chat observer, events, avatar/world-info adapters
 ## Data ownership
 - Transcript: owned exclusively by SillyTavern; Nexus only reads.
 - Memory records: owned by Nexus, partitioned by story scope.
-- Settings: extension-scoped, validated, versioned and recoverable.
+- Settings: extension-scoped, validated, versioned and recoverable via SillyTavern extension settings; settings persistence must never call chat-save APIs.
 - Jobs: runtime metadata, scoped and recoverable; never imported from another story package.
 - Assets: stored separately from records, content-type/size validated, referenced by stable IDs.
 - Avatar images: resolved through a dedicated adapter; memory data may reference/import approved assets but never assume remote URL availability.
