@@ -7,5 +7,10 @@
     "test": "node --test",
     "test:guard": "node --test tests/transcript-safety.test.js"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.4"
+  }
 }
