@@ -37,7 +37,32 @@ function safeImageUrl(value, { allowRemoteUrls = false } = {}) {
 }
 
 function variantKey(value) {
-    return value === 'alternate' || value === 'alt' ? 'alternate' : 'default';
+    const raw = String(value ?? 'default').trim();
+    if (!raw || raw.toLocaleLowerCase() === 'default') return 'default';
+    if (['alternate', 'alt'].includes(raw.toLocaleLowerCase())) return 'alternate';
+    return 'mapped:' + raw.normalize('NFKC').toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, '-').slice(0, 80);
+}
+
+function legacyImageSource(source, allowRemoteUrls, maxImageBytes) {
+    if (typeof source === 'string') {
+        const url = safeImageUrl(source, { allowRemoteUrls });
+        return url ? { url, mimeType: url.startsWith('data:') ? url.slice(5, url.indexOf(';')) : '' } : null;
+    }
+    if (!source || typeof source !== 'object') return null;
+    const bytes = bytesOf(source.data ?? source.bytes);
+    if (bytes?.length) {
+        if (bytes.byteLength > maxImageBytes) return null;
+        const mimeType = sniffImageType(bytes);
+        if (!IMAGE_TYPES.has(mimeType)) return null;
+        return { data: bytes, mimeType };
+    }
+    let url = source.url || source.dataUrl || source.dataURL || '';
+    const mimeType = String(source.mimeType || source.type || 'image/png').toLowerCase();
+    if (!url && typeof source.base64 === 'string' && IMAGE_TYPES.has(mimeType)) {
+        url = 'data:' + mimeType + ';base64,' + source.base64.replace(/\\s+/g, '');
+    }
+    const safeUrl = safeImageUrl(url, { allowRemoteUrls });
+    return safeUrl ? { url: safeUrl, mimeType: safeUrl.startsWith('data:') ? safeUrl.slice(5, safeUrl.indexOf(';')) : mimeType } : null;
 }
 
 function assetMatchesCharacter(asset, character) {
@@ -72,6 +97,8 @@ export class AvatarRegistry {
         if (!characters || typeof characters !== 'object' || Array.isArray(characters)) {
             return { imported: 0, ignored: 0, warnings: ['No legacy character avatar settings were found.'] };
         }
+        const uploaded = legacySettings.uploadedAssets && typeof legacySettings.uploadedAssets === 'object'
+            ? legacySettings.uploadedAssets : {};
         let imported = 0;
         let ignored = 0;
         const warnings = [];
@@ -79,24 +106,34 @@ export class AvatarRegistry {
             if (!character || typeof character !== 'object') { ignored += 1; continue; }
             const characterName = String(character.name ?? '').trim();
             if (!characterName) { ignored += 1; continue; }
-            for (const [legacySlot, variant] of [['defaultAvatar', 'default'], ['altAvatar', 'alternate']]) {
-                const source = character[legacySlot];
-                if (!source || typeof source !== 'object') continue;
-                const url = safeImageUrl(source.url, { allowRemoteUrls: this.allowRemoteUrls });
-                if (!url) {
+            const references = [
+                ['default', character.defaultAvatar || null, character.defaultAvatarAssetId || character.defaultAssetId || character.defaultAvatar?.assetId, 'default'],
+                ['alternate', character.altAvatar || null, character.altAvatarAssetId || character.altAssetId || character.altAvatar?.assetId, 'alternate'],
+                ...(Array.isArray(character.imageMappings) ? character.imageMappings.slice(0, 200).map(mapping => [
+                    String(mapping?.label || mapping?.name || 'mapped'),
+                    mapping,
+                    mapping?.assetId,
+                    String(mapping?.label || mapping?.name || 'mapped'),
+                ]) : []),
+            ];
+            for (const [label, directSource, referencedId, variant] of references) {
+                const source = directSource || (referencedId ? uploaded[referencedId] : null);
+                if (!source) continue;
+                const resolvedSource = legacyImageSource(source, this.allowRemoteUrls, this.maxImageBytes);
+                if (!resolvedSource) {
                     ignored += 1;
-                    warnings.push('Skipped an unsupported or unsafe legacy image URL for ' + characterName + '.');
+                    warnings.push('Skipped an unsupported, oversized or unsafe legacy image for ' + characterName + '.');
                     continue;
                 }
-                const assetId = 'legacy-avatar:' + characterId + ':' + variant;
+                const assetId = 'legacy-avatar:' + characterId + ':' + variantKey(variant);
                 await this.assetStore.putAsset(scope, assetId, {
                     kind: 'avatar',
                     assetType: 'character_avatar',
                     characterId: String(characterId),
                     characterName,
-                    variant,
-                    url,
-                    mimeType: String(source.mimeType || '').slice(0, 100),
+                    variant: variantKey(variant),
+                    label: String(label || '').slice(0, 100),
+                    ...resolvedSource,
                     filename: String(source.filename || '').slice(0, 255),
                     legacyStorageType: String(source.storageType || '').slice(0, 50),
                     legacyHash: String(source.hash || '').slice(0, 100),
@@ -141,16 +178,39 @@ export class AvatarRegistry {
         if (!scope) throw new TypeError('A chat scope ID is required');
         const assets = await this.assetStore.listAssets(scope);
         const matches = assets.filter(asset => ['avatar', 'ica-image'].includes(asset?.kind) && assetMatchesCharacter(asset, character));
-        const preferred = variantKey(variant);
+        const settings = character && typeof character === 'object' ? character : {};
+        const mappedMode = settings.avatarMode === 'mapped' || settings.defaultAvatarsOnly === false;
+        let preferred = variantKey(variant);
+        if (mappedMode && settings.variantMode && settings.variantMode !== 'default') {
+            const mapping = (Array.isArray(settings.imageMappings) ? settings.imageMappings : [])
+                .find(item => String(item.label || '').toLocaleLowerCase() === String(settings.variantMode).toLocaleLowerCase());
+            if (mapping?.assetId) {
+                const mapped = matches.find(asset => asset.assetId === mapping.assetId);
+                if (mapped) return { ...mapped };
+            }
+            preferred = variantKey(settings.variantMode);
+        }
+        const defaultAssetId = String(settings.defaultAvatarAssetId || settings.defaultAssetId || settings.defaultAvatar?.assetId || '');
         const sort = list => list.sort((a, b) => {
             if (a.isPrimary === true && b.isPrimary !== true) return -1;
             if (b.isPrimary === true && a.isPrimary !== true) return 1;
             return Number(b.importedAt || 0) - Number(a.importedAt || 0);
         });
-        const selected = sort(matches.filter(asset => asset.variant === preferred))[0]
+        const byId = defaultAssetId ? matches.find(asset => asset.assetId === defaultAssetId) : null;
+        const selected = byId
+            || sort(matches.filter(asset => asset.variant === preferred || asset.label === String(variant)))[0]
             || sort(matches.filter(asset => asset.variant === 'default' || !asset.variant))[0]
             || null;
         if (selected) return { ...selected };
+        const legacyUrl = safeImageUrl(settings.defaultAvatar?.url, { allowRemoteUrls: this.allowRemoteUrls });
+        if (legacyUrl) return {
+            kind: 'legacy-avatar',
+            assetType: 'character_avatar',
+            characterId: String(settings.id || settings.characterId || ''),
+            characterName: String(settings.name || ''),
+            variant: 'default',
+            url: legacyUrl,
+        };
         const nativeUrl = safeImageUrl(this.resolveNativeAvatar(character), { allowRemoteUrls: this.allowRemoteUrls });
         return nativeUrl ? {
             kind: 'native-avatar',
@@ -160,6 +220,7 @@ export class AvatarRegistry {
             url: nativeUrl,
         } : null;
     }
+}
 }
 
 export const avatarInternals = Object.freeze({ normalizeName, sniffImageType, safeImageUrl });
