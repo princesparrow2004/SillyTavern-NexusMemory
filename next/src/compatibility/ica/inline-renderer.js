@@ -180,8 +180,8 @@ export class InlineAvatarRenderer {
         const isUser = message.isUser === true || message.is_user === true
             || messageElement.getAttribute('is_user') === 'true';
         const messageScope = settings.messageScope || 'both';
-        if ((messageScope === 'assistant' && isUser) || (messageScope === 'user' && !isUser)
-            || messageElement.getAttribute('is_system') === 'true') {
+        if (settings.enabled === false || (messageScope === 'assistant' && isUser)
+            || (messageScope === 'user' && !isUser) || messageElement.getAttribute('is_system') === 'true') {
             this._unwrap(textElement);
             return false;
         }
