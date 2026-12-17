@@ -6,11 +6,11 @@
 - A downloadable UI extension has a `manifest.json` with a JavaScript entry point and optional CSS entry point.
 - Third-party extensions are served from `/scripts/extensions/third-party`; use relative module imports.
 - Lifecycle hooks such as `activate`, `enable`, `disable`, `update` and `clean` are optional and awaited with a documented timeout.
-- The final Next branch must expose a normal root-level extension manifest and entrypoint; the current `next/` workspace is a development area, not yet installable as a repository-root extension.
+- The greenfield-next branch now exposes a root-level manifest, entrypoint and stylesheet that load next/src/bootstrap.js. It remains a development build until clean-instance install testing passes.
 
 ## Runtime APIs
 - Obtain context from `SillyTavern.getContext()` / extension context.
-- Current release context exposes `chat`, `characters`, `groups`, `characterId`, `groupId`, `chatId`, `getCurrentChatId()`, `getThumbnailUrl()`, `eventSource`, `eventTypes`, `extensionSettings`, `saveSettingsDebounced()`, `generateRaw()` and `getTokenCountAsync()`.
+- Current release context exposes `chat`, `characters`, `groups`, `characterId`, `groupId`, `chatId`, `getCurrentChatId()`, `getThumbnailUrl()`, `eventSource`, `eventTypes`, `extensionSettings`, `saveSettingsDebounced()`, `generateRaw()`, `getTokenCountAsync()`, `setExtensionPrompt()`, `loadWorldInfo()` and `saveWorldInfo()`.
 - Use `getCurrentChatId()` as the read-only scope key. It resolves the active character chat or active group chat.
 - Group `members` are character avatar identifiers; resolve only those members against the global character list. Do not treat the global character list as the active story roster.
 - Resolve native character portraits with `getThumbnailUrl('avatar', character.avatar)`; keep the original avatar identifier separate from the resolved thumbnail URL.
@@ -27,7 +27,8 @@
 
 ## UI and safety
 - Extensions run in the browser and can interact with the DOM and chat APIs. This power is not a requirement to mutate transcript content.
-- Do not register a generation interceptor for memory retrieval unless a separate immutable prompt-injection contract is verified: the documented interceptor receives a mutable chat array. Prefer a supported prompt-injection API that does not mutate the transcript.
+- Do not register a generation interceptor for memory retrieval: the documented interceptor receives a mutable chat array. Use the supported extension-prompt API for injection and keep the transcript untouched.
+- World Info compatibility uses the context-provided `loadWorldInfo(name)` / `saveWorldInfo(name, data, immediately)` methods. Only a configured destination or the active chat-bound book is eligible; the adapter does not create or bind a book automatically.
 - Heavy operations must be asynchronous and bounded.
 - Event listeners and DOM observers must be cleaned up when chats change or the extension is disabled.
 - Large image assets must not be placed in extension settings. Keep binary assets in the dedicated asset store.
