@@ -120,6 +120,12 @@ const DEFAULT_SETTINGS = {
         maxImageBytes: 12582912,
         characters: {},
     },
+    interchange: {
+        includeAssets: false,
+        defaultImportMode: 'merge',
+        maxPackageBytes: 134217728,
+        includeCategories: [],
+    },
     lorebook: {
         enabled: false,
         syncDirection: 'memory-to-lorebook',
@@ -229,6 +235,9 @@ const RULES = {
     'ica.showNameHighlight': { type: 'boolean' },
     'ica.autoScanCharacterCards': { type: 'boolean' },
     'ica.maxImageBytes': { type: 'integer', min: 1024, max: 67108864 },
+    'interchange.includeAssets': { type: 'boolean' },
+    'interchange.defaultImportMode': { type: 'enum', values: ['merge', 'replace'] },
+    'interchange.maxPackageBytes': { type: 'integer', min: 1024, max: 536870912 },
     'lorebook.enabled': { type: 'boolean' },
     'lorebook.syncDirection': { type: 'enum', values: ['memory-to-lorebook', 'lorebook-to-memory', 'bidirectional'] },
     'lorebook.requirePreview': { type: 'boolean' },
