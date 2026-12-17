@@ -434,7 +434,7 @@ Dependency baseline for future prompts:
 2. Replace only the `v2/` implementation files and `IMPLEMENTATION_SPEC.md`; do not overwrite v1 files.
 3. Run `cd v2 && npm test` and require 0 failures before loading in SillyTavern.
 4. Reload SillyTavern, run `Validate Stored Data`, and verify existing canonical records, views, WKW boundaries, snapshots and migration state remain intact.
-5. If a regression is found, revert the `v2/` files to the previous backup; v1 remains active and untouched.
+5. If a regression is found, revert the `v2/` files to the previous backup; v1 source files and legacy data remain preserved behind the read-only compatibility bridge.
 
 ### Rollback
 - Because v2 is active through the root manifest and entry point, rollback is restoring the previous root `manifest.json`/`index.js` and `v2/` backup; v1 source files and legacy data remain preserved. Canonical v2 data remains in chat metadata/IndexedDB and can be exported as NIF before rollback.
