@@ -225,8 +225,36 @@ export class InlineAvatarRenderer {
     }
 
     async renderAll({ scopeId, messages = [], messageElements = null, characters = [], settings = {}, sceneContext = {}, force = false } = {}) {
+        const scope = String(scopeId ?? '').trim();
+        if (!scope) return 0;
+        if (this.activeScopeId && this.activeScopeId !== scope) this.cleanup();
         const elements = messageElements ? [...messageElements] : [...this.document.querySelectorAll('#chat .mes')];
+        const configuredCharacters = (Array.isArray(characters) ? characters : []).map(character => characterSettings(character, settings));
         const counts = new Map();
+        const countBefore = [];
+        for (let domIndex = 0; domIndex < elements.length; domIndex += 1) {
+            const element = elements[domIndex];
+            const rawIndex = element.getAttribute('mesid') ?? element.dataset?.mesid;
+            const index = rawIndex !== null && rawIndex !== undefined && rawIndex !== ''
+                && Number.isInteger(Number(rawIndex)) ? Number(rawIndex) : domIndex;
+            const message = messages[index] || {};
+            countBefore.push(new Map(counts));
+            const isUser = message.isUser === true || message.is_user === true || element.getAttribute('is_user') === 'true';
+            const messageScope = settings.messageScope || 'both';
+            if (settings.enabled === false || (messageScope === 'assistant' && isUser)
+                || (messageScope === 'user' && !isUser) || element.getAttribute('is_system') === 'true') continue;
+            const matches = findCharacterMentions(String(message.text ?? message.mes ?? message.content ?? ''),
+                configuredCharacters, {
+                    nameMatch: settings.nameMatch,
+                    caseSensitive: settings.caseSensitive,
+                    exactWordMatch: settings.exactWordMatch,
+                });
+            for (const match of matches) {
+                if (settings.displayFrequency === 'active-scene'
+                    && (!(sceneContext.activeCharacterIds instanceof Set) || !sceneContext.activeCharacterIds.has(match.characterId))) continue;
+                counts.set(match.characterId, (counts.get(match.characterId) || 0) + 1);
+            }
+        }
         let rendered = 0;
         for (let domIndex = 0; domIndex < elements.length; domIndex += 1) {
             const element = elements[domIndex];
@@ -235,13 +263,13 @@ export class InlineAvatarRenderer {
                 && Number.isInteger(Number(rawIndex)) ? Number(rawIndex) : domIndex;
             const message = messages[index] || {};
             if (await this.renderMessage({
-                scopeId,
+                scopeId: scope,
                 messageElement: element,
                 message,
                 characters,
                 settings,
                 sceneContext,
-                occurrenceCounts: counts,
+                occurrenceCounts: countBefore[domIndex],
                 force,
             })) rendered += 1;
         }
