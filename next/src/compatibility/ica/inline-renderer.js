@@ -27,6 +27,28 @@ function isSkippedTextNode(node) {
     ));
 }
 
+function chooseAvatarVariant(character, messageText, globalSettings) {
+    const avatarMode = character.avatarMode || globalSettings.avatarMode || 'default-only';
+    if (avatarMode !== 'mapped' && character.defaultAvatarsOnly !== false) return 'default';
+    const strategy = character.variantStrategy || globalSettings.variantStrategy || 'default';
+    const mappings = Array.isArray(character.imageMappings) ? character.imageMappings : [];
+    if (strategy === 'triggered') {
+        const text = String(messageText || '').normalize('NFKC').toLocaleLowerCase();
+        const matches = mappings.map(mapping => {
+            const triggers = Array.isArray(mapping.triggers) ? mapping.triggers
+                : Array.isArray(mapping.keywords) ? mapping.keywords
+                    : typeof mapping.triggers === 'string' ? mapping.triggers.split(/[,;\\n]/) : [];
+            const matched = triggers.map(value => String(value || '').trim()).filter(Boolean)
+                .filter(value => text.includes(value.normalize('NFKC').toLocaleLowerCase()));
+            return { mapping, matched };
+        }).filter(item => item.matched.length)
+            .sort((a, b) => (Number(b.mapping.priority) || 0) - (Number(a.mapping.priority) || 0)
+                || Math.max(...b.matched.map(value => value.length)) - Math.max(...a.matched.map(value => value.length));
+        if (matches[0]) return matches[0].mapping.label || 'default';
+    }
+    return character.variantMode || globalSettings.variantMode || 'default';
+}
+
 function initialFor(name) {
     return String(name || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toLocaleUpperCase() || '?';
 }
@@ -113,7 +135,8 @@ export class InlineAvatarRenderer {
             const character = characters.find(item => String(item.id) === match.characterId);
             if (!character) continue;
             try {
-                const asset = await this.avatarRegistry.resolve(scopeId, character, character.variant || 'default');
+                const variant = chooseAvatarVariant(character, text, settings);
+                const asset = await this.avatarRegistry.resolve(scopeId, character, variant);
                 const url = asset ? await this._imageUrl(asset) : '';
                 prepared.push({ ...match, url, character });
             } catch (error) {
@@ -132,17 +155,18 @@ export class InlineAvatarRenderer {
             placeholder.className = 'nm-next-ica-placeholder';
             placeholder.textContent = '';
             placeholder.dataset.initials = initialFor(match.characterName);
-            const avatarSize = Math.max(12, Math.min(256, Number(settings.avatarSize) || 36));
-            placeholder.style.width = avatarSize + 'px';
-            placeholder.style.height = avatarSize + 'px';
+            const avatarWidth = Math.max(12, Math.min(256, Number(match.character.avatarWidth || settings.avatarWidth || settings.avatarSize) || 36));
+            const avatarHeight = Math.max(12, Math.min(256, Number(match.character.avatarHeight || settings.avatarHeight || settings.avatarSize) || 36));
+            placeholder.style.width = avatarWidth + 'px';
+            placeholder.style.height = avatarHeight + 'px';
             placeholder.setAttribute('aria-hidden', 'true');
             wrapper.appendChild(placeholder);
 
             if (match.url) {
                 const image = this.document.createElement('img');
                 image.className = 'nm-next-ica-avatar nm-next-ica-shape-' + (['circle', 'rounded', 'square'].includes(settings.avatarShape) ? settings.avatarShape : 'circle');
-                image.style.width = avatarSize + 'px';
-                image.style.height = avatarSize + 'px';
+                image.style.width = avatarWidth + 'px';
+                image.style.height = avatarHeight + 'px';
                 image.src = match.url;
                 image.alt = '';
                 image.loading = 'lazy';
