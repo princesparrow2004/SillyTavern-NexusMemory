@@ -1919,8 +1919,10 @@ export class UiController {
             <div class="nmv2-hint">Choose the memory categories to extract. Select one, several, or all three.</div>
             <label class="nmv2-field"><span>Extraction mode</span><select class="nmv2-select" data-modal-field="manual-mode"><option value="all">All memory categories</option><option value="dynamic_wiki">Dynamic Wiki only</option><option value="character_states">Character States only</option><option value="wkw">WKW only</option><option value="custom">Custom combination</option></select></label>
             <div class="nmv2-section"><label class="nmv2-check"><input type="checkbox" value="dynamic_wiki" data-modal-category checked><span>Dynamic Wiki</span></label><label class="nmv2-check"><input type="checkbox" value="character_states" data-modal-category checked><span>Character States</span></label><label class="nmv2-check"><input type="checkbox" value="wkw" data-modal-category checked><span>WKW</span></label></div>
-            <label class="nmv2-field"><span>Message range</span><select class="nmv2-select" data-modal-field="manual-range"><option value="last">Last N messages</option><option value="first">First N messages</option></select></label>
+            <label class="nmv2-field"><span>Message range</span><select class="nmv2-select" data-modal-field="manual-range"><option value="last">Last N messages</option><option value="first">First N messages</option><option value="custom">Custom start and end</option></select></label>
             <label class="nmv2-field"><span>Number of messages (1–${total})</span><input class="nmv2-input" type="number" min="1" max="${total}" step="1" value="${total}" data-modal-field="manual-count" inputmode="numeric"></label>
+            <div class="nmv2-row"><label class="nmv2-field"><span>Start message (1-based)</span><input class="nmv2-input" type="number" min="1" max="${total}" step="1" value="1" data-modal-field="manual-start" inputmode="numeric"></label>
+            <label class="nmv2-field"><span>End message (1-based)</span><input class="nmv2-input" type="number" min="1" max="${total}" step="1" value="${total}" data-modal-field="manual-end" inputmode="numeric"></label></div>
             <div class="nmv2-hint">Available messages: ${total}. Manual extraction processes the selected range in bounded batches.</div>`;
         this._openModal({
             title: 'Manual Memory Extraction',
@@ -1935,13 +1937,26 @@ export class UiController {
         const total = Array.isArray(chat) ? chat.length : 0;
         const mode = this.root.querySelector('[data-modal-field="manual-range"]')?.value || 'last';
         const rawCount = Number(this.root.querySelector('[data-modal-field="manual-count"]')?.value);
-        if (!Number.isSafeInteger(rawCount) || rawCount < 1) {
+        if (mode !== 'custom' && (!Number.isSafeInteger(rawCount) || rawCount < 1)) {
             throw new NexusError('Enter a positive whole number of messages.', { code: ErrorCodes.VALIDATION_ERROR });
         }
         if (!total) throw new NexusError('There are no chat messages available to extract.', { code: ErrorCodes.VALIDATION_ERROR });
-        const count = Math.min(rawCount, total);
-        const start = mode === 'first' ? 0 : total - count;
-        const end = mode === 'first' ? count - 1 : total - 1;
+        let start;
+        let end;
+        if (mode === 'custom') {
+            const rawStart = Number(this.root.querySelector('[data-modal-field="manual-start"]')?.value);
+            const rawEnd = Number(this.root.querySelector('[data-modal-field="manual-end"]')?.value);
+            if (!Number.isSafeInteger(rawStart) || !Number.isSafeInteger(rawEnd) || rawStart < 1 || rawEnd < rawStart || rawEnd > total) {
+                throw new NexusError(`Enter a valid inclusive message range from 1 to ${total}.`, { code: ErrorCodes.VALIDATION_ERROR });
+            }
+            start = rawStart - 1;
+            end = rawEnd - 1;
+        } else {
+            const count = Math.min(rawCount, total);
+            start = mode === 'first' ? 0 : total - count;
+            end = mode === 'first' ? count - 1 : total - 1;
+        }
+        const count = end - start + 1;
         const extractionMode = this.root.querySelector('[data-modal-field="manual-mode"]')?.value || 'all';
         const categories = extractionMode === 'all' ? ['dynamic_wiki', 'character_states', 'wkw']
             : extractionMode === 'custom'
