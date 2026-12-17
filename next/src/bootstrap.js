@@ -16,6 +16,7 @@ import { SettingsPanel } from './ui/settings-panel.js';
 import { IcaImportPanel } from './ui/ica-import-panel.js';
 import { migrateLegacyIcaSettings } from './migration/legacy-ica-migration.js';
 import { createMemoryDocument, validateMemoryDocument } from './domain/memory-document.js';
+import { SceneContextEngine } from './application/scene/scene-context-engine.js';
 import { createMemoryPackage, previewMemoryPackage, importMemoryPackage } from './application/interchange/memory-package.js';
 
 function logger(enabled) {
@@ -27,23 +28,15 @@ function logger(enabled) {
     };
 }
 
-function createSceneContext(platform, store) {
+function createSceneContext(platform, store, sceneEngine, getSettings) {
     return async () => {
         const scope = platform.getActiveScope();
-        if (!scope?.id) return null;
+        if (!scope?.id || getSettings().scene?.enabled === false) return null;
         const state = await store.loadEngineState(scope.id, 'scene-context');
-        const roster = platform.getCharacterRoster();
-        const allowed = new Set(roster.map(character => character.id));
-        const latest = new Map();
-        for (const item of Array.isArray(state?.states) ? state.states : []) {
-            if (!allowed.has(String(item.characterId))) continue;
-            const previous = latest.get(String(item.characterId));
-            if (!previous || Number(item.observedAt) >= Number(previous.observedAt)) latest.set(String(item.characterId), item);
-        }
-        return {
-            activeCharacterIds: new Set([...latest].filter(([, item]) => item.presence === 'present' && item.physicalPresence === true).map(([id]) => id)),
-            remoteCharacterIds: new Set([...latest].filter(([, item]) => item.presence === 'remote').map(([id]) => id)),
-        };
+        return sceneEngine.buildContext(state?.states || [], {
+            characterRoster: platform.getCharacterRoster(),
+            includeRemote: getSettings().scene?.includeRemote !== false,
+        });
     };
 }
 
@@ -68,6 +61,40 @@ function reconcileIntoStore({ store, reconciler, getSettings, logger: log }) {
             snapshot: result.document.revision % Math.max(1, Number(getSettings().storage?.autoSnapshotEvery) || 5) === 0,
         });
         if (result.conflicts.length) log.warn('Memory conflicts require review', { scopeId, count: result.conflicts.length });
+        if (getSettings().scene?.enabled !== false) {
+            const validMessageIds = new Set(candidates.flatMap(record => (record.sourceEvidence || []).map(item => String(item.messageId || '')).filter(Boolean)));
+            const states = [];
+            for (const record of candidates) {
+                const metadata = record?.metadata || {};
+                const presence = metadata.scenePresence || metadata.presence;
+                const characterId = metadata.characterId || metadata.subjectId;
+                if (record?.type !== 'state' || !presence || !characterId) continue;
+                try {
+                    states.push(sceneEngine.createState({
+                        characterId,
+                        presence,
+                        physicalPresence: metadata.physicalPresence === true,
+                        location: metadata.location,
+                        sceneId: metadata.sceneId,
+                        sourceEvidence: record.sourceEvidence,
+                        confidence: record.confidence,
+                    }, { validMessageIds }));
+                } catch (error) {
+                    log.warn('Scene state rejected', { scopeId, recordId: record.id, error });
+                }
+            }
+            if (states.length) {
+                const current = await store.loadEngineState(scopeId, 'scene-context') || { version: 1, scopeId, states: [] };
+                const combined = [...(Array.isArray(current.states) ? current.states : []), ...states];
+                const maxStates = Math.max(1, Number(getSettings().scene?.maxTrackedStates) || 500);
+                await store.saveEngineState(scopeId, 'scene-context', {
+                    version: 1,
+                    scopeId,
+                    states: combined.slice(-maxStates),
+                    updatedAt: Date.now(),
+                });
+            }
+        }
         return result.stats;
     };
 }
@@ -102,6 +129,9 @@ export async function createNexusMemoryNext({
         tokenCounter: text => generation.countTokens(text),
     });
     const reconciler = new RecordReconciler();
+    const sceneEngine = new SceneContextEngine({
+        requireEvidence: getSettings().scene?.requireEvidence !== false,
+    });
     const applyCandidates = reconcileIntoStore({ store, reconciler, getSettings, logger: log });
     const roster = () => platform.getCharacterRoster();
 
@@ -169,7 +199,7 @@ export async function createNexusMemoryNext({
     const retriever = new MemoryRetriever({
         tokenCounter: text => generation.countTokens(text),
     });
-    const sceneContext = createSceneContext(platform, store);
+    const sceneContext = createSceneContext(platform, store, sceneEngine, getSettings);
     const contextInjector = new MemoryContextInjector({
         platform,
         store,
