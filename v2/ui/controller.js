@@ -2244,10 +2244,20 @@ export class UiController {
             const existingKeys = new Set(existingAssets.map(asset => asset.key));
             const packageText = JSON.stringify(pending.package.packageManifest);
             const encoder = new TextEncoder();
-            const packageFingerprint = packageText + JSON.stringify(pending.package.icaManifest) + this._hashImportBytes(pending.package.cardPng) + this._hashImportBytes(encoder.encode(JSON.stringify(pending.package.cardJson))) + this._hashImportBytes(encoder.encode(JSON.stringify(pending.package.worldInfo))) + pending.package.assets.map(asset => asset.id + ':' + this._hashImportBytes(asset.data)).join('|');
-            const packageId = 'ica_pkg_' + this._hashImportText(packageFingerprint);
             const cardJsonBytes = encoder.encode(JSON.stringify(pending.package.cardJson));
             const worldInfoBytes = encoder.encode(JSON.stringify(pending.package.worldInfo));
+            const stableManifest = {
+                scenario: pending.package.packageManifest.scenario,
+                files: pending.package.packageManifest.files,
+                icaScenario: pending.package.icaManifest.scenario,
+                icaFiles: pending.package.icaManifest.files,
+                assets: pending.package.assets.map(({ data, ...asset }) => asset),
+            };
+            const nifBytes = pending.package.files.get(pending.package.icaManifest.files.nexusMemoryNif);
+            const packageFingerprint = JSON.stringify(stableManifest)
+                + [pending.package.cardPng, cardJsonBytes, worldInfoBytes, nifBytes, ...pending.package.assets.map(asset => asset.data)]
+                    .map(bytes => this._hashImportBytes(bytes)).join('|');
+            const packageId = 'ica_pkg_' + this._hashImportText(packageFingerprint);
             const packageAssets = [
                 ...pending.package.assets.map(asset => ({
                     key: chatId + ':ica:' + packageId + ':' + asset.id, chatId, kind: 'ica-image', packageId,
@@ -2265,9 +2275,6 @@ export class UiController {
             const pendingAssets = packageAssets.filter(asset => !existingKeys.has(asset.key));
             const writtenKeys = [];
             try {
-                if (store && typeof store.createSnapshot === 'function' && doc) {
-                    try { await store.createSnapshot(chatId, doc, { label: 'pre-ica-package-import', reason: 'ica-package-import', now: this.clock() }); } catch { /* best effort */ }
-                }
                 await nif.importToStore(chatId, pending.package.nif, { mode, conflictPolicy, existingDocument: doc, now: this.clock() });
                 for (const asset of pendingAssets) {
                     await indexedDB.putAsset({ ...asset, importedAt: new Date(this.clock()).toISOString() });
