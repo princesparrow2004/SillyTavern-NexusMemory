@@ -129,7 +129,8 @@ export class InlineAvatarRenderer {
             wrapper.className = 'nm-next-ica-wrap';
             const placeholder = this.document.createElement('span');
             placeholder.className = 'nm-next-ica-placeholder';
-            placeholder.textContent = initialFor(match.characterName);
+            placeholder.textContent = '';
+            placeholder.dataset.initials = initialFor(match.characterName);
             const avatarSize = Math.max(12, Math.min(256, Number(settings.avatarSize) || 36));
             placeholder.style.width = avatarSize + 'px';
             placeholder.style.height = avatarSize + 'px';
