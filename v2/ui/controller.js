@@ -658,9 +658,16 @@ export class UiController {
         }
         const jobs = this._jobsSummary();
         const migration = this._migrationState(doc);
+        let chatName = '';
+        try {
+            const context = this.platform?.getContext?.() || {};
+            chatName = String(context.name2 || context.characters?.[context.characterId]?.name || '').trim();
+        } catch {
+            chatName = '';
+        }
         return {
             healthy,
-            chatId: this._currentChatId(),
+            chatName,
             recordCount: Array.isArray(doc?.records) ? doc.records.length : 0,
             viewStatus,
             jobs,
@@ -1980,11 +1987,17 @@ export class UiController {
             orderingKey: `manual-extract:${chatId}`,
             scopeKey: chatId,
         });
-        this._lastAction = `Manual memory extraction queued ${job.id} (${categories.join(', ')}; ${count} messages)`;
+        const categoryLabels = {
+            dynamic_wiki: 'Dynamic Wiki',
+            character_states: 'Character States',
+            wkw: 'WKW',
+        };
+        const selectedCategories = categories.map(category => categoryLabels[category] || category);
+        this._lastAction = `Manual extraction queued · ${selectedCategories.join(' · ')} · ${count} messages`;
         await this._refreshAuxData();
         this._renderChrome();
         if (this.state.nav === 'dashboard' || this.state.nav === 'tools') this._renderMain();
-        this._showSuccess(`Manual extraction queued for ${categories.join(', ')} across ${count} message(s) (${job.id}).`);
+        this._showSuccess(`Manual extraction queued: ${selectedCategories.join(', ')} · ${count} messages.`);
         return job;
     }
 
