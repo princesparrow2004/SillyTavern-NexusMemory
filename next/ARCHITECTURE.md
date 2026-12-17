@@ -1,6 +1,6 @@
 # Architecture — Nexus Memory Next
 
-**Status:** Initial architecture proposal; refine after source audit and SillyTavern API verification.
+**Status:** Working architecture with core modules implemented; refine after the remaining V1/V2 audit and live SillyTavern compatibility testing.
 
 ## High-level layers
 
