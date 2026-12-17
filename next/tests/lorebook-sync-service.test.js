@@ -73,3 +73,22 @@ test('does not pretend bidirectional sync is supported', async () => {
     assert.equal(preview.unsupported, true);
     assert.match(preview.warnings[0], /Only memory-to-lorebook/);
 });
+
+
+test('rejects applying a preview after the selected lorebook changes', async () => {
+    let bookName = 'book-a';
+    let writes = 0;
+    const service = new LorebookSyncService({
+        adapter: {
+            listEntries: async () => [],
+            upsertEntry: async () => { writes += 1; },
+            getActiveScopeId: () => 'story-a',
+            getBookName: () => bookName,
+        },
+        getSettings: () => ({ lorebook: { enabled: true, syncCategories: ['facts'], overwriteExisting: true } }),
+    });
+    const preview = await service.preview(makeDocument());
+    bookName = 'book-b';
+    await assert.rejects(service.apply(preview, { confirmed: true }), /selected lorebook changed/);
+    assert.equal(writes, 0);
+});
