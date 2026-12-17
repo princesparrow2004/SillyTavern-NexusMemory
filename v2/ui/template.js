@@ -29,7 +29,7 @@ export function renderV2Template({ rootId = 'nexus-memory-v2-settings' } = {}) {
         <div class="nmv2-status" data-nmv2-status></div>
         <nav class="nmv2-nav" data-nmv2-nav aria-label="Nexus Memory v2 navigation"></nav>
         <main class="nmv2-main" data-nmv2-main></main>
-        <div class="nmv2-modal-layer" data-nmv2-modal hidden></div>
     </div>
+    <div class="nmv2-modal-layer" data-nmv2-modal hidden></div>
 </div>`;
 }

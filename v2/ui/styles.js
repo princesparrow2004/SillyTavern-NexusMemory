@@ -175,16 +175,21 @@ export const UI_STYLES = `
 .nmv2-pill-relationship { border-color: rgba(236, 72, 153, 0.55); background: rgba(236, 72, 153, 0.14); color: #fbcfe8; }
 .nmv2-pill-knowledge_claim { border-color: rgba(168, 85, 247, 0.55); background: rgba(168, 85, 247, 0.14); color: #e9d5ff; }
 .nmv2-nav {
-    display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    padding-bottom: 2px;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
-    touch-action: pan-x;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+    width: 100%;
+    min-width: 0;
+    padding: 2px 0;
 }
 .nmv2-nav-item {
-    flex: 0 0 auto;
+    min-width: 0;
+    width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+    padding: 7px 3px;
+    font-size: 12px;
     border: 1px solid var(--nmv2-border);
     background: var(--nmv2-panel-strong);
     color: var(--nmv2-text);
@@ -317,11 +322,12 @@ export const UI_STYLES = `
 .nmv2-kv { display: grid; grid-template-columns: minmax(110px, 0.35fr) minmax(0, 1fr); gap: 4px 8px; font-size: 12px; }
 .nmv2-kv dt { color: var(--nmv2-muted); }
 .nmv2-kv dd { margin: 0; color: var(--nmv2-text); overflow-wrap: anywhere; white-space: pre-wrap; }
-.nmv2-type-entity { border-left: 3px solid var(--nmv2-entity); }
-.nmv2-type-fact { border-left: 3px solid var(--nmv2-fact); }
-.nmv2-type-event { border-left: 3px solid var(--nmv2-event); }
-.nmv2-type-relationship { border-left: 3px solid var(--nmv2-relationship); }
-.nmv2-type-knowledge_claim { border-left: 3px solid var(--nmv2-knowledge); }
+.nmv2-type-chip { border: 1px solid var(--nmv2-border-strong); border-radius: 999px; background: rgba(148, 163, 184, 0.07); }
+.nmv2-type-entity { border: 1px solid rgba(59, 130, 246, 0.65); background: rgba(59, 130, 246, 0.12); }
+.nmv2-type-fact { border: 1px solid rgba(16, 185, 129, 0.65); background: rgba(16, 185, 129, 0.12); }
+.nmv2-type-event { border: 1px solid rgba(249, 115, 22, 0.65); background: rgba(249, 115, 22, 0.12); }
+.nmv2-type-relationship { border: 1px solid rgba(236, 72, 153, 0.65); background: rgba(236, 72, 153, 0.12); }
+.nmv2-type-knowledge_claim { border: 1px solid rgba(168, 85, 247, 0.65); background: rgba(168, 85, 247, 0.12); }
 .nmv2-stat-protected { border-left: 3px solid var(--nmv2-warn); }
 .nmv2-stat-conflict { border-left: 3px solid var(--nmv2-danger); }
 .nmv2-stat-v1 { border-left: 3px solid var(--nmv2-info); }
@@ -329,17 +335,20 @@ export const UI_STYLES = `
 .nmv2-modal-layer {
     position: fixed;
     inset: 0;
-    z-index: 100000;
+    z-index: 9999;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-    background: rgba(0, 0, 0, 0.78);
+    padding: 16px;
+    background: rgba(0, 0, 0, 0.75);
     touch-action: pan-y;
 }
 .nmv2-modal {
-    width: min(920px, 100%);
-    max-height: min(90vh, 900px);
+    width: 100%;
+    max-width: 480px;
+    max-height: 85dvh;
+    max-height: min(85dvh, 85vh);
+    margin: auto;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -349,7 +358,9 @@ export const UI_STYLES = `
     color: var(--nmv2-text);
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(99, 102, 241, 0.12);
     padding: 12px;
-    overflow: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
 }
 .nmv2-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .nmv2-modal-title { font-weight: 600; font-size: 14px; color: var(--nmv2-text); }
@@ -366,8 +377,10 @@ export const UI_STYLES = `
     .nmv2-split { grid-template-columns: minmax(0, 1fr); }
     .nmv2-grid, .nmv2-grid-2 { grid-template-columns: minmax(0, 1fr); }
     .nmv2-kv { grid-template-columns: minmax(0, 1fr); }
-    .nmv2-modal { max-height: 94vh; padding: 10px; }
-    .nmv2-btn, .nmv2-nav-item { min-height: 44px; }
+    .nmv2-modal-layer { padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom)); }
+    .nmv2-modal { max-height: 85dvh; max-height: min(85dvh, 85vh); padding: 10px; }
+    .nmv2-nav-item { min-height: 44px; font-size: 11px; padding-inline: 2px; }
+    .nmv2-btn { min-height: 44px; }
     .nmv2-input, .nmv2-select, .nmv2-textarea { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {

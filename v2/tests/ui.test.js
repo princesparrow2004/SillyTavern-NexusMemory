@@ -270,10 +270,24 @@ test('UI service mounts the v2 template, renders dashboard/navigation and cleans
         assert.ok(controller.root.querySelector('[data-nmv2-nav]'));
         assert.equal(controller.root.querySelectorAll('.nmv2-nav-item').length, 5);
         assert.deepEqual([...controller.root.querySelectorAll('.nmv2-nav-item')].map(item => item.textContent), ['Overview', 'Records', 'WKW', 'ICA', 'Settings']);
+        for (const nav of ['dashboard', 'records', 'wkw', 'ica', 'settings']) {
+            assert.ok(findAction(controller, 'nav', { nav }), `navigation tab ${nav} is present and clickable`);
+            await controller._handleNav(nav);
+            assert.equal(controller.state.nav, nav);
+        }
+        const template = renderV2Template();
+        assert.match(template, /grid-template-columns: repeat\\(5, minmax\\(0, 1fr\\)\\)/);
+        assert.match(template, /max-width: 480px/);
+        assert.match(template, /max-height: 85dvh/);
+        assert.equal(controller.root.querySelector('[data-nmv2-modal]').parentElement.className, 'nmv2-root');
         assert.equal(controller.root.querySelectorAll('.nmv2-kpi').length, 6);
         assert.equal(controller.root.querySelectorAll('.nmv2-action-pill').length, 3);
         assert.match(controller.root.querySelector('[data-nmv2-main]').innerHTML, /Dashboard/);
         assert.match(controller.root.querySelector('[data-nmv2-status]').innerHTML, /Healthy/);
+        assert.match(controller.root.querySelector('[data-nmv2-status]').innerHTML, /AI Settings/);
+        await controller._handleNav('settings');
+        const aiAccordion = [...controller.root.querySelectorAll('.nmv2-settings-group')].find(group => group.querySelector('summary')?.textContent.includes('AI & Connection Profile'));
+        assert.ok(aiAccordion?.hasAttribute('open'), 'AI & Connection Profile is expanded by default');
         assert.equal(controller.root._listeners.get('click').length, 1);
         assert.equal(document._listeners.get('keydown').length, 1);
         assert.equal(await ui.unmount(), true);

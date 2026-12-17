@@ -18,6 +18,16 @@ import {
 } from './render.js';
 import { escapeHtml, matchesSearch, parseListInput, safeJson } from './utils.js';
 
+function renderSummaryKpis(summary, raw, label = 'View raw JSON details') {
+    const entries = summary && typeof summary === 'object' && !Array.isArray(summary) ? Object.entries(summary) : [['Result', summary]];
+    const humanize = key => String(key).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/\\b\\w/g, c => c.toUpperCase());
+    const cards = entries.filter(([, value]) => value === null || ['string', 'number', 'boolean'].includes(typeof value) || Array.isArray(value)).map(([key, value]) => {
+        const display = Array.isArray(value) ? value.length : value === null ? '—' : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : value;
+        return `<div class="nmv2-kpi"><span>${escapeHtml(humanize(key))}</span><strong>${escapeHtml(display)}</strong></div>`;
+    }).join('');
+    return `<div class="nmv2-kpi-grid">${cards || '<div class="nmv2-hint">No summary metrics were returned.</div>'}</div><details class="nmv2-section"><summary>${escapeHtml(label)}</summary><pre class="nmv2-pre">${escapeHtml(safeJson(raw ?? summary ?? {}))}</pre></details>`;
+}
+
 function uniqueStrings(values) {
     const seen = new Set();
     const out = [];
@@ -735,7 +745,9 @@ export class UiController {
         this.root.classList.toggle('nmv2-compact', Boolean(this.state.compact));
         this.root.classList.toggle('nmv2-busy', this._busy.size > 0);
         this._setRegion('[data-nmv2-nav]', renderNav(this.state));
-        this._setRegion('[data-nmv2-status]', renderStatus(this._computeStatus()));
+        const status = this._computeStatus();
+        const aiProfile = this._service('extraction.ai')?.getStatus?.()?.profile?.name || '';
+        this._setRegion('[data-nmv2-status]', renderStatus({ ...status, connectionProfileName: aiProfile }));
         this._renderBanners();
         this._renderModal();
         const dot = this.root.querySelector('[data-nmv2-status-dot]');
@@ -749,7 +761,9 @@ export class UiController {
     }
 
     _renderStatusOnly() {
-        this._setRegion('[data-nmv2-status]', renderStatus(this._computeStatus()));
+        const status = this._computeStatus();
+        const aiProfile = this._service('extraction.ai')?.getStatus?.()?.profile?.name || '';
+        this._setRegion('[data-nmv2-status]', renderStatus({ ...status, connectionProfileName: aiProfile }));
         const dot = this.root.querySelector('[data-nmv2-status-dot]');
         if (dot) {
             const status = this._computeStatus();
@@ -1981,7 +1995,7 @@ export class UiController {
         this._renderStatusOnly();
         this._openModal({
             title: 'Lorebook synchronization',
-            body: `<div class="nmv2-hint">Lorebook synchronization completed.</div><pre class="nmv2-pre">${escapeHtml(safeJson(result))}</pre>`,
+            body: `<div class="nmv2-hint">Lorebook synchronization completed.</div>${renderSummaryKpis(result.summary || result, result, 'View raw JSON details')}`,
             actions: [{ label: 'Close', action: 'close' }],
         });
         this._showSuccess('Lorebook synchronized.');
@@ -2148,7 +2162,7 @@ export class UiController {
         this._migrationPreview = preview;
         const body = `
             <div class="nmv2-hint">${preview.ok ? 'Migration preview is valid.' : 'Migration preview has errors.'}</div>
-            <pre class="nmv2-pre">${escapeHtml(safeJson(preview.summary || {}))}</pre>
+            ${renderSummaryKpis(preview.summary || {}, preview, 'View raw JSON details')}
             ${preview.warnings?.length ? `<div class="nmv2-hint">${escapeHtml(preview.warnings.join(' '))}</div>` : ''}
             ${preview.errors?.length ? `<div class="nmv2-hint">${escapeHtml(preview.errors.join(' '))}</div>` : ''}
             <details class="nmv2-section"><summary>Conflicts (${preview.conflicts?.length || 0})</summary><pre class="nmv2-pre">${escapeHtml(safeJson(preview.conflicts || []))}</pre></details>`;
@@ -2185,6 +2199,11 @@ export class UiController {
         this._renderChrome();
         this._renderMain();
         this._showSuccess('v1 migration applied.');
+        this._openModal({
+            title: 'Migration result',
+            body: `<div class="nmv2-hint">Migration completed successfully.</div>${renderSummaryKpis(result.summary || result.stats || { recordsCreated: this._doc?.records?.length || 0 }, result, 'View raw JSON details')}`,
+            actions: [{ label: 'Close', action: 'close' }],
+        });
         return result;
     }
 
