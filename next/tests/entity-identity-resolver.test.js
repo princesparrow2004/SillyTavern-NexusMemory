@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createMemoryDocument, createMemoryRecord } from '../src/domain/memory-document.js';
+import { EntityIdentityResolver } from '../src/application/reconciliation/entity-identity-resolver.js';
+
+const scope = { kind: 'chat', id: 'story-a' };
+function entity(id, title, options = {}) {
+    return createMemoryRecord({
+        id,
+        type: 'entity',
+        title,
+        content: { kind: 'person' },
+        confidence: 0.9,
+        sourceEvidence: [{ kind: 'direct_statement', messageId: options.messageId || 'm1' }],
+        knowledge: options.knowledge || { visibility: 'public', knownBy: [] },
+        metadata: { aliases: options.aliases || [] },
+        protection: options.protection || {},
+    }, scope);
+}
+function documentWith(records) {
+    const document = createMemoryDocument(scope);
+    document.records = records;
+    return document;
+}
+
+test('suggests likely identity matches without changing the memory document', () => {
+    const document = documentWith([
+        entity('ari', 'Ari Voss', { aliases: ['The Archivist'] }),
+        entity('ari-duplicate', 'The Archivist'),
+        entity('mira', 'Mira', { knowledge: { visibility: 'character-specific', knownBy: ['mira'] } }),
+    ]);
+    const before = structuredClone(document);
+    const resolver = new EntityIdentityResolver();
+    const suggestions = resolver.suggest(document, 'ari');
+    assert.equal(suggestions[0].entityId, 'ari-duplicate');
+    assert.equal(suggestions[0].exact, true);
+    assert.deepEqual(document, before);
+});
+
+test('requires explicit confirmation and matching knowledge boundaries before merging', () => {
+    const document = documentWith([
+        entity('ari', 'Ari Voss'),
+        entity('ari-duplicate', 'Ari'),
+        entity('secret-ari', 'Ari (Secret)', { knowledge: { visibility: 'character-specific', knownBy: ['ari'] } }),
+    ]);
+    const resolver = new EntityIdentityResolver();
+    assert.throws(() => resolver.merge(document, 'ari', 'ari-duplicate'), /explicit confirmation/);
+    assert.throws(() => resolver.merge(document, 'ari', 'secret-ari', { confirmed: true }), /knowledge boundaries/);
+});
+
+test('explicit merge preserves aliases and evidence and records a reversible redirect', () => {
+    const document = documentWith([
+        entity('ari', 'Ari Voss', { aliases: ['Ari'] }),
+        entity('ari-duplicate', 'The Archivist', { aliases: ['Archive Keeper'], messageId: 'm2' }),
+    ]);
+    const resolver = new EntityIdentityResolver({ now: () => 500 });
+    const result = resolver.merge(document, 'ari', 'ari-duplicate', { confirmed: true });
+    const canonical = result.document.records.find(record => record.id === 'ari');
+    const duplicate = result.document.records.find(record => record.id === 'ari-duplicate');
+    assert.deepEqual(canonical.metadata.aliases, ['Ari Voss', 'Ari', 'The Archivist', 'Archive Keeper']);
+    assert.equal(canonical.sourceEvidence.length, 2);
+    assert.equal(duplicate.lifecycle, 'superseded');
+    assert.equal(resolver.resolveId(result.document, 'ari-duplicate'), 'ari');
+    const restored = resolver.undoMerge(result.document, result.historyId);
+    assert.equal(restored.records.find(record => record.id === 'ari-duplicate').lifecycle, 'active');
+    assert.deepEqual(restored.records.find(record => record.id === 'ari').metadata.aliases, ['Ari']);
+    assert.equal(resolver.resolveId(restored, 'ari-duplicate'), 'ari-duplicate');
+});
+
+test('does not merge manually protected or pinned entities by default', () => {
+    const document = documentWith([
+        entity('ari', 'Ari', { protection: { pinned: true } }),
+        entity('ari-copy', 'Ari Copy'),
+    ]);
+    const resolver = new EntityIdentityResolver();
+    assert.throws(() => resolver.merge(document, 'ari', 'ari-copy', { confirmed: true }), /protected or pinned/);
+});
+
+test('safe undo is refused after either entity changes', () => {
+    const document = documentWith([entity('ari', 'Ari'), entity('ari-copy', 'Ari Copy')]);
+    const resolver = new EntityIdentityResolver({ now: () => 900 });
+    const result = resolver.merge(document, 'ari', 'ari-copy', { confirmed: true });
+    result.document.records.find(record => record.id === 'ari').revision += 1;
+    assert.throws(() => resolver.undoMerge(result.document, result.historyId), /safe undo is unavailable/);
+});
