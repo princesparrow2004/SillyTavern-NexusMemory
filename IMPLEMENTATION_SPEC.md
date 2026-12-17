@@ -508,3 +508,20 @@ The following repairs are being applied against the current v2 implementation. E
 Regression coverage added/updated for canonical mirror recovery, explicit manual ranges beyond automatic-run caps, arbitrary-count extraction UI, ICA frequency 1, bracketed speaker attribution, destination story scoping, concise titles, and non-jumping editor behavior.
 
 Verification status for this repair batch: GitHub Actions workflow run #79 passed all 248 tests (248 passed, 0 failed). The final ICA rendered-text alignment adjustment is included in that run. Live SillyTavern Android/browser verification has not yet been performed.
+
+
+## 14. Unified manual memory extraction (2026-12-17)
+
+The manual extraction action is now a unified workflow across three independently selectable memory categories:
+
+- **Dynamic Wiki:** canonical facts, events, relationships and rules, with linked entities created by the existing identity resolver.
+- **Character States:** canonical state records and character-knowledge claims.
+- **WKW:** the existing dedicated WKW extraction engine.
+
+The UI supports all categories, each category individually, or a custom combination. It retains first-N and last-N message selection. The manual workflow remains separate from automatic extraction scheduling.
+
+A new `memory.manualExtract` job processes only the selected message range. Canonical category extraction uses the existing ingestion service's incremental message-event path, with an explicit force-reprocess option and an allowed-record-type filter. This avoids treating omitted messages as deletions, preserves evidence belonging to categories not selected, and leaves unselected messages untouched. Selected WKW extraction continues through the existing bounded manual WKW path. Results are persisted after the selected engines complete, then views are refreshed.
+
+The ingestion service's force-reprocess path is opt-in and category-filtered reprocessing unions existing message-ledger claim IDs rather than replacing them with the selected subset. The automatic ingestion and WKW schedules retain their existing behavior.
+
+Regression coverage verifies the unified modal and job routing, category-filtered reprocessing, preservation of unselected message ledger entries, and retention of evidence from categories not selected for a manual run. GitHub Actions verification is required before treating the change as complete. Live Android SillyTavern verification remains separate.
