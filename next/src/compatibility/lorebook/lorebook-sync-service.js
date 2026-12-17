@@ -78,7 +78,8 @@ export class LorebookSyncService {
         const actions = records.map(record => {
             const current = byRecordId.get(record.id) || null;
             const next = toLorebookEntry(record, current);
-            const unchanged = current && current.content === next.content && current.key === next.key
+            const unchanged = current && current.content === next.content
+                && JSON.stringify(current.key || []) === JSON.stringify(next.key || [])
                 && current.comment === next.comment;
             return { action: unchanged ? 'unchanged' : current ? 'update' : 'create', recordId: record.id, entry: next };
         }).filter(item => item.action !== 'unchanged');
@@ -118,7 +119,11 @@ export class LorebookSyncService {
             results.push({ recordId: action.recordId, status: action.action === 'create' ? 'created' : 'updated' });
         }
         this.previews.delete(String(preview.token));
-        return { scopeId: stored.scope, written: results.length, results };
+        return {
+            scopeId: stored.scope,
+            written: results.filter(item => item.status === 'created' || item.status === 'updated').length,
+            results,
+        };
     }
 }
 
