@@ -9,14 +9,6 @@ const DEFAULT_EVENT_KEYS = Object.freeze([
     'chatLoaded',
 ]);
 
-function cloneValue(value) {
-    if (typeof structuredClone === 'function') {
-        try { return structuredClone(value); } catch { /* fall through */ }
-    }
-    if (value === undefined) return undefined;
-    return JSON.parse(JSON.stringify(value));
-}
-
 function deepFreeze(value, seen = new WeakSet()) {
     if (!value || typeof value !== 'object' || seen.has(value)) return value;
     seen.add(value);
