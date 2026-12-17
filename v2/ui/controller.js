@@ -2442,7 +2442,7 @@ export class UiController {
             const pendingAssets = packageAssets.filter(asset => !existingKeys.has(asset.key));
             const writtenKeys = [];
             try {
-                await nif.importToStore(chatId, pending.package.nif, { mode, conflictPolicy, existingDocument: doc, now: this.clock(), targetStoryId: chatId });
+                await nif.importToStore(chatId, pending.package.nif, { mode, conflictPolicy, existingDocument: doc, now: this.clock(), targetStoryId: chatId, preserveIngestionState: true });
                 for (const asset of pendingAssets) {
                     await indexedDB.putAsset({ ...asset, importedAt: new Date(this.clock()).toISOString() });
                     writtenKeys.push(asset.key);
