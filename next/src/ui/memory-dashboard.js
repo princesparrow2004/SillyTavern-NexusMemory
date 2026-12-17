@@ -297,6 +297,7 @@ export class MemoryDashboard {
     }
 
     _renderIdentityHistory() {
+        this.root?.querySelector('.nm-next-dashboard-identity-history')?.remove();
         if (!this.identityResolver) return;
         const history = Array.isArray(this.currentDocument?.metadata?.identityMerges)
             ? this.currentDocument.metadata.identityMerges : [];
