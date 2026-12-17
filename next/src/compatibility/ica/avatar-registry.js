@@ -56,7 +56,8 @@ function legacyImageSource(source, allowRemoteUrls, maxImageBytes) {
         if (!IMAGE_TYPES.has(mimeType)) return null;
         return { data: bytes, mimeType };
     }
-    let url = source.url || source.dataUrl || source.dataURL || '';
+    let url = source.url || source.dataUrl || source.dataURL
+        || (typeof source.data === 'string' ? source.data : '');
     const mimeType = String(source.mimeType || source.type || 'image/png').toLowerCase();
     if (!url && typeof source.base64 === 'string' && IMAGE_TYPES.has(mimeType)) {
         url = 'data:' + mimeType + ';base64,' + source.base64.replace(/\\s+/g, '');
@@ -117,9 +118,10 @@ export class AvatarRegistry {
                 ]) : []),
             ];
             for (const [label, directSource, referencedId, variant] of references) {
-                const source = directSource || (referencedId ? uploaded[referencedId] : null);
+                const directResolved = legacyImageSource(directSource, this.allowRemoteUrls, this.maxImageBytes);
+                const source = directResolved ? directSource : (referencedId ? uploaded[referencedId] : null);
                 if (!source) continue;
-                const resolvedSource = legacyImageSource(source, this.allowRemoteUrls, this.maxImageBytes);
+                const resolvedSource = directResolved || legacyImageSource(source, this.allowRemoteUrls, this.maxImageBytes);
                 if (!resolvedSource) {
                     ignored += 1;
                     warnings.push('Skipped an unsupported, oversized or unsafe legacy image for ' + characterName + '.');
@@ -133,6 +135,7 @@ export class AvatarRegistry {
                     characterName,
                     variant: variantKey(variant),
                     label: String(label || '').slice(0, 100),
+                    legacyAssetId: String(referencedId || source.assetId || ''),
                     ...resolvedSource,
                     filename: String(source.filename || '').slice(0, 255),
                     legacyStorageType: String(source.storageType || '').slice(0, 50),
@@ -180,12 +183,13 @@ export class AvatarRegistry {
         const matches = assets.filter(asset => ['avatar', 'ica-image'].includes(asset?.kind) && assetMatchesCharacter(asset, character));
         const settings = character && typeof character === 'object' ? character : {};
         const mappedMode = settings.avatarMode === 'mapped' || settings.defaultAvatarsOnly === false;
-        let preferred = variantKey(variant);
+        let preferred = variantKey(mappedMode ? (settings.variantMode || variant) : variant);
+        if (!mappedMode && preferred.startsWith('mapped:')) preferred = 'default';
         if (mappedMode && settings.variantMode && settings.variantMode !== 'default') {
             const mapping = (Array.isArray(settings.imageMappings) ? settings.imageMappings : [])
                 .find(item => String(item.label || '').toLocaleLowerCase() === String(settings.variantMode).toLocaleLowerCase());
             if (mapping?.assetId) {
-                const mapped = matches.find(asset => asset.assetId === mapping.assetId);
+                const mapped = matches.find(asset => asset.assetId === mapping.assetId || asset.legacyAssetId === mapping.assetId);
                 if (mapped) return { ...mapped };
             }
             preferred = variantKey(settings.variantMode);
@@ -196,7 +200,7 @@ export class AvatarRegistry {
             if (b.isPrimary === true && a.isPrimary !== true) return 1;
             return Number(b.importedAt || 0) - Number(a.importedAt || 0);
         });
-        const byId = defaultAssetId ? matches.find(asset => asset.assetId === defaultAssetId) : null;
+        const byId = defaultAssetId ? matches.find(asset => asset.assetId === defaultAssetId || asset.legacyAssetId === defaultAssetId) : null;
         const selected = byId
             || sort(matches.filter(asset => asset.variant === preferred || asset.label === String(variant)))[0]
             || sort(matches.filter(asset => asset.variant === 'default' || !asset.variant))[0]
