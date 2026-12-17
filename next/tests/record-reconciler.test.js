@@ -14,6 +14,7 @@ function makeRecord(id, type, content, options = {}) {
         sourceEvidence: options.sourceEvidence || [{ kind: 'direct_statement', messageId: options.messageId || 'm1' }],
         knowledge: options.knowledge || { visibility: 'public', knownBy: [] },
         metadata: options.metadata || {},
+        temporalValidity: options.temporalValidity || {},
         protection: options.protection || {},
     }, scope, { now: () => 100 });
 }
@@ -124,4 +125,64 @@ test('cross-story candidates are rejected and disabled reconciliation returns pe
     assert.equal(rejected.stats.rejected, 1);
     const disabled = reconciler.reconcile(makeDocument([existing]), [foreign], { reconciliation: { automatic: false } });
     assert.equal(disabled.pending.length, 1);
+});
+
+
+test('non-overlapping temporal claims coexist without a false contradiction', () => {
+    const existing = makeRecord('state-1', 'state', 'The gate is open.', {
+        metadata: { claimKey: 'gate.status' },
+        temporalValidity: { validFrom: '2020-01-01T00:00:00.000Z', validTo: '2021-01-01T00:00:00.000Z' },
+    });
+    const incoming = makeRecord('state-2', 'state', 'The gate is sealed.', {
+        metadata: { claimKey: 'gate.status' },
+        temporalValidity: { validFrom: '2022-01-01T00:00:00.000Z' },
+    });
+    const result = new RecordReconciler().reconcile(makeDocument([existing]), [incoming]);
+    assert.equal(result.document.records.length, 2);
+    assert.equal(result.stats.conflicts, 0);
+    assert.equal(result.stats.created, 1);
+});
+
+test('optional temporal policy closes a prior open interval when a later state is evidenced', () => {
+    const existing = makeRecord('state-1', 'state', 'The gate is open.', {
+        metadata: { claimKey: 'gate.status' },
+        temporalValidity: { validFrom: '2020-01-01T00:00:00.000Z' },
+    });
+    const incoming = makeRecord('state-2', 'state', 'The gate is sealed.', {
+        metadata: { claimKey: 'gate.status' },
+        temporalValidity: { validFrom: '2022-01-01T00:00:00.000Z' },
+    });
+    const result = new RecordReconciler().reconcile(makeDocument([existing]), [incoming], {
+        reconciliation: { autoClosePriorIntervals: true },
+    });
+    assert.equal(result.document.records.length, 2);
+    assert.equal(result.document.records[0].temporalValidity.validTo, '2022-01-01T00:00:00.000Z');
+    assert.equal(result.stats.conflicts, 0);
+});
+
+test('temporal policy never closes manually protected or pinned canon', () => {
+    const existing = makeRecord('state-1', 'state', 'The gate is open.', {
+        metadata: { claimKey: 'gate.status' },
+        temporalValidity: { validFrom: '2020-01-01T00:00:00.000Z' },
+        protection: { pinned: true },
+    });
+    const incoming = makeRecord('state-2', 'state', 'The gate is sealed.', {
+        metadata: { claimKey: 'gate.status' },
+        temporalValidity: { validFrom: '2022-01-01T00:00:00.000Z' },
+    });
+    const result = new RecordReconciler().reconcile(makeDocument([existing]), [incoming], {
+        reconciliation: { autoClosePriorIntervals: true },
+    });
+    assert.equal(result.document.records.length, 1);
+    assert.equal(result.stats.conflicts, 1);
+    assert.equal(result.document.records[0].temporalValidity.validTo, undefined);
+});
+
+test('invalid temporal intervals are rejected before reconciliation', () => {
+    const incoming = makeRecord('state-2', 'state', 'The gate is sealed.', {
+        temporalValidity: { validFrom: '2023-01-01T00:00:00.000Z', validTo: '2022-01-01T00:00:00.000Z' },
+    });
+    const result = new RecordReconciler().reconcile(makeDocument(), [incoming]);
+    assert.equal(result.stats.rejected, 1);
+    assert.equal(result.document.records.length, 0);
 });
