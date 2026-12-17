@@ -23,6 +23,18 @@ function aliases(record) {
         .map(normalize).filter(Boolean))];
 }
 
+function displayAliases(record) {
+    const values = [record.title, ...(Array.isArray(record.metadata?.aliases) ? record.metadata.aliases : [])]
+        .map(value => String(value ?? '').trim()).filter(Boolean);
+    const seen = new Set();
+    return values.filter(value => {
+        const key = normalize(value);
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+}
+
 function similarity(left, right) {
     const a = new Set(normalize(left).split(' ').filter(Boolean));
     const b = new Set(normalize(right).split(' ').filter(Boolean));
@@ -55,7 +67,8 @@ export class EntityIdentityResolver {
         const source = document.records.find(record => record.id === String(entityId) && record.type === 'entity');
         if (!source) throw new Error('Entity was not found in this story');
         const sourceAliases = aliases(source);
-        const minimum = Math.max(0, Math.min(1, Number(threshold) || 0.35));
+        const rawThreshold = Number(threshold);
+        const minimum = Math.max(0, Math.min(1, Number.isFinite(rawThreshold) ? rawThreshold : 0.35));
         return document.records.filter(record => record.type === 'entity'
             && record.id !== source.id
             && record.lifecycle === 'active'
@@ -99,7 +112,7 @@ export class EntityIdentityResolver {
         const resolvedCanonical = this.resolveId(next, canonical.id);
         const resolvedDuplicate = this.resolveId(next, duplicate.id);
         if (resolvedCanonical === resolvedDuplicate) throw new Error('Entities are already linked');
-        const historyId = 'identity-merge:' + canonical.id + ':' + duplicate.id + ':' + this.now();
+        const historyId = 'identity-merge:' + canonical.id + ':' + duplicate.id + ':r' + canonical.revision;
         const history = {
             id: historyId,
             canonicalId: canonical.id,
@@ -114,11 +127,9 @@ export class EntityIdentityResolver {
         };
         canonical.metadata = {
             ...(canonical.metadata || {}),
-            aliases: [...new Set([
-                ...aliases(canonical),
-                duplicate.title,
-                ...(duplicate.metadata?.aliases || []),
-            ])],
+            aliases: displayAliases({ title: canonical.title, metadata: canonical.metadata })
+                .concat(displayAliases(duplicate))
+                .filter((value, index, values) => values.findIndex(item => normalize(item) === normalize(value)) === index),
         };
         canonical.sourceEvidence = mergeEvidence(canonical.sourceEvidence, duplicate.sourceEvidence);
         canonical.updatedAt = this.now();
