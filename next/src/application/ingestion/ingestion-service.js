@@ -4,7 +4,13 @@ function validState(value, scopeId) {
 }
 
 export class IngestionPlanner {
-    plan(snapshot, previousState = null, { forceFullScan = false, processEdits = true } = {}) {
+    plan(snapshot, previousState = null, {
+        forceFullScan = false,
+        processEdits = true,
+        processSwipes = true,
+        processDeletions = true,
+        includeUserMessages = false,
+    } = {}) {
         const scopeId = String(snapshot?.scope?.id ?? '').trim();
         if (!scopeId) throw new TypeError('Snapshot must have an explicit chat scope');
         const messages = Array.isArray(snapshot.messages) ? snapshot.messages : [];
@@ -21,22 +27,36 @@ export class IngestionPlanner {
         const edited = [];
         const unchanged = [];
         const skippedEdits = [];
+        const skippedSwipes = [];
+        const skippedUserMessages = [];
         for (const message of messages) {
             const id = String(message.id);
             const prior = previous[id];
+            if (message.isUser && !includeUserMessages) {
+                skippedUserMessages.push({ message, previous: prior || null });
+                continue;
+            }
             if (fullScan || !prior) {
                 added.push({ message, previous: prior || null, reason: fullScan ? 'full-scan' : 'new-message' });
             } else if (prior.revision !== message.revision) {
-                if (processEdits) edited.push({ message, previous: prior, reason: 'revision-changed' });
-                else skippedEdits.push({ message, previous: prior, reason: 'message-edits-disabled' });
+                const swipeChanged = String(prior.swipeId ?? '') !== String(message.swipeId ?? '');
+                if (swipeChanged && !processSwipes) {
+                    skippedSwipes.push({ message, previous: prior, reason: 'message-swipes-disabled' });
+                } else if (processEdits) {
+                    edited.push({ message, previous: prior, reason: swipeChanged ? 'swipe-changed' : 'revision-changed' });
+                } else {
+                    skippedEdits.push({ message, previous: prior, reason: 'message-edits-disabled' });
+                }
             } else {
                 unchanged.push({ message, previous: prior });
             }
         }
 
-        const deleted = Object.entries(previous)
+        const deletedCandidates = Object.entries(previous)
             .filter(([id]) => !currentIds.has(id))
             .map(([id, previousEntry]) => ({ id, previous: previousEntry }));
+        const deleted = processDeletions ? deletedCandidates : [];
+        const skippedDeletions = processDeletions ? [] : deletedCandidates;
 
         return {
             scopeId,
@@ -47,6 +67,9 @@ export class IngestionPlanner {
             deleted,
             unchanged,
             skippedEdits,
+            skippedSwipes,
+            skippedUserMessages,
+            skippedDeletions,
             total: messages.length,
         };
     }
@@ -96,8 +119,11 @@ export class IngestionService {
             updatedAt: this.now(),
         };
         const plan = this.planner.plan(snapshot, state, {
-            forceFullScan: forceFullScan || settings.ingestion?.fullScanOnChatLoad === true,
+            forceFullScan,
             processEdits: settings.ingestion?.processEdits !== false,
+            processSwipes: settings.ingestion?.processSwipes !== false,
+            processDeletions: settings.ingestion?.processDeletions !== false,
+            includeUserMessages: settings.ingestion?.includeUserMessages === true,
         });
         const nextState = {
             ...state,
@@ -115,6 +141,9 @@ export class IngestionService {
             deleted: 0,
             unchanged: plan.unchanged.length,
             skippedEdits: plan.skippedEdits.length,
+            skippedSwipes: plan.skippedSwipes.length,
+            skippedUserMessages: plan.skippedUserMessages.length,
+            skippedDeletions: plan.skippedDeletions.length,
             deferred: 0,
             failed: [],
         };
@@ -139,15 +168,6 @@ export class IngestionService {
             const batch = selected.slice(offset, offset + batchSize);
             for (const item of batch) {
                 const message = item.message;
-                if (message.isUser && settings.ingestion?.includeUserMessages !== true) {
-                    nextState.messages[message.id] = {
-                        revision: message.revision,
-                        identityQuality: message.identityQuality,
-                        status: 'skipped-user-message',
-                        processedAt: this.now(),
-                    };
-                    continue;
-                }
                 try {
                     const extraction = await this.extractMessage(message, {
                         scopeId,
