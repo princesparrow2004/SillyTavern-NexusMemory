@@ -250,7 +250,7 @@ export class InlineAvatarRenderer {
                     exactWordMatch: settings.exactWordMatch,
                 });
             for (const match of matches) {
-                if (settings.displayFrequency === 'active-scene'
+                if ((settings.displayFrequency === 'active-scene' || settings.displayFrequency === 'active_scene')
                     && (!(sceneContext.activeCharacterIds instanceof Set) || !sceneContext.activeCharacterIds.has(match.characterId))) continue;
                 counts.set(match.characterId, (counts.get(match.characterId) || 0) + 1);
             }
