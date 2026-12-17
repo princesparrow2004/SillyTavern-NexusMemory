@@ -11,7 +11,8 @@ export function planWkwBatch(snapshot, checkpoint = null, settings = {}, { force
     const configuredContext = positiveInteger(settings.maxContextMessages, 80, 10000);
     const batchSize = Math.min(positiveInteger(settings.batchSize, 4, 500), configuredContext);
     const maxTracked = positiveInteger(settings.maxTrackedMessages, 10000, 100000);
-    const hasPositional = messages.some(message => message.identityQuality === 'position');
+    const hasPositional = messages.some(message => message.identityQuality === 'position')
+        || Object.values(checkpoint?.processedRevisions || {}).some(entry => entry?.identityQuality === 'position');
     const structuralShift = Boolean(checkpoint && hasPositional
         && checkpoint.structuralSignature !== snapshot.structuralSignature);
     const prior = structuralShift ? {} : (checkpoint?.processedRevisions || {});
@@ -67,8 +68,11 @@ function capExtractionResult(result, maxFacts) {
     if (Array.isArray(result)) return result.slice(0, maxFacts);
     if (!result || typeof result !== 'object') return result;
     const capped = { ...result };
+    let remaining = maxFacts;
     for (const key of ['facts', 'claims', 'records', 'items']) {
-        if (Array.isArray(capped[key])) capped[key] = capped[key].slice(0, maxFacts);
+        if (!Array.isArray(capped[key])) continue;
+        capped[key] = capped[key].slice(0, remaining);
+        remaining = Math.max(0, remaining - capped[key].length);
     }
     return capped;
 }
