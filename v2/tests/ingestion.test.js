@@ -354,6 +354,28 @@ test('ingestion module registers its service in the kernel', async () => {
 });
 
 
+test('an empty automatic record-type selection tracks messages without invoking AI extraction', async () => {
+    const { kernel, service } = await createService();
+    try {
+        const chatId = 'automatic-extraction-disabled';
+        const result = await service.ingestMessageEvent(
+            createCanonicalDocument({ metadata: { chatId } }, { now: NOW }),
+            {
+                type: 'received',
+                index: 0,
+                messageId: 'disabled-1',
+                message: { name: 'Alice', is_user: false, mes: 'Alice is at the North Gate.' },
+            },
+            { now: NOW, recordTypes: [] },
+        );
+        assert.equal(result.report.added, 1);
+        assert.equal(Object.keys(result.doc.extensions.ingestion.messages).length, 1);
+        assert.equal(result.doc.records.some(record => ['fact', 'event', 'relationship', 'rule', 'state', 'knowledge_claim'].includes(record.type)), false);
+    } finally {
+        await kernel.dispose();
+    }
+});
+
 test('manual category extraction reprocesses selected messages without deleting unselected ledger entries or other categories', async () => {
     const { kernel, service } = await createService();
     try {
