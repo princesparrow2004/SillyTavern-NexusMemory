@@ -478,3 +478,16 @@ Dependency baseline for future prompts:
 - Migration remains opt-in. No automatic overwrite, destructive cleanup, deletion of v1 data, or silent replacement of current v2 records is permitted.
 - Long-term invariants: source formats are read-only; migration is versioned and idempotent; all source entries are either mapped or preserved; backups remain independently importable; rollback/recovery remains available; future storage schema changes must migrate from canonical data rather than requiring Scenario Importer knowledge of private storage internals.
 - Test coverage added for nested legacy backup envelopes, chat metadata, WKW data/settings, inline-avatar settings, unknown-field retention, and rejection of unrelated canonical JSON as a v1 backup.
+
+
+## 12. Scenario Importer v2 ICA ZIP ingestion (2026-12-17)
+
+- Nexus Memory v2 accepts the complete Scenario Importer v2 ICA ZIP package (scenario-importer-package v2 with nexus-memory-ica-package v2).
+- Import uses a dedicated package parser; it validates the root inventory, ICA manifest, referenced NIF/card/World Info files, image MIME signatures, safe package paths, ZIP central/local metadata and CRC32 before exposing content.
+- The current Scenario Importer emits stored/uncompressed ZIP entries. The importer intentionally accepts that exact package profile and rejects encrypted, descriptor-based, compressed, multi-disk, malformed, oversized, duplicate-path and traversal entries instead of silently attempting partial extraction.
+- A preview is shown before applying. NIF records use the existing NIF preview/import path and selected merge/conflict policy. A pre-import snapshot is attempted. Existing canonical memory is restored if package asset persistence fails.
+- ICA images, the character-card PNG/JSON, standalone World Info JSON, and both manifests are stored in the current chat's existing IndexedDB asset store. Asset keys are chat- and package-scoped; re-importing the same package is idempotent, and existing assets are not overwritten.
+- Imported package data does not alter active extension settings, the active SillyTavern character card, or the active World Info/lorebook. Card and World Info payloads are retained as package assets for explicit later use.
+- ICA compatibility exposes chat-scoped getIcaAssets and getIcaAsset accessors. The ICA UI lists imported image metadata for the active chat.
+- New tests cover valid package parsing, CRC failures, traversal rejection, unsupported versions/compression and chat-scoped ICA asset access.
+- Remaining verification: GitHub Actions regression suite and live SillyTavern browser/Android import and IndexedDB smoke test.
