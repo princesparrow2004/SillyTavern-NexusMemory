@@ -98,6 +98,8 @@ export const SETTINGS_SECTIONS = Object.freeze([
         fields: [
             { path: 'integration.enabled', label: 'Integration enabled', type: 'boolean' },
             { path: 'integration.autoIngest', label: 'Auto-ingest messages', type: 'boolean' },
+            { path: 'integration.autoDynamicWiki', label: 'Auto Dynamic Wiki extraction', type: 'boolean' },
+            { path: 'integration.autoCharacterStates', label: 'Auto Character States extraction', type: 'boolean' },
             { path: 'integration.autoWkw', label: 'Auto WKW extraction', type: 'boolean' },
             { path: 'integration.autoContext', label: 'Auto context refresh', type: 'boolean' },
             { path: 'integration.autoLorebook', label: 'Auto lorebook sync', type: 'boolean' },
