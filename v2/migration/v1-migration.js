@@ -19,6 +19,7 @@ const KNOWN_TIERS = new Set(['recaps', 'chapters', 'wiki', 'states', 'secrets', 
 /** Normalize supported legacy v1 backup envelopes without discarding their original fields. */
 export function normalizeV1BackupSnapshot(input) {
     if (!isPlainObject(input)) return null;
+    if (input.sourceFormat === 'v1-legacy-backup' && isPlainObject(input.sourceBackup)) return deepClone(input);
     let root = input;
     for (let depth = 0; depth < 3; depth++) {
         if (isPlainObject(root.snapshot)) { root = root.snapshot; continue; }
