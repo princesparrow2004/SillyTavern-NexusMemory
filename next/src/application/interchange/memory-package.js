@@ -179,8 +179,23 @@ export function importMemoryPackage(pkg, destinationDocument, {
     }
     next.revision = Math.max(1, Number(destinationDocument.revision) + 1);
     next.updatedAt = now();
+    const persistedConflicts = conflicts.map(conflict => ({
+        id: 'import-conflict:' + conflict.id,
+        reason: 'import-id-collision',
+        existingRecordId: conflict.id,
+        incomingRecordId: conflict.id,
+        existingValue: clone(conflict.existing.content),
+        incomingValue: clone(conflict.incoming.content),
+        createdAt: now(),
+        status: 'pending-review',
+    }));
+    const existingConflictIds = new Set((next.metadata.conflicts || []).map(item => item.id));
     next.metadata = {
         ...next.metadata,
+        conflicts: [
+            ...(Array.isArray(next.metadata.conflicts) ? next.metadata.conflicts : []),
+            ...persistedConflicts.filter(item => !existingConflictIds.has(item.id)),
+        ],
         lastImport: { mode, importedAt: now(), added: added.length, conflicts: conflicts.length },
     };
     validateMemoryDocument(next, registry);
