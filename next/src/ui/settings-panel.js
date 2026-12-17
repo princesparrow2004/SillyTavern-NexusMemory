@@ -1,0 +1,250 @@
+import { settingsRules } from '../config/settings.js';
+
+function titleFor(path) {
+    return path.split('.').at(-1).replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+        .replace(/[_-]+/g, ' ').replace(/\b\w/g, character => character.toUpperCase());
+}
+
+function patchForPath(path, value) {
+    const parts = path.split('.');
+    const patch = {};
+    let target = patch;
+    for (const part of parts.slice(0, -1)) target = target[part] = {};
+    target[parts.at(-1)] = value;
+    return patch;
+}
+
+function groupByRoot(rules) {
+    const groups = new Map();
+    for (const [path, rule] of Object.entries(rules)) {
+        if (path === 'schemaVersion') continue;
+        const root = path.split('.')[0];
+        if (!groups.has(root)) groups.set(root, []);
+        groups.get(root).push([path, rule]);
+    }
+    return groups;
+}
+
+export class SettingsPanel {
+    constructor({
+        document = globalThis.document,
+        repository,
+        actions = {},
+        onStatus = () => {},
+        mountSelector = '#extensions_settings',
+    } = {}) {
+        if (!document) throw new Error('A document is required for the settings panel');
+        if (!repository || typeof repository.get !== 'function' || typeof repository.update !== 'function') {
+            throw new TypeError('SettingsPanel requires a loaded SettingsRepository');
+        }
+        this.document = document;
+        this.repository = repository;
+        this.actions = actions;
+        this.onStatus = onStatus;
+        this.mountSelector = mountSelector;
+        this.root = null;
+        this.unsubscribers = [];
+        this.listeners = [];
+    }
+
+    mount() {
+        if (this.root?.isConnected) return this.root;
+        const target = this.document.querySelector(this.mountSelector) || this.document.body;
+        this.document.getElementById('nexus-memory-next-settings')?.remove();
+        const root = this.document.createElement('section');
+        root.id = 'nexus-memory-next-settings';
+        root.className = 'nm-next-settings';
+        root.setAttribute('aria-label', 'Nexus Memory settings');
+
+        const heading = this.document.createElement('h3');
+        heading.textContent = 'Nexus Memory';
+        root.appendChild(heading);
+        const intro = this.document.createElement('p');
+        intro.className = 'nm-next-settings-intro';
+        intro.textContent = 'Configure memory capture, extraction, retrieval, character portraits and storage behaviour.';
+        root.appendChild(intro);
+
+        const status = this.document.createElement('div');
+        status.className = 'nm-next-settings-status';
+        status.setAttribute('role', 'status');
+        status.textContent = 'Ready';
+        root.appendChild(status);
+        this.statusElement = status;
+
+        const groups = groupByRoot(settingsRules);
+        for (const [groupName, fields] of groups) {
+            const details = this.document.createElement('details');
+            details.className = 'nm-next-settings-group';
+            details.open = ['general', 'ingestion', 'retrieval', 'ica'].includes(groupName);
+            const summary = this.document.createElement('summary');
+            summary.textContent = titleFor(groupName);
+            details.appendChild(summary);
+            const body = this.document.createElement('div');
+            body.className = 'nm-next-settings-fields';
+            for (const [path, rule] of fields) body.appendChild(this._makeField(path, rule));
+            details.appendChild(body);
+            root.appendChild(details);
+        }
+
+        root.appendChild(this._makeCategoryFields());
+        root.appendChild(this._makePromptFields());
+        root.appendChild(this._makeActions());
+        target.appendChild(root);
+        this.root = root;
+        return root;
+    }
+
+    _makeField(path, rule) {
+        const value = this.repository.get(path);
+        const wrapper = this.document.createElement('label');
+        wrapper.className = 'nm-next-setting';
+        const caption = this.document.createElement('span');
+        caption.className = 'nm-next-setting-label';
+        caption.textContent = titleFor(path);
+        wrapper.appendChild(caption);
+        let input;
+        if (rule.type === 'boolean') {
+            input = this.document.createElement('input');
+            input.type = 'checkbox';
+            input.checked = value === true;
+        } else if (rule.type === 'enum') {
+            input = this.document.createElement('select');
+            for (const option of rule.values) {
+                const element = this.document.createElement('option');
+                element.value = option;
+                element.textContent = titleFor(option);
+                input.appendChild(element);
+            }
+            input.value = value;
+        } else {
+            input = this.document.createElement('input');
+            input.type = rule.type === 'integer' || rule.type === 'number' ? 'number' : 'text';
+            if (rule.min !== undefined) input.min = String(rule.min);
+            if (rule.max !== undefined) input.max = String(rule.max);
+            if (rule.maxLength !== undefined) input.maxLength = rule.maxLength;
+            input.value = value == null ? '' : String(value);
+            if (rule.type === 'integer') input.step = '1';
+            if (rule.type === 'number') input.step = 'any';
+        }
+        input.dataset.settingPath = path;
+        wrapper.appendChild(input);
+        const handler = () => {
+            let next;
+            if (rule.type === 'boolean') next = input.checked;
+            else if (rule.type === 'integer') next = Number.parseInt(input.value, 10);
+            else if (rule.type === 'number') next = Number(input.value);
+            else next = input.value;
+            void this.repository.update(patchForPath(path, next))
+                .then(() => this.setStatus('Saved ' + titleFor(path)))
+                .catch(error => this.setStatus('Could not save ' + titleFor(path) + ': ' + String(error?.message || error)));
+        };
+        input.addEventListener('change', handler);
+        this.listeners.push(() => input.removeEventListener('change', handler));
+        return wrapper;
+    }
+
+    _makeCategoryFields() {
+        const details = this.document.createElement('details');
+        details.className = 'nm-next-settings-group';
+        const summary = this.document.createElement('summary');
+        summary.textContent = 'Extraction Categories';
+        details.appendChild(summary);
+        const body = this.document.createElement('div');
+        body.className = 'nm-next-settings-fields';
+        const categories = this.repository.get('extraction.categories');
+        for (const [name, enabled] of Object.entries(categories)) {
+            const label = this.document.createElement('label');
+            label.className = 'nm-next-setting nm-next-setting-checkbox';
+            const input = this.document.createElement('input');
+            input.type = 'checkbox';
+            input.checked = enabled === true;
+            const text = this.document.createElement('span');
+            text.textContent = titleFor(name);
+            label.append(input, text);
+            const handler = () => void this.repository.update({ extraction: { categories: { [name]: input.checked } } });
+            input.addEventListener('change', handler);
+            this.listeners.push(() => input.removeEventListener('change', handler));
+            body.appendChild(label);
+        }
+        details.appendChild(body);
+        return details;
+    }
+
+    _makePromptFields() {
+        const details = this.document.createElement('details');
+        details.className = 'nm-next-settings-group';
+        const summary = this.document.createElement('summary');
+        summary.textContent = 'Custom Prompt Templates';
+        details.appendChild(summary);
+        const body = this.document.createElement('div');
+        body.className = 'nm-next-settings-fields';
+        const prompts = this.repository.get('prompts');
+        for (const name of ['extraction', 'recap', 'chapterMerge', 'retrieval']) {
+            const label = this.document.createElement('label');
+            label.className = 'nm-next-setting nm-next-setting-prompt';
+            const caption = this.document.createElement('span');
+            caption.textContent = titleFor(name);
+            const textarea = this.document.createElement('textarea');
+            textarea.rows = 4;
+            textarea.value = String(prompts[name] || '');
+            label.append(caption, textarea);
+            const handler = () => void this.repository.update({ prompts: { [name]: textarea.value } })
+                .then(() => this.setStatus('Saved ' + titleFor(name) + ' prompt'))
+                .catch(error => this.setStatus('Prompt save failed: ' + String(error?.message || error)));
+            textarea.addEventListener('change', handler);
+            this.listeners.push(() => textarea.removeEventListener('change', handler));
+            body.appendChild(label);
+        }
+        details.appendChild(body);
+        return details;
+    }
+
+    _makeActions() {
+        const container = this.document.createElement('div');
+        container.className = 'nm-next-settings-actions';
+        const actions = [
+            ['ingestNow', 'Extract new messages'],
+            ['fullScan', 'Run full memory scan'],
+            ['wkwNow', 'Run WKW extraction'],
+            ['refreshAvatars', 'Refresh character portraits'],
+        ];
+        for (const [key, label] of actions) {
+            if (typeof this.actions[key] !== 'function') continue;
+            const button = this.document.createElement('button');
+            button.type = 'button';
+            button.textContent = label;
+            const handler = async () => {
+                button.disabled = true;
+                this.setStatus(label + '…');
+                try {
+                    const result = await this.actions[key]();
+                    this.setStatus(label + ' completed');
+                    this.onStatus({ action: key, result });
+                } catch (error) {
+                    this.setStatus(label + ' failed: ' + String(error?.message || error));
+                    this.onStatus({ action: key, error });
+                } finally {
+                    button.disabled = false;
+                }
+            };
+            button.addEventListener('click', handler);
+            this.listeners.push(() => button.removeEventListener('click', handler));
+            container.appendChild(button);
+        }
+        return container;
+    }
+
+    setStatus(message) {
+        if (this.statusElement) this.statusElement.textContent = String(message);
+    }
+
+    unmount() {
+        for (const remove of this.listeners.splice(0)) {
+            try { remove(); } catch { /* best-effort listener cleanup */ }
+        }
+        for (const unsubscribe of this.unsubscribers.splice(0)) unsubscribe();
+        this.root?.remove();
+        this.root = null;
+        this.statusElement = null;
+    }
+}
