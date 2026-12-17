@@ -307,7 +307,7 @@ export class SettingsRepository {
         if (!this.current) throw new Error('SettingsRepository.load() must be called first');
         this.current = normalizeSettings(merge(this.current, patch));
         const snapshot = clone(this.current);
-        this.writeQueue = this.writeQueue.then(() => this.adapter.write(snapshot));
+        this.writeQueue = this.writeQueue.catch(() => {}).then(() => this.adapter.write(snapshot));
         await this.writeQueue;
         for (const listener of [...this.listeners]) {
             try { listener(clone(snapshot)); } catch { /* isolate settings observers */ }
