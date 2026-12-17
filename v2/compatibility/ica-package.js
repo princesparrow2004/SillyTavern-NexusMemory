@@ -93,6 +93,9 @@ function parseZip(input) {
         totalBytes += uncompressedSize;
         if (totalBytes > MAX_TOTAL_BYTES) fail('ZIP package exceeds the 128 MB expanded-size limit.');
         if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) fail(`ZIP local header is missing for ${name}`);
+        const localFlags = view.getUint16(localOffset + 6, true);
+        const localMethod = view.getUint16(localOffset + 8, true);
+        if (localFlags !== flags || localMethod !== method) fail(`ZIP local and central metadata do not match: ${name}`);
         const localNameLength = view.getUint16(localOffset + 26, true);
         const localExtraLength = view.getUint16(localOffset + 28, true);
         const dataStart = localOffset + 30 + localNameLength + localExtraLength;
