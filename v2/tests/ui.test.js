@@ -12,6 +12,7 @@ import {
 } from '../compatibility/sillytavern.js';
 import { renderV2Template } from '../ui/template.js';
 import { VIEW_LABELS } from '../ui/render.js';
+import { recordTitle } from '../ui/utils.js';
 import { createFakeIndexedDBFactory } from './helpers/fake-indexeddb.js';
 import { createFakeDocument, createFakeWindow, fireEvent } from './helpers/fake-dom.js';
 
@@ -763,4 +764,13 @@ test('manual WKW extraction opens a range-selection dialog with arbitrary numeri
     } finally {
         await app.shutdown();
     }
+});
+
+
+test('memory entry titles are concise and meaningful instead of copying long entry text', () => {
+    const statement = 'The northern kingdom declared war on the eastern empire.';
+    assert.equal(recordTitle({ type: 'fact', statement }), 'northern kingdom declared war eastern empire');
+    const longTitle = 'Qiu Meihua has known the protagonist since childhood and trusts them.';
+    assert.equal(recordTitle({ type: 'fact', title: longTitle, statement: longTitle }), 'Qiu Meihua known protagonist since childhood trusts');
+    assert.equal(recordTitle({ type: 'entity', name: 'Qiu Meihua', description: 'A long character description.' }), 'Qiu Meihua');
 });
