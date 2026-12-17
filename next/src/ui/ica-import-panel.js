@@ -65,7 +65,7 @@ export class IcaImportPanel {
         const characters = this.getCharacters?.() || [];
         if (/\.zip$/i.test(file.name) || file.type === 'application/zip') {
             const entries = await this.importer.previewZip(bytes, characters);
-            this.pending = { kind: 'zip', bytes, entries };
+            this.pending = { kind: 'zip', bytes, entries, scopeId: scope };
             this._renderZipPreview(entries, characters);
             this.importButton.disabled = !entries.some(entry => entry.suggestedCharacterId || entry.ambiguous || entry.unmatched);
             this._status('Reviewed ' + entries.length + ' supported image file(s). Choose a character for each image.');
@@ -74,7 +74,7 @@ export class IcaImportPanel {
         const card = await this.importer.inspectPngCard(bytes);
         const matches = characters.filter(character => String(character.name || '').normalize('NFKC').toLocaleLowerCase()
             === card.name.normalize('NFKC').toLocaleLowerCase());
-        this.pending = { kind: 'png', bytes, card, matches };
+        this.pending = { kind: 'png', bytes, card, matches, scopeId: scope };
         this._renderPngPreview(card, matches, characters);
         this.importButton.disabled = characters.length === 0;
         this._status('PNG card detected: ' + card.name + '. Confirm its character assignment.');
@@ -131,7 +131,7 @@ export class IcaImportPanel {
         const pending = this.pending;
         if (!pending) return;
         const scope = this.getScope?.();
-        if (!scope) throw new Error('Active chat changed; no images were imported');
+        if (!scope || scope !== pending.scopeId) throw new Error('Active chat changed; no images were imported');
         const characters = this.getCharacters?.() || [];
         let result;
         if (pending.kind === 'png') {
