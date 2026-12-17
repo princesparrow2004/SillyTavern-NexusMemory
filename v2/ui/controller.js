@@ -1181,9 +1181,16 @@ export class UiController {
         let value;
         if (type === 'boolean') value = Boolean(element.checked);
         else if (type === 'number') {
-            const number = Number(element.value);
-            if (!Number.isFinite(number)) throw new NexusError(`Setting "${path}" requires a number`, { code: ErrorCodes.CONFIG_ERROR });
-            value = number;
+            if (String(element.value ?? '').trim() === '') value = undefined;
+            else {
+                const number = Number(element.value);
+                if (!Number.isFinite(number)) throw new NexusError(`Setting "${path}" requires a number`, { code: ErrorCodes.CONFIG_ERROR });
+                value = number;
+            }
+        } else if (type === 'json') {
+            try { value = JSON.parse(String(element.value || '[]')); }
+            catch { throw new NexusError(`Setting "${path}" requires valid JSON`, { code: ErrorCodes.CONFIG_ERROR }); }
+            if (!Array.isArray(value)) throw new NexusError(`Setting "${path}" must be a JSON array`, { code: ErrorCodes.CONFIG_ERROR });
         } else value = String(element.value ?? '');
         const config = this._requireService('config');
         try {
