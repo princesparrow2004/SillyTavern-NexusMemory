@@ -113,3 +113,12 @@ test('exposes only the active character identity supplied by the platform adapte
     });
     assert.equal(empty.getActiveCharacterId(), null);
 });
+
+
+test('active character accessor safely returns null when the platform has no active character', () => {
+    const adapter = new ReadOnlySillyTavernAdapter({
+        getChatId: () => 'chat-a',
+        getMessages: () => [],
+    });
+    assert.equal(adapter.getActiveCharacterId(), null);
+});
