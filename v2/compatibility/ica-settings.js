@@ -139,7 +139,7 @@ export function resolveIcaCharacterSettings(settings, character) {
 }
 
 function escapeRegex(value) {
-    return value.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
+    return [...value].map(char => '.*+?^$()|[]{}\\'.includes(char) ? '\\' + char : char).join('');
 }
 
 function nameCandidates(name, mode, aliases) {
