@@ -351,6 +351,7 @@ Test files:
 - `v2/tests/canonical.test.js`
 - `v2/tests/identity.test.js`
 - `v2/tests/ingestion.test.js`
+- `v2/tests/ai-backend.test.js`
 - `v2/tests/wkw.test.js`
 - `v2/tests/epistemic.test.js`
 - `v2/tests/temporal.test.js`
@@ -371,6 +372,9 @@ Test files:
 - `v2/tests/acceptance.test.js`
 
 Notable coverage:
+- AI profile validation, feature toggles, deterministic fallback and AbortSignal forwarding through the SillyTavern Connection Manager.
+- WKW stable identity across message insertions/deletions and incremental processing.
+- Mobile UI five-tab navigation, compact KPI summary, quick actions and collapsible settings groups.
 - Kernel dependency/layer/lifecycle/rollback/reset.
 - Canonical validation, referential integrity, migrations, commitments.
 - Identity classification, aliases, merge/unmerge, character-known names, presence safety.
@@ -452,7 +456,7 @@ Dependency baseline for future prompts:
 ### Final test execution
 - Command: `cd v2 && npm test`
 - Previous baseline: **194 passed, 0 failed, 0 skipped, 0 cancelled**. The audit/UX repair changes were made afterward and require a fresh run.
-- Test files: 23 (`core`, `kernel`, `canonical`, `identity`, `ingestion`, `wkw`, `epistemic`, `temporal`, `scene`, `reconciliation`, `views`, `persistence`, `jobs`, `hybrid-persistence`, `jobs-phase2`, `modules`, `retrieval-context`, `sillytavern-integration`, `nif`, `v1-migration`, `ui`, `ui-actions`, `acceptance`).
+- Test files: 24 (`core`, `kernel`, `canonical`, `identity`, `ingestion`, `wkw`, `epistemic`, `temporal`, `scene`, `reconciliation`, `views`, `persistence`, `jobs`, `hybrid-persistence`, `jobs-phase2`, `modules`, `retrieval-context`, `sillytavern-integration`, `nif`, `v1-migration`, `ui`, `ui-actions`, `acceptance`).
 - Confirmed defect fixed: `v2/ingestion/extraction.js` status-sentence extraction used `match[3]` instead of `match[2]` for `STATE_STATUS_RE`; fixed and full suite rerun.
 - No external API calls were made. Tests use deterministic fixtures, mocked extractors, fake DOM and fake IndexedDB. Large 100/500/1000-cycle stress tests are excluded. WKW coverage uses lightweight mocked extractors and fixtures.
 
