@@ -61,6 +61,8 @@ export const V2_DEFAULTS = Object.freeze({
     integration: {
         enabled: true,
         autoIngest: true,
+        autoDynamicWiki: true,
+        autoCharacterStates: true,
         autoWkw: true,
         autoContext: true,
         autoLorebook: true,
@@ -134,6 +136,8 @@ export const V2_CONFIG_SCHEMA = Object.freeze({
             properties: {
                 enabled: { type: 'boolean' },
                 autoIngest: { type: 'boolean' },
+                autoDynamicWiki: { type: 'boolean' },
+                autoCharacterStates: { type: 'boolean' },
                 autoWkw: { type: 'boolean' },
                 autoContext: { type: 'boolean' },
                 autoLorebook: { type: 'boolean' },
@@ -143,7 +147,7 @@ export const V2_CONFIG_SCHEMA = Object.freeze({
                 maxSeenEvents: { type: 'integer', min: 10, max: 100000 },
                 eventDedupeTtlMs: { type: 'integer', min: 0, max: 3600000 },
             },
-            required: ['enabled', 'autoIngest', 'autoWkw', 'autoContext', 'autoLorebook', 'autoReconcile', 'enableIca', 'contextRefreshDebounceMs', 'maxSeenEvents', 'eventDedupeTtlMs'],
+            required: ['enabled', 'autoIngest', 'autoDynamicWiki', 'autoCharacterStates', 'autoWkw', 'autoContext', 'autoLorebook', 'autoReconcile', 'enableIca', 'contextRefreshDebounceMs', 'maxSeenEvents', 'eventDedupeTtlMs'],
         },
         compatibility: {
             type: 'object',
