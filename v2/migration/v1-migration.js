@@ -16,6 +16,36 @@ import { getRecordStoryScope } from '../reconciliation/story-isolation.js';
 import { exportNif, importNif, previewNifImport, validateNif } from '../interchange/nif.js';
 
 const KNOWN_TIERS = new Set(['recaps', 'chapters', 'wiki', 'states', 'secrets', 'pinned']);
+/** Normalize supported legacy v1 backup envelopes without discarding their original fields. */
+export function normalizeV1BackupSnapshot(input) {
+    if (!isPlainObject(input)) return null;
+    if (input.sourceFormat === 'v1-legacy-backup' && isPlainObject(input.sourceBackup)) return deepClone(input);
+    const isDirectSnapshot = isPlainObject(input.chatMemory)
+        && ['settings', 'wkwData', 'wkwSettings', 'inlineAvatars'].some(key => Object.prototype.hasOwnProperty.call(input, key))
+        && !input.chatMetadata && !input.chat_metadata && !input.extensionSettings && !input.extension_settings && !input.backup && !input.payload && !input.data;
+    if (isDirectSnapshot) return deepClone(input);
+    let root = input;
+    for (let depth = 0; depth < 3; depth++) {
+        if (isPlainObject(root.snapshot)) { root = root.snapshot; continue; }
+        if (isPlainObject(root.backup) && !root.chatMemory && !root.nexusMemory) { root = root.backup; continue; }
+        if (isPlainObject(root.payload) && !root.chatMemory && !root.nexusMemory) { root = root.payload; continue; }
+        if (isPlainObject(root.data) && !root.chatMemory && !root.nexusMemory) { root = root.data; continue; }
+        break;
+    }
+    const metadata = isPlainObject(root.chatMetadata) ? root.chatMetadata : (isPlainObject(root.chat_metadata) ? root.chat_metadata : {});
+    const ext = isPlainObject(root.extensionSettings) ? root.extensionSettings : (isPlainObject(root.extension_settings) ? root.extension_settings : {});
+    const directNexus = isPlainObject(root.nexusMemory) ? root.nexusMemory : null;
+    const metaNexus = isPlainObject(metadata.nexusMemory) ? metadata.nexusMemory : null;
+    const wkwData = isPlainObject(root.wkwData) ? root.wkwData : (isPlainObject(root.whoKnowsWhat) ? root.whoKnowsWhat : (isPlainObject(metadata.whoKnowsWhat) ? metadata.whoKnowsWhat : null));
+    const chatMemory = isPlainObject(root.chatMemory) ? root.chatMemory : (isPlainObject(root.chat_memory) ? root.chat_memory : (metaNexus || (isPlainObject(directNexus?.tiers) ? directNexus : (isPlainObject(root.tiers) ? { ...deepClone(root), tiers: deepClone(root.tiers) } : null))));
+    const settings = isPlainObject(root.v1Settings) ? root.v1Settings : (isPlainObject(ext.nexusMemory) ? ext.nexusMemory : (isPlainObject(root.settings) && (chatMemory || wkwData || root.inlineAvatars) ? root.settings : (directNexus && !isPlainObject(directNexus.tiers) ? directNexus : null)));
+    const wkwSettings = isPlainObject(root.wkwSettings) ? root.wkwSettings : (isPlainObject(ext.whoKnowsWhat) ? ext.whoKnowsWhat : null);
+    const inlineAvatars = isPlainObject(root.inlineAvatars) ? root.inlineAvatars : (isPlainObject(ext.nexusMemoryInlineAvatars) ? ext.nexusMemoryInlineAvatars : null);
+    const lorebook = isPlainObject(root.lorebook) ? root.lorebook : (isPlainObject(settings?.lorebook) ? settings.lorebook : null);
+    const valid = Boolean((isPlainObject(chatMemory) && isPlainObject(chatMemory.tiers)) || (isPlainObject(wkwData) && Array.isArray(wkwData.items)) || settings || wkwSettings || inlineAvatars);
+    if (!valid) return null;
+    return { chatId: String(root.chatId || metadata.chatId || ''), settings: settings ? deepClone(settings) : null, chatMemory: chatMemory ? deepClone(chatMemory) : null, wkwData: wkwData ? deepClone(wkwData) : null, wkwSettings: wkwSettings ? deepClone(wkwSettings) : null, inlineAvatars: inlineAvatars ? deepClone(inlineAvatars) : null, lorebook: lorebook ? deepClone(lorebook) : null, sourceBackup: deepClone(input), sourceFormat: 'v1-legacy-backup' };
+}
 
 function isoNow(now) {
     const value = Number.isFinite(now) ? now : Date.now();
@@ -642,7 +672,7 @@ export class V1MigrationService {
     }
 
     _getSnapshot(options = {}) {
-        if (isPlainObject(options.snapshot)) return deepClone(options.snapshot);
+        if (isPlainObject(options.snapshot)) return normalizeV1BackupSnapshot(options.snapshot) || deepClone(options.snapshot);
         if (this.compatibility && typeof this.compatibility.getV1Snapshot === 'function') {
             return this.compatibility.getV1Snapshot();
         }

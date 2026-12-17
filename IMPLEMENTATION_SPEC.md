@@ -466,3 +466,15 @@ Dependency baseline for future prompts:
 - Untested areas: live SillyTavern browser/Android layout and touch behavior; real-browser IndexedDB; live generation/connection-profile behavior; live AI backend extraction against a real SillyTavern Connection Manager provider (unit tests use a mocked request service); v2 slash commands; automatic lorebook sync on v2 events; automatic application of migrated v1 settings to active v2 config.
 - Release state: **v2 active** through root `manifest.json` and root `index.js`; v1 compatibility/migration data and source files remain preserved, with no v1 data deletion performed.
 
+
+
+## 8. Legacy Backup Import and Long-Term Compatibility (2026-12-17)
+
+- Nexus Memory owns all conversion of its own memory formats. Scenario Importer/Exporter remain transport/package tools and must not become a second implementation of Nexus Memory's internal migration rules.
+- The v1 migration service now normalizes supported legacy backup envelopes before mapping: direct v1 migration snapshots, nested `snapshot` / `backup` / `payload` / `data` wrappers, SillyTavern chat metadata (`nexusMemory`, `whoKnowsWhat`), extension settings (`nexusMemory`, `whoKnowsWhat`, `nexusMemoryInlineAvatars`), and standalone tier/WKW structures.
+- The original imported backup object is retained in the normalized snapshot as `sourceBackup`, then carried into the migration's raw v1 preservation envelope. Unknown fields are therefore recoverable rather than silently discarded.
+- The v2 Tools > Import JSON flow recognizes legacy v1 backups, displays a migration preview and mapping/conflict report, and routes Apply through `migration.v1`. Merge is the default; replace is explicit. A pre-import v2 snapshot is attempted before applying.
+- Existing NIF and canonical JSON import paths remain separate. NIF stays the portable, versioned interchange contract; legacy v1 JSON is adapted by Nexus Memory's compatibility/migration layer.
+- Migration remains opt-in. No automatic overwrite, destructive cleanup, deletion of v1 data, or silent replacement of current v2 records is permitted.
+- Long-term invariants: source formats are read-only; migration is versioned and idempotent; all source entries are either mapped or preserved; backups remain independently importable; rollback/recovery remains available; future storage schema changes must migrate from canonical data rather than requiring Scenario Importer knowledge of private storage internals.
+- Test coverage added for nested legacy backup envelopes, chat metadata, WKW data/settings, inline-avatar settings, unknown-field retention, and rejection of unrelated canonical JSON as a v1 backup.
