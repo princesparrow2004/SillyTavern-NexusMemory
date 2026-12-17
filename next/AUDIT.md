@@ -28,10 +28,11 @@ Evidence in current V2:
 - `v2/bootstrap.js` sets `ica: ICA_DEFAULTS`; `ICA_DEFAULTS.enabled` is `false`.
 - `IcaCompatibility.getSettings()` returns the configured `ica` object whenever it exists and only falls back to `readV1InlineAvatars()` if no configured object exists. Since defaults provide an object, legacy settings may be shadowed.
 - `IcaCompatibility.getAssets()` and `IcaInlineRenderer._assetsFor()` read images from the per-chat asset store (`kind: 'ica-image'`).
-- V1 stored uploaded images in `nexusMemoryInlineAvatars.uploadedAssets`. The inspected V2 bridge exposes the legacy settings snapshot, but the inspected ICA compatibility/renderer path does not show a conversion of V1 uploaded image bytes into V2 per-chat assets.
+- V1 stored uploaded images in `nexusMemoryInlineAvatars.uploadedAssets` as hash-keyed metadata containing a server URL or compact data URL; per-character `defaultAvatar` and `altAvatar` slots reference those URLs. V1 also scanned PNG `chara`/`ccv3` metadata and embedded images, and supported ZIP image packs plus individual image assignment.
+- V2 `normalizeIcaSettings()` preserves a legacy `defaultAvatar.url` field but drops the top-level `uploadedAssets` object (the V2 settings test explicitly asserts this) and does not normalize the V1 `altAvatar` slot. V2's `IcaInlineRenderer` only loads `kind: 'ica-image'` assets from the per-chat asset store. V2 package import writes package images to that store, but V1 uploaded assets are not converted there.
 - V2 package import explicitly writes package ICA image assets to the per-chat asset store and sets default avatar asset IDs. That covers package imports, not necessarily legacy V1 uploaded assets.
 
-**Likely failure modes to verify in tests:** (a) V1 ICA enabled/settings are shadowed by default V2 config; (b) V1 image bytes remain in the legacy settings object and are not resolvable by the V2 asset-store renderer. Clean-room implementation will use a unified avatar registry with migration adapters, explicit source priority, per-character asset resolution and fallback rendering. Do not copy either renderer.
+**Conclusion:** The V2 photo regression has concrete implementation gaps, not just a vague suspicion: legacy ICA settings can be shadowed by V2's default config; V1 uploaded asset records are dropped; V1 alternate-avatar slots are not normalized; and the V2 renderer reads a different asset store. The V2 tests cover a direct legacy default URL and package-imported image assets, but do not cover migrating V1 `uploadedAssets` bytes or alternate portraits. Clean-room implementation will use a unified avatar registry with a tested legacy import adapter, PNG-card extraction, ZIP-pack import, per-character default/alternate slots, explicit source priority and graceful fallback. Do not copy either renderer.
 
 ## Transcript persistence coupling — verified design risk
 - V1 imports `saveChatConditional`; its `saveChatMemory()` path persists memory stored in `chat_metadata`, and additional UI/reconciliation actions call it. The V1 source also contains a settings-save path that may call `saveChatConditional`.
@@ -61,6 +62,22 @@ A SillyTavern chat named “Lunmere Magic Academy” was found with only its def
 
 ## Confirmed V2 import-isolation patch on main
 A recent patch introduced preservation of destination ingestion state for ICA package imports and a regression test. CI reportedly passed 261 tests. This patch addresses cross-package ingestion-state contamination; it does **not** establish or repair the cause of transcript loss.
+
+## Verified V1 ICA feature inventory
+- Separate enable/disable and settings namespace; global and per-character configuration.
+- Character matching by full/first/last/custom aliases, exact word boundaries and match modes; ambiguous matches are avoided.
+- Per-character default and alternate image slots, explicit manual protection and overwrite confirmation.
+- PNG card inspection/scanning for character-card metadata and embedded image chunks.
+- ZIP image-pack parsing, filename-to-character matching, duplicate/ambiguity handling, preview tray and manual reassignment.
+- Individual image upload, hash-based deduplication, persistent server URL with compact data-URL fallback.
+- Display frequency, message scope, size, shape, name highlighting and alternate image selection by configurable rules.
+- Active chat character synchronization, rendered-message reprocessing, debounced updates, DOM cleanup and mobile manager UI.
+
+## V2 ICA test coverage gap
+- V2 settings tests assert legacy `uploadedAssets` is discarded after normalization.
+- V2 renderer tests exercise direct URL fallback and assets already present in the V2 asset store.
+- V2 integration test exercises a legacy `defaultAvatar.url` settings object with an injected decorator, not end-to-end image resolution from V1 uploaded asset records.
+- No inspected test demonstrates a V1 PNG-card image or V1 ZIP-pack asset surviving migration and rendering in V2.
 
 ## Audit evidence format
 For each feature record:
