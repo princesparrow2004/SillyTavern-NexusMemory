@@ -49,6 +49,7 @@ export class InlineAvatarRenderer {
         this.revokeObjectURL = revokeObjectURL;
         this.logger = logger;
         this.objectUrls = new Set();
+        this.objectUrlByAssetId = new Map();
         this.activeScopeId = null;
     }
 
@@ -77,10 +78,15 @@ export class InlineAvatarRenderer {
         if (typeof asset?.url === 'string' && asset.url) return asset.url;
         const data = asset?.data;
         if (!(data instanceof Uint8Array) && !(data instanceof ArrayBuffer)) return '';
+        const key = String(asset.assetId || asset.filename || '');
+        if (key && this.objectUrlByAssetId.has(key)) return this.objectUrlByAssetId.get(key);
         const mimeType = String(asset.mimeType || 'image/png');
         const blob = new Blob([data], { type: mimeType });
         const url = this.createObjectURL(blob);
-        if (url) this.objectUrls.add(url);
+        if (url) {
+            this.objectUrls.add(url);
+            if (key) this.objectUrlByAssetId.set(key, url);
+        }
         return url;
     }
 
@@ -124,12 +130,17 @@ export class InlineAvatarRenderer {
             const placeholder = this.document.createElement('span');
             placeholder.className = 'nm-next-ica-placeholder';
             placeholder.textContent = initialFor(match.characterName);
+            const avatarSize = Math.max(12, Math.min(256, Number(settings.avatarSize) || 36));
+            placeholder.style.width = avatarSize + 'px';
+            placeholder.style.height = avatarSize + 'px';
             placeholder.setAttribute('aria-hidden', 'true');
             wrapper.appendChild(placeholder);
 
             if (match.url) {
                 const image = this.document.createElement('img');
-                image.className = 'nm-next-ica-avatar';
+                image.className = 'nm-next-ica-avatar nm-next-ica-shape-' + (['circle', 'rounded', 'square'].includes(settings.avatarShape) ? settings.avatarShape : 'circle');
+                image.style.width = avatarSize + 'px';
+                image.style.height = avatarSize + 'px';
                 image.src = match.url;
                 image.alt = '';
                 image.loading = 'lazy';
@@ -175,7 +186,8 @@ export class InlineAvatarRenderer {
             return false;
         }
 
-        const configuredCharacters = characters.map(character => characterSettings(character, settings));
+        if (this.activeScopeId && this.activeScopeId !== scope) this.cleanup();
+        const configuredCharacters = (Array.isArray(characters) ? characters : []).map(character => characterSettings(character, settings));
         const sourceText = textElement.textContent || '';
         const signature = this._signature(sourceText, configuredCharacters, settings, sceneContext);
         if (!force && textElement.dataset?.nmNextIcaSignature === signature) return false;
@@ -213,7 +225,8 @@ export class InlineAvatarRenderer {
         for (let domIndex = 0; domIndex < elements.length; domIndex += 1) {
             const element = elements[domIndex];
             const rawIndex = element.getAttribute('mesid') ?? element.dataset?.mesid;
-            const index = Number.isInteger(Number(rawIndex)) && rawIndex !== '' ? Number(rawIndex) : domIndex;
+            const index = rawIndex !== null && rawIndex !== undefined && rawIndex !== ''
+                && Number.isInteger(Number(rawIndex)) ? Number(rawIndex) : domIndex;
             const message = messages[index] || {};
             if (await this.renderMessage({
                 scopeId,
@@ -238,6 +251,7 @@ export class InlineAvatarRenderer {
             try { this.revokeObjectURL(url); } catch { /* ignore revoked URLs */ }
         }
         this.objectUrls.clear();
+        this.objectUrlByAssetId.clear();
         this.activeScopeId = null;
         return true;
     }
