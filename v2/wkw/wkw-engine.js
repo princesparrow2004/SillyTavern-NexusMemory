@@ -172,17 +172,18 @@ export class WkwExtractionEngine {
                 const known = [...knownSignatures.entries()].find(([, value]) => value === signature);
                 if (known) id = known[0];
             }
-            if (!id && !timestamp) {
+            if (!id) {
                 const legacy = Object.entries(state.processedHashes || {})
-                    .find(([key, hash]) => /^msg_\\d+$/.test(key) && !claimedLegacyIds.has(key) && hash === contentHash);
+                    .find(([key, hash]) => /^msg_\d+$/.test(key) && !claimedLegacyIds.has(key) && hash === contentHash);
                 if (legacy) id = legacy[0];
             }
-            if (!id && !timestamp) {
+            if (!id) {
                 const legacyAtIndex = `msg_${index}`;
                 if (state.processedHashes[legacyAtIndex] === contentHash && !claimedLegacyIds.has(legacyAtIndex)) id = legacyAtIndex;
             }
             if (!id) id = `msg_${hashContent(signature)}`;
             claimedLegacyIds.add(id);
+            state.messageSignatures[id] = signature;
             let revision;
             if (Number.isInteger(message.revision)) revision = message.revision;
             else if (state.processedHashes[id] === undefined) revision = 1;
