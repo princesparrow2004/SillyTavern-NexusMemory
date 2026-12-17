@@ -9,6 +9,8 @@ import {
     createRecord,
 } from '../domain/canonical/index.js';
 import { MemoryStorageAdapter } from '../persistence/storage.js';
+import { IndexedDBAdapter } from '../persistence/indexeddb.js';
+import { createFakeIndexedDBFactory } from './helpers/fake-indexeddb.js';
 import { CanonicalDocumentStore, createCanonicalPersistenceModule } from '../persistence/canonical-store.js';
 
 const NOW = Date.UTC(2026, 0, 1, 0, 0, 0);
@@ -33,10 +35,10 @@ function makeFact(id, statement) {
     }, { now: NOW });
 }
 
-async function createStore(adapter = new MemoryStorageAdapter()) {
+async function createStore(adapter = new MemoryStorageAdapter(), indexedDB = null) {
     const kernel = new NexusKernel({ logger: silentLogger() });
     kernel.register(createCanonicalModelModule());
-    kernel.register(createCanonicalPersistenceModule({ adapter, namespace: 'testNs' }));
+    kernel.register(createCanonicalPersistenceModule({ adapter, indexedDB, namespace: 'testNs' }));
     await kernel.boot();
     return { kernel, store: kernel.getService('persistence.canonical'), adapter };
 }
@@ -134,5 +136,22 @@ test('canonical persistence module registers its service', async () => {
     assert.equal(typeof store.save, 'function');
     assert.equal(typeof store.loadWithRecovery, 'function');
     assert.equal(typeof store.restoreBackup, 'function');
+    await kernel.dispose();
+});
+
+
+test('canonical records recover from the durable IndexedDB mirror when chat metadata is missing', async () => {
+    const adapter = new MemoryStorageAdapter();
+    const factory = createFakeIndexedDBFactory();
+    const indexedDB = new IndexedDBAdapter({ dbName: 'canonical-mirror-test', version: 1, indexedDB: factory, clock: () => NOW, logger: silentLogger() });
+    const { kernel, store } = await createStore(adapter, indexedDB);
+    const doc = createCanonicalDocument({ records: [makeFact('fact_mirror', 'A mirrored fact survives restart')] }, { now: NOW });
+    await store.save('chat-mirror', doc, { now: NOW });
+    await adapter.remove('testNs:canonical:chat-mirror');
+    store._cache.clear();
+    const recovered = await store.loadWithRecovery('chat-mirror', { now: NOW + 1000, useCache: false });
+    assert.equal(recovered.source, 'hybrid');
+    assert.equal(recovered.doc.records[0].statement, 'A mirrored fact survives restart');
+    assert.ok(await adapter.read('testNs:canonical:chat-mirror'));
     await kernel.dispose();
 });
