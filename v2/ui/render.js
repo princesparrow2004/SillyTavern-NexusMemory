@@ -819,7 +819,7 @@ export function renderSettings(config, ai = {}) {
 
     const extractionControls = [
         ['ingest-chat', 'Ingest Chat', 'primary'],
-        ['run-wkw', 'Run WKW Extraction', 'primary'],
+        ['run-wkw', 'Manual Memory Extraction', 'primary'],
         ['generate-recap', 'Generate Recap', ''],
         ['merge-recaps-chapter', 'Merge Recaps into Chapter', ''],
         ['rebuild-indexes', 'Rebuild Indexes', ''],
