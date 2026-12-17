@@ -29,6 +29,26 @@ function textOf(message) {
     return typeof value === 'string' ? value : String(value ?? '');
 }
 
+function projectEventPayload(payload) {
+    if (payload === null || ['string', 'number', 'boolean'].includes(typeof payload)) return payload;
+    if (!payload || typeof payload !== 'object') return null;
+    const projected = {};
+    for (const key of ['index', 'mesid', 'messageId', 'chatId', 'id', 'swipe_id', 'swipeId', 'type', 'name', 'is_user', 'isUser']) {
+        const value = payload[key];
+        if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) projected[key] = value;
+    }
+    const message = payload.message;
+    if (message && typeof message === 'object') {
+        const summary = {};
+        for (const key of ['name', 'is_user', 'isUser', 'mesid', 'id', 'swipe_id']) {
+            const value = message[key];
+            if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) summary[key] = value;
+        }
+        if (Object.keys(summary).length) projected.message = summary;
+    }
+    return projected;
+}
+
 function hashText(value) {
     let hash = 2166136261;
     const text = String(value ?? '');
@@ -129,7 +149,7 @@ export class ReadOnlySillyTavernAdapter {
             const handler = payload => {
                 const event = deepFreeze({
                     type: key,
-                    payload: cloneValue(payload),
+                    payload: projectEventPayload(payload),
                     scope: this.getActiveScope(),
                     observedAt: this.now(),
                 });
