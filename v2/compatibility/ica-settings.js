@@ -18,6 +18,28 @@ export const ICA_DEFAULTS = Object.freeze({
     characters: {},
 });
 
+export const ICA_CONFIG_SCHEMA = Object.freeze({
+    type: 'object',
+    properties: {
+        enabled: { type: 'boolean' },
+        displayFrequency: { type: 'string', enum: ['every', 'first', 'once-per-message', 'every-nth'] },
+        everyNth: { type: 'integer', min: 2, max: 100 },
+        messageScope: { type: 'string', enum: ['both', 'assistant', 'user'] },
+        avatarMode: { type: 'string', enum: ['default-only', 'mapped'] },
+        variantMode: { type: 'string', maxLength: 40 },
+        avatarSize: { type: 'integer', min: 8, max: 256 },
+        avatarWidth: { type: 'integer', min: 8, max: 512 },
+        avatarHeight: { type: 'integer', min: 8, max: 512 },
+        avatarShape: { type: 'string', enum: ['circle', 'rounded', 'square'] },
+        nameMatch: { type: 'string', enum: ['first', 'full', 'last', 'first-and-full', 'first-and-last', 'all', 'aliases-only', 'custom'] },
+        caseSensitive: { type: 'boolean' },
+        exactWordMatch: { type: 'boolean' },
+        position: { type: 'string', enum: ['before-name'] },
+        characters: { type: 'object' },
+    },
+    required: ['enabled', 'displayFrequency', 'everyNth', 'messageScope', 'avatarMode', 'variantMode', 'avatarSize', 'avatarWidth', 'avatarHeight', 'avatarShape', 'nameMatch', 'caseSensitive', 'exactWordMatch', 'position', 'characters'],
+});
+
 const FREQUENCIES = new Set(['every', 'first', 'once-per-message', 'every-nth']);
 const MESSAGE_SCOPES = new Set(['both', 'assistant', 'user']);
 const NAME_MODES = new Set(['first', 'full', 'last', 'first-and-full', 'first-and-last', 'all', 'aliases-only', 'custom']);
