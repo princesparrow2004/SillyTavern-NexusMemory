@@ -63,7 +63,7 @@ export async function bootNexusV2() {
     try {
         await app.boot();
         globalThis.nexusMemoryV2 = app;
-        globalThis.nexusMemoryV2GenerateInterceptor = async (_chat, _contextSize, _abort, type) => {
+        const interceptor = async (_chat, _contextSize, _abort, type) => {
             try {
                 const integration = app.getService('integration.sillytavern');
                 await integration.handleGeneration({ type });
@@ -71,6 +71,8 @@ export async function bootNexusV2() {
                 console.error('[NexusMemoryV2] Generation interceptor failed:', error);
             }
         };
+        globalThis.nexusMemoryGenerateInterceptor = interceptor;
+        globalThis.nexusMemoryV2GenerateInterceptor = interceptor;
         return app;
     } catch (error) {
         booted = false;
@@ -81,6 +83,7 @@ export async function bootNexusV2() {
 export async function onDisable() {
     booted = false;
     if (globalThis.nexusMemoryV2 === app) delete globalThis.nexusMemoryV2;
+    if (globalThis.nexusMemoryGenerateInterceptor) delete globalThis.nexusMemoryGenerateInterceptor;
     if (globalThis.nexusMemoryV2GenerateInterceptor) delete globalThis.nexusMemoryV2GenerateInterceptor;
     const report = await app.shutdown();
     await app.reset();

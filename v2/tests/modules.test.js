@@ -390,6 +390,7 @@ test('bootstrap composes the full modular monolith and shuts down cleanly', asyn
         'interchange.nif',
         'jobs.service',
         'extraction.service',
+        'extraction.ai',
         'ingestion.service',
         'wkw.service',
         'epistemic.service',
@@ -404,6 +405,7 @@ test('bootstrap composes the full modular monolith and shuts down cleanly', asyn
         'compatibility.v1',
         'integration.sillytavern',
         'migration.v1',
+        'compatibility.slash-commands',
     ]);
     assert.equal(app.config.isLoaded(), true);
     assert.equal(app.getService('ui.service').isMounted(), true);

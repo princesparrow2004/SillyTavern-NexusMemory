@@ -21,6 +21,7 @@ import {
     mergeEvidence,
 } from './evidence.js';
 import { extractClaimsFromMessage } from './extraction.js';
+import { extractClaimsWithAi } from '../extraction/ai-extractors.js';
 
 const STOPWORDS = new Set([
     'the', 'a', 'an', 'this', 'that', 'these', 'those', 'he', 'she', 'they', 'it',
@@ -62,11 +63,12 @@ function looksLikeProperName(name) {
 }
 
 export class MessageIngestionService {
-    constructor({ canonical, identity, logger = null, events = null, async = null, clock = Date.now } = {}) {
+    constructor({ canonical, identity, aiBackend = null, logger = null, events = null, async = null, clock = Date.now } = {}) {
         if (!canonical) throw new NexusError('Canonical model service is required', { code: ErrorCodes.VALIDATION_ERROR });
         if (!identity) throw new NexusError('Entity identity service is required', { code: ErrorCodes.VALIDATION_ERROR });
         this.canonical = canonical;
         this.identity = identity;
+        this.aiBackend = aiBackend;
         this.logger = logger;
         this.events = events;
         this.async = async;
@@ -243,7 +245,7 @@ export class MessageIngestionService {
                     entry.swipes.push({ at: iso, swipeId, swipeCount, contentHash });
                 }
                 workingDoc = this._retractMessageEvidence(workingDoc, entry.id, { now, reason: `source message ${eventType}`, status: 'superseded' });
-                const result = this._processMessage(workingDoc, entry, message, { chatId, now, options, messageIndex: entry.index });
+                const result = await this._processMessage(workingDoc, entry, message, { chatId, now, options, messageIndex: entry.index });
                 workingDoc = result.doc;
                 report.recordIds.push(...result.recordIds);
                 report.processedMessageIds.push(entry.id);
@@ -253,7 +255,7 @@ export class MessageIngestionService {
                 entry.revision = previousRevision + 1;
                 entry.status = 'active';
                 entry.edits.push({ at: iso, previousHash: entry.contentHash, newHash: contentHash, previousRevision, revision: entry.revision, swipeId, reason: 'resurrected' });
-                const result = this._processMessage(workingDoc, entry, message, { chatId, now, options, messageIndex: entry.index });
+                const result = await this._processMessage(workingDoc, entry, message, { chatId, now, options, messageIndex: entry.index });
                 workingDoc = result.doc;
                 report.recordIds.push(...result.recordIds);
                 report.processedMessageIds.push(entry.id);
@@ -261,7 +263,7 @@ export class MessageIngestionService {
             } else if (swipeId !== null && swipeId !== previousSwipeId) {
                 entry.swipes.push({ at: iso, swipeId, swipeCount, contentHash });
                 workingDoc = this._retractMessageEvidence(workingDoc, entry.id, { now, reason: 'source message swiped', status: 'superseded' });
-                const result = this._processMessage(workingDoc, entry, message, { chatId, now, options, messageIndex: entry.index });
+                const result = await this._processMessage(workingDoc, entry, message, { chatId, now, options, messageIndex: entry.index });
                 workingDoc = result.doc;
                 report.recordIds.push(...result.recordIds);
                 report.processedMessageIds.push(entry.id);
@@ -297,7 +299,7 @@ export class MessageIngestionService {
                 claimIds: [],
             };
             state.messages[messageId] = entry;
-            const result = this._processMessage(workingDoc, entry, message, { chatId, now, options, messageIndex: entry.index });
+            const result = await this._processMessage(workingDoc, entry, message, { chatId, now, options, messageIndex: entry.index });
             workingDoc = result.doc;
             report.recordIds.push(...result.recordIds);
             report.processedMessageIds.push(entry.id);
@@ -490,13 +492,13 @@ export class MessageIngestionService {
         const recordIds = [];
         for (const { entry, message, item, reason } of changedEntries) {
             workingDoc = this._retractMessageEvidence(workingDoc, entry.id, { now, reason: `source message ${reason}`, status: 'superseded' });
-            const result = this._processMessage(workingDoc, entry, message, { chatId, now, options, messageIndex: item.index });
+            const result = await this._processMessage(workingDoc, entry, message, { chatId, now, options, messageIndex: item.index });
             workingDoc = result.doc;
             recordIds.push(...result.recordIds);
             processedMessageIds.push(entry.id);
         }
         for (const { entry, message, item } of newEntries) {
-            const result = this._processMessage(workingDoc, entry, message, { chatId, now, options, messageIndex: item.index });
+            const result = await this._processMessage(workingDoc, entry, message, { chatId, now, options, messageIndex: item.index });
             workingDoc = result.doc;
             recordIds.push(...result.recordIds);
             processedMessageIds.push(entry.id);
@@ -534,8 +536,8 @@ export class MessageIngestionService {
         return { doc: workingDoc, report };
     }
 
-    _processMessage(doc, entry, message, { chatId, now, options, messageIndex }) {
-        const candidates = extractClaimsFromMessage(message, {
+    _buildExtractionContext(entry, message, { chatId, options, messageIndex }) {
+        return {
             messageId: entry.id,
             messageIndex,
             chatId,
@@ -547,7 +549,22 @@ export class MessageIngestionService {
             isUser: entry.isUser,
             isSystem: entry.isSystem,
             options,
-        });
+        };
+    }
+
+    async _processMessage(doc, entry, message, { chatId, now, options, messageIndex }) {
+        const context = this._buildExtractionContext(entry, message, { chatId, options, messageIndex });
+        let candidates = null;
+        if (this.aiBackend) {
+            candidates = await extractClaimsWithAi(this.aiBackend, {
+                message,
+                context: { ...context, message },
+                logger: this.logger,
+            });
+        }
+        if (candidates === null) {
+            candidates = extractClaimsFromMessage(message, context);
+        }
         let workingDoc = doc;
         const recordIds = [];
         for (const candidate of candidates) {
@@ -795,12 +812,14 @@ export function createIngestionModule() {
         version: '2.0.0',
         description: 'Incremental message ingestion and evidence extraction',
         dependencies: ['domain.canonical', 'domain.identity'],
+        optionalDependencies: ['extraction.ai'],
         provides: ['ingestion.service'],
         requires: ['domain.canonical', 'domain.identity'],
         init(ctx) {
             const service = new MessageIngestionService({
                 canonical: ctx.getService('domain.canonical'),
                 identity: ctx.getService('domain.identity'),
+                aiBackend: ctx.hasService('extraction.ai') ? ctx.getService('extraction.ai') : null,
                 logger: ctx.logger,
                 events: ctx.events,
                 async: ctx.async,

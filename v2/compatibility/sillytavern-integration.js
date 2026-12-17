@@ -7,6 +7,7 @@ import { hashContent } from '../ingestion/evidence.js';
 import { GenerationConfigGuard } from './generation-config.js';
 import { IcaCompatibility } from './ica.js';
 import { LorebookSyncService } from './lorebook.js';
+import { applyV1SettingsToConfig } from '../migration/v1-settings.js';
 
 function uniqueStrings(values) {
     const seen = new Set();
@@ -76,6 +77,7 @@ export class SillyTavernIntegration {
         this.autoIngest = integrationConfig.autoIngest !== false;
         this.autoWkw = integrationConfig.autoWkw !== false;
         this.autoContext = integrationConfig.autoContext !== false;
+        this.autoLorebook = integrationConfig.autoLorebook !== false;
         this.contextRefreshDebounceMs = Math.max(0, Number.isFinite(integrationConfig.contextRefreshDebounceMs) ? integrationConfig.contextRefreshDebounceMs : 100);
         this.maxSeenEvents = Math.max(10, Number.isInteger(integrationConfig.maxSeenEvents) ? integrationConfig.maxSeenEvents : 500);
         this.eventDedupeTtlMs = Math.max(0, Number.isFinite(integrationConfig.eventDedupeTtlMs) ? integrationConfig.eventDedupeTtlMs : 60000);
@@ -92,7 +94,7 @@ export class SillyTavernIntegration {
         this._activeChatId = null;
         this._generationGuard = new GenerationConfigGuard(platform);
         this._ica = new IcaCompatibility({ compatibility, identity, epistemic, decorator: icaDecorator, logger });
-        this._lorebook = new LorebookSyncService({ platform, compatibility, views, worldInfo, logger });
+        this._lorebook = new LorebookSyncService({ platform, compatibility, views, worldInfo, config, logger });
     }
 
     _getEpoch(chatId) {
@@ -263,6 +265,54 @@ export class SillyTavernIntegration {
         };
         this._busUnsubscribers.push(this.events.on('ingestion:completed', refresh));
         this._busUnsubscribers.push(this.events.on('wkw:completed', refresh));
+        this._busUnsubscribers.push(this.events.on('reconciliation:completed', refresh));
+        const onJobCompleted = payload => {
+            const type = payload?.type;
+            if (!['ingestion.ingestChat', 'ingestion.ingestMessage', 'wkw.extract', 'reconciliation.reconcile', 'recap.generate'].includes(type)) return;
+            const job = this.jobs?.getJob?.(payload.jobId);
+            const chatId = job?.payload?.chatId ? String(job.payload.chatId) : (job?.scopeKey ? String(job.scopeKey) : this._activeChatId);
+            if (!chatId || chatId !== this._activeChatId) return;
+            this._scheduleContextRefresh(chatId);
+            this._scheduleLorebookSync(chatId);
+        };
+        this._busUnsubscribers.push(this.events.on('jobs:completed', onJobCompleted));
+        const onMigrationCompleted = payload => {
+            const chatId = payload?.chatId ? String(payload.chatId) : this._activeChatId;
+            if (!chatId || chatId !== this._activeChatId) return;
+            this._scheduleContextRefresh(chatId);
+            this._scheduleLorebookSync(chatId);
+        };
+        this._busUnsubscribers.push(this.events.on('migration:completed', onMigrationCompleted));
+    }
+
+    _isLorebookEnabled() {
+        const v1Settings = this.compatibility?.readV1Settings?.() || {};
+        const configLorebook = this.config?.get?.('lorebook') || {};
+        return v1Settings?.lorebook?.enabled === true || configLorebook.enabled === true;
+    }
+
+    _scheduleLorebookSync(chatId) {
+        if (!this.autoLorebook || !chatId || !this._isLorebookEnabled()) return;
+        const key = String(chatId);
+        const epoch = this._getEpoch(key);
+        void this._enqueue(key, async () => {
+            if (!this._isCurrent(key, epoch)) return;
+            const doc = await this._loadDoc(key);
+            if (!doc && !this.compatibility?.hasV1Data?.()) return;
+            try {
+                const result = await this._lorebook.sync({
+                    doc,
+                    storyId: key,
+                    source: 'views',
+                    includeGlobal: false,
+                    removeStale: false,
+                    silent: true,
+                });
+                await this.events?.emit?.('integration:lorebook:synced', { chatId: key, result });
+            } catch (error) {
+                this.logger.warn('Automatic lorebook sync failed', { chatId: key, error });
+            }
+        }).catch(error => this.logger.warn('Automatic lorebook sync scheduling failed', { chatId: key, error }));
     }
 
     _registerListeners() {
@@ -581,6 +631,18 @@ export class SillyTavernIntegration {
         this._started = true;
         this._activeChatId = this._getChatId();
         this._generationGuard.capture();
+        if (this.config && this.compatibility) {
+            try {
+                await applyV1SettingsToConfig({
+                    config: this.config,
+                    compatibility: this.compatibility,
+                    logger: this.logger,
+                    now: this.clock(),
+                });
+            } catch (error) {
+                this.logger.warn('Automatic v1 settings application failed', { error });
+            }
+        }
         this._subscribeBus();
         this._registerListeners();
         if (this.registerGlobalInterceptor && typeof globalThis !== 'undefined') {

@@ -1,6 +1,7 @@
 import { ErrorCodes, NexusError } from '../core/errors.js';
 import { defineModule } from '../core/module.js';
 import { deepClone, isPlainObject } from '../core/validation.js';
+import { buildRecapPrompt, normalizeAiRecap, aiReconcileParams } from '../extraction/ai-extractors.js';
 
 function requireChatId(payload) {
     const chatId = String(payload?.chatId ?? '').trim();
@@ -35,6 +36,7 @@ export function createJobHandlersModule() {
         version: '2.0.0',
         description: 'Built-in job handlers integrating persistence, ingestion, WKW, reconciliation, recaps, indexing, maintenance and views',
         dependencies: ['domain.canonical', 'persistence.canonical', 'jobs.service', 'ingestion.service', 'wkw.service', 'reconciliation.service', 'views.service'],
+        optionalDependencies: ['extraction.ai'],
         provides: ['jobs.handlers'],
         requires: ['domain.canonical', 'persistence.canonical', 'jobs.service', 'ingestion.service', 'wkw.service', 'reconciliation.service', 'views.service'],
         init(ctx) {
@@ -45,6 +47,7 @@ export function createJobHandlersModule() {
             const wkw = ctx.getService('wkw.service');
             const reconciliation = ctx.getService('reconciliation.service');
             const views = ctx.getService('views.service');
+            const aiBackend = ctx.hasService('extraction.ai') ? ctx.getService('extraction.ai') : null;
 
             const loadDoc = async (chatId, now) => {
                 const existing = await store.load(chatId, { now });
@@ -119,11 +122,18 @@ export function createJobHandlersModule() {
                     logger.debug('WKW job completed', { chatId, cycles: result.report.cycles, created: result.report.createdRecords });
                     return { report: result.report };
                 }),
-                jobs.registerHandler('reconciliation.reconcile', async ({ payload, logger, isStale, updateCheckpoint }) => {
+                jobs.registerHandler('reconciliation.reconcile', async ({ payload, signal, logger, isStale, updateCheckpoint }) => {
                     const chatId = requireChatId(payload);
                     const now = Number.isFinite(payload.now) ? payload.now : ctx.clock();
                     const doc = await loadDoc(chatId, now);
-                    const result = reconciliation.reconcileRecord(doc, { ...(payload.params || {}), now });
+                    let params = isPlainObject(payload.params) ? { ...payload.params } : {};
+                    if (aiBackend && payload.useAi !== false && params.recordId) {
+                        const record = canonical.getRecordById(doc, params.recordId);
+                        if (record) {
+                            params = await aiReconcileParams(aiBackend, { record, params, logger, signal });
+                        }
+                    }
+                    const result = reconciliation.reconcileRecord(doc, { ...params, now });
                     if (isStale?.()) return { stale: true };
                     await store.save(chatId, result.doc, { now });
                     await updateCheckpoint?.({ decisionId: result.result?.decisionId || null });
@@ -133,7 +143,7 @@ export function createJobHandlersModule() {
                     logger.debug('Reconciliation job completed', { chatId, decision: result.result?.decision });
                     return { result: result.result };
                 }),
-                jobs.registerHandler('recap.generate', async ({ payload, logger, isStale, updateCheckpoint }) => {
+                jobs.registerHandler('recap.generate', async ({ payload, signal, logger, isStale, updateCheckpoint }) => {
                     const chatId = requireChatId(payload);
                     const now = Number.isFinite(payload.now) ? payload.now : ctx.clock();
                     const storyId = String(payload.storyId || chatId);
@@ -147,10 +157,31 @@ export function createJobHandlersModule() {
                         ...relationships.map(entry => entry.title),
                         ...developments.map(entry => entry.text),
                     ].filter(Boolean).slice(0, 20);
-                    const summary = String(payload.summary || lines.join(' ') || 'No new recap content.').trim();
+                    const sequence = Number.isFinite(payload.sequence) ? payload.sequence : (doc.records.filter(record => record.type === 'recap').length + 1);
+                    let title = payload.title || `Recap ${sequence}`;
+                    let summary = String(payload.summary || lines.join(' ') || 'No new recap content.').trim();
+                    if (aiBackend && payload.useAi !== false && !payload.summary) {
+                        try {
+                            const recentMessages = typeof ctx.platform?.getChat === 'function' ? ctx.platform.getChat().slice(-12) : [];
+                            const prompt = buildRecapPrompt({ events, relationships, developments, recentMessages, storyId, sequence });
+                            const parsed = await aiBackend.generateJson({
+                                messages: [
+                                    { role: 'system', content: 'You are a precise continuity recap writer. Output strict JSON only.' },
+                                    { role: 'user', content: prompt },
+                                ],
+                                signal,
+                            });
+                            const aiRecap = normalizeAiRecap(parsed, { title, sequence });
+                            if (aiRecap) {
+                                title = payload.title || aiRecap.title;
+                                summary = aiRecap.summary;
+                            }
+                        } catch (error) {
+                            logger.warn('AI recap generation failed; using deterministic recap', { error });
+                        }
+                    }
                     const eventIds = Array.isArray(payload.eventIds) ? payload.eventIds : events.map(entry => entry.recordId).filter(Boolean);
                     const actorIds = Array.isArray(payload.actorIds) ? payload.actorIds : [];
-                    const sequence = Number.isFinite(payload.sequence) ? payload.sequence : (doc.records.filter(record => record.type === 'recap').length + 1);
                     const recapId = payload.recapId || canonical.stableId('recap', `job:${chatId}:${storyId}:${sequence}:${eventIds.join(',')}`);
                     const referenced = eventIds.map(id => canonical.getRecordById(doc, id)).filter(Boolean);
                     const evidence = Array.isArray(payload.evidence) ? payload.evidence.filter(isPlainObject) : collectEvidence(referenced);
@@ -158,7 +189,7 @@ export function createJobHandlersModule() {
                     let recap;
                     if (existing) {
                         recap = canonical.updateRecord(existing, {
-                            title: payload.title || existing.title || `Recap ${sequence}`,
+                            title: payload.title || existing.title || title,
                             summary,
                             eventIds,
                             actorIds,
@@ -170,7 +201,7 @@ export function createJobHandlersModule() {
                     } else {
                         recap = canonical.createRecord('recap', {
                             id: recapId,
-                            title: payload.title || `Recap ${sequence}`,
+                            title,
                             summary,
                             eventIds,
                             actorIds,
@@ -191,7 +222,7 @@ export function createJobHandlersModule() {
                     await updateCheckpoint?.({ recapId });
                     await updateViews(doc, { storyId, changedRecordIds: [recapId], includeGlobal: Boolean(payload.includeGlobal), now });
                     logger.debug('Recap generation job completed', { chatId, recapId, sequence });
-                    return { recapId, summary, created: !existing };
+                    return { recapId, title, summary, created: !existing };
                 }),
                 jobs.registerHandler('indexing.rebuild', async ({ payload, isStale }) => {
                     const chatId = requireChatId(payload);

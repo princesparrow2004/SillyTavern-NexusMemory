@@ -635,15 +635,23 @@ test('WKW incremental extraction uses a mocked extractor, bounded context and av
     }
 });
 
-test('release gate: v1 remains active, v2 module graph is complete and no duplicate services or external platform adapters exist', async () => {
+test('release gate: v2 is active at the root, module graph is complete and no duplicate services or external platform adapters exist', async () => {
     const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
     const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
     assert.equal(manifest.js, 'index.js');
+    assert.equal(manifest.css, 'style.css');
     assert.equal(manifest.generate_interceptor, 'nexusMemoryGenerateInterceptor');
+    assert.equal(manifest.hooks?.disable, 'onDisable');
     assert.equal(existsSync(join(root, 'index.js')), true);
-    assert.equal(existsSync(join(root, 'settings.html')), true);
+    assert.equal(existsSync(join(root, 'settings.html')), false);
     assert.equal(existsSync(join(root, 'style.css')), true);
     assert.equal(existsSync(join(root, 'v2', 'index.js')), true);
+    const rootEntry = readFileSync(join(root, 'index.js'), 'utf8');
+    assert.match(rootEntry, /from '\.\/v2\/bootstrap\.js'/);
+    assert.match(rootEntry, /from '\.\/v2\/compatibility\/sillytavern\.js'/);
+    assert.equal(rootEntry.includes('nexusMemoryGenerateInterceptor'), true);
+    const rootCss = readFileSync(join(root, 'style.css'), 'utf8');
+    assert.match(rootCss, /\.nmv2-root/);
 
     const harness = await createAppHarness();
     const { app } = harness;
@@ -657,6 +665,7 @@ test('release gate: v1 remains active, v2 module graph is complete and no duplic
             'interchange.nif',
             'jobs.service',
             'extraction.service',
+            'extraction.ai',
             'ingestion.service',
             'wkw.service',
             'epistemic.service',
@@ -671,14 +680,15 @@ test('release gate: v1 remains active, v2 module graph is complete and no duplic
             'compatibility.v1',
             'integration.sillytavern',
             'migration.v1',
+            'compatibility.slash-commands',
         ]);
         const services = app.kernel.listServices().map(item => item.name);
         assert.equal(new Set(services).size, services.length);
         for (const service of [
             'domain.memory', 'domain.canonical', 'domain.identity', 'persistence.chat-memory', 'persistence.canonical',
-            'interchange.nif', 'jobs.service', 'extraction.service', 'ingestion.service', 'wkw.service', 'epistemic.service',
+            'interchange.nif', 'jobs.service', 'extraction.service', 'extraction.ai', 'ingestion.service', 'wkw.service', 'epistemic.service',
             'temporal.service', 'scene.service', 'reconciliation.service', 'views.service', 'jobs.handlers', 'retrieval.service',
-            'prompt.service', 'ui.service', 'compatibility.v1', 'integration.sillytavern', 'migration.v1',
+            'prompt.service', 'ui.service', 'compatibility.v1', 'integration.sillytavern', 'migration.v1', 'compatibility.slash-commands',
         ]) {
             assert.ok(services.includes(service), `missing service ${service}`);
         }

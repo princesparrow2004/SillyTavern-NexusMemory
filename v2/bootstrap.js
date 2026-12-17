@@ -21,6 +21,7 @@ import { createNifModule } from './interchange/nif.js';
 import { createJobsModule } from './jobs/job-scheduler.js';
 import { createJobHandlersModule } from './jobs/job-handlers.js';
 import { createExtractionModule } from './extraction/extraction-service.js';
+import { createAiBackendModule, AI_DEFAULTS, AI_CONFIG_SCHEMA } from './extraction/ai-backend.js';
 import { createReconciliationModule } from './reconciliation/reconciliation-service.js';
 import { createRetrievalModule, RETRIEVAL_DEFAULTS, RETRIEVAL_CONFIG_SCHEMA } from './retrieval/retrieval-service.js';
 import { createPromptModule } from './prompt/prompt-service.js';
@@ -28,6 +29,8 @@ import { createUiModule } from './ui/ui-service.js';
 import { createV1CompatibilityModule } from './compatibility/v1-bridge.js';
 import { createSillyTavernIntegrationModule } from './compatibility/sillytavern-integration.js';
 import { createV1MigrationModule } from './migration/v1-migration.js';
+import { createSlashCommandsModule } from './compatibility/slash-commands.js';
+import { LOREBOOK_DEFAULTS, LOREBOOK_CONFIG_SCHEMA } from './compatibility/lorebook.js';
 
 export const V2_DEFAULTS = Object.freeze({
     version: 2,
@@ -59,6 +62,8 @@ export const V2_DEFAULTS = Object.freeze({
         autoIngest: true,
         autoWkw: true,
         autoContext: true,
+        autoLorebook: true,
+        autoReconcile: true,
         enableIca: false,
         contextRefreshDebounceMs: 100,
         maxSeenEvents: 500,
@@ -66,7 +71,11 @@ export const V2_DEFAULTS = Object.freeze({
     },
     compatibility: {
         preserveV1: true,
+        v1SettingsApplied: false,
+        v1SettingsAppliedAt: '',
     },
+    ai: AI_DEFAULTS,
+    lorebook: LOREBOOK_DEFAULTS,
     wkw: WKW_DEFAULTS,
     jobs: {
         wkwDebounceMs: 15000,
@@ -125,20 +134,26 @@ export const V2_CONFIG_SCHEMA = Object.freeze({
                 autoIngest: { type: 'boolean' },
                 autoWkw: { type: 'boolean' },
                 autoContext: { type: 'boolean' },
+                autoLorebook: { type: 'boolean' },
+                autoReconcile: { type: 'boolean' },
                 enableIca: { type: 'boolean' },
                 contextRefreshDebounceMs: { type: 'integer', min: 0, max: 60000 },
                 maxSeenEvents: { type: 'integer', min: 10, max: 100000 },
                 eventDedupeTtlMs: { type: 'integer', min: 0, max: 3600000 },
             },
-            required: ['enabled', 'autoIngest', 'autoWkw', 'autoContext', 'enableIca', 'contextRefreshDebounceMs', 'maxSeenEvents', 'eventDedupeTtlMs'],
+            required: ['enabled', 'autoIngest', 'autoWkw', 'autoContext', 'autoLorebook', 'autoReconcile', 'enableIca', 'contextRefreshDebounceMs', 'maxSeenEvents', 'eventDedupeTtlMs'],
         },
         compatibility: {
             type: 'object',
             properties: {
                 preserveV1: { type: 'boolean' },
+                v1SettingsApplied: { type: 'boolean' },
+                v1SettingsAppliedAt: { type: 'string' },
             },
             required: ['preserveV1'],
         },
+        ai: AI_CONFIG_SCHEMA,
+        lorebook: LOREBOOK_CONFIG_SCHEMA,
         wkw: WKW_SETTINGS_SCHEMA,
         jobs: {
             type: 'object',
@@ -154,7 +169,7 @@ export const V2_CONFIG_SCHEMA = Object.freeze({
             required: ['wkwDebounceMs', 'concurrency', 'maxRetries', 'retryDelayMs', 'maxBackoffMs', 'jobTimeoutMs', 'maxCompletedJobs'],
         },
     },
-    required: ['version', 'enabled', 'debugLogging', 'storage', 'ui', 'prompt', 'retrieval', 'integration', 'compatibility', 'wkw', 'jobs'],
+    required: ['version', 'enabled', 'debugLogging', 'storage', 'ui', 'prompt', 'retrieval', 'integration', 'compatibility', 'ai', 'lorebook', 'wkw', 'jobs'],
 });
 
 export function createNexusV2(options = {}) {
@@ -203,6 +218,7 @@ export function createNexusV2(options = {}) {
         jobTimeoutMs: options.jobTimeoutMs,
     }));
     kernel.register(createExtractionModule());
+    kernel.register(createAiBackendModule());
     kernel.register(createIngestionModule());
     kernel.register(createWkwModule());
     kernel.register(createEpistemicModule());
@@ -217,6 +233,7 @@ export function createNexusV2(options = {}) {
     kernel.register(createV1CompatibilityModule());
     kernel.register(createSillyTavernIntegrationModule());
     kernel.register(createV1MigrationModule());
+    kernel.register(createSlashCommandsModule());
 
     const app = {
         kernel,

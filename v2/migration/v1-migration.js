@@ -1,4 +1,5 @@
 import { ErrorCodes, NexusError } from '../core/errors.js';
+import { applyV1SettingsToConfig } from './v1-settings.js';
 import { defineModule } from '../core/module.js';
 import { createLogger } from '../core/logger.js';
 import { deepClone, deepMerge, isPlainObject } from '../core/validation.js';
@@ -613,6 +614,7 @@ export class V1MigrationService {
         chatMemoryStore = null,
         compatibility = null,
         nif = null,
+        config = null,
         logger = createLogger({ name: 'nexus:migration', level: 'silent' }),
         events = null,
         clock = Date.now,
@@ -623,6 +625,7 @@ export class V1MigrationService {
         this.chatMemoryStore = chatMemoryStore;
         this.compatibility = compatibility;
         this.nif = nif;
+        this.config = config;
         this.logger = logger;
         this.events = events;
         this.clock = clock;
@@ -1041,7 +1044,17 @@ export class V1MigrationService {
                 throw error;
             }
         }
-        await progress('completed', 100, { applied: Boolean(apply && this.store), recordCount: (merged || result.document).records.length });
+        let settingsApplied = { applied: false, reason: 'disabled' };
+        if (apply && options.applySettings !== false && this.config) {
+            settingsApplied = await applyV1SettingsToConfig({
+                config: this.config,
+                compatibility: this.compatibility,
+                logger: this.logger,
+                force: options.forceSettings === true,
+                now,
+            });
+        }
+        await progress('completed', 100, { applied: Boolean(apply && this.store), recordCount: (merged || result.document).records.length, settingsApplied: settingsApplied.applied });
         const report = {
             chatId,
             applied: Boolean(apply && this.store),
@@ -1054,6 +1067,7 @@ export class V1MigrationService {
             unmappedTiers: result.unmappedTiers,
             invalidCheckpoints: result.invalidCheckpoints,
             nif: result.nif,
+            settingsApplied,
         };
         await this._emit('migration:completed', report);
         return {
@@ -1062,6 +1076,7 @@ export class V1MigrationService {
             applied: Boolean(apply && this.store),
             backup,
             validation,
+            settingsApplied,
             report,
         };
     }
@@ -1146,6 +1161,7 @@ export function createV1MigrationModule() {
                 chatMemoryStore: ctx.getService('persistence.chat-memory'),
                 compatibility: ctx.getService('compatibility.v1'),
                 nif: ctx.getService('interchange.nif'),
+                config: ctx.config,
                 logger: ctx.logger,
                 events: ctx.events,
                 clock: ctx.clock,

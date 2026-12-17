@@ -1,5 +1,57 @@
 import { ErrorCodes, NexusError } from '../core/errors.js';
-import { deepClone, isPlainObject } from '../core/validation.js';
+import { deepClone, deepMerge, isPlainObject } from '../core/validation.js';
+
+export const LOREBOOK_DEFAULTS = Object.freeze({
+    enabled: false,
+    syncWiki: true,
+    syncIndexTimeline: true,
+    syncStates: true,
+    syncChapters: true,
+    syncSecrets: false,
+    overwriteExisting: true,
+    scanDepth: 4,
+    targetName: '<Char> - Nexus Memory',
+    lorebookPerTierMapping: true,
+    perTier: {
+        chapters: { constant: false, order: 40, depth: 6, position: 0 },
+        pinned: { constant: true, order: 95, depth: 4, position: 0 },
+        recaps: { constant: false, order: 60, depth: 4, position: 1 },
+        states: { constant: true, order: 80, depth: 2, position: 0 },
+        secrets: { constant: false, order: 75, depth: 3, position: 4 },
+        wiki: { constant: false, order: 50, depth: 4, position: 1 },
+        timeline: { constant: false, order: 35, depth: 6, position: 1 },
+    },
+});
+
+export const LOREBOOK_CONFIG_SCHEMA = Object.freeze({
+    type: 'object',
+    properties: {
+        enabled: { type: 'boolean' },
+        syncWiki: { type: 'boolean' },
+        syncIndexTimeline: { type: 'boolean' },
+        syncStates: { type: 'boolean' },
+        syncChapters: { type: 'boolean' },
+        syncSecrets: { type: 'boolean' },
+        overwriteExisting: { type: 'boolean' },
+        scanDepth: { type: 'integer', min: 0, max: 1000 },
+        targetName: { type: 'string', minLength: 1 },
+        lorebookPerTierMapping: { type: 'boolean' },
+        perTier: { type: 'object' },
+    },
+    required: [
+        'enabled',
+        'syncWiki',
+        'syncIndexTimeline',
+        'syncStates',
+        'syncChapters',
+        'syncSecrets',
+        'overwriteExisting',
+        'scanDepth',
+        'targetName',
+        'lorebookPerTierMapping',
+        'perTier',
+    ],
+});
 
 function sanitizeWorldInfoName(name) {
     return String(name || '').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim();
@@ -33,11 +85,12 @@ function entryOwnedId(entry) {
 }
 
 export class LorebookSyncService {
-    constructor({ platform = null, compatibility = null, views = null, worldInfo = null, logger = null } = {}) {
+    constructor({ platform = null, compatibility = null, views = null, worldInfo = null, config = null, logger = null } = {}) {
         this.platform = platform;
         this.compatibility = compatibility;
         this.views = views;
         this.worldInfo = worldInfo;
+        this.config = config;
         this.logger = logger;
     }
 
@@ -155,7 +208,8 @@ export class LorebookSyncService {
     } = {}) {
         const api = this._getWorldInfoApi();
         const v1Settings = this.compatibility?.readV1Settings?.() || {};
-        const settings = settingsOverride || v1Settings.lorebook || {};
+        const configLorebook = this.config?.get?.('lorebook') || {};
+        const settings = settingsOverride || deepMerge(configLorebook, isPlainObject(v1Settings.lorebook) ? v1Settings.lorebook : {});
         const activeContext = context || (typeof this.platform?.getContext === 'function' ? (this.platform.getContext() || {}) : {});
         const bookName = this.resolveBookName(settings, activeContext);
         const worldNames = Array.isArray(api.world_names) ? api.world_names : [];

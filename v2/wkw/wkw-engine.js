@@ -22,7 +22,7 @@ import {
     updateIndexedRecord,
 } from './knowledge-index.js';
 import { buildWkwExtractionPrompt } from './prompt.js';
-import { defaultWkwExtractor } from './extractor.js';
+import { defaultWkwExtractor, createAiWkwExtractor } from './extractor.js';
 import { normalizeWkwSettings } from './settings.js';
 
 function isoNow(now) {
@@ -95,12 +95,13 @@ function skippedReport(chatId, reason, extra = {}) {
 }
 
 export class WkwExtractionEngine {
-    constructor({ canonical, identity, ingestion = null, config = null, logger = null, events = null, async = null, clock = Date.now, extractor = null } = {}) {
+    constructor({ canonical, identity, ingestion = null, aiBackend = null, config = null, logger = null, events = null, async = null, clock = Date.now, extractor = null } = {}) {
         if (!canonical) throw new NexusError('Canonical model service is required', { code: ErrorCodes.VALIDATION_ERROR });
         if (!identity) throw new NexusError('Entity identity service is required', { code: ErrorCodes.VALIDATION_ERROR });
         this.canonical = canonical;
         this.identity = identity;
         this.ingestion = ingestion;
+        this.aiBackend = aiBackend;
         this.config = config;
         this.logger = logger;
         this.events = events;
@@ -447,7 +448,7 @@ export class WkwExtractionEngine {
             batches.push(pending.slice(i, i + settings.batchSize));
         }
         const maxCycles = Math.min(batches.length, settings.maxCyclesPerRun);
-        const extractorFn = options.extractor || this.extractor || defaultWkwExtractor;
+        const extractorFn = options.extractor || this.extractor || (this.aiBackend ? createAiWkwExtractor(this.aiBackend, { logger: this.logger }) : defaultWkwExtractor);
         let createdRecords = 0;
         let updatedRecords = 0;
         let extractedItems = 0;
@@ -642,6 +643,7 @@ export function createWkwModule() {
         version: '2.0.0',
         description: 'Incremental WKW extraction integrated with canonical knowledge records',
         dependencies: ['domain.canonical', 'domain.identity', 'ingestion.service'],
+        optionalDependencies: ['extraction.ai'],
         provides: ['wkw.service'],
         requires: ['domain.canonical', 'domain.identity', 'ingestion.service'],
         init(ctx) {
@@ -649,6 +651,7 @@ export function createWkwModule() {
                 canonical: ctx.getService('domain.canonical'),
                 identity: ctx.getService('domain.identity'),
                 ingestion: ctx.getService('ingestion.service'),
+                aiBackend: ctx.hasService('extraction.ai') ? ctx.getService('extraction.ai') : null,
                 config: ctx.config,
                 logger: ctx.logger,
                 events: ctx.events,

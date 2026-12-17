@@ -1,5 +1,6 @@
 import { extractClaimsFromMessage } from '../ingestion/extraction.js';
 import { normalizeFact } from './knowledge-index.js';
+import { buildWkwExtractionPrompt } from './prompt.js';
 
 function uniqueStrings(values) {
     const seen = new Set();
@@ -89,4 +90,32 @@ export function defaultWkwExtractor({ batch = [], chatId = null } = {}) {
         }
     }
     return [...itemsByFact.values()];
+}
+
+
+export function createAiWkwExtractor(aiBackend, { logger = null } = {}) {
+    return async function aiWkwExtractor(args = {}) {
+        const fallback = () => defaultWkwExtractor(args);
+        if (!aiBackend || typeof aiBackend.generateJson !== 'function') return fallback();
+        if (typeof aiBackend.isFeatureEnabled === 'function' && !aiBackend.isFeatureEnabled('wkw')) return fallback();
+        if (typeof aiBackend.isAvailable === 'function' && !aiBackend.isAvailable()) return fallback();
+        try {
+            const prompt = buildWkwExtractionPrompt(args);
+            const parsed = await aiBackend.generateJson({
+                messages: [
+                    { role: 'system', content: 'You are a precise JSON knowledge extractor. Output strict JSON only.' },
+                    { role: 'user', content: prompt },
+                ],
+                maxTokens: args.settings?.maxOutputTokens,
+                signal: args.signal,
+            });
+            if (Array.isArray(parsed)) return parsed;
+            if (Array.isArray(parsed?.items)) return parsed.items;
+            return [];
+        } catch (error) {
+            logger?.warn?.('AI WKW extraction failed; falling back to deterministic extraction', { error });
+            if (aiBackend.config?.get?.('ai.fallbackToRules') === false) throw error;
+            return fallback();
+        }
+    };
 }
