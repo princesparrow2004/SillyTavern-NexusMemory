@@ -93,6 +93,7 @@ const DEFAULT_SETTINGS = {
     ica: {
         enabled: true,
         displayFrequency: 'every',
+        everyNth: 2,
         messageScope: 'both',
         nameMatch: 'first-and-full',
         caseSensitive: false,
@@ -104,6 +105,7 @@ const DEFAULT_SETTINGS = {
         showNameHighlight: false,
         autoScanCharacterCards: false,
         maxImageBytes: 12582912,
+        characters: {},
     },
     lorebook: {
         enabled: false,
@@ -189,6 +191,7 @@ const RULES = {
     'jobs.maxQueueLength': { type: 'integer', min: 1, max: 100000 },
     'ica.enabled': { type: 'boolean' },
     'ica.displayFrequency': { type: 'enum', values: ['every', 'first', 'once-per-message', 'every-nth', 'active-scene'] },
+    'ica.everyNth': { type: 'integer', min: 1, max: 100 },
     'ica.messageScope': { type: 'enum', values: ['both', 'assistant', 'user'] },
     'ica.nameMatch': { type: 'enum', values: ['first', 'full', 'last', 'first-and-full', 'first-and-last', 'all', 'aliases-only'] },
     'ica.caseSensitive': { type: 'boolean' },
@@ -264,6 +267,7 @@ export function normalizeSettings(input = {}) {
         setPath(result, path, normalizeValue(getPath(result, path), fallback, rule));
     }
     if (!isObject(result.extensions)) result.extensions = {};
+    if (!isObject(result.ica.characters)) result.ica.characters = {};
     if (!isObject(result.extraction.categories)) result.extraction.categories = clone(DEFAULT_SETTINGS.extraction.categories);
     for (const key of Object.keys(DEFAULT_SETTINGS.extraction.categories)) {
         if (typeof result.extraction.categories[key] !== 'boolean') {
