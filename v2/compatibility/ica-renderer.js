@@ -22,7 +22,7 @@ export function getIcaDisplayMatches(chat, index, characters, settings) {
     for (const match of matches) {
         const character = characters.find(item => String(item.id) === String(match.characterId)) || { id: match.characterId, name: match.characterName };
         const local = resolveIcaCharacterSettings(normalized, character);
-        if (!messageAllowed(current, local.messageScope)) continue;
+        if (!local.enabled || !messageAllowed(current, local.messageScope)) continue;
         let previous = counts.get(match.characterId);
         if (previous === undefined) {
             previous = 0;

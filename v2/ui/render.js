@@ -997,6 +997,7 @@ export function renderIca(ctx) {
         return `
             <div class="nmv2-card nmv2-ica-character" data-ica-character="${escapeHtml(key)}">
                 <div class="nmv2-row-between"><span class="nmv2-card-title">${escapeHtml(character.name)}</span><span class="nmv2-hint">${assets.length} avatar image(s)</span></div>
+                <label class="nmv2-field"><span>Enable ICA for this character</span><input type="checkbox" data-setting="${escapeHtml(path)}.enabled" data-setting-type="boolean" ${character.enabled === false ? '' : 'checked'}></label>
                 <div class="nmv2-grid">
                     <label class="nmv2-field"><span>Recognition mode</span><select class="nmv2-input" data-setting="${escapeHtml(path)}.recognitionMode"><option value="">Use global default</option>${['first','full','last','first-and-full','first-and-last','all','aliases-only','custom'].map(value => '<option value="' + value + '"' + (character.recognitionMode === value ? ' selected' : '') + '>' + value + '</option>').join('')}</select></label>
                     <label class="nmv2-field"><span>Display frequency</span><select class="nmv2-input" data-setting="${escapeHtml(path)}.displayFrequency"><option value="">Use global default</option>${['every','first','once-per-message','every-nth'].map(value => '<option value="' + value + '"' + (character.displayFrequency === value ? ' selected' : '') + '>' + value + '</option>').join('')}</select></label>

@@ -69,11 +69,12 @@ function stringList(value, maxItems = 100) {
 function normalizeCharacter(raw) {
     if (!isPlainObject(raw)) return null;
     const character = {};
-    for (const key of ['id', 'name', 'displayFrequency', 'messageScope', 'recognitionMode', 'avatarMode', 'defaultAvatarsOnly', 'defaultAssetId', 'variantMode']) {
+    for (const key of ['id', 'name', 'displayFrequency', 'messageScope', 'recognitionMode', 'avatarMode', 'defaultAssetId', 'variantMode', 'avatarShape']) {
         if (typeof raw[key] === 'string') character[key] = boundedString(raw[key]);
     }
     if (typeof raw.defaultAvatarsOnly === 'boolean') character.defaultAvatarsOnly = raw.defaultAvatarsOnly;
-    for (const key of ['avatarSize', 'avatarWidth', 'avatarHeight']) {
+    if (typeof raw.enabled === 'boolean') character.enabled = raw.enabled;
+    for (const key of ['avatarSize', 'avatarWidth', 'avatarHeight', 'everyNth']) {
         if (Number.isFinite(Number(raw[key]))) character[key] = Math.max(8, Math.min(512, Math.round(Number(raw[key]))));
     }
     character.aliases = stringList(raw.aliases);
@@ -130,6 +131,7 @@ export function resolveIcaCharacterSettings(settings, character) {
     return {
         ...global,
         ...local,
+        enabled: global.enabled === true && local.enabled !== false,
         aliases: Array.isArray(local.aliases) ? local.aliases : [],
         excludedNames: Array.isArray(local.excludedNames) ? local.excludedNames : [],
         avatarMode: typeof local.defaultAvatarsOnly === 'boolean' ? (local.defaultAvatarsOnly ? 'default-only' : 'mapped') : (local.avatarMode || global.avatarMode),
