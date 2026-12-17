@@ -10,6 +10,7 @@ Provide reliable, story-scoped, character-aware long-term memory for SillyTavern
    - Manual full-chat ingestion and incremental ingestion of new/edited/deleted/regenerated/swiped messages.
    - Idempotent processing with stable message identity/revision tracking.
    - Configurable automatic extraction triggers, batching, context limits, concurrency, retries and backlog limits.
+   - Separate incremental WKW extraction with configurable message threshold, batch size, context window, maximum facts per run, tracked revision window and character-boundary enforcement.
    - Independent enable/disable controls for extraction engines/categories.
 2. **Structured memory**
    - Story/world entities, character profiles, facts, events, relationships, states, rules, secrets/knowledge claims, recaps and chapter summaries.
