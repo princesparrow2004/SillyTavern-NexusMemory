@@ -915,7 +915,7 @@ export function renderTools(ctx) {
                 <button type="button" class="nmv2-btn nmv2-btn-primary" data-action="export-nif">Export NIF</button>
                 <button type="button" class="nmv2-btn" data-action="export-json">Export Canonical JSON</button>
                 <button type="button" class="nmv2-btn" data-action="import-json">Import JSON / NIF</button>
-                <input type="file" data-file="import-json" accept=".json,.nif,application/json" hidden>
+                <input type="file" data-file="import-json" accept=".json,.nif,.zip,application/json,application/zip" hidden>
             </div>
             ${lastExport ? `<div class="nmv2-hint">Last export: ${escapeHtml(lastExport.filename)} (${escapeHtml(lastExport.format)})</div>` : ''}
             ${lastImportPreview ? `<div class="nmv2-hint">Last import preview: ${escapeHtml(lastImportPreview.summary || '')}</div>` : ''}
