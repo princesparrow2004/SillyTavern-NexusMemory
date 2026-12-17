@@ -116,3 +116,22 @@ test('rejects PNG files without supported card metadata', async () => {
     await assert.rejects(importer.inspectPngCard(makePngCard('')), /name/);
     await store.close();
 });
+
+
+test('imports standalone image files into a manually selected alternate portrait slot', async () => {
+    const { store, registry } = makeRegistry();
+    const importer = new IcaAssetPackageImporter({ avatarRegistry: registry });
+    const result = await importer.importStandaloneImage(
+        'story-a',
+        validPng,
+        'ari',
+        [{ id: 'ari', name: 'Ari' }],
+        'alternate',
+        'Ari-alt.png',
+    );
+    assert.equal(result.status, 'imported');
+    const assets = await store.listAssets('story-a');
+    assert.equal(assets[0].variant, 'alternate');
+    assert.equal(assets[0].filename, 'Ari-alt.png');
+    await store.close();
+});
