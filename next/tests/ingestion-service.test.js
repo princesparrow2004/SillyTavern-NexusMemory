@@ -139,7 +139,10 @@ test('pending work is bounded and deferred messages remain eligible', async () =
     assert.equal(first.deferred, 3, JSON.stringify(first));
     assert.equal(extracted.length, 2);
     const second = await service.ingest();
-    assert.equal(second.added, 3);
+    assert.equal(second.added, 2);
+    assert.equal(second.deferred, 1);
+    const third = await service.ingest();
+    assert.equal(third.added, 1);
     assert.equal(extracted.length, 5);
 });
 
