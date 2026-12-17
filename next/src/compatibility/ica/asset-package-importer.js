@@ -2,6 +2,7 @@ const DEFAULT_LIMITS = Object.freeze({
     maxArchiveBytes: 64 * 1024 * 1024,
     maxEntryBytes: 12 * 1024 * 1024,
     maxEntries: 500,
+    maxTotalUncompressedBytes: 64 * 1024 * 1024,
     maxMetadataBytes: 2 * 1024 * 1024,
 });
 
@@ -132,6 +133,15 @@ async function decodePngText(bytes, limits) {
     return { name, description: String(data.description || '').slice(0, 20000), metadata: card, image: bytes.slice(), mimeType: 'image/png' };
 }
 
+function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (const byte of bytes) {
+        crc ^= byte;
+        for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+}
+
 function findEocd(bytes) {
     const min = Math.max(0, bytes.length - 22 - 65535);
     for (let offset = bytes.length - 22; offset >= min; offset -= 1) {
@@ -170,11 +180,13 @@ export class IcaAssetPackageImporter {
         const centralOffset = readU32LE(bytes, eocd + 16);
         if (entryCount > this.limits.maxEntries || centralOffset + centralSize > eocd) throw new RangeError('ZIP directory exceeds configured limits');
         const entries = [];
+        let totalUncompressed = 0;
         let cursor = centralOffset;
         for (let index = 0; index < entryCount; index += 1) {
             if (cursor + 46 > bytes.length || readU32LE(bytes, cursor) !== 0x02014b50) throw new TypeError('Invalid ZIP central directory');
             const flags = readU16LE(bytes, cursor + 8);
             const method = readU16LE(bytes, cursor + 10);
+            const expectedCrc = readU32LE(bytes, cursor + 16);
             const compressedSize = readU32LE(bytes, cursor + 20);
             const uncompressedSize = readU32LE(bytes, cursor + 24);
             const nameLength = readU16LE(bytes, cursor + 28);
@@ -188,7 +200,9 @@ export class IcaAssetPackageImporter {
             cursor = nameEnd + extraLength + commentLength;
             if (name.endsWith('/') || !safeZipPath(name)) continue;
             if (flags & 1) throw new TypeError('Encrypted ZIP entries are not supported');
-            if (uncompressedSize > this.limits.maxEntryBytes || compressedSize > this.limits.maxArchiveBytes) throw new RangeError('ZIP entry exceeds configured limits');
+            totalUncompressed += uncompressedSize;
+            if (uncompressedSize > this.limits.maxEntryBytes || compressedSize > this.limits.maxArchiveBytes
+                || totalUncompressed > this.limits.maxTotalUncompressedBytes) throw new RangeError('ZIP entries exceed configured limits');
             if (![0, 8].includes(method)) continue;
             if (localOffset + 30 > bytes.length || readU32LE(bytes, localOffset) !== 0x04034b50) throw new TypeError('Invalid ZIP local file header');
             const localNameLength = readU16LE(bytes, localOffset + 26);
@@ -199,6 +213,7 @@ export class IcaAssetPackageImporter {
             const compressed = bytes.subarray(dataStart, dataEnd);
             const data = method === 0 ? compressed.slice() : await inflateRaw(compressed, this.limits.maxEntryBytes);
             if (data.byteLength !== uncompressedSize) throw new TypeError('ZIP entry size mismatch');
+            if (crc32(data) !== expectedCrc) throw new TypeError('ZIP entry checksum validation failed');
             if (!/\.(png|jpe?g|webp|gif)$/i.test(name)) continue;
             entries.push({ name, data, size: data.byteLength });
         }
@@ -261,4 +276,4 @@ export class IcaAssetPackageImporter {
     }
 }
 
-export const icaPackageImporterInternals = Object.freeze({ safeZipPath, findEocd, decodePngText });
+export const icaPackageImporterInternals = Object.freeze({ safeZipPath, findEocd, decodePngText, crc32 });
