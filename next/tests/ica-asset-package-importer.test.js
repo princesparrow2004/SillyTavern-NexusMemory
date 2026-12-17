@@ -28,16 +28,25 @@ function makePngCard(name) {
 }
 function u16le(value) { return [value & 255, value >>> 8 & 255]; }
 function u32le(value) { return [value & 255, value >>> 8 & 255, value >>> 16 & 255, value >>> 24 & 255]; }
+function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (const byte of bytes) {
+        crc ^= byte;
+        for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+}
 function makeStoredZip(filename, payload) {
     const name = new TextEncoder().encode(filename);
+    const checksum = crc32(payload);
     const local = new Uint8Array([
         ...u32le(0x04034b50), ...u16le(20), ...u16le(0), ...u16le(0),
-        ...u16le(0), ...u16le(0), ...u32le(0), ...u32le(payload.length),
+        ...u16le(0), ...u16le(0), ...u32le(checksum), ...u32le(payload.length),
         ...u32le(payload.length), ...u16le(name.length), ...u16le(0), ...name, ...payload,
     ]);
     const central = new Uint8Array([
         ...u32le(0x02014b50), ...u16le(20), ...u16le(20), ...u16le(0),
-        ...u16le(0), ...u16le(0), ...u16le(0), ...u32le(0), ...u32le(payload.length),
+        ...u16le(0), ...u16le(0), ...u16le(0), ...u32le(checksum), ...u32le(payload.length),
         ...u32le(payload.length), ...u16le(name.length), ...u16le(0), ...u16le(0),
         ...u16le(0), ...u16le(0), ...u32le(0), ...u32le(0), ...name,
     ]);
