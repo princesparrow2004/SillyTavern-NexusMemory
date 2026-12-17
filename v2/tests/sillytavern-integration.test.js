@@ -831,3 +831,44 @@ test('integration schedules ICA re-render after APP_READY and CHAT_CHANGED', asy
     assert.equal(calls.includes('chat-2'), true);
     await app.shutdown();
 });
+
+
+test('chat metadata persists canonical memories across a full extension restart', async () => {
+    const durableChatMetadata = {};
+    const first = await createHarness({ chatId: 'restart-chat', chatMetadata: durableChatMetadata });
+    const doc = createCanonicalDocument({
+        metadata: { chatId: 'restart-chat' },
+        records: [makeFact('restart_fact', 'The archive key is kept in the eastern library.', 'restart-chat')],
+    }, { now: NOW });
+
+    await first.store.save('restart-chat', doc, { now: NOW });
+    assert.ok(durableChatMetadata.nexusMemoryV2Canonical);
+    await first.app.shutdown();
+
+    // A fresh extension instance receives the chat metadata restored by SillyTavern.
+    const second = await createHarness({ chatId: 'restart-chat', chatMetadata: durableChatMetadata });
+    const restored = await second.store.load('restart-chat', { now: NOW, useCache: false });
+    assert.equal(restored.records.length, 1);
+    assert.equal(restored.records[0].id, 'restart_fact');
+    assert.equal(restored.records[0].statement, 'The archive key is kept in the eastern library.');
+    await second.app.shutdown();
+});
+
+test('chat metadata adapter refuses cross-chat access and never invents a default chat ID', async () => {
+    const ctx = { chatId: 'active-chat', chatMetadata: {} };
+    const platform = createSillyTavernPlatform({ getContext: () => ctx });
+    const adapter = createSillyTavernChatAdapter(platform, { namespace: 'nexusMemoryV2Canonical' });
+
+    await assert.rejects(
+        adapter.write('nexusMemoryV2:canonical:other-chat', { records: [] }),
+        /Refusing to access chat metadata for "other-chat" while "active-chat" is active/,
+    );
+    assert.equal(ctx.chatMetadata.nexusMemoryV2Canonical, undefined);
+
+    delete ctx.chatId;
+    assert.equal(platform.getChatId(), '');
+    await assert.rejects(
+        adapter.read('nexusMemoryV2:canonical:active-chat'),
+        /without an active SillyTavern chat ID/,
+    );
+});
