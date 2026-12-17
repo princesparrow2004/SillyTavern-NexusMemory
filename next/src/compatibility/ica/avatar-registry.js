@@ -30,6 +30,8 @@ function safeImageUrl(value, { allowRemoteUrls = false } = {}) {
     if (!url || url.length > 2_000_000) return '';
     if (/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=\r\n]+$/i.test(url)) return url;
     if (url.startsWith('/') && !url.startsWith('//') && !url.includes('\\')) return url;
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(url) && !url.startsWith('//')
+        && !url.includes('\\') && !url.split('/').includes('..')) return url;
     if (allowRemoteUrls && /^https:\/\//i.test(url)) return url;
     return '';
 }
