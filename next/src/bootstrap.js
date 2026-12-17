@@ -13,6 +13,7 @@ import { AvatarRegistry } from './compatibility/ica/avatar-registry.js';
 import { InlineAvatarRenderer } from './compatibility/ica/inline-renderer.js';
 import { IcaAssetPackageImporter } from './compatibility/ica/asset-package-importer.js';
 import { LorebookSyncService } from './compatibility/lorebook/lorebook-sync-service.js';
+import { createSillyTavernLorebookAdapter } from './platform/sillytavern/lorebook-adapter.js';
 import { SettingsPanel } from './ui/settings-panel.js';
 import { IcaImportPanel } from './ui/ica-import-panel.js';
 import { MemoryDashboard } from './ui/memory-dashboard.js';
@@ -263,19 +264,7 @@ export async function createNexusMemoryNext({
     const renderer = new InlineAvatarRenderer({ document, avatarRegistry, logger: log });
 
     const lorebook = new LorebookSyncService({
-        adapter: {
-            listEntries: async () => {
-                const context = sillyTavern.getContext();
-                if (typeof context.getWorldInfoEntries === 'function') return context.getWorldInfoEntries();
-                throw new Error('This SillyTavern build does not expose a supported world-info read adapter');
-            },
-            upsertEntry: async entry => {
-                const context = sillyTavern.getContext();
-                if (typeof context.upsertWorldInfoEntry === 'function') return context.upsertWorldInfoEntry(entry);
-                throw new Error('This SillyTavern build does not expose a supported world-info write adapter');
-            },
-            getActiveScopeId: () => platform.getActiveScope()?.id || null,
-        },
+        adapter: createSillyTavernLorebookAdapter({ sillyTavern, getSettings }),
         getSettings,
     });
 
