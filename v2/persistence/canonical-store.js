@@ -306,8 +306,37 @@ export class CanonicalDocumentStore {
         }
         const warnings = [];
         const key = this._key(chatId);
-        const portableRaw = await this._readRaw(key);
-        const portable = this._decodePortable(portableRaw, now);
+        let portableRaw = null;
+        let portableReadError = null;
+        try {
+            portableRaw = await this._readRaw(key);
+        } catch (error) {
+            portableReadError = error;
+            warnings.push(`Chat metadata canonical read failed: ${error?.message || error}`);
+        }
+        let portable = this._decodePortable(portableRaw, now);
+        // Chat metadata is the portable authority, but keep a durable IndexedDB mirror
+        // so a failed/omitted SillyTavern metadata save cannot make records disappear.
+        if ((!portable.ok || !portable.doc) && typeof this.indexedDB?.read === 'function') {
+            try {
+                const mirroredRaw = await this.indexedDB.read(key);
+                const mirrored = this._decodePortable(mirroredRaw, now);
+                if (mirrored.ok && mirrored.doc) {
+                    portableRaw = mirroredRaw;
+                    portable = mirrored;
+                    warnings.push('Recovered canonical records from the durable IndexedDB mirror.');
+                    if (repair) {
+                        try { await this._writeRaw(key, mirroredRaw); }
+                        catch (error) { warnings.push(`Failed to repair chat metadata from IndexedDB mirror: ${error?.message || error}`); }
+                    }
+                }
+            } catch (error) {
+                warnings.push(`IndexedDB canonical mirror read failed: ${error?.message || error}`);
+            }
+        }
+        if (portableReadError && (portableRaw === null || portableRaw === undefined) && (!portable.ok || !portable.doc)) {
+            throw portableReadError;
+        }
         if (!portable.ok || !portable.doc) {
             if (portableRaw !== null && portableRaw !== undefined && !portable.ok) warnings.push(`Portable canonical bundle invalid: ${portable.error}`);
             const snapshots = await this.indexedDB.listSnapshots(chatId);
@@ -456,7 +485,35 @@ export class CanonicalDocumentStore {
         if (!this.hybrid) return this._saveLegacy(chatId, doc, { now });
         const key = this._key(chatId);
         const { bundle, largeExtensions, normalized } = this._buildPortableBundle(doc, now);
-        await this._writeRaw(key, bundle);
+        let mirrorSaved = false;
+        let metadataSaved = false;
+        let mirrorError = null;
+        let metadataError = null;
+        if (typeof this.indexedDB?.write === 'function') {
+            try {
+                await this.indexedDB.write(key, bundle);
+                mirrorSaved = true;
+            } catch (error) {
+                mirrorError = error;
+                this.logger.warn('Canonical IndexedDB mirror write failed', { chatId, error });
+            }
+        }
+        try {
+            await this._writeRaw(key, bundle);
+            metadataSaved = true;
+        } catch (error) {
+            metadataError = error;
+            this.logger.warn('Canonical chat metadata write failed', { chatId, error });
+        }
+        if (!mirrorSaved && !metadataSaved) {
+            throw new NexusError('Canonical document could not be saved to either durable storage location', {
+                code: ErrorCodes.STORAGE_ERROR,
+                cause: metadataError || mirrorError,
+                details: { chatId, metadataError: metadataError?.message || null, mirrorError: mirrorError?.message || null },
+            });
+        }
+        if (!metadataSaved) this.logger.warn('Canonical document is saved in IndexedDB but its portable chat metadata copy failed', { chatId, error: metadataError });
+        if (!mirrorSaved) this.logger.warn('Canonical document is saved in chat metadata but its IndexedDB mirror failed', { chatId, error: mirrorError });
         const index = buildRecordIndex(chatId, normalized, now);
         const summary = this._summary(chatId, bundle, largeExtensions, index, now);
         const count = (this._saveCounts.get(chatId) || 0) + 1;
@@ -520,7 +577,10 @@ export class CanonicalDocumentStore {
             await this._writeRaw(key, null);
             await this._writeRaw(backupKey, null);
         }
-        if (this.hybrid) await this.indexedDB.deleteChatData(chatId);
+        if (this.hybrid) {
+            await this.indexedDB.deleteChatData(chatId);
+            if (typeof this.indexedDB.remove === 'function') await this.indexedDB.remove(key);
+        }
         this._cache.delete(chatId);
         this._saveCounts.delete(chatId);
         return true;
