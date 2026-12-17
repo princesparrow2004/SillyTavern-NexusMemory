@@ -203,7 +203,7 @@ export class AiBackend {
         const profiles = this.getConnectionProfiles();
         const found = profiles.find(profile => profile.id === selectedId || profile.name === selectedId);
         if (found) return found;
-        return { id: selectedId, name: selectedId, api: '', model: '', secretId: '', apiUrl: '', raw: null };
+        return null;
     }
 
     async generate({
@@ -218,8 +218,17 @@ export class AiBackend {
         if (!this.isEnabled()) {
             throw new NexusError('AI backend is disabled', { code: ErrorCodes.EXTRACTION_FAILED, recoverable: true });
         }
+        if (signal?.aborted) throw signal.reason || new DOMException('The operation was aborted', 'AbortError');
         const ctx = this._getContext();
+        const configuredProfileId = String(profileId || this.config?.get?.('ai.connectionProfileId') || '').trim();
         const profile = this.resolveProfile(profileId);
+        if (configuredProfileId && !profile) {
+            throw new NexusError(`SillyTavern Connection Manager profile "${configuredProfileId}" is missing or no longer available`, {
+                code: ErrorCodes.EXTRACTION_FAILED,
+                recoverable: true,
+                details: { profileId: configuredProfileId, invalidProfile: true },
+            });
+        }
         const configuredMaxTokens = this.config?.get?.('ai.maxTokens');
         const configuredTemperature = this.config?.get?.('ai.temperature');
         const configuredModel = this.config?.get?.('ai.model');
@@ -235,7 +244,7 @@ export class AiBackend {
 
         const cmService = ctx.ConnectionManagerRequestService;
         if (profile && cmService && typeof cmService.sendRequest === 'function') {
-            const custom = { stream: false, extractData: true, includePreset: false, includeInstruct: false };
+            const custom = { stream: false, extractData: true, includePreset: false, includeInstruct: false, ...(signal ? { signal } : {}) };
             const overridePayload = {
                 temperature: effectiveTemperature,
                 max_tokens: effectiveMaxTokens,
@@ -246,8 +255,10 @@ export class AiBackend {
             try {
                 result = await cmService.sendRequest(profile.id, normalizedMessages, effectiveMaxTokens, custom, overridePayload);
             } catch (error) {
+                if (signal?.aborted || error?.name === 'AbortError' || error?.cause?.name === 'AbortError') throw error;
                 if (jsonMode) {
                     delete overridePayload.response_format;
+                    if (signal?.aborted) throw signal.reason || new DOMException('The operation was aborted', 'AbortError');
                     result = await cmService.sendRequest(profile.id, normalizedMessages, effectiveMaxTokens, custom, overridePayload);
                 } else {
                     throw error;
@@ -263,6 +274,7 @@ export class AiBackend {
             return text;
         }
 
+        if (signal?.aborted) throw signal.reason || new DOMException('The operation was aborted', 'AbortError');
         if (typeof ctx.generateRaw === 'function') {
             const systemPrompt = normalizedMessages.filter(message => message.role === 'system').map(message => message.content).join('\n\n');
             const userPrompt = normalizedMessages.filter(message => message.role !== 'system').map(message => message.content).join('\n\n');
