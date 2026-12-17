@@ -25,9 +25,9 @@ function sniffImageType(value) {
 }
 
 function decodeBase64Image(value, maxImageBytes) {
-    const match = String(value || '').match(/^data:(image\\/(?:png|jpeg|webp|gif));base64,([a-z0-9+/=\\r\\n]+)$/i);
+    const match = String(value || '').match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([a-z0-9+/=\r\n]+)$/i);
     if (!match) return null;
-    const encoded = match[2].replace(/\\s+/g, '');
+    const encoded = match[2].replace(/\s+/g, '');
     if (!encoded || Math.ceil(encoded.length * 3 / 4) > maxImageBytes + 2) return null;
     if (typeof atob !== 'function') return null;
     try {
@@ -45,10 +45,10 @@ function decodeBase64Image(value, maxImageBytes) {
 function safeImageUrl(value, { allowRemoteUrls = false, maxImageBytes = 12 * 1024 * 1024 } = {}) {
     if (typeof value !== 'string') return '';
     const url = value.trim();
-    if (!url || url.length > 2_000_000 || /[\\u0000-\\u001f\\u007f]/.test(url)) return '';
+    if (!url || url.length > 2_000_000 || /[\u0000-\u001f\u007f]/.test(url)) return '';
     if (url.startsWith('data:')) return decodeBase64Image(url, maxImageBytes)?.url || '';
-    if (allowRemoteUrls && /^https:\\/\\//i.test(url)) return url;
-    if (url.startsWith('//') || url.includes('\\\\')) return '';
+    if (allowRemoteUrls && /^https:\/\//i.test(url)) return url;
+    if (url.startsWith('//') || url.includes('\\')) return '';
     if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) {
         const path = url.split(/[?#]/, 1)[0];
         try {
