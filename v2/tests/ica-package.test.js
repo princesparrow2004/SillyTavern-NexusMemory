@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseIcaPackage } from '../compatibility/ica-package.js';
 import { IcaCompatibility } from '../compatibility/ica.js';
+import { IndexedDBAdapter } from '../persistence/indexeddb.js';
+import { createFakeIndexedDBFactory } from './helpers/fake-indexeddb.js';
 
 const encoder = new TextEncoder();
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
@@ -169,4 +171,18 @@ test('ICA compatibility exposes chat-scoped imported assets without leaking othe
     assert.equal(characters[0].assetId, 'alice');
     assert.equal((await ica.getAsset('chat-a', 'gate')).assetType, 'lore_image');
     assert.equal(await ica.getAsset('chat-b', 'missing'), null);
+});
+
+
+test('ICA asset metadata listing avoids reading binary payloads', async () => {
+    const adapter = new IndexedDBAdapter({ dbName: 'icaMetadataTest', indexedDB: createFakeIndexedDBFactory() });
+    const bytes = new Uint8Array([1, 2, 3, 4]);
+    await adapter.putAsset({ key: 'chat-a:ica:pkg:alice', chatId: 'chat-a', kind: 'ica-image', assetId: 'alice', mimeType: 'image/png', data: bytes });
+    const metadata = await adapter.listAssetMetadata('chat-a');
+    assert.equal(metadata.length, 1);
+    assert.equal(metadata[0].assetId, 'alice');
+    assert.equal(Object.hasOwn(metadata[0], 'data'), false);
+    const stored = await adapter.getAsset('chat-a:ica:pkg:alice');
+    assert.deepEqual([...stored.data], [1, 2, 3, 4]);
+    await adapter.close();
 });
