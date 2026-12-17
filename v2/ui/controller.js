@@ -1713,7 +1713,7 @@ export class UiController {
         this._renderChrome();
         this._renderWkwEditorRegion();
         const region = this.root.querySelector('[data-region="wkw-editor"]');
-        if (anchor?.parentNode && region) {
+        if (anchor?.parentNode && typeof anchor.parentNode.insertBefore === 'function' && region) {
             anchor.parentNode.insertBefore(region, anchor.nextSibling);
             anchor.classList.add('nmv2-editor');
         } else {
