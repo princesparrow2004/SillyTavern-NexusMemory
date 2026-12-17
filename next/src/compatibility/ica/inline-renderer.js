@@ -38,7 +38,7 @@ function chooseAvatarVariant(character, messageText, globalSettings) {
         const matches = mappings.map(mapping => {
             const triggers = Array.isArray(mapping.triggers) ? mapping.triggers
                 : Array.isArray(mapping.keywords) ? mapping.keywords
-                    : typeof mapping.triggers === 'string' ? mapping.triggers.split(/[,;\\n]/) : [];
+                    : typeof mapping.triggers === 'string' ? mapping.triggers.split(/[,;\n]/) : [];
             const matched = triggers.map(value => String(value || '').trim()).filter(Boolean)
                 .filter(value => text.includes(value.normalize('NFKC').toLocaleLowerCase()));
             return { mapping, matched };
