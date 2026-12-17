@@ -285,6 +285,21 @@ test('integration processes received and sent messages incrementally and dedupli
     await harness.app.shutdown();
 });
 
+test('integration independently controls automatic Dynamic Wiki and Character States extraction', async () => {
+    const chat = [{ name: 'Alice', is_user: false, mes: 'Alice is brave and currently at the North Gate.' }];
+    const harness = await createHarness({
+        chat,
+        integrationDefaults: { autoDynamicWiki: false, autoCharacterStates: true },
+    });
+    const { integration, jobs, eventSource, eventTypes } = harness;
+    eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0);
+    await integration.waitForIdle({ timeoutMs: 2000 });
+    const job = jobs.listJobs({ type: 'ingestion.ingestMessage' })[0];
+    assert.ok(job);
+    assert.deepEqual(job.payload.options.recordTypes, ['knowledge_claim', 'state']);
+    await harness.app.shutdown();
+});
+
 test('integration handles edits, swipes, regeneration and deletions with duplicate-safe incremental updates', async () => {
     const chat = [
         { name: 'User', is_user: true, mes: 'Hello Alice.' },
