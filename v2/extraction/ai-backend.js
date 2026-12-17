@@ -292,6 +292,40 @@ export class AiBackend {
         });
     }
 
+    async testConnection() {
+        const profile = this.resolveProfile();
+        if (!profile?.id) {
+            throw new NexusError('Select a SillyTavern Connection Manager profile before testing the AI connection', {
+                code: ErrorCodes.EXTRACTION_FAILED,
+                recoverable: true,
+            });
+        }
+        const ctx = this._getContext();
+        const service = ctx.ConnectionManagerRequestService;
+        if (!service || typeof service.sendRequest !== 'function') {
+            throw new NexusError('SillyTavern Connection Manager request service is unavailable. Open SillyTavern Connection Manager and verify the selected profile.', {
+                code: ErrorCodes.EXTRACTION_FAILED,
+                recoverable: true,
+            });
+        }
+        const result = await this.generateJson({
+            profileId: profile.id,
+            maxTokens: 64,
+            temperature: 0,
+            messages: [
+                { role: 'system', content: 'Reply with strict JSON only.' },
+                { role: 'user', content: 'Connection test. Return exactly {"ok":true}.' },
+            ],
+        });
+        if (!result || result.ok !== true) {
+            throw new NexusError('The selected profile responded, but the connection test payload was not valid.', {
+                code: ErrorCodes.EXTRACTION_FAILED,
+                recoverable: true,
+            });
+        }
+        return { ok: true, profile: profile.name, model: this.config?.get?.('ai.model') || profile.model || '' };
+    }
+
     async generateJson(options = {}) {
         const text = await this.generate({ ...options, jsonMode: true });
         const parsed = parseJsonResponse(text);

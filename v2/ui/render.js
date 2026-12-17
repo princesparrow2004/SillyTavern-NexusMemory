@@ -794,7 +794,43 @@ function renderSettingField(config, field) {
     return `<label class="nmv2-field"><span>${label}</span><input type="text" class="nmv2-input" data-setting="${path}" data-setting-type="string" value="${escapeHtml(value ?? '')}"></label>`;
 }
 
-export function renderSettings(config) {
+export function renderSettings(config, ai = {}) {
+    const aiConfig = config?.ai || {};
+    const profiles = Array.isArray(ai.profiles) ? ai.profiles : [];
+    const selectedProfile = String(aiConfig.connectionProfileId || '');
+    const profileOptions = [
+        '<option value="">Select a SillyTavern Connection Manager profile</option>',
+        ...profiles.map(profile => {
+            const id = String(profile.id || '');
+            const name = String(profile.name || id);
+            return `<option value="${escapeHtml(id)}"${id === selectedProfile ? ' selected' : ''}>${escapeHtml(name)}${profile.api ? ` — ${escapeHtml(profile.api)}` : ''}</option>`;
+        }),
+    ].join('');
+    const aiStatus = ai.status || {};
+    const aiSection = `
+        <details class="nmv2-section" open>
+            <summary>AI provider and extraction</summary>
+            <div class="nmv2-hint">Nexus Memory uses SillyTavern's Connection Manager. Create and configure your provider/API credentials in SillyTavern first, then select its profile here. API keys remain managed by SillyTavern and are not copied into Nexus Memory.</div>
+            <div class="nmv2-grid">
+                <label class="nmv2-check"><input type="checkbox" data-setting="ai.enabled" data-setting-type="boolean" ${aiConfig.enabled !== false ? 'checked' : ''}><span>Enable AI extraction</span></label>
+                <label class="nmv2-field"><span>Connection profile</span><select class="nmv2-select" data-setting="ai.connectionProfileId" data-setting-type="string">${profileOptions}</select></label>
+                <label class="nmv2-field"><span>Model override (optional)</span><input type="text" class="nmv2-input" data-setting="ai.model" data-setting-type="string" value="${escapeHtml(aiConfig.model || '')}" placeholder="Use profile default"></label>
+                <label class="nmv2-field"><span>Temperature</span><input type="number" class="nmv2-input" data-setting="ai.temperature" data-setting-type="number" min="0" max="2" step="0.05" value="${escapeHtml(aiConfig.temperature ?? 0.2)}"></label>
+                <label class="nmv2-field"><span>Maximum output tokens</span><input type="number" class="nmv2-input" data-setting="ai.maxTokens" data-setting-type="number" min="64" max="65536" step="1" value="${escapeHtml(aiConfig.maxTokens ?? 1600)}"></label>
+                <label class="nmv2-check"><input type="checkbox" data-setting="ai.ingestion" data-setting-type="boolean" ${aiConfig.ingestion !== false ? 'checked' : ''}><span>AI-assisted message ingestion</span></label>
+                <label class="nmv2-check"><input type="checkbox" data-setting="ai.wkw" data-setting-type="boolean" ${aiConfig.wkw !== false ? 'checked' : ''}><span>AI-assisted WKW extraction</span></label>
+                <label class="nmv2-check"><input type="checkbox" data-setting="ai.recaps" data-setting-type="boolean" ${aiConfig.recaps !== false ? 'checked' : ''}><span>AI-assisted recaps</span></label>
+                <label class="nmv2-check"><input type="checkbox" data-setting="ai.reconciliation" data-setting-type="boolean" ${aiConfig.reconciliation !== false ? 'checked' : ''}><span>AI-assisted reconciliation</span></label>
+                <label class="nmv2-check"><input type="checkbox" data-setting="ai.fallbackToRules" data-setting-type="boolean" ${aiConfig.fallbackToRules !== false ? 'checked' : ''}><span>Fall back to rule-based extraction on AI failure</span></label>
+            </div>
+            <div class="nmv2-row">
+                <button type="button" class="nmv2-btn nmv2-btn-primary" data-action="test-ai-connection">Test AI Connection</button>
+                ${badge(aiStatus.available ? 'SillyTavern generation available' : 'Generation service unavailable', aiStatus.available ? 'ok' : 'warn')}
+                ${badge(aiStatus.profile?.name ? `Selected: ${aiStatus.profile.name}` : 'No profile selected', aiStatus.profile?.name ? 'muted' : 'warn')}
+            </div>
+            <div class="nmv2-hint">Available Connection Manager profiles: ${profiles.length}. Provider, endpoint, credentials and provider-specific options are configured in SillyTavern, not duplicated here.</div>
+        </details>`;
+
     const sections = SETTINGS_SECTIONS.map(section => `
         <details class="nmv2-section" open>
             <summary>${escapeHtml(section.title)}</summary>
@@ -821,6 +857,7 @@ export function renderSettings(config) {
             <div class="nmv2-section-title"><span>Settings</span><span class="nmv2-row"><button type="button" class="nmv2-btn nmv2-btn-primary" data-action="settings-save">Save Settings</button><button type="button" class="nmv2-btn" data-action="settings-reset">Reset to Defaults</button></span></div>
             <div class="nmv2-hint">Changes are validated against the v2 configuration schema and saved through the existing ConfigStore. v1 settings remain untouched and read-only.</div>
         </div>
+        ${aiSection}
         ${sections}
         <div class="nmv2-section">
             <div class="nmv2-section-title"><span>Extraction and maintenance controls</span></div>
@@ -950,7 +987,7 @@ export function renderMain(state, ctx) {
             <div data-region="wkw-editor">${renderWkwEditor(ctx.wkwEditingRecord, state)}</div>
             <div data-region="wkw-list">${renderWkwList(ctx.wkwRecords, state)}</div>`;
     }
-    if (state.nav === 'settings') return renderSettings(ctx.config);
+    if (state.nav === 'settings') return renderSettings(ctx.config, ctx.ai);
     if (state.nav === 'tools') return renderTools(ctx);
     return renderDashboard(ctx);
 }
