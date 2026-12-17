@@ -65,7 +65,7 @@ function messagePrompt(messages) {
 function buildInputPayload({ scopeId, selectedIds, characterRoster, categories, typeRegistry, messages }) {
     return JSON.stringify({
         scopeId,
-        selectedMessageIds: [...requestedSelectedIds],
+        selectedMessageIds: [...selectedIds],
         characterRoster: characterRoster.map(character => ({ id: String(character.id), name: String(character.name) })),
         enabledCategories: categories,
         allowedRecordTypes: typeRegistry?.list?.() || [],
