@@ -114,7 +114,7 @@ export class StructuredMemoryExtractor {
         if (this.tokenCounter) {
             try {
                 const count = await this.tokenCounter(text);
-                if (Number.isFinite(Number(count)) && Number(count) >= 0) return Math.ceil(Number(count));
+                if (count !== null && count !== undefined && Number.isFinite(Number(count)) && Number(count) >= 0) return Math.ceil(Number(count));
             } catch { /* conservative fallback */ }
         }
         return Math.max(1, Math.ceil(String(text).length / 4));
