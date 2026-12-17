@@ -60,8 +60,8 @@ export class LorebookSyncService {
         if (!['memory-to-lorebook', 'lorebook-to-memory', 'bidirectional'].includes(direction)) {
             throw new TypeError('Unsupported lorebook sync direction');
         }
-        if (direction === 'lorebook-to-memory') {
-            return { direction, unsupported: true, actions: [], warnings: ['Lorebook-to-memory requires an explicit extraction adapter and is not enabled by this service.'] };
+        if (direction !== 'memory-to-lorebook') {
+            return { direction, unsupported: true, actions: [], warnings: ['Only memory-to-lorebook synchronization is implemented. No reverse or bidirectional writes will be attempted.'] };
         }
         const scope = String(scopeId ?? document?.scope?.id ?? '').trim();
         if (!scope || document?.scope?.id !== scope) throw new Error('Lorebook sync scope does not match the active memory document');
