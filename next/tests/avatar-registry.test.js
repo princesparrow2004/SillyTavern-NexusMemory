@@ -126,7 +126,7 @@ test('configurable avatar source priority chooses native or imported portraits w
         assetStore: store,
         resolveNativeAvatar: () => '/characters/native.png',
     });
-    const character = { id: 'ari', name: 'Ari', avatarMode: 'mapped', variantMode: 'alternate' };
+    const character = { id: 'ari', name: 'Ari', avatarMode: 'mapped', variantMode: 'default' };
     await registry.addImage('story-a', character, 'default', new Uint8Array([137,80,78,71,13,10,26,10]));
     const nativeFirst = await registry.resolve('story-a', character, 'default', { sourcePriority: 'character-avatar' });
     const importedFirst = await registry.resolve('story-a', character, 'default', { sourcePriority: 'imported-assets' });
