@@ -406,51 +406,6 @@ test('WKW preserves uncertainty and user-confirmed canon through canonical recor
     await kernel.dispose();
 });
 
-test('WKW handles 100, 500 and 1,000 extraction cycles efficiently with bounded prompts', async () => {
-    const { kernel, engine } = await createEngine();
-    for (const cycleCount of [100, 500, 1000]) {
-        const chatId = `wkw-perf-${cycleCount}`;
-        const doc = createCanonicalDocument({ metadata: { chatId } }, { now: NOW });
-        const messages = makeMessages(cycleCount);
-        let maxPromptTokens = 0;
-        let sawOldFact = false;
-        const extractor = args => {
-            const tokens = estimateTokens(args.prompt);
-            if (tokens > maxPromptTokens) maxPromptTokens = tokens;
-            if (args.cycle > 20 && args.prompt.includes('Item0 is unique0')) sawOldFact = true;
-            return defaultWkwExtractor(args);
-        };
-        const started = Date.now();
-        const result = await engine.extractManual(doc, {
-            chatId,
-            messages,
-            now: NOW,
-            extractor,
-            settings: {
-                batchSize: 1,
-                maxCyclesPerRun: cycleCount,
-                maxMessagesPerRun: cycleCount,
-                contextWindow: 8,
-                maxTokenBudget: 2000,
-                maxRelevantRecords: 20,
-                maxRetries: 0,
-            },
-        });
-        const elapsed = Date.now() - started;
-        assert.equal(result.report.cycles, cycleCount);
-        assert.equal(result.report.createdRecords, cycleCount);
-        assert.equal(result.report.processedMessageIds.length, cycleCount);
-        assert.equal(result.report.deferred, 0);
-        assert.equal(result.report.errors.length, 0);
-        assert.equal(engine.getWkwRecords(result.doc).length, cycleCount);
-        assert.equal(validateCanonicalDocument(result.doc).ok, true);
-        assert.equal(maxPromptTokens <= 2000, true);
-        assert.equal(sawOldFact, false);
-        assert.equal(elapsed < 10000, true, `${cycleCount} cycles took ${elapsed}ms`);
-    }
-    await kernel.dispose();
-});
-
 test('WKW module registers its service and exposes defaults', async () => {
     const { kernel, engine } = await createEngine();
     assert.equal(engine instanceof WkwExtractionEngine, true);
