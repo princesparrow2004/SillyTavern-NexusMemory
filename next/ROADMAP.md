@@ -5,27 +5,33 @@ Status values: **Not started**, **In progress**, **Blocked**, **Verified**.
 | Stage | Deliverable | Status |
 |---|---|---|
 | 0 | Branch isolation and durable project docs | Verified |
-| 1 | V1/V2 feature/behaviour audit, including ICA image flow | In progress (ICA detailed; remaining subsystems pending) |
-| 2 | Verify current SillyTavern APIs and compatibility constraints | In progress (official extension API docs reviewed; runtime matrix pending) |
-| 3 | Finalize domain schema, storage contracts and threat/safety model | In progress (initial record/scope contracts and safety invariants committed) |
-| 4 | Build read-only platform adapter and transcript safety tests | In progress (observer adapter and static transcript-write guard tested) |
-| 5 | Build persistence, snapshots, recovery and settings | In progress (IndexedDB documents/assets/snapshots and settings validation tested) |
-| 6 | Build ingestion, extraction, jobs and reconciliation | In progress (incremental planner, bounded scheduler and WKW engine implemented; provider/job integration pending) |
-| 7 | Build structured memory, character knowledge, scene and temporal engines | Not started |
-| 8 | Build retrieval and generation integration | Not started |
-| 9 | Build ICA, avatar/photo handling and lorebook compatibility | In progress (legacy avatar registry, name matcher, DOM renderer and cleanup implemented; PNG/ZIP import and ST integration pending) |
-| 10 | Build UI, mobile behaviour, diagnostics and settings | Not started |
-| 11 | Build import/export and explicit legacy migration | Not started |
+| 1 | V1/V2 feature/behaviour audit, including ICA image flow | In progress — ICA and primary memory paths inspected; complete feature-by-feature audit remains |
+| 2 | Verify current SillyTavern APIs and compatibility constraints | In progress — official context, generation, prompt, event and World Info APIs reviewed; clean-instance runtime matrix remains |
+| 3 | Finalize domain schema, storage contracts and threat/safety model | In progress — canonical records, explicit chat scope, evidence, knowledge boundaries, assets and package contracts implemented |
+| 4 | Build read-only platform adapter and transcript safety tests | In progress — immutable snapshots, event adapter and static no-transcript-write guard implemented; real-chat acceptance tests remain |
+| 5 | Build persistence, snapshots, recovery and settings | In progress — scoped IndexedDB documents, assets, engine state, snapshots, recovery and validated extension settings implemented |
+| 6 | Build ingestion, extraction, jobs and reconciliation | In progress — incremental ingestion, bounded WKW, provider registry, extraction timeout, retries, durable jobs and record reconciliation implemented |
+| 7 | Build structured memory, character knowledge, scene and temporal engines | In progress — structured records, explicit knowledge boundaries and evidence-gated scene presence implemented; full identity and temporal reconciliation remain |
+| 8 | Build retrieval and generation integration | In progress — character-aware bounded retrieval and non-transcript prompt injection implemented; live prompt verification across supported ST versions remains |
+| 9 | Build ICA, avatar/photo handling and lorebook compatibility | In progress — legacy V1 avatar migration, native/imported source priority, PNG-card metadata, ZIP packs, standalone images, responsive renderer and native World Info adapter implemented; live UI/package compatibility remains |
+| 10 | Build UI, mobile behaviour, diagnostics and settings | In progress — configurable settings panel, memory library/search/editor, photo-import preview and responsive styling implemented; accessibility and live mobile acceptance remain |
+| 11 | Build import/export and explicit legacy migration | In progress — checksummed memory package preview/merge/replace, asset opt-in and V1 ICA settings/assets migration implemented; full round-trip and recovery acceptance remains |
 | 12 | Full acceptance, security/performance review and release docs | Not started |
 
 ## Latest verified CI
-- Workflow: [Nexus Memory Next](https://github.com/princesparrow2004/SillyTavern-NexusMemory/actions/runs/50066725585)
-- Result: **57 tests passed, 0 failed**.
-- Coverage at this checkpoint: read-only scope/snapshot adapter and stable message identity, event sanitization/cleanup, transcript-write static guard, IndexedDB scope isolation/snapshots/recovery/assets/engine cursors, settings validation/persistence, canonical memory records, ICA migration/matching/DOM rendering/cleanup, incremental ingestion, configurable scheduler, and WKW bounded incremental planning.
-- This is foundation coverage only. It is not an installable or feature-complete extension.
+- Workflow: [Nexus Memory Next](https://github.com/princesparrow2004/SillyTavern-NexusMemory/actions/runs/50076486739)
+- Result: **134 tests passed, 0 failed** at commit `99aa2fcc1d`.
+- The suite covers domain/storage, transcript-write guards, ingestion/WKW, provider validation and timeout, durable jobs/retries/cancellation, character knowledge and scene presence, retrieval/prompt injection, ICA matching/rendering/migration/PNG/ZIP/photo source priority, lorebook adapters/sync, settings, dashboard actions and package import/export.
+- A green unit-test run does not prove compatibility with a live SillyTavern instance. The branch remains development-only.
+
+## Current release blockers
+- Complete the V1/V2 behaviour audit and verify any remaining promised features.
+- Run a clean SillyTavern install test and verify event, generation, prompt-injection, native avatar and World Info behaviour against the supported release.
+- Finish identity/temporal reconciliation, full import/export round trips, and the end-to-end transcript immutability acceptance suite.
+- Verify mobile accessibility, asset rendering, backup/recovery and bounded-work behaviour in a real long session.
 
 ## Working rules
 - Update this file after each meaningful milestone.
 - Do not mark a stage verified without tests or direct evidence.
-- Keep a list of unresolved risks and decisions in AUDIT.md / DECISIONS.md.
+- Keep unresolved risks and decisions in AUDIT.md / DECISIONS.md.
 - A green CI run is necessary but not sufficient for release.
