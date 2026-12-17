@@ -1,0 +1,258 @@
+function textNode(document, tag, text, className = '') {
+    const node = document.createElement(tag);
+    node.textContent = String(text ?? '');
+    if (className) node.className = className;
+    return node;
+}
+
+function normalize(value) {
+    return String(value ?? '').normalize('NFKC').toLocaleLowerCase();
+}
+
+function recordText(record) {
+    return typeof record.content === 'string' ? record.content : JSON.stringify(record.content ?? {}, null, 2);
+}
+
+export class MemoryDashboard {
+    constructor({
+        document = globalThis.document,
+        container,
+        store,
+        getScope,
+        getSettings = () => ({}),
+        onStatus = () => {},
+    } = {}) {
+        if (!document || !container || !store || typeof store.loadDocument !== 'function') {
+            throw new TypeError('MemoryDashboard requires document, container and memory store');
+        }
+        this.document = document;
+        this.container = container;
+        this.store = store;
+        this.getScope = getScope;
+        this.getSettings = getSettings;
+        this.onStatus = onStatus;
+        this.listeners = [];
+        this.currentDocument = null;
+        this.filter = '';
+        this.typeFilter = 'all';
+        this.page = 0;
+        this.root = null;
+    }
+
+    mount() {
+        if (this.root?.isConnected) return this.root;
+        const root = this.document.createElement('section');
+        root.className = 'nm-next-dashboard';
+        const header = textNode(this.document, 'h3', 'Memory Library');
+        const summary = textNode(this.document, 'p', 'Browse and protect story memory without touching the chat transcript.', 'nm-next-dashboard-intro');
+        const health = textNode(this.document, 'div', 'Loading memory…', 'nm-next-dashboard-health');
+        const controls = this.document.createElement('div');
+        controls.className = 'nm-next-dashboard-controls';
+        const search = this.document.createElement('input');
+        search.type = 'search';
+        search.placeholder = 'Search memory…';
+        search.setAttribute('aria-label', 'Search memory records');
+        const type = this.document.createElement('select');
+        type.setAttribute('aria-label', 'Filter by memory category');
+        for (const value of ['all', 'entity', 'fact', 'event', 'relationship', 'knowledge_claim', 'state', 'rule', 'recap', 'chapter']) {
+            const option = textNode(this.document, 'option', value === 'all' ? 'All categories' : value.replace(/_/g, ' '));
+            option.value = value;
+            type.appendChild(option);
+        }
+        controls.append(search, type);
+        const list = this.document.createElement('div');
+        list.className = 'nm-next-dashboard-list';
+        const pagination = this.document.createElement('div');
+        pagination.className = 'nm-next-dashboard-pagination';
+        const previous = textNode(this.document, 'button', 'Previous');
+        const pageLabel = textNode(this.document, 'span', 'Page 1');
+        const next = textNode(this.document, 'button', 'Next');
+        previous.type = next.type = 'button';
+        pagination.append(previous, pageLabel, next);
+        root.append(header, summary, health, controls, list, pagination);
+        this.container.appendChild(root);
+        this.root = root;
+        this.healthElement = health;
+        this.listElement = list;
+        this.pageLabel = pageLabel;
+        this.previousButton = previous;
+        this.nextButton = next;
+        const onSearch = () => { this.filter = search.value; this.page = 0; this.render(); };
+        const onType = () => { this.typeFilter = type.value; this.page = 0; this.render(); };
+        const onPrevious = () => { this.page = Math.max(0, this.page - 1); this.render(); };
+        const onNext = () => { this.page += 1; this.render(); };
+        search.addEventListener('input', onSearch);
+        type.addEventListener('change', onType);
+        previous.addEventListener('click', onPrevious);
+        next.addEventListener('click', onNext);
+        this.listeners.push(() => search.removeEventListener('input', onSearch));
+        this.listeners.push(() => type.removeEventListener('change', onType));
+        this.listeners.push(() => previous.removeEventListener('click', onPrevious));
+        this.listeners.push(() => next.removeEventListener('click', onNext));
+        void this.refresh();
+        return root;
+    }
+
+    async refresh() {
+        const scopeId = this.getScope?.();
+        if (!scopeId) {
+            this.currentDocument = null;
+            this.healthElement.textContent = 'Open a chat to view its memory.';
+            this.listElement.replaceChildren();
+            return null;
+        }
+        this.currentDocument = await this.store.loadDocument(scopeId);
+        this.render();
+        return this.currentDocument;
+    }
+
+    _visibleRecords() {
+        const records = Array.isArray(this.currentDocument?.records) ? this.currentDocument.records : [];
+        const query = normalize(this.filter);
+        return records.filter(record => {
+            if (this.typeFilter !== 'all' && record.type !== this.typeFilter) return false;
+            if (!query) return true;
+            return normalize([record.title, recordText(record), ...(record.tags || [])].join(' ')).includes(query);
+        }).sort((a, b) => Number(b.protection?.pinned) - Number(a.protection?.pinned)
+            || Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+    }
+
+    render() {
+        if (!this.root) return;
+        const records = Array.isArray(this.currentDocument?.records) ? this.currentDocument.records : [];
+        const active = records.filter(record => record.lifecycle === 'active').length;
+        const pinned = records.filter(record => record.protection?.pinned).length;
+        const conflicts = Array.isArray(this.currentDocument?.metadata?.conflicts)
+            ? this.currentDocument.metadata.conflicts.length : 0;
+        this.healthElement.textContent = records.length + ' records · ' + active + ' active · ' + pinned
+            + ' pinned · ' + conflicts + ' conflicts';
+        const visible = this._visibleRecords();
+        const pageSize = Math.max(5, Math.min(200, Number(this.getSettings().ui?.pageSize) || 50));
+        const pageCount = Math.max(1, Math.ceil(visible.length / pageSize));
+        this.page = Math.min(this.page, pageCount - 1);
+        const pageRecords = visible.slice(this.page * pageSize, (this.page + 1) * pageSize);
+        this.listElement.replaceChildren();
+        if (!pageRecords.length) {
+            this.listElement.appendChild(textNode(this.document, 'p', 'No matching memory records.', 'nm-next-dashboard-empty'));
+        }
+        for (const record of pageRecords) this.listElement.appendChild(this._recordCard(record));
+        this.pageLabel.textContent = 'Page ' + (this.page + 1) + ' of ' + pageCount + ' · ' + visible.length + ' shown';
+        this.previousButton.disabled = this.page <= 0;
+        this.nextButton.disabled = this.page >= pageCount - 1;
+    }
+
+    _recordCard(record) {
+        const card = this.document.createElement('article');
+        card.className = 'nm-next-dashboard-record';
+        const heading = this.document.createElement('div');
+        heading.className = 'nm-next-dashboard-record-heading';
+        const title = textNode(this.document, 'strong', record.title || record.id);
+        const type = textNode(this.document, 'span', record.type.replace(/_/g, ' '), 'nm-next-dashboard-type');
+        heading.append(title, type);
+        if (record.protection?.pinned) heading.appendChild(textNode(this.document, 'span', 'Pinned', 'nm-next-dashboard-tag'));
+        if (record.lifecycle !== 'active') heading.appendChild(textNode(this.document, 'span', record.lifecycle, 'nm-next-dashboard-tag'));
+        const content = textNode(this.document, 'p', recordText(record), 'nm-next-dashboard-content');
+        const evidence = textNode(this.document, 'small',
+            'Evidence: ' + (record.sourceEvidence || []).map(item => item.messageId).filter(Boolean).join(', '),
+            'nm-next-dashboard-evidence');
+        const actions = this.document.createElement('div');
+        actions.className = 'nm-next-dashboard-actions';
+        const inspect = textNode(this.document, 'button', 'Inspect');
+        const edit = textNode(this.document, 'button', 'Edit');
+        const pin = textNode(this.document, 'button', record.protection?.pinned ? 'Unpin' : 'Pin');
+        const archive = textNode(this.document, 'button', record.lifecycle === 'active' ? 'Archive' : 'Restore');
+        for (const button of [inspect, edit, pin, archive]) button.type = 'button';
+        const onInspect = () => {
+            const detail = this.document.createElement('pre');
+            detail.className = 'nm-next-dashboard-detail';
+            detail.textContent = JSON.stringify({
+                id: record.id,
+                confidence: record.confidence,
+                knowledge: record.knowledge,
+                temporalValidity: record.temporalValidity,
+                sourceEvidence: record.sourceEvidence,
+                metadata: record.metadata,
+                protection: record.protection,
+            }, null, 2);
+            card.querySelector('.nm-next-dashboard-detail')?.remove();
+            card.appendChild(detail);
+        };
+        const onEdit = () => this._editRecord(record, card);
+        const onPin = () => this._mutate(record.id, draft => {
+            const item = draft.records.find(entry => entry.id === record.id);
+            item.protection.pinned = !item.protection.pinned;
+            item.updatedAt = Date.now();
+            item.revision += 1;
+        });
+        const onArchive = () => this._mutate(record.id, draft => {
+            const item = draft.records.find(entry => entry.id === record.id);
+            item.lifecycle = item.lifecycle === 'active' ? 'archived' : 'active';
+            item.updatedAt = Date.now();
+            item.revision += 1;
+        });
+        inspect.addEventListener('click', onInspect);
+        edit.addEventListener('click', onEdit);
+        pin.addEventListener('click', onPin);
+        archive.addEventListener('click', onArchive);
+        this.listeners.push(() => inspect.removeEventListener('click', onInspect));
+        this.listeners.push(() => edit.removeEventListener('click', onEdit));
+        this.listeners.push(() => pin.removeEventListener('click', onPin));
+        this.listeners.push(() => archive.removeEventListener('click', onArchive));
+        actions.append(inspect, edit, pin, archive);
+        card.append(heading, content, evidence, actions);
+        return card;
+    }
+
+    _editRecord(record, card) {
+        card.querySelector('.nm-next-dashboard-editor')?.remove();
+        const editor = this.document.createElement('div');
+        editor.className = 'nm-next-dashboard-editor';
+        const title = this.document.createElement('input');
+        title.value = record.title || '';
+        title.setAttribute('aria-label', 'Memory record title');
+        const content = this.document.createElement('textarea');
+        content.value = recordText(record);
+        content.rows = 4;
+        content.setAttribute('aria-label', 'Memory record content');
+        const save = textNode(this.document, 'button', 'Save edit');
+        const cancel = textNode(this.document, 'button', 'Cancel');
+        save.type = cancel.type = 'button';
+        const onSave = () => void this._mutate(record.id, draft => {
+            const item = draft.records.find(entry => entry.id === record.id);
+            item.title = title.value.trim().slice(0, 500);
+            item.content = content.value;
+            item.protection.manual = true;
+            item.updatedAt = Date.now();
+            item.revision += 1;
+        });
+        const onCancel = () => editor.remove();
+        save.addEventListener('click', onSave);
+        cancel.addEventListener('click', onCancel);
+        this.listeners.push(() => save.removeEventListener('click', onSave));
+        this.listeners.push(() => cancel.removeEventListener('click', onCancel));
+        editor.append(title, content, save, cancel);
+        card.appendChild(editor);
+    }
+
+    async _mutate(recordId, change) {
+        const scopeId = this.getScope?.();
+        if (!scopeId || scopeId !== this.currentDocument?.scope?.id) throw new Error('Active chat changed; no memory was changed');
+        const latest = await this.store.loadDocument(scopeId);
+        if (!latest) return;
+        change(latest);
+        latest.revision += 1;
+        latest.updatedAt = Date.now();
+        await this.store.saveDocument(scopeId, latest, { revision: latest.revision, snapshot: true });
+        this.onStatus({ action: 'record-updated', recordId });
+        await this.refresh();
+    }
+
+    unmount() {
+        for (const remove of this.listeners.splice(0)) {
+            try { remove(); } catch { /* cleanup */ }
+        }
+        this.root?.remove();
+        this.root = null;
+        this.currentDocument = null;
+    }
+}
