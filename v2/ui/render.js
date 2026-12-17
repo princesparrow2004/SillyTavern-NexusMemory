@@ -987,7 +987,7 @@ export function renderMain(state, ctx) {
             <div data-region="wkw-editor">${renderWkwEditor(ctx.wkwEditingRecord, state)}</div>
             <div data-region="wkw-list">${renderWkwList(ctx.wkwRecords, state)}</div>`;
     }
-    if (state.nav === 'settings') return renderSettings(ctx.config);
+    if (state.nav === 'settings') return renderSettings(ctx.config, ctx.ai);
     if (state.nav === 'tools') return renderTools(ctx);
     return renderDashboard(ctx);
 }
