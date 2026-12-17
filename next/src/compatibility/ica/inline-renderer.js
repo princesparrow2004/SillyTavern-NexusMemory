@@ -51,6 +51,7 @@ export class InlineAvatarRenderer {
         this.objectUrls = new Set();
         this.objectUrlByAssetId = new Map();
         this.activeScopeId = null;
+        this.occurrenceCounts = new Map();
     }
 
     _unwrap(textElement) {
@@ -171,7 +172,7 @@ export class InlineAvatarRenderer {
         characters = [],
         settings = {},
         sceneContext = {},
-        occurrenceCounts = new Map(),
+        occurrenceCounts = null,
         force = false,
     } = {}) {
         const scope = String(scopeId ?? '').trim();
@@ -198,6 +199,9 @@ export class InlineAvatarRenderer {
         let node;
         while ((node = walker.nextNode())) if (!isSkippedTextNode(node)) nodes.push(node);
         const seenCharacters = new Set();
+        const messageCounts = occurrenceCounts instanceof Map
+            ? occurrenceCounts
+            : (this.activeScopeId === scope ? this.occurrenceCounts : new Map());
         const activeCharacterIds = sceneContext.activeCharacterIds instanceof Set
             ? sceneContext.activeCharacterIds
             : null;
@@ -210,12 +214,13 @@ export class InlineAvatarRenderer {
                 settings,
                 isUser,
                 seenCharacters,
-                occurrenceCounts,
+                occurrenceCounts: messageCounts,
                 activeCharacterIds,
             }) || changed;
         }
         if (textElement.dataset) textElement.dataset.nmNextIcaSignature = signature;
         this.activeScopeId = scope;
+        if (messageCounts !== this.occurrenceCounts) this.occurrenceCounts = messageCounts;
         return changed;
     }
 
@@ -240,7 +245,8 @@ export class InlineAvatarRenderer {
                 force,
             })) rendered += 1;
         }
-        this.activeScopeId = String(scopeId || '');
+        this.activeScopeId = scope;
+        this.occurrenceCounts = counts;
         return rendered;
     }
 
@@ -253,6 +259,7 @@ export class InlineAvatarRenderer {
         }
         this.objectUrls.clear();
         this.objectUrlByAssetId.clear();
+        this.occurrenceCounts.clear();
         this.activeScopeId = null;
         return true;
     }
