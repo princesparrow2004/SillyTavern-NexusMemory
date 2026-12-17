@@ -132,6 +132,7 @@ export class ReadOnlySillyTavernAdapter {
                 name,
                 isUser,
                 text,
+                swipeId: String(message?.swipe_id ?? ''),
                 revision,
                 timestamp,
             };
