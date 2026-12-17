@@ -337,9 +337,9 @@ export async function createNexusMemoryNext({
             sourceLabel: 'Nexus Memory export',
         });
         const serialized = JSON.stringify(pkg);
-        const packageLimit = getSettings().interchange?.maxPackageBytes || 134217728;
-        if (serialized.length > packageLimit) throw new RangeError('Export package exceeds the configured file size limit; disable asset inclusion or raise the limit');
         const blob = new Blob([serialized], { type: 'application/json' });
+        const packageLimit = getSettings().interchange?.maxPackageBytes || 134217728;
+        if (blob.size > packageLimit) throw new RangeError('Export package exceeds the configured file size limit; disable asset inclusion or raise the limit');
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement('a');
         anchor.href = url;
