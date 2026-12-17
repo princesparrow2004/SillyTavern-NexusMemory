@@ -122,41 +122,54 @@ export function createJobHandlersModule() {
                     let doc = await loadDoc(chatId, now);
                     const changedRecordIds = new Set();
                     const ingestionReports = [];
+                    const engineErrors = [];
                     if (recordTypes.length) {
-                        for (let offset = 0; offset < selectedMessages.length; offset++) {
-                            if (signal?.aborted) throw signal.reason || new Error('Manual extraction cancelled');
-                            if (isStale?.()) return { stale: true };
-                            const message = selectedMessages[offset];
-                            const absoluteIndex = start + offset;
-                            const messageId = message?.id ?? message?.messageId ?? message?.extra?.id;
-                            const result = await ingestion.ingestMessageEvent(doc, {
-                                type: 'received',
-                                index: absoluteIndex,
-                                ...(messageId !== undefined && messageId !== null ? { messageId: String(messageId) } : {}),
-                                message,
-                            }, {
-                                now, signal, useProvidedDoc: true, forceReprocess: true, recordTypes,
-                            });
-                            doc = result.doc;
-                            ingestionReports.push(result.report);
-                            for (const id of result.report.recordIds || []) changedRecordIds.add(id);
-                            await updateCheckpoint?.({
-                                processed: offset + 1,
-                                total: selectedMessages.length,
-                                categories,
-                                processedMessageIds: ingestionReports.flatMap(item => item.processedMessageIds || []),
-                            });
+                        try {
+                            for (let offset = 0; offset < selectedMessages.length; offset++) {
+                                if (signal?.aborted) throw signal.reason || new Error('Manual extraction cancelled');
+                                if (isStale?.()) return { stale: true };
+                                const message = selectedMessages[offset];
+                                const absoluteIndex = start + offset;
+                                const messageId = message?.id ?? message?.messageId ?? message?.extra?.id;
+                                const result = await ingestion.ingestMessageEvent(doc, {
+                                    type: 'received',
+                                    index: absoluteIndex,
+                                    ...(messageId !== undefined && messageId !== null ? { messageId: String(messageId) } : {}),
+                                    message,
+                                }, {
+                                    now, signal, useProvidedDoc: true, forceReprocess: true, recordTypes,
+                                });
+                                doc = result.doc;
+                                ingestionReports.push(result.report);
+                                for (const id of result.report.recordIds || []) changedRecordIds.add(id);
+                                await updateCheckpoint?.({
+                                    processed: offset + 1,
+                                    total: selectedMessages.length,
+                                    categories,
+                                    processedMessageIds: ingestionReports.flatMap(item => item.processedMessageIds || []),
+                                });
+                            }
+                        } catch (error) {
+                            if (signal?.aborted) throw error;
+                            engineErrors.push({ engine: categories.filter(category => category !== 'wkw').join('+'), message: String(error?.message || error) });
+                            logger.warn('Manual canonical extraction engine failed; continuing with other selected engines', { error });
                         }
                     }
                     let wkwReport = null;
                     if (categories.includes('wkw')) {
-                        const result = await wkw.extractManual(doc, {
-                            chatId, messages, now, signal, manual: true,
-                            reprocessSelected: true, messageRange: { start, end },
-                        });
-                        doc = result.doc;
-                        wkwReport = result.report;
-                        for (const id of result.report.recordIds || []) changedRecordIds.add(id);
+                        try {
+                            const result = await wkw.extractManual(doc, {
+                                chatId, messages, now, signal, manual: true,
+                                reprocessSelected: true, messageRange: { start, end },
+                            });
+                            doc = result.doc;
+                            wkwReport = result.report;
+                            for (const id of result.report.recordIds || []) changedRecordIds.add(id);
+                        } catch (error) {
+                            if (signal?.aborted) throw error;
+                            engineErrors.push({ engine: 'wkw', message: String(error?.message || error) });
+                            logger.warn('Manual WKW extraction failed; preserving other engine results', { error });
+                        }
                     }
                     if (isStale?.()) return { stale: true };
                     await store.save(chatId, doc, { now });
@@ -177,6 +190,8 @@ export function createJobHandlersModule() {
                             reports: ingestionReports,
                         },
                         wkw: wkwReport,
+                        errors: engineErrors,
+                        partial: engineErrors.length > 0,
                     };
                 }),
                 jobs.registerHandler('wkw.extract', async ({ payload, signal, logger, isStale, updateCheckpoint }) => {
