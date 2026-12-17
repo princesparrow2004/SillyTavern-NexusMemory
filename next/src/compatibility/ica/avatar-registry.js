@@ -207,7 +207,7 @@ export class AvatarRegistry {
         return assetId;
     }
 
-    async resolve(scopeId, character, variant = 'default') {
+    async resolve(scopeId, character, variant = 'default', { sourcePriority = 'character-avatar' } = {}) {
         const scope = String(scopeId ?? '').trim();
         if (!scope) throw new TypeError('A chat scope ID is required');
         const assets = await this.assetStore.listAssets(scope);
@@ -238,24 +238,28 @@ export class AvatarRegistry {
             || sort(matches.filter(asset => asset.variant === preferred || asset.label === String(variant)))[0]
             || sort(matches.filter(asset => asset.variant === 'default' || !asset.variant))[0]
             || null;
-        if (selected) return { ...selected };
-        const legacyUrl = safeImageUrl(settings.defaultAvatar?.url, { allowRemoteUrls: this.allowRemoteUrls, maxImageBytes: this.maxImageBytes });
-        if (legacyUrl) return {
-            kind: 'legacy-avatar',
-            assetType: 'character_avatar',
-            characterId: String(settings.id || settings.characterId || ''),
-            characterName: String(settings.name || ''),
-            variant: 'default',
-            url: legacyUrl,
-        };
         const nativeUrl = safeImageUrl(this.resolveNativeAvatar(character), { allowRemoteUrls: this.allowRemoteUrls, maxImageBytes: this.maxImageBytes });
-        return nativeUrl ? {
+        const nativeAsset = nativeUrl ? {
             kind: 'native-avatar',
             characterId: String(character?.id ?? character?.characterId ?? ''),
             characterName: String(character?.name ?? ''),
             variant: 'default',
             url: nativeUrl,
         } : null;
+        const legacyUrl = safeImageUrl(settings.defaultAvatar?.url, { allowRemoteUrls: this.allowRemoteUrls, maxImageBytes: this.maxImageBytes });
+        const legacyAsset = legacyUrl ? {
+            kind: 'legacy-avatar',
+            assetType: 'character_avatar',
+            characterId: String(settings.id || settings.characterId || ''),
+            characterName: String(settings.name || ''),
+            variant: 'default',
+            url: legacyUrl,
+        } : null;
+        const priority = ['character-avatar', 'imported-assets', 'manual-only'].includes(sourcePriority)
+            ? sourcePriority : 'character-avatar';
+        if (priority === 'manual-only') return selected ? { ...selected } : null;
+        if (priority === 'character-avatar') return nativeAsset || (selected ? { ...selected } : null) || legacyAsset;
+        return (selected ? { ...selected } : null) || nativeAsset || legacyAsset;
     }
 }
 
