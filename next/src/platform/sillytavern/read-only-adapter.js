@@ -90,31 +90,52 @@ export class ReadOnlySillyTavernAdapter {
         const scope = this.getActiveScope();
         if (!scope) return deepFreeze({ scope: null, messages: [], capturedAt: this.now() });
         const source = this.getMessages();
+        const occurrenceCounts = new Map();
         const messages = Array.isArray(source) ? source.map((message, index) => {
             const text = textOf(message);
             const name = String(message?.name ?? message?.speaker ?? '');
             const isUser = message?.is_user === true || message?.isUser === true;
-            const stableId = message?.mesid ?? message?.id ?? message?.message_id ?? index;
+            const explicitId = message?.message_id ?? message?.uuid ?? message?.id;
+            let id;
+            let identityQuality;
+            let timestamp = Number.isFinite(Number(message?.send_date))
+                ? Number(message.send_date)
+                : (typeof message?.send_date === 'string' && Number.isFinite(Date.parse(message.send_date))
+                    ? Date.parse(message.send_date) : null);
+            if (explicitId !== null && explicitId !== undefined && String(explicitId).trim()) {
+                id = 'id:' + String(explicitId);
+                identityQuality = 'explicit';
+            } else if (timestamp !== null) {
+                const identityBase = [timestamp, name, isUser ? 'user' : 'assistant'].join('\u001f');
+                const baseKey = hashText(identityBase);
+                const ordinal = occurrenceCounts.get(baseKey) || 0;
+                occurrenceCounts.set(baseKey, ordinal + 1);
+                id = 'time:' + baseKey + ':' + ordinal;
+                identityQuality = 'timestamp';
+            } else {
+                id = 'position:' + index;
+                identityQuality = 'position';
+            }
             const revision = hashText([
-                stableId,
+                id,
                 name,
                 isUser ? 'user' : 'assistant',
                 text,
                 message?.swipe_id ?? '',
             ].join('\u001f'));
             return {
-                id: String(stableId),
+                id,
                 index,
+                identityQuality,
                 name,
                 isUser,
                 text,
                 revision,
-                timestamp: Number.isFinite(Number(message?.send_date))
-                    ? Number(message.send_date)
-                    : null,
+                timestamp,
             };
         }) : [];
-        return deepFreeze({ scope, messages, capturedAt: this.now() });
+        const structuralSignature = hashText(messages.map(message => message.id).join('\u001e'));
+        return deepFreeze({ scope, messages, structuralSignature, capturedAt: this.now() });
     }
 
     getCharacterRoster() {
