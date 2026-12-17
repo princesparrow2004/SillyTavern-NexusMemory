@@ -14,6 +14,7 @@ import { IcaAssetPackageImporter } from './compatibility/ica/asset-package-impor
 import { LorebookSyncService } from './compatibility/lorebook/lorebook-sync-service.js';
 import { SettingsPanel } from './ui/settings-panel.js';
 import { IcaImportPanel } from './ui/ica-import-panel.js';
+import { MemoryDashboard } from './ui/memory-dashboard.js';
 import { migrateLegacyIcaSettings } from './migration/legacy-ica-migration.js';
 import { createMemoryDocument, validateMemoryDocument } from './domain/memory-document.js';
 import { SceneContextEngine } from './application/scene/scene-context-engine.js';
@@ -282,6 +283,7 @@ export async function createNexusMemoryNext({
         subscribe(eventTypes[key], () => void renderIca().catch(error => log.warn('ICA render failed', error)));
     }
     subscribe(eventTypes.CHAT_CHANGED, () => {
+        void dashboard.refresh().catch(error => log.warn('Memory dashboard refresh failed', error));
         void migrateLegacyIcaSettings({
             context: context(),
             settingsRepository,
@@ -393,6 +395,15 @@ export async function createNexusMemoryNext({
         onStatus: result => log.info('ICA photo import completed', result),
     });
     icaImportPanel.mount();
+    const dashboard = new MemoryDashboard({
+        document,
+        container: panel.root,
+        store,
+        getScope: () => platform.getActiveScope()?.id || null,
+        getSettings,
+        onStatus: status => log.debug('Memory dashboard action', status),
+    });
+    dashboard.mount();
 
     await migrateLegacyIcaSettings({
         context: context(),
@@ -421,6 +432,7 @@ export async function createNexusMemoryNext({
         lorebook,
         panel,
         icaImportPanel,
+        dashboard,
         async destroy() {
             if (stopped) return;
             stopped = true;
@@ -432,6 +444,7 @@ export async function createNexusMemoryNext({
             if (mutationFrame !== null) cancelAnimationFrame(mutationFrame);
             renderer.cleanup();
             contextInjector.clear();
+            dashboard.unmount();
             icaImportPanel.unmount();
             panel.unmount();
             await store.close();
