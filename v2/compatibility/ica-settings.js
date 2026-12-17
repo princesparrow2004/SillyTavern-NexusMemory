@@ -28,7 +28,7 @@ export const ICA_CONFIG_SCHEMA = Object.freeze({
         displayFrequency: { type: 'string', enum: ['every', 'first', 'once-per-message', 'every-nth', 'active_scene'] },
         variantStrategy: { type: 'string', enum: ['default', 'alt', 'auto'] },
         intimacyKeywords: { type: 'string', maxLength: 2000 },
-        everyNth: { type: 'integer', min: 2, max: 100 },
+        everyNth: { type: 'integer', min: 1, max: 100 },
         messageScope: { type: 'string', enum: ['both', 'assistant', 'user'] },
         avatarMode: { type: 'string', enum: ['default-only', 'mapped'] },
         defaultAvatarsOnly: { type: 'boolean' },
@@ -78,9 +78,10 @@ function normalizeCharacter(raw) {
     }
     if (typeof raw.defaultAvatarsOnly === 'boolean') character.defaultAvatarsOnly = raw.defaultAvatarsOnly;
     if (typeof raw.enabled === 'boolean') character.enabled = raw.enabled;
-    for (const key of ['avatarSize', 'avatarWidth', 'avatarHeight', 'everyNth']) {
+    for (const key of ['avatarSize', 'avatarWidth', 'avatarHeight']) {
         if (Number.isFinite(Number(raw[key]))) character[key] = Math.max(8, Math.min(1024, Math.round(Number(raw[key]))));
     }
+    if (Number.isFinite(Number(raw.everyNth))) character.everyNth = Math.max(1, Math.min(100, Math.trunc(Number(raw.everyNth))));
     character.aliases = stringList(raw.aliases);
     character.excludedNames = stringList(raw.excludedNames);
     if (isPlainObject(raw.defaultAvatar)) {
@@ -105,7 +106,7 @@ export function normalizeIcaSettings(input = {}) {
         displayFrequency: FREQUENCIES.has(source.displayFrequency) ? source.displayFrequency : ICA_DEFAULTS.displayFrequency,
         variantStrategy: ['default', 'alt', 'auto'].includes(source.variantStrategy) ? source.variantStrategy : ICA_DEFAULTS.variantStrategy,
         intimacyKeywords: boundedString(source.intimacyKeywords || ICA_DEFAULTS.intimacyKeywords, 2000),
-        everyNth: Number.isFinite(Number(source.everyNth)) ? Math.max(2, Math.min(100, Math.trunc(Number(source.everyNth)))) : ICA_DEFAULTS.everyNth,
+        everyNth: Number.isFinite(Number(source.everyNth)) ? Math.max(1, Math.min(100, Math.trunc(Number(source.everyNth)))) : ICA_DEFAULTS.everyNth,
         messageScope: MESSAGE_SCOPES.has(source.messageScope === 'ai' ? 'assistant' : source.messageScope) ? (source.messageScope === 'ai' ? 'assistant' : source.messageScope) : ICA_DEFAULTS.messageScope,
         avatarMode: typeof source.defaultAvatarsOnly === 'boolean' ? (source.defaultAvatarsOnly ? 'default-only' : 'mapped') : (AVATAR_MODES.has(source.avatarMode) ? source.avatarMode : ICA_DEFAULTS.avatarMode),
         defaultAvatarsOnly: typeof source.defaultAvatarsOnly === 'boolean' ? source.defaultAvatarsOnly : (source.avatarMode ? source.avatarMode === 'default-only' : true),
