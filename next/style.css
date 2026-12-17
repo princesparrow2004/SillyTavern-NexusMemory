@@ -1,0 +1,35 @@
+/* Nexus Memory Next — Inline Character Avatars */
+.nm-next-ica-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.18em;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+.nm-next-ica-avatar,
+.nm-next-ica-placeholder {
+    display: inline-flex;
+    flex: 0 0 auto;
+    width: 36px;
+    height: 36px;
+    object-fit: cover;
+    vertical-align: middle;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255,255,255,.28));
+    background: var(--SmartThemeBlurTintColor, rgba(80,80,80,.35));
+}
+.nm-next-ica-placeholder {
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    color: var(--SmartThemeBodyColor, #eee);
+    font-size: .72em;
+    font-weight: 600;
+}
+.nm-next-ica-shape-circle { border-radius: 50%; }
+.nm-next-ica-shape-rounded { border-radius: 6px; }
+.nm-next-ica-shape-square { border-radius: 0; }
+.nm-next-ica-name { display: inline; }
+.nm-next-ica-highlight { font-weight: 700; }
+@media (max-width: 600px) {
+    .nm-next-ica-wrap { gap: .12em; }
+}
