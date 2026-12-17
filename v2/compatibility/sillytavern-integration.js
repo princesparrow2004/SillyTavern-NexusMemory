@@ -93,7 +93,7 @@ export class SillyTavernIntegration {
         this._started = false;
         this._activeChatId = null;
         this._generationGuard = new GenerationConfigGuard(platform);
-        this._ica = new IcaCompatibility({ compatibility, identity, epistemic, assetStore: store?.indexedDB || null, decorator: icaDecorator, logger });
+        this._ica = new IcaCompatibility({ compatibility, identity, epistemic, assetStore: store?.indexedDB || null, config, decorator: icaDecorator, logger });
         this._lorebook = new LorebookSyncService({ platform, compatibility, views, worldInfo, config, logger });
     }
 
@@ -480,7 +480,7 @@ export class SillyTavernIntegration {
     }
 
     _onMessageRendered(payload) {
-        if (!this.enableIca && !this._ica.decorator) return;
+        if (!this._ica.isEnabled() && !this._ica.decorator) return;
         const chatId = this._getChatId(payload);
         const epoch = this._getEpoch(chatId);
         const key = `render|${this._eventKey('render', payload, chatId)}`;
