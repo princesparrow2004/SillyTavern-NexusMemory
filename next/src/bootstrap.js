@@ -7,6 +7,7 @@ import { IngestionScheduler } from './application/ingestion/ingestion-scheduler.
 import { DurableJobRunner } from './application/jobs/durable-job-runner.js';
 import { WkwIncrementalEngine } from './application/extraction/wkw-incremental-engine.js';
 import { RecordReconciler } from './application/reconciliation/record-reconciler.js';
+import { EntityIdentityResolver } from './application/reconciliation/entity-identity-resolver.js';
 import { MemoryRetriever } from './application/retrieval/memory-retriever.js';
 import { MemoryContextInjector } from './application/retrieval/context-injector.js';
 import { AvatarRegistry } from './compatibility/ica/avatar-registry.js';
@@ -132,6 +133,7 @@ export async function createNexusMemoryNext({
         tokenCounter: text => generation.countTokens(text),
     });
     const reconciler = new RecordReconciler();
+    const identityResolver = new EntityIdentityResolver();
     const sceneEngine = new SceneContextEngine({
         requireEvidence: getSettings().scene?.requireEvidence !== false,
     });
@@ -438,6 +440,7 @@ export async function createNexusMemoryNext({
         store,
         getScope: () => platform.getActiveScope()?.id || null,
         getSettings,
+        identityResolver,
         onStatus: status => log.debug('Memory dashboard action', status),
     });
     dashboard.mount();
