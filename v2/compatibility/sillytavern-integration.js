@@ -120,9 +120,18 @@ export class SillyTavernIntegration {
     }
 
     _getChatId(payload = null) {
-        if (payload && typeof payload === 'object' && payload.chatId) return String(payload.chatId);
-        if (typeof this.platform?.getChatId === 'function') return String(this.platform.getChatId() || '');
-        return '';
+        // The live SillyTavern context is authoritative. Event payloads can carry
+        // placeholder or stale IDs (including "default") during application startup.
+        const activeChatId = typeof this.platform?.getChatId === 'function'
+            ? String(this.platform.getChatId() || '').trim()
+            : '';
+        if (!activeChatId || activeChatId.toLowerCase() === 'default') return '';
+
+        if (payload && typeof payload === 'object' && payload.chatId) {
+            const eventChatId = String(payload.chatId).trim();
+            if (eventChatId && eventChatId !== activeChatId) return '';
+        }
+        return activeChatId;
     }
 
     _getChat() {
