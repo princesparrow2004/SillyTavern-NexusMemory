@@ -352,3 +352,47 @@ test('ingestion module registers its service in the kernel', async () => {
     assert.equal(service instanceof MessageIngestionService, true);
     await kernel.dispose();
 });
+
+
+test('manual category extraction reprocesses selected messages without deleting unselected ledger entries or other categories', async () => {
+    const { kernel, service } = await createService();
+    try {
+        const chatId = 'manual-category-scope';
+        const messages = [
+            { id: 'm1', name: 'Narrator', is_user: false, mes: 'Alice is brave. Alice is at the North Gate.' },
+            { id: 'm2', name: 'Narrator', is_user: false, mes: 'Bob is a merchant.' },
+        ];
+        const initial = await service.ingestChat(
+            createCanonicalDocument({ metadata: { chatId } }, { now: NOW }),
+            { chatId, messages },
+            { now: NOW, observedAt: 1000 },
+        );
+        const originalFact = initial.doc.records.find(record => record.type === 'fact' && record.statement === 'Alice is brave.');
+        assert.ok(originalFact);
+        const beforeSecond = service.getMessageLedger(initial.doc).m2;
+        assert.ok(beforeSecond);
+        const selected = await service.ingestMessageEvent(initial.doc, {
+            type: 'received',
+            index: 0,
+            messageId: 'm1',
+            message: messages[0],
+        }, {
+            now: NOW + 1000,
+            useProvidedDoc: true,
+            forceReprocess: true,
+            recordTypes: ['state'],
+        });
+        const updatedFact = selected.doc.records.find(record => record.id === originalFact.id);
+        assert.ok(updatedFact);
+        assert.equal(updatedFact.lifecycle.status, 'active');
+        assert.equal(updatedFact.sourceEvidence.some(item => item.messageId === 'm1' && !item.retracted), true);
+        const ledger = service.getMessageLedger(selected.doc);
+        assert.equal(ledger.m2.status, 'active');
+        assert.equal(ledger.m2.contentHash, beforeSecond.contentHash);
+        assert.equal(selected.report.deleted, 0);
+        assert.equal(selected.report.processedMessageIds.includes('m1'), true);
+        assert.equal(selected.doc.records.some(record => record.type === 'state' && record.sourceEvidence.some(item => item.messageId === 'm1')), true);
+    } finally {
+        await kernel.dispose();
+    }
+});
