@@ -52,6 +52,16 @@ function mergeEvidence(existing, incoming) {
     return merged;
 }
 
+function stableHash(value) {
+    let hash = 2166136261;
+    const text = String(value);
+    for (let index = 0; index < text.length; index += 1) {
+        hash ^= text.charCodeAt(index);
+        hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0).toString(16);
+}
+
 function canUpdateField(existing, field, settings) {
     if (settings.preserveManualEdits !== false && existing.protection?.manual) return false;
     if (settings.protectPinnedCanon !== false && existing.protection?.pinned) return false;
@@ -84,25 +94,36 @@ export class RecordReconciler {
             const existingById = result.records.find(record => record.id === candidate.id);
             if (existingById) {
                 if (exactDuplicate(existingById, candidate)) {
-                    existingById.sourceEvidence = mergeEvidence(existingById.sourceEvidence, candidate.sourceEvidence);
-                    existingById.confidence = Math.max(existingById.confidence, candidate.confidence);
-                    existingById.updatedAt = this.now();
-                    existingById.revision += 1;
-                    stats.merged += 1;
+                    const mergedEvidence = mergeEvidence(existingById.sourceEvidence, candidate.sourceEvidence);
+                    const confidence = Math.max(existingById.confidence, candidate.confidence);
+                    const changed = mergedEvidence.length !== existingById.sourceEvidence.length
+                        || confidence !== existingById.confidence;
+                    if (changed) {
+                        existingById.sourceEvidence = mergedEvidence;
+                        existingById.confidence = confidence;
+                        existingById.updatedAt = this.now();
+                        existingById.revision += 1;
+                        stats.merged += 1;
+                    } else stats.unchanged += 1;
                 } else {
-                    conflicts.push(this._conflict(existingById, candidate, 'record-id-collision'));
-                    stats.conflicts += 1;
+                    this._addConflict(result, conflicts, existingById, candidate, 'record-id-collision', stats);
                 }
                 continue;
             }
 
             const duplicate = result.records.find(record => exactDuplicate(record, candidate));
             if (duplicate) {
-                duplicate.sourceEvidence = mergeEvidence(duplicate.sourceEvidence, candidate.sourceEvidence);
-                duplicate.confidence = Math.max(duplicate.confidence, candidate.confidence);
-                duplicate.updatedAt = this.now();
-                duplicate.revision += 1;
-                stats.merged += 1;
+                const mergedEvidence = mergeEvidence(duplicate.sourceEvidence, candidate.sourceEvidence);
+                const confidence = Math.max(duplicate.confidence, candidate.confidence);
+                const changed = mergedEvidence.length !== duplicate.sourceEvidence.length
+                    || confidence !== duplicate.confidence;
+                if (changed) {
+                    duplicate.sourceEvidence = mergedEvidence;
+                    duplicate.confidence = confidence;
+                    duplicate.updatedAt = this.now();
+                    duplicate.revision += 1;
+                    stats.merged += 1;
+                } else stats.unchanged += 1;
                 continue;
             }
 
@@ -112,8 +133,7 @@ export class RecordReconciler {
                     && sameKnowledgeBoundary(record, candidate) && record.lifecycle === 'active')
                 : null;
             if (conflicting) {
-                conflicts.push(this._conflict(conflicting, candidate, 'claim-value-conflict'));
-                stats.conflicts += 1;
+                this._addConflict(result, conflicts, conflicting, candidate, 'claim-value-conflict', stats);
                 if (config.requireConfirmationForConflicts !== false) continue;
                 if (!canUpdateField(conflicting, 'content', config)) continue;
                 conflicting.lifecycle = 'superseded';
@@ -127,15 +147,21 @@ export class RecordReconciler {
                     && sameKnowledgeBoundary(record, candidate)
                     && this._entitySimilarity(record, candidate) >= threshold);
                 if (entity) {
-                    entity.sourceEvidence = mergeEvidence(entity.sourceEvidence, candidate.sourceEvidence);
-                    entity.metadata = { ...entity.metadata, aliases: [...new Set([
+                    const mergedEvidence = mergeEvidence(entity.sourceEvidence, candidate.sourceEvidence);
+                    const aliases = [...new Set([
                         ...(Array.isArray(entity.metadata?.aliases) ? entity.metadata.aliases : []),
                         candidate.title,
                         ...(Array.isArray(candidate.metadata?.aliases) ? candidate.metadata.aliases : []),
-                    ])] };
-                    entity.updatedAt = this.now();
-                    entity.revision += 1;
-                    stats.merged += 1;
+                    ])];
+                    const aliasesChanged = JSON.stringify(aliases) !== JSON.stringify(entity.metadata?.aliases || []);
+                    const evidenceChanged = mergedEvidence.length !== entity.sourceEvidence.length;
+                    if (aliasesChanged || evidenceChanged) {
+                        entity.sourceEvidence = mergedEvidence;
+                        entity.metadata = { ...entity.metadata, aliases };
+                        entity.updatedAt = this.now();
+                        entity.revision += 1;
+                        stats.merged += 1;
+                    } else stats.unchanged += 1;
                     continue;
                 }
             }
@@ -147,13 +173,26 @@ export class RecordReconciler {
         if (conflicts.length) {
             result.metadata.conflicts = [
                 ...(Array.isArray(result.metadata.conflicts) ? result.metadata.conflicts : []),
-                ...conflicts,
+                ...conflicts.filter(conflict => !(result.metadata.conflicts || []).some(item => item.id === conflict.id)),
             ];
         }
-        result.revision += stats.created + stats.merged;
+        result.revision += stats.created + stats.merged + conflicts.length;
         result.updatedAt = this.now();
         validateMemoryDocument(result);
         return { document: result, stats, conflicts, pending: [] };
+    }
+
+    _addConflict(document, conflicts, existing, incoming, reason, stats) {
+        const fingerprint = [existing.id, reason, stableContent(incoming), JSON.stringify(incoming.knowledge || {})].join('|');
+        const conflict = this._conflict(existing, incoming, reason, 'conflict:' + stableHash(fingerprint));
+        const alreadyExists = (document.metadata.conflicts || []).some(item => item.id === conflict.id);
+        const alreadyAdded = conflicts.some(item => item.id === conflict.id);
+        if (!alreadyExists && !alreadyAdded) {
+            conflicts.push(conflict);
+            stats.conflicts += 1;
+        } else {
+            stats.unchanged += 1;
+        }
     }
 
     _entitySimilarity(a, b) {
@@ -165,9 +204,9 @@ export class RecordReconciler {
         return intersection / (left.size + right.size - intersection);
     }
 
-    _conflict(existing, incoming, reason) {
+    _conflict(existing, incoming, reason, id) {
         return {
-            id: 'conflict:' + normalize(existing.id) + ':' + normalize(incoming.id),
+            id: id || ('conflict:' + stableHash([existing.id, reason, stableContent(incoming)].join('|'))),
             reason,
             existingRecordId: existing.id,
             incomingRecordId: incoming.id,
