@@ -136,7 +136,7 @@ test('pending work is bounded and deferred messages remain eligible', async () =
         getSettings: () => ({ ingestion: { batchSize: 2, maxPendingMessages: 2 } }),
     });
     const first = await service.ingest();
-    assert.equal(first.deferred, 3);
+    assert.equal(first.deferred, 3, JSON.stringify(first));
     assert.equal(extracted.length, 2);
     const second = await service.ingest();
     assert.equal(second.added, 3);
