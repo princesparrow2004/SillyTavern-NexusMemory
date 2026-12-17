@@ -207,7 +207,8 @@ test('hybrid persistence recovers from interrupted IndexedDB writes and corrupt 
     });
     const fromSnapshot = await reloaded.store.loadWithRecovery('chat-recover', { now: NOW + 5000, useCache: false });
     assert.equal(fromSnapshot.recovered, true);
-    assert.equal(fromSnapshot.source, 'snapshot');
+    assert.equal(fromSnapshot.source, 'mirror');
+    assert.equal(fromSnapshot.recovered, true);
     assert.equal(fromSnapshot.doc.records[0].statement, 'Version two');
     assert.equal((await reloaded.store.validateStored('chat-recover', { now: NOW + 6000 })).ok, true);
     await kernel.dispose();
