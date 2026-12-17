@@ -7,6 +7,7 @@ const DEFAULT_SYSTEM_PROMPT = [
     'Every record must cite one or more supplied message IDs in sourceEvidence. Do not invent message IDs.',
     'Classify knowledge visibility as public, character-specific, or unknown. For character-specific knowledge, list only character IDs explicitly supported as knowing the information.',
     'A character name being mentioned does not establish physical presence, awareness, or knowledge.',
+    'For scene state records, use metadata.characterId and metadata.scenePresence only when explicit evidence supports it. Set metadata.physicalPresence=true only for direct physical presence supported by observed_event, direct_statement, or user_confirmed_canon evidence. Remote communication is not physical presence.',
     'Do not transfer one character’s private knowledge to another character. Preserve uncertainty and contradictions rather than guessing.',
     'Prefer concise atomic records. Do not duplicate an existing fact unless the new evidence changes or strengthens it.',
     'Use supported record types and evidence kinds from the supplied schema. Omit unsupported claims.',
