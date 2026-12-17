@@ -48,7 +48,8 @@ test('event subscription is removable and payload is detached', () => {
         on: (name, handler) => handlers.set(name, handler),
         off: name => handlers.delete(name),
     };
-    const payload = { index: 2 };
+    const payload = { index: 2, message: { name: 'Ari', mes: 'private transcript text' } };
+    payload.circular = payload;
     const adapter = new ReadOnlySillyTavernAdapter({
         getChatId: () => 'story-42',
         getMessages: () => [],
@@ -63,6 +64,9 @@ test('event subscription is removable and payload is detached', () => {
     handlers.get('MESSAGE_RECEIVED')(payload);
     payload.index = 99;
     assert.equal(events[0].payload.index, 2);
+    assert.equal(events[0].payload.message.name, 'Ari');
+    assert.equal('mes' in events[0].payload.message, false);
+    assert.equal('circular' in events[0].payload, false);
     assert.equal(events[0].scope.id, 'story-42');
     adapter.stop();
     assert.equal(handlers.size, 0);
