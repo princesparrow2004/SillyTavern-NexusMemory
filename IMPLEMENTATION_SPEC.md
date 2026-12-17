@@ -459,6 +459,6 @@ Dependency baseline for future prompts:
 ### Remaining failures, skipped tests and untested areas
 - Remaining failures: **none** in the executed local suite.
 - Skipped tests: **none**.
-- Untested areas: live SillyTavern browser/Android layout and touch behavior; real-browser IndexedDB; live generation/connection-profile behavior; real AI backend extraction (v2 currently uses deterministic rule-based extraction with injectable extractors); v2 slash commands; automatic lorebook sync on v2 events; automatic application of migrated v1 settings to active v2 config.
+- Untested areas: live SillyTavern browser/Android layout and touch behavior; real-browser IndexedDB; live generation/connection-profile behavior; live AI backend extraction against a real SillyTavern Connection Manager provider (unit tests use a mocked request service); v2 slash commands; automatic lorebook sync on v2 events; automatic application of migrated v1 settings to active v2 config.
 - Release action status: **not performed** — v1 remains active, v2 is not activated in `manifest.json`, and no commit/push has been made. Explicit approval is required before any destructive release action.
 
