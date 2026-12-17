@@ -73,6 +73,7 @@ export class ReadOnlySillyTavernAdapter {
         this.getChatId = getChatId;
         this.getMessages = getMessages;
         this.getCharacters = getCharacters;
+        this.getActiveCharacterId = getActiveCharacterId;
         this.eventSource = eventSource;
         this.eventTypes = eventTypes;
         this.eventKeys = [...eventKeys];
@@ -140,6 +141,11 @@ export class ReadOnlySillyTavernAdapter {
         }) : [];
         const structuralSignature = hashText(messages.map(message => message.id).join('\u001e'));
         return deepFreeze({ scope, messages, structuralSignature, capturedAt: this.now() });
+    }
+
+    getActiveCharacterId() {
+        const id = this.getActiveCharacterId?.();
+        return id === null || id === undefined || String(id).trim() === '' ? null : String(id);
     }
 
     getCharacterRoster() {
