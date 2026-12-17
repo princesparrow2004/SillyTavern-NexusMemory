@@ -44,6 +44,15 @@ export class IngestionScheduler {
             this.pendingCount = 0;
             this.activeScopeId = scopeId;
             this.onStatus({ state: 'scope-changed', scopeId });
+            const settings = this.getSettings();
+            if (type === 'chatLoaded' && scopeId
+                && settings.general?.enabled !== false
+                && settings.ingestion?.automatic !== false
+                && settings.ingestion?.fullScanOnChatLoad === true) {
+                void this.service.ingest({ scopeId, forceFullScan: true })
+                    .then(result => this.onStatus({ state: 'chat-load-scan-completed', scopeId, result }))
+                    .catch(error => this.onStatus({ state: 'chat-load-scan-failed', scopeId, error: String(error?.message || error) }));
+            }
             return;
         }
         if (!MESSAGE_EVENTS.has(type) || this.paused) return;
