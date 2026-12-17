@@ -61,3 +61,74 @@ test('AI connection test refuses to run without a selected profile', async () =>
     });
     await assert.rejects(() => backend.testConnection(), /Select a SillyTavern Connection Manager profile/);
 });
+
+
+test('missing Connection Manager profiles are invalid and never fabricated', async () => {
+    const backend = new AiBackend({
+        platform: {
+            getContext: () => ({ ConnectionManagerRequestService: { sendRequest: async () => '{"ok":true}' } }),
+            getExtensionSettings: () => ({ connectionManager: { profiles: [] } }),
+        },
+        config: makeConfig({ ai: { enabled: true, connectionProfileId: 'deleted-profile' } }),
+    });
+    assert.equal(backend.resolveProfile(), null);
+    await assert.rejects(
+        () => backend.generateJson({ messages: [{ role: 'user', content: 'test' }] }),
+        /profile "deleted-profile" is missing or no longer available/i,
+    );
+});
+
+test('AI provider requests receive the job AbortSignal', async () => {
+    const controller = new AbortController();
+    let receivedSignal = null;
+    const backend = new AiBackend({
+        platform: {
+            getContext: () => ({
+                ConnectionManagerRequestService: {
+                    async sendRequest(profileId, messages, maxTokens, custom) {
+                        receivedSignal = custom.signal;
+                        return '{"ok":true}';
+                    },
+                },
+            }),
+            getExtensionSettings: () => ({
+                connectionManager: { profiles: [{ id: 'profile-1', name: 'Test Provider' }] },
+            }),
+        },
+        config: makeConfig({ ai: { enabled: true, connectionProfileId: 'profile-1' } }),
+    });
+    const result = await backend.generateJson({
+        messages: [{ role: 'user', content: 'test' }],
+        signal: controller.signal,
+    });
+    assert.deepEqual(result, { ok: true });
+    assert.equal(receivedSignal, controller.signal);
+});
+
+test('aborted Connection Manager requests propagate cancellation without retrying', async () => {
+    let calls = 0;
+    const controller = new AbortController();
+    const backend = new AiBackend({
+        platform: {
+            getContext: () => ({
+                ConnectionManagerRequestService: {
+                    async sendRequest(profileId, messages, maxTokens, custom) {
+                        calls++;
+                        const error = new Error('request aborted');
+                        error.name = 'AbortError';
+                        throw error;
+                    },
+                },
+            }),
+            getExtensionSettings: () => ({
+                connectionManager: { profiles: [{ id: 'profile-1', name: 'Test Provider' }] },
+            }),
+        },
+        config: makeConfig({ ai: { enabled: true, connectionProfileId: 'profile-1' } }),
+    });
+    await assert.rejects(
+        () => backend.generateJson({ messages: [{ role: 'user', content: 'test' }], signal: controller.signal }),
+        error => error.name === 'AbortError',
+    );
+    assert.equal(calls, 1);
+});
