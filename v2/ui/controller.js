@@ -2026,12 +2026,11 @@ export class UiController {
             character_states: 'Character States',
             wkw: 'WKW',
         };
-        const selectedCategories = categories.map(category => categoryLabels[category] || category);
-        this._lastAction = `Manual extraction queued · ${selectedCategories.join(' · ')} · ${count} messages`;
+        this._lastAction = 'Manual extraction queued';
         await this._refreshAuxData();
         this._renderChrome();
         if (this.state.nav === 'dashboard' || this.state.nav === 'tools') this._renderMain();
-        this._showSuccess(`Manual extraction queued: ${selectedCategories.join(', ')} · ${count} messages.`);
+        this._showSuccess('Manual extraction queued.');
         return job;
     }
 
