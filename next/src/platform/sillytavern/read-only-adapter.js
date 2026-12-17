@@ -73,7 +73,7 @@ export class ReadOnlySillyTavernAdapter {
         this.getChatId = getChatId;
         this.getMessages = getMessages;
         this.getCharacters = getCharacters;
-        this.getActiveCharacterId = getActiveCharacterId;
+        this.getActiveCharacterIdSource = getActiveCharacterId;
         this.eventSource = eventSource;
         this.eventTypes = eventTypes;
         this.eventKeys = [...eventKeys];
@@ -144,7 +144,7 @@ export class ReadOnlySillyTavernAdapter {
     }
 
     getActiveCharacterId() {
-        const id = this.getActiveCharacterId?.();
+        const id = this.getActiveCharacterIdSource?.();
         return id === null || id === undefined || String(id).trim() === '' ? null : String(id);
     }
 
