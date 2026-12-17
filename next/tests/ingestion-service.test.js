@@ -71,10 +71,13 @@ test('edit, swipe, deletion and user-message settings are independent', () => {
     assert.equal(plan.skippedSwipes.length, 1);
     assert.equal(plan.skippedDeletions.length, 1);
     assert.equal(plan.skippedUserMessages.length, 1);
+    const skippedState = state([message('user', 'r1', { isUser: true })]);
+    skippedState.messages.user.status = 'skipped-user-message';
     const enabled = new IngestionPlanner().plan(snapshot([
         message('user', 'r1', { isUser: true }),
-    ]), state([message('user', 'r1', { isUser: true })]), { includeUserMessages: true });
-    assert.equal(enabled.unchanged.length, 1);
+    ]), skippedState, { includeUserMessages: true });
+    assert.equal(enabled.added.length, 1);
+    assert.equal(enabled.added[0].reason, 'user-message-enabled');
 });
 
 test('service processes incrementally and does not repeat unchanged extraction', async () => {
