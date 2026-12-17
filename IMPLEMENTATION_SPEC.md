@@ -323,7 +323,7 @@ View names:
 - `v2/index.js` exists but is not loaded by SillyTavern yet; it now passes world-info APIs and exposes `nexusMemoryV2GenerateInterceptor`, but live SillyTavern loading is not verified.
 - v2 UI is implemented and mounts when the v2 entry is loaded (`v2/index.js` passes `autoMount: true` and renders the v2 template); the root `manifest.json` still points to v1. No v2 slash commands or live browser/Android layout verification yet; UI tests use a fake DOM.
 - v1-only message hiding/unhide and queue pause controls are not carried over because v2 has no corresponding backend; v2 exposes cancel-pending-jobs, job recovery/cleanup and canonical lifecycle transitions instead.
-- No AI backend integration yet; ingestion/WKW default extraction is deterministic rule-based, with injectable extractor interfaces.
+- AI backend integration exists in `v2/extraction/ai-backend.js` and is wired into ingestion/WKW. AI extraction uses SillyTavern Connection Manager profiles; provider credentials/endpoints remain managed by SillyTavern. The Settings UI now exposes profile selection, model/temperature/token controls, per-feature toggles, rule-based fallback, and a connection test. Live provider execution still requires verification in a running SillyTavern instance.
 - Views are rendered in the v2 UI from canonical projections; there is no separate view database.
 - Reconciliation/views are wired to v2 UI actions and job handlers; no v2 slash commands yet.
 - v1 compatibility is read-only; v1→v2 migration is wired to the v2 UI Tools panel (preview/apply/rollback/recover) but is not automatically run and has no slash commands.
