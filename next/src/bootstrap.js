@@ -247,6 +247,7 @@ export async function createNexusMemoryNext({
         retriever,
         getSettings,
         getSceneContext: () => sceneContext(),
+        getContext: () => sillyTavern.getContext(),
         logger: log,
     });
 
