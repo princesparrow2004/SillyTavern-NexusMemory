@@ -222,6 +222,195 @@ export class IndexedDbMemoryStore {
         return true;
     }
 
+    async enqueueJob(scopeId, jobInput, { maxQueueLength = 500 } = {}) {
+        const scope = assertScopeId(scopeId);
+        if (!jobInput || typeof jobInput !== 'object') throw new TypeError('Job payload is required');
+        const id = String(jobInput.id || (globalThis.crypto?.randomUUID?.() || ('job_' + this.now() + '_' + Math.random().toString(36).slice(2, 8)))).trim();
+        const type = String(jobInput.type || '').trim();
+        if (!type) throw new TypeError('Job type is required');
+        const database = await this.open();
+        const transaction = database.transaction(['jobs'], 'readwrite');
+        const done = transactionDone(transaction);
+        const store = transaction.objectStore('jobs');
+        const keys = await requestResult(store.getAllKeys());
+        const values = await requestResult(store.getAll());
+        const scoped = values.filter(job => job?.scopeId === scope
+            && ['queued', 'running', 'retrying'].includes(job.status));
+        if (scoped.length >= Math.max(1, Math.trunc(Number(maxQueueLength) || 500))) {
+            transaction.abort();
+            const error = new Error('The configured job queue limit has been reached');
+            error.code = 'JOB_QUEUE_LIMIT';
+            throw error;
+        }
+        const now = this.now();
+        const job = {
+            id,
+            scopeId: scope,
+            type,
+            payload: clone(jobInput.payload ?? {}),
+            status: 'queued',
+            attempts: 0,
+            maxRetries: Math.max(0, Math.min(20, Math.trunc(Number(jobInput.maxRetries) || 0))),
+            nextRunAt: now,
+            leaseOwner: null,
+            leaseUntil: 0,
+            createdAt: now,
+            updatedAt: now,
+            result: null,
+            lastError: null,
+        };
+        store.put(job, scope + ':' + id);
+        await done;
+        return clone(job);
+    }
+
+    async listJobs(scopeId, { statuses = null, limit = 200 } = {}) {
+        const scope = assertScopeId(scopeId);
+        const database = await this.open();
+        const transaction = database.transaction(['jobs'], 'readonly');
+        const done = transactionDone(transaction);
+        const store = transaction.objectStore('jobs');
+        const [keys, values] = await Promise.all([
+            requestResult(store.getAllKeys()),
+            requestResult(store.getAll()),
+        ]);
+        await done;
+        const allowed = Array.isArray(statuses) ? new Set(statuses) : null;
+        return keys.map((key, index) => values[index])
+            .filter(job => job?.scopeId === scope && (!allowed || allowed.has(job.status)))
+            .sort((a, b) => a.createdAt - b.createdAt)
+            .slice(0, Math.max(1, Math.trunc(Number(limit) || 200)))
+            .map(clone);
+    }
+
+    async claimNextJob(scopeId, workerId, { leaseMs = 60000 } = {}) {
+        const scope = assertScopeId(scopeId);
+        const worker = String(workerId ?? '').trim();
+        if (!worker) throw new TypeError('Worker ID is required');
+        const database = await this.open();
+        const transaction = database.transaction(['jobs'], 'readwrite');
+        const done = transactionDone(transaction);
+        const store = transaction.objectStore('jobs');
+        const [keys, values] = await Promise.all([
+            requestResult(store.getAllKeys()),
+            requestResult(store.getAll()),
+        ]);
+        const now = this.now();
+        const candidates = keys.map((key, index) => ({ key, job: values[index] }))
+            .filter(item => item.job?.scopeId === scope && (
+                (['queued', 'retrying'].includes(item.job.status) && Number(item.job.nextRunAt || 0) <= now)
+                || (item.job.status === 'running' && Number(item.job.leaseUntil || 0) <= now)
+            ))
+            .sort((a, b) => a.job.createdAt - b.job.createdAt);
+        const selected = candidates[0];
+        if (!selected) {
+            await done;
+            return null;
+        }
+        const claimed = {
+            ...selected.job,
+            status: 'running',
+            leaseOwner: worker,
+            leaseUntil: now + Math.max(1000, Math.trunc(Number(leaseMs) || 60000)),
+            updatedAt: now,
+        };
+        store.put(claimed, selected.key);
+        await done;
+        return clone(claimed);
+    }
+
+    async updateJob(scopeId, jobId, patch = {}) {
+        const scope = assertScopeId(scopeId);
+        const id = String(jobId ?? '').trim();
+        if (!id) throw new TypeError('Job ID is required');
+        const database = await this.open();
+        const transaction = database.transaction(['jobs'], 'readwrite');
+        const done = transactionDone(transaction);
+        const store = transaction.objectStore('jobs');
+        const key = scope + ':' + id;
+        const current = await requestResult(store.get(key));
+        if (!current) {
+            await done;
+            return null;
+        }
+        const updated = { ...current, ...clone(patch), id, scopeId: scope, updatedAt: this.now() };
+        store.put(updated, key);
+        await done;
+        return clone(updated);
+    }
+
+    async completeJob(scopeId, jobId, result = null) {
+        return this.updateJob(scopeId, jobId, {
+            status: 'completed',
+            result: clone(result),
+            leaseOwner: null,
+            leaseUntil: 0,
+            lastError: null,
+        });
+    }
+
+    async failJob(scopeId, jobId, error, { maxRetries = null, baseDelayMs = 1000, maxBackoffMs = 30000 } = {}) {
+        const scope = assertScopeId(scopeId);
+        const id = String(jobId ?? '').trim();
+        if (!id) throw new TypeError('Job ID is required');
+        const database = await this.open();
+        const transaction = database.transaction(['jobs'], 'readwrite');
+        const done = transactionDone(transaction);
+        const store = transaction.objectStore('jobs');
+        const key = scope + ':' + id;
+        const current = await requestResult(store.get(key));
+        if (!current) {
+            await done;
+            return null;
+        }
+        const attempts = Number(current.attempts || 0) + 1;
+        const retries = maxRetries === null ? Number(current.maxRetries || 0) : Math.max(0, Number(maxRetries));
+        const retry = attempts <= retries;
+        const delay = Math.min(
+            Math.max(100, Number(maxBackoffMs) || 30000),
+            Math.max(100, Number(baseDelayMs) || 1000) * (2 ** Math.max(0, attempts - 1)),
+        );
+        const updated = {
+            ...current,
+            attempts,
+            status: retry ? 'retrying' : 'failed',
+            nextRunAt: retry ? this.now() + delay : 0,
+            leaseOwner: null,
+            leaseUntil: 0,
+            lastError: String(error?.message || error || 'Unknown job error').slice(0, 2000),
+            updatedAt: this.now(),
+        };
+        store.put(updated, key);
+        await done;
+        return clone(updated);
+    }
+
+    async cancelJob(scopeId, jobId) {
+        return this.updateJob(scopeId, jobId, {
+            status: 'cancelled',
+            leaseOwner: null,
+            leaseUntil: 0,
+        });
+    }
+
+    async pruneCompletedJobs(scopeId, maxCompleted = 200) {
+        const scope = assertScopeId(scopeId);
+        const database = await this.open();
+        const transaction = database.transaction(['jobs'], 'readwrite');
+        const done = transactionDone(transaction);
+        const store = transaction.objectStore('jobs');
+        const [keys, values] = await Promise.all([
+            requestResult(store.getAllKeys()),
+            requestResult(store.getAll()),
+        ]);
+        const completed = keys.map((key, index) => ({ key, job: values[index] }))
+            .filter(item => item.job?.scopeId === scope && ['completed', 'failed', 'cancelled'].includes(item.job.status))
+            .sort((a, b) => b.job.updatedAt - a.job.updatedAt);
+        for (const item of completed.slice(Math.max(0, Math.trunc(Number(maxCompleted) || 0)))) store.delete(item.key);
+        await done;
+        return Math.max(0, completed.length - Math.max(0, Math.trunc(Number(maxCompleted) || 0)));
+    }
+
     async saveEngineState(scopeId, engineId, state) {
         const scope = assertScopeId(scopeId);
         const engine = String(engineId ?? '').trim();
