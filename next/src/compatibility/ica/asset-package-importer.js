@@ -163,7 +163,7 @@ function findEocd(bytes) {
 
 function safeZipPath(path) {
     const normalized = String(path || '').replace(/\\/g, '/');
-    if (!normalized || normalized.startsWith('/') || /^[a-z]:/i.test(normalized) || /[\\u0000-\\u001f\\u007f]/.test(normalized)) return false;
+    if (!normalized || normalized.startsWith('/') || /^[a-z]:/i.test(normalized) || /[\u0000-\u001f\u007f]/.test(normalized)) return false;
     return !normalized.split('/').some(part => part === '..' || part === '.');
 }
 
