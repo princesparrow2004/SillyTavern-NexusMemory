@@ -82,6 +82,7 @@ const DEFAULT_SETTINGS = {
     },
     reconciliation: {
         automatic: true,
+        autoClosePriorIntervals: false,
         autoMergeEntities: false,
         duplicateThreshold: 0.92,
         requireConfirmationForConflicts: true,
@@ -215,6 +216,7 @@ const RULES = {
     'retrieval.includeUncertain': { type: 'boolean' },
     'retrieval.explainSelections': { type: 'boolean' },
     'reconciliation.automatic': { type: 'boolean' },
+    'reconciliation.autoClosePriorIntervals': { type: 'boolean' },
     'reconciliation.autoMergeEntities': { type: 'boolean' },
     'reconciliation.duplicateThreshold': { type: 'number', min: 0, max: 1 },
     'reconciliation.requireConfirmationForConflicts': { type: 'boolean' },
