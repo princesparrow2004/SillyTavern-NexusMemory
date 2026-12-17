@@ -49,7 +49,10 @@ export function findCharacterMentions(text, characters, {
         const id = String(character?.id ?? character?.characterId ?? character?.name ?? '').trim();
         const name = String(character?.name ?? character?.characterName ?? '').trim();
         if (!id || !name || character?.enabled === false || character?.matchMode === 'disabled') continue;
-        const mode = character?.nameMatch || character?.matchMode || nameMatch;
+        let mode = character?.nameMatch || character?.matchMode || nameMatch;
+        if (mode === 'default') mode = nameMatch;
+        else if (mode === 'custom_only') mode = 'aliases-only';
+        else if (mode === 'include_last') mode = 'first-and-last';
         for (const term of nameTerms(character, mode)) {
             const needle = caseSensitive ? term : term.toLocaleLowerCase();
             let cursor = 0;
@@ -97,9 +100,10 @@ export function applyAvatarDisplayPolicy(matches, settings = {}, state = {}) {
     const counts = state.occurrenceCounts instanceof Map ? state.occurrenceCounts : new Map();
     const everyNth = Math.max(1, Math.trunc(Number(settings.everyNth) || 2));
     const active = state.activeCharacterIds instanceof Set ? state.activeCharacterIds : null;
+    if (frequency === 'active-scene' && !active) return [];
     const output = [];
     for (const match of matches) {
-        if (frequency === 'active-scene' && active && !active.has(match.characterId)) continue;
+        if (frequency === 'active-scene' && !active.has(match.characterId)) continue;
         const previous = counts.get(match.characterId) || 0;
         const occurrence = previous + 1;
         counts.set(match.characterId, occurrence);
