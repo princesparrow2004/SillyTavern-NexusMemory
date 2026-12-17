@@ -1,6 +1,6 @@
 # Configuration Catalogue — Nexus Memory Next
 
-**Status:** Initial catalogue; exact names/defaults/bounds are finalized during implementation design.
+**Status:** Partially implemented. The live schema and settings panel now cover general, ingestion, extraction, WKW, scene, retrieval, reconciliation, storage, jobs, ICA, interchange, lorebook and UI groups. Some per-record and advanced policies remain under development.
 
 ## Policy
 - Prefer user-configurable behaviour with validated sensible defaults.
