@@ -40,7 +40,7 @@ function variantKey(value) {
     const raw = String(value ?? 'default').trim();
     if (!raw || raw.toLocaleLowerCase() === 'default') return 'default';
     if (['alternate', 'alt'].includes(raw.toLocaleLowerCase())) return 'alternate';
-    return 'mapped:' + raw.normalize('NFKC').toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, '-').slice(0, 80);
+    return 'mapped:' + raw.normalize('NFKC').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 80);
 }
 
 function legacyImageSource(source, allowRemoteUrls, maxImageBytes) {
@@ -60,7 +60,7 @@ function legacyImageSource(source, allowRemoteUrls, maxImageBytes) {
         || (typeof source.data === 'string' ? source.data : '');
     const mimeType = String(source.mimeType || source.type || 'image/png').toLowerCase();
     if (!url && typeof source.base64 === 'string' && IMAGE_TYPES.has(mimeType)) {
-        url = 'data:' + mimeType + ';base64,' + source.base64.replace(/\\s+/g, '');
+        url = 'data:' + mimeType + ';base64,' + source.base64.replace(/\s+/g, '');
     }
     const safeUrl = safeImageUrl(url, { allowRemoteUrls });
     return safeUrl ? { url: safeUrl, mimeType: safeUrl.startsWith('data:') ? safeUrl.slice(5, safeUrl.indexOf(';')) : mimeType } : null;
@@ -226,7 +226,6 @@ export class AvatarRegistry {
             url: nativeUrl,
         } : null;
     }
-}
 }
 
 export const avatarInternals = Object.freeze({ normalizeName, sniffImageType, safeImageUrl });
