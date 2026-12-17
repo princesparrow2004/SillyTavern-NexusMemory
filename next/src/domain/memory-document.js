@@ -122,6 +122,13 @@ export function createMemoryRecord(input, scopeInput, {
         title: String(input.title ?? '').trim().slice(0, 500),
         content: input.content === undefined ? '' : clone(input.content),
         sourceEvidence: Array.isArray(input.sourceEvidence) ? clone(input.sourceEvidence) : [],
+        knowledge: {
+            visibility: ['public', 'character-specific', 'unknown'].includes(input.knowledge?.visibility)
+                ? input.knowledge.visibility : 'unknown',
+            knownBy: Array.isArray(input.knowledge?.knownBy) ? [...new Set(input.knowledge.knownBy.map(String).filter(Boolean))] : [],
+            notKnownBy: Array.isArray(input.knowledge?.notKnownBy) ? [...new Set(input.knowledge.notKnownBy.map(String).filter(Boolean))] : [],
+            evidenceIds: Array.isArray(input.knowledge?.evidenceIds) ? [...new Set(input.knowledge.evidenceIds.map(String).filter(Boolean))] : [],
+        },
         confidence: Number.isFinite(Number(input.confidence)) ? Math.max(0, Math.min(1, Number(input.confidence))) : 0.5,
         temporalValidity: isPlainObject(input.temporalValidity) ? clone(input.temporalValidity) : {},
         lifecycle: LIFECYCLE_STATES.has(input.lifecycle) ? input.lifecycle : 'active',
@@ -162,6 +169,16 @@ export function validateMemoryRecord(record, scopeInput, registry = new MemoryTy
         throw new RangeError('Record confidence must be between 0 and 1');
     }
     if (!LIFECYCLE_STATES.has(record.lifecycle)) throw new TypeError('Invalid record lifecycle state');
+    if (!isPlainObject(record.knowledge)
+        || !['public', 'character-specific', 'unknown'].includes(record.knowledge.visibility)
+        || !Array.isArray(record.knowledge.knownBy)
+        || !Array.isArray(record.knowledge.notKnownBy)
+        || !Array.isArray(record.knowledge.evidenceIds)) {
+        throw new TypeError('Record knowledge boundaries are invalid');
+    }
+    if (record.knowledge.visibility === 'character-specific' && record.knowledge.knownBy.length === 0) {
+        throw new Error('Character-specific knowledge must identify at least one character who knows it');
+    }
     if (!isPlainObject(record.protection) || !isPlainObject(record.metadata) || !isPlainObject(record.extensions)) {
         throw new TypeError('Record protection, metadata and extensions must be plain objects');
     }
