@@ -518,9 +518,9 @@ The manual extraction action is now a unified workflow across three independentl
 - **Character States:** canonical state records and character-knowledge claims.
 - **WKW:** the existing dedicated WKW extraction engine.
 
-The UI supports all categories, each category individually, or a custom combination. It retains first-N and last-N message selection. The manual workflow remains separate from automatic extraction scheduling.
+The UI supports all categories, each category individually, or a custom combination. It retains first-N and last-N message selection and supports an explicit inclusive start/end range. The manual workflow remains separate from automatic extraction scheduling.
 
-A new `memory.manualExtract` job processes only the selected message range. Canonical category extraction uses the existing ingestion service's incremental message-event path, with an explicit force-reprocess option and an allowed-record-type filter. This avoids treating omitted messages as deletions, preserves evidence belonging to categories not selected, and leaves unselected messages untouched. Selected WKW extraction continues through the existing bounded manual WKW path. Results are persisted after the selected engines complete, then views are refreshed.
+A new `memory.manualExtract` job processes only the selected message range. Canonical category extraction uses the existing ingestion service's incremental message-event path, with an explicit force-reprocess option and an allowed-record-type filter. This avoids treating omitted messages as deletions, preserves evidence belonging to categories not selected, and leaves unselected messages untouched. Selected WKW extraction continues through the existing bounded manual WKW path. Each selected engine is isolated: a failure in canonical ingestion does not prevent WKW from running, and a WKW failure does not discard canonical ingestion results. Failures are reported per engine while successful results are persisted. Results are persisted after the selected engines complete, then views are refreshed.
 
 The ingestion service's force-reprocess path is opt-in and category-filtered reprocessing unions existing message-ledger claim IDs rather than replacing them with the selected subset. The automatic ingestion and WKW schedules retain their existing behavior.
 
