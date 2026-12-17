@@ -229,8 +229,9 @@ export async function extractClaimsWithAi(aiBackend, { message, context = {}, lo
             : (Array.isArray(parsed?.claims) ? parsed.claims : (Array.isArray(parsed?.items) ? parsed.items : []));
         return normalizeAiIngestionClaims(claims, context);
     } catch (error) {
+        if (context.signal?.aborted || error?.name === 'AbortError' || error?.cause?.name === 'AbortError') throw error;
         logger?.warn?.('AI ingestion extraction failed; falling back to deterministic extraction', { error });
-        return null;
+        return aiBackend.config?.get?.('ai.fallbackToRules') === false ? [] : null;
     }
 }
 
@@ -337,6 +338,7 @@ export async function aiReconcileParams(aiBackend, { record, params = {}, logger
             evidence,
         };
     } catch (error) {
+        if (signal?.aborted || error?.name === 'AbortError' || error?.cause?.name === 'AbortError') throw error;
         logger?.warn?.('AI reconciliation failed; using deterministic reconciliation', { error });
         return params;
     }
