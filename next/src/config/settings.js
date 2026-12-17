@@ -288,7 +288,19 @@ export function normalizeSettings(input = {}) {
         setPath(result, path, normalizeValue(getPath(result, path), fallback, rule));
     }
     if (!isObject(result.extensions)) result.extensions = {};
+    if (!isObject(result.migrations)) result.migrations = { v1IcaSettingsMapped: false };
+    if (typeof result.migrations.v1IcaSettingsMapped !== 'boolean') result.migrations.v1IcaSettingsMapped = false;
     if (!isObject(result.ica.characters)) result.ica.characters = {};
+    if (result.ica.displayFrequency === 'active_scene') result.ica.displayFrequency = 'active-scene';
+    if (result.ica.messageScope === 'ai') result.ica.messageScope = 'assistant';
+    for (const character of Object.values(result.ica.characters)) {
+        if (!isObject(character)) continue;
+        if (typeof character.defaultAvatarsOnly === 'boolean') {
+            character.avatarMode = character.defaultAvatarsOnly ? 'default-only' : 'mapped';
+        }
+        if (character.displayFrequency === 'active_scene') character.displayFrequency = 'active-scene';
+        if (character.messageScope === 'ai') character.messageScope = 'assistant';
+    }
     if (!isObject(result.extraction.categories)) result.extraction.categories = clone(DEFAULT_SETTINGS.extraction.categories);
     for (const key of Object.keys(DEFAULT_SETTINGS.extraction.categories)) {
         if (typeof result.extraction.categories[key] !== 'boolean') {
