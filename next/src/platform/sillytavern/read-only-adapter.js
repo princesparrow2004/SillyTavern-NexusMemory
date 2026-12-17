@@ -155,6 +155,8 @@ export class ReadOnlySillyTavernAdapter {
             id: String(character?.id ?? character?.characterId ?? character?.avatar ?? character?.name ?? index),
             name: String(character?.name ?? ''),
             avatar: character?.avatar == null ? '' : String(character.avatar),
+            avatarId: character?.avatarId == null ? '' : String(character.avatarId),
+            nativeAvatarUrl: character?.nativeAvatarUrl == null ? '' : String(character.nativeAvatarUrl),
         })).filter(character => character.name));
     }
 
