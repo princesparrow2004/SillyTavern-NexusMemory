@@ -20,6 +20,10 @@ const KNOWN_TIERS = new Set(['recaps', 'chapters', 'wiki', 'states', 'secrets', 
 export function normalizeV1BackupSnapshot(input) {
     if (!isPlainObject(input)) return null;
     if (input.sourceFormat === 'v1-legacy-backup' && isPlainObject(input.sourceBackup)) return deepClone(input);
+    const isDirectSnapshot = isPlainObject(input.chatMemory)
+        && ['settings', 'wkwData', 'wkwSettings', 'inlineAvatars'].some(key => Object.prototype.hasOwnProperty.call(input, key))
+        && !input.chatMetadata && !input.chat_metadata && !input.extensionSettings && !input.extension_settings && !input.backup && !input.payload && !input.data;
+    if (isDirectSnapshot) return deepClone(input);
     let root = input;
     for (let depth = 0; depth < 3; depth++) {
         if (isPlainObject(root.snapshot)) { root = root.snapshot; continue; }
