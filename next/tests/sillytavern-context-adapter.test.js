@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+    createSillyTavernGenerationAdapter,
+    createSillyTavernPlatformAdapter,
+    createSillyTavernSettingsAdapter,
+} from '../src/platform/sillytavern/context-adapter.js';
+
+function makeContext(overrides = {}) {
+    const handlers = new Map();
+    const context = {
+        chat: [{ name: 'Ari', mes: 'Hello', send_date: '2026-12-17T10:00:00Z' }],
+        characters: [{ avatar: 'ari.png', name: 'Ari' }, { avatar: 'mira.png', name: 'Mira' }],
+        groups: [],
+        groupId: null,
+        characterId: 0,
+        chatId: 'ari-chat',
+        getCurrentChatId: () => context.chatId,
+        getThumbnailUrl: (_type, avatar) => '/thumbnail?type=avatar&file=' + avatar,
+        eventSource: {
+            on: (name, handler) => handlers.set(name, handler),
+            off: name => handlers.delete(name),
+        },
+        eventTypes: {
+            MESSAGE_RECEIVED: 'MESSAGE_RECEIVED',
+            MESSAGE_SENT: 'MESSAGE_SENT',
+            MESSAGE_EDITED: 'MESSAGE_EDITED',
+            MESSAGE_DELETED: 'MESSAGE_DELETED',
+            MESSAGE_SWIPED: 'MESSAGE_SWIPED',
+            CHAT_CHANGED: 'CHAT_CHANGED',
+            USER_MESSAGE_RENDERED: 'USER_MESSAGE_RENDERED',
+            CHARACTER_MESSAGE_RENDERED: 'CHARACTER_MESSAGE_RENDERED',
+        },
+        extensionSettings: {},
+        saveSettingsDebounced() { context.settingsSaved = (context.settingsSaved || 0) + 1; },
+        saveChat() { context.chatSaved = (context.chatSaved || 0) + 1; },
+        generateRaw: async args => JSON.stringify({ promptLength: String(args.prompt || '').length }),
+        getTokenCountAsync: async text => String(text).length,
+        ...overrides,
+    };
+    return { context, handlers };
+}
+
+test('solo context resolves the active character and read-only chat ID', () => {
+    const { context } = makeContext();
+    const adapter = createSillyTavernPlatformAdapter({ sillyTavern: { getContext: () => context } });
+    assert.equal(adapter.getActiveScope().id, 'ari-chat');
+    assert.deepEqual(adapter.getCharacterRoster(), [{
+        id: 'ari.png',
+        name: 'Ari',
+        avatar: '/thumbnail?type=avatar&file=ari.png',
+    }]);
+    assert.equal(adapter.getTranscriptSnapshot().messages[0].text, 'Hello');
+});
+
+test('group context resolves only the active group members by avatar ID', () => {
+    const { context } = makeContext({
+        groupId: 'group-1',
+        chatId: 'group-chat',
+        characterId: undefined,
+        groups: [{ id: 'group-1', chat_id: 'group-chat', members: ['mira.png'] }],
+    });
+    const adapter = createSillyTavernPlatformAdapter({ sillyTavern: { getContext: () => context } });
+    assert.equal(adapter.getActiveScope().id, 'group-chat');
+    assert.deepEqual(adapter.getCharacterRoster().map(character => character.name), ['Mira']);
+});
+
+test('extension settings persistence never invokes chat-save APIs', async () => {
+    const { context } = makeContext();
+    const adapter = createSillyTavernSettingsAdapter({ sillyTavern: { getContext: () => context } });
+    assert.deepEqual(await adapter.read(), {});
+    await adapter.write({ enabled: true, limit: 10 });
+    assert.deepEqual(context.extensionSettings.nexus_memory_next, { enabled: true, limit: 10 });
+    assert.equal(context.settingsSaved, 1);
+    assert.equal(context.chatSaved || 0, 0);
+});
+
+test('generation adapter uses SillyTavern current API and token counter without provider hardcoding', async () => {
+    const { context } = makeContext();
+    const adapter = createSillyTavernGenerationAdapter({ sillyTavern: { getContext: () => context } });
+    assert.deepEqual(adapter.getCapabilities(), { rawGeneration: true, tokenCounting: true, structuredOutput: true });
+    const result = await adapter.generateRaw({ prompt: 'test' });
+    assert.equal(JSON.parse(result).promptLength, 4);
+    assert.equal(await adapter.countTokens('hello'), 5);
+});
