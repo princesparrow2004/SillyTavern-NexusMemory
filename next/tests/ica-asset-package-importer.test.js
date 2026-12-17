@@ -46,7 +46,7 @@ function makeStoredZip(filename, payload) {
     ]);
     const central = new Uint8Array([
         ...u32le(0x02014b50), ...u16le(20), ...u16le(20), ...u16le(0),
-        ...u16le(0), ...u16le(0), ...u16le(0), ...u32le(checksum), ...u32le(payload.length),
+        ...u16le(0), ...u16le(0), ...u32le(checksum), ...u32le(payload.length),
         ...u32le(payload.length), ...u16le(name.length), ...u16le(0), ...u16le(0),
         ...u16le(0), ...u16le(0), ...u32le(0), ...u32le(0), ...name,
     ]);
