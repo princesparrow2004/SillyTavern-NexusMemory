@@ -49,7 +49,7 @@ Bootstrap module order:
 | 2 — Canonical Data Model | Complete | Nine canonical record types, common fields, lifecycle states, validation, referential integrity, versioning, migrations, commitments |
 | 3 — Entity Identity and Resolution | Complete | Entity types, classification, aliases/titles/pronouns/references, duplicate detection, merge/redirects/history, character-known names, presence safety |
 | 4 — Message Ingestion and Evidence Engine | Complete | Incremental ingestion, message ledger, edits/swipes/deletions, evidence kinds, uncertainty preservation, idempotency, stale-snapshot protection |
-| 5 — WKW Incremental Extraction Engine | Complete | Canonical WKW knowledge claims, bounded context, intervals, batching, token budgets, retries, limits, relevant retrieval, 100/500/1000-cycle tests |
+| 5 — WKW Incremental Extraction Engine | Complete | Canonical WKW knowledge claims, bounded context, intervals, batching, token budgets, retries, limits, relevant retrieval, lightweight incremental-processing tests |
 | 6 — Epistemic Knowledge Engine | Complete | Character-specific knowledge/belief/suspicion/ignorance/misunderstanding/concealment, disclosure, partial disclosure, public status, leakage prevention |
 | 7 — Temporal and Timeline Engine | Complete | Event/observation/record/knowledge times, timestamp parsing, chronology, conflicts, corrections, state expiry/transitions, retrospective discovery |
 | 8 — Scene Awareness and Character Presence | Complete | Presence states, scene participants/transitions, observation boundaries, remote communication, simultaneous scenes, retrospective narration, large casts |
@@ -59,8 +59,8 @@ Bootstrap module order:
 | 12 — Job Scheduler (Phase 2) | Complete | Centralized jobs for ingestion, WKW, reconciliation, recap generation, indexing and maintenance; dedupe, dependencies, ordering keys, checkpoints/resume, stale-scope discard, progress, cancellation, retries/backoff, configurable 15s WKW debounce, cleanup on chat change/disable/reinit, bounded history |
 | 13 — Retrieval and Context Construction (Phase 3) | Complete | Relevance-based canonical retrieval with ranking, deduplication, conflict preservation, temporal/lifecycle/protection/confidence filtering, character knowledge boundaries, scene awareness, story isolation, explainable results, bounded static/dynamic context budgets and configurable defaults |
 | 14 — Native SillyTavern Integration and ICA (Phase 3) | Complete | Native SillyTavern lifecycle event handling, incremental duplicate-safe ingestion, stale-work invalidation, generation-lifecycle context injection, ICA compatibility preservation, lorebook synchronization compatibility, listener/resource cleanup and generation-configuration protection |
-| 15 — NIF Interchange (Phase 4) | Complete | Standalone versioned NIF format with canonical records, evidence, identity, knowledge boundaries, temporal data, revisions, protection, checkpoints, settings, lorebook, v1 data and integrity metadata; validation, preview, conflict reporting, safe merge/replace import, export, unknown-field preservation and store backup/rollback |
-| 16 — Legacy Migration and Recovery (Phase 4) | Complete | Loss-conscious v1 migration mapping all v1 tiers and WKW items to canonical records with preserved IDs/evidence/metadata/protection/knowledge boundaries, preserved checkpoints/settings/lorebook/inline avatars, unmappable legacy preservation, preview, validation, progress, backup, rollback, interrupted-save recovery and repeatable idempotent migration |
+| 15 — NIF Interchange (Phase 3) | Complete | Standalone versioned NIF format with canonical records, evidence, identity, knowledge boundaries, temporal data, revisions, protection, checkpoints, settings, lorebook, v1 data and integrity metadata; validation, preview, conflict reporting, safe merge/replace import, export, unknown-field preservation and store backup/rollback |
+| 16 — Legacy Migration and Recovery (Phase 3) | Complete | Loss-conscious v1 migration mapping all v1 tiers and WKW items to canonical records with preserved IDs/evidence/metadata/protection/knowledge boundaries, preserved checkpoints/settings/lorebook/inline avatars, unmappable legacy preservation, preview, validation, progress, backup, rollback, interrupted-save recovery and repeatable idempotent migration |
 | 17 — Complete UI Redesign (Phase 3) | Complete | Unified v2 interface around six memory views and canonical data model: dashboard/navigation, search/filters/record inspector, editors for all nine canonical record types, settings/extraction controls, status/error reporting, provenance/uncertainty/protection/temporal/character-knowledge display, WKW editor, v1 compatibility/migration tools, NIF/JSON import/export, snapshots, jobs, lorebook and ICA compatibility panels |
 | 18 — UI Behavior and Mobile Optimization (Phase 3) | Complete | Event delegation, incremental region rendering, rAF-coalesced updates, pagination/load-more batching, listener/timer/event cleanup, duplicate-action guards, reduced-motion-aware scrolling, reliable dialogs/tabs/search/filters/editors/import/export/settings, Android touch/mobile CSS, WKW editor scroll to `#wkw-edit-fact`, inspector editor scroll to `#nm-ed-title` |
 | 19 — Comprehensive Subsystem and Regression Testing (Phase 3) | Complete | Added end-to-end story lifecycle acceptance, large-world multi-character acceptance, mocked-extractor WKW incremental/bounded-context acceptance, release-gate checks, and full UI action/mobile coverage; fixed confirmed ingestion status-extraction defect; full suite 194 passed, 0 failed |
@@ -106,7 +106,7 @@ Bootstrap module order:
 
 Layer rule note: `reconciliation` is allowed to depend on `extraction` so canonical reconciliation can integrate with ingestion/WKW/epistemic/temporal/scene services.
 
-### Phase 4 new and modified modules
+### Phase 3 new and modified modules
 - New: `v2/interchange/nif.js` (`interchange.nif`), `v2/migration/v1-migration.js` (`migration.v1`).
 - Modified: `v2/compatibility/v1-bridge.js` (read-only `readV1WkwSettings` and snapshot inclusion), `v2/bootstrap.js` (module registration), `v2/tests/modules.test.js` (expected module order includes `interchange.nif` and `migration.v1`).
 - New tests: `v2/tests/nif.test.js`, `v2/tests/v1-migration.test.js`.
@@ -266,9 +266,9 @@ View names:
 ### Phase 3 final testing and integration contracts (Prompts 19–20)
 - `v2/tests/acceptance.test.js` covers an end-to-end story lifecycle (ingestion, WKW, epistemic isolation, temporal uncertainty, scene presence/observation, pinned protection reconciliation, six views, retrieval, hybrid persistence, NIF round-trip), a large-world multi-character scenario (20 characters, 10 locations, 100 facts, 50 events, 50 knowledge claims, 30 states, 20 recaps, 10 chapters, 10 rules, 20 relationships) with bounded retrieval/WKW context and persistence indexes, mocked-extractor WKW incremental processing with no unnecessary reprocessing, and release-gate checks for v1 manifest preservation, module order, unique services and config defaults.
 - `v2/tests/ui-actions.test.js` exercises every UI action (navigation, selection, editors, filters, pagination, compact mode, banners, modal close, refresh, ingestion/WKW/recap/index/maintenance jobs, snapshots, validation, prompt preview, lorebook sync, view refresh, NIF/JSON export/import, migration preview/apply/rollback/recover, reset, record/WKW mutations, lifecycle/protection/merge, settings save/reset, job cancel/clear/recover, snapshot restore/delete, v1/ICA/job refresh, modal actions, file-input import) plus mobile/touch/safe-area/scroll-containment/reduced-motion CSS.
-- Final regression run: `cd v2 && npm test` → **194 passed, 0 failed, 0 skipped**. No external API calls were made; tests use deterministic fixtures, mocked extractors, fake DOM and fake IndexedDB. No new large cycle-count stress tests were added; the existing WKW 100/500/1000-cycle test remains in the suite and was executed as part of the full regression run.
+- Historical baseline before the current audit/UX repair: `cd v2 && npm test` → **194 passed, 0 failed, 0 skipped**. This result does not cover the current changes. The current repair branch has not yet been executed locally. Tests use deterministic fixtures, mocked extractors, fake DOM and fake IndexedDB; large cycle-count stress tests and real AI extraction calls are excluded.
 
-### Phase 4 NIF interchange contract
+### Phase 3 NIF interchange contract
 - NIF is a standalone JSON data format with `format: 'nexus-interchange'`, `formatVersion: 1`, `nifVersion: 1`, `version: 1`, `schemaVersion`, `exportedAt`, `generator`, `kind`, `source`, `document`, top-level `records`/`metadata`/`extensions`, derived `evidence`/`identity`/`knowledge`/`temporal`/`revisions`/`protection` sections, `checkpoints`, `settings`, `lorebook`, `v1`, `integrity` and `checksum`.
 - Integrity uses deterministic FNV-1a checksums over the core payload plus per-section checksums; validation rejects missing/unsupported format or version, missing document, duplicate record IDs, invalid canonical records, malformed checkpoints, checksum mismatches and incompatible files.
 - Unknown top-level fields are preserved in `unknownFields` and re-emitted on export; unknown record/settings/lorebook/checkpoint fields are preserved through deep cloning and canonical extension preservation.
@@ -276,7 +276,7 @@ View names:
 - Store import creates a pre-import snapshot when hybrid persistence is available and restores the previous document if save or verification fails.
 - NIF has no runtime, API, storage or application coupling with Scenario Importer or Scenario Exporter.
 
-### Phase 4 v1 migration contract
+### Phase 3 v1 migration contract
 - `migration.v1` reads v1 data read-only through `compatibility.v1` and never writes or deletes v1 settings/chat metadata.
 - Mapping: `wiki` → `entity`, `states` → `state` (with character entity), `secrets` → `knowledge_claim` with WKW knowledge boundaries, `pinned` → `rule`/`fact` with pinned canon protection, `recaps` → `recap`, `chapters` → `chapter`, WKW items → `knowledge_claim`; unknown tiers and malformed entries are preserved in `extensions.v1.unmappedTiers` and `extensions.unsupportedRecords`.
 - Original v1 IDs are preserved when unique; otherwise stable canonical IDs are generated. Original entries, evidence, revisions, metadata, protection flags and unknown fields are preserved in `extensions.v1.legacyEntry` / `additionalLegacyEntries`.
@@ -343,7 +343,7 @@ Command:
 cd v2 && npm test
 ```
 
-Last result: **194 passed, 0 failed, 0 skipped** (`node --test tests/*.test.js`).
+Previous baseline result: **194 passed, 0 failed, 0 skipped** (`node --test tests/*.test.js`). This predates the current repair branch and must not be treated as its test result.
 
 Test files:
 - `v2/tests/core.test.js`
@@ -375,7 +375,7 @@ Notable coverage:
 - Canonical validation, referential integrity, migrations, commitments.
 - Identity classification, aliases, merge/unmerge, character-known names, presence safety.
 - Ingestion idempotency, edits/swipes/deletions, evidence uncertainty, async ordering.
-- WKW intervals, context window, token budgets, retries, limits, relevant retrieval, 100/500/1000 cycles.
+- WKW incremental processing, context windows, token budgets, retries, limits and relevant retrieval.
 - Epistemic acceptance Tests A–E, misinformation/correction/retraction/later discovery, leakage prevention.
 - Temporal dimensions, approximate/invalid timestamps, conflicts, corrections, state expiry, retrospective discovery.
 - Scene transitions, mentions, off-screen, ambiguous references, observation boundaries, remote communication, simultaneous scenes, large casts.
@@ -397,9 +397,9 @@ Unresolved test failures: none.
 
 ## 8. Remaining Prompts 13–20
 
-Phase 2 (Prompts 11–12: Storage, Persistence Architecture and Job Scheduler), Phase 3 (Prompts 13–14: Retrieval/Context Construction and Native SillyTavern Integration/ICA; Prompts 17–18: Complete UI Redesign and UI Behavior/Mobile Optimization; Prompts 19–20: Comprehensive Subsystem/Regression Testing and Final Integration/Release Acceptance Gate) and Phase 4 (Prompts 15–16: NIF Interchange and Legacy Migration/Recovery) are complete.
+Phase 1 (Prompts 1–10), Phase 2 (Prompts 11–12) and Phase 3 (Prompts 13–20, including NIF interchange and legacy migration/recovery in Prompts 15–16) are complete. There is no Phase 4.
 
-All 20 prompts are implemented and the final local regression suite passes. No destructive release action (manifest switch, v1 removal, commit or push) has been performed; explicit approval is required before any such action.
+Prompts 1–20 are organized under the three agreed phases. The historical 194-test baseline predates the current audit/UX repair set and does not verify these new changes. v1 and the root manifest remain untouched.
 
 Dependency baseline for future prompts:
 - All future work must build on the completed modules above and must not create duplicate knowledge, identity, timeline, scene, reconciliation, view, persistence or job stores.
@@ -451,14 +451,14 @@ Dependency baseline for future prompts:
 
 ### Final test execution
 - Command: `cd v2 && npm test`
-- Result: **194 passed, 0 failed, 0 skipped, 0 cancelled**.
+- Previous baseline: **194 passed, 0 failed, 0 skipped, 0 cancelled**. The audit/UX repair changes were made afterward and require a fresh run.
 - Test files: 23 (`core`, `kernel`, `canonical`, `identity`, `ingestion`, `wkw`, `epistemic`, `temporal`, `scene`, `reconciliation`, `views`, `persistence`, `jobs`, `hybrid-persistence`, `jobs-phase2`, `modules`, `retrieval-context`, `sillytavern-integration`, `nif`, `v1-migration`, `ui`, `ui-actions`, `acceptance`).
 - Confirmed defect fixed: `v2/ingestion/extraction.js` status-sentence extraction used `match[3]` instead of `match[2]` for `STATE_STATUS_RE`; fixed and full suite rerun.
-- No external API calls were made. Tests use deterministic fixtures, mocked extractors, fake DOM and fake IndexedDB. No new large cycle-count stress tests were added; the existing WKW 100/500/1000-cycle test remains in the suite and was executed as part of the full regression run.
+- No external API calls were made. Tests use deterministic fixtures, mocked extractors, fake DOM and fake IndexedDB. Large 100/500/1000-cycle stress tests are excluded. WKW coverage uses lightweight mocked extractors and fixtures.
 
 ### Remaining failures, skipped tests and untested areas
-- Remaining failures: **none** in the executed local suite.
-- Skipped tests: **none**.
+- Previous baseline failures: **none**.
+- Current repair branch: **not yet executed locally**; results are pending.
 - Untested areas: live SillyTavern browser/Android layout and touch behavior; real-browser IndexedDB; live generation/connection-profile behavior; live AI backend extraction against a real SillyTavern Connection Manager provider (unit tests use a mocked request service); v2 slash commands; automatic lorebook sync on v2 events; automatic application of migrated v1 settings to active v2 config.
 - Release action status: **not performed** — v1 remains active, v2 is not activated in `manifest.json`, and no commit/push has been made. Explicit approval is required before any destructive release action.
 
