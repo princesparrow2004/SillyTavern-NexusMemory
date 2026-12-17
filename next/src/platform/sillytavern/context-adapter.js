@@ -69,20 +69,22 @@ export function createSillyTavernPlatformAdapter({ sillyTavern = globalThis.Sill
             return currentId === undefined || currentId === null ? '' : String(currentId);
         },
         getMessages: () => readContext().chat,
-        getCharacters: () => activeCharacters(readContext()).map(character => {
+        getCharacters: () => {
             const context = readContext();
-            const avatar = character.avatar && character.avatar !== 'none'
-                ? (typeof context.getThumbnailUrl === 'function'
-                    ? context.getThumbnailUrl('avatar', character.avatar)
-                    : 'characters/' + character.avatar)
-                : '';
-            return {
-                id: String(character.avatar || character.name || ''),
-                name: String(character.name || ''),
-                avatar,
-                aliases: character.aliases || character.data?.extensions?.nexusMemoryNext?.aliases || [],
-            };
-        }),
+            return activeCharacters(context).map(character => {
+                const avatar = character.avatar && character.avatar !== 'none'
+                    ? (typeof context.getThumbnailUrl === 'function'
+                        ? context.getThumbnailUrl('avatar', character.avatar)
+                        : 'characters/' + character.avatar)
+                    : '';
+                return {
+                    id: String(character.avatar || character.name || ''),
+                    name: String(character.name || ''),
+                    avatar,
+                    aliases: character.aliases || character.data?.extensions?.nexusMemoryNext?.aliases || [],
+                };
+            });
+        },
         eventSource: initialContext.eventSource,
         eventTypes,
         eventKeys: EVENT_KEYS,
