@@ -138,12 +138,17 @@ export async function createNexusMemoryNext({
             }
         },
     });
+    let wkwEngine = null;
     const scheduler = new IngestionScheduler({
         service: ingestion,
         getSettings,
-        onStatus: status => log.debug('Ingestion status', status),
+        onStatus: status => {
+            log.debug('Ingestion status', status);
+            if (status.state === 'completed' && wkwEngine && getSettings().wkw?.enabled !== false) {
+                void wkwEngine.run().catch(error => log.warn('Automatic WKW extraction failed', error));
+            }
+        },
     });
-    scheduler.start(platform);
 
     const wkw = new WkwIncrementalEngine({
         platform,
@@ -157,6 +162,9 @@ export async function createNexusMemoryNext({
         }),
         apply: (extraction, context) => applyCandidates(context.scopeId, extraction.records),
     });
+
+    wkwEngine = wkw;
+    scheduler.start(platform);
 
     const retriever = new MemoryRetriever({
         tokenCounter: text => generation.countTokens(text),
