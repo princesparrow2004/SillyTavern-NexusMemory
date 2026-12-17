@@ -62,6 +62,7 @@ export class ReadOnlySillyTavernAdapter {
         getChatId,
         getMessages,
         getCharacters = () => [],
+        getActiveCharacterId = () => null,
         eventSource = null,
         eventTypes = {},
         eventKeys = DEFAULT_EVENT_KEYS,
