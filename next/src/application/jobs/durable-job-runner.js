@@ -3,16 +3,29 @@ function positiveInteger(value, fallback, max) {
     return Number.isFinite(number) && number > 0 ? Math.min(max, number) : fallback;
 }
 
-function withTimeout(promise, timeoutMs, type) {
+function withTimeout(promise, timeoutMs, type, signal = null) {
     let timer;
-    const timeout = new Promise((_, reject) => {
+    let abortHandler;
+    const guards = [new Promise((_, reject) => {
         timer = setTimeout(() => {
             const error = new Error('Job timed out: ' + type);
             error.code = 'JOB_TIMEOUT';
             reject(error);
         }, timeoutMs);
+    })];
+    if (signal) guards.push(new Promise((_, reject) => {
+        abortHandler = () => {
+            const error = new Error('Job was cancelled: ' + type);
+            error.code = 'JOB_CANCELLED';
+            reject(error);
+        };
+        if (signal.aborted) abortHandler();
+        else signal.addEventListener('abort', abortHandler, { once: true });
+    }));
+    return Promise.race([promise, ...guards]).finally(() => {
+        clearTimeout(timer);
+        if (signal && abortHandler) signal.removeEventListener('abort', abortHandler);
     });
-    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 export class DurableJobRunner {
@@ -73,13 +86,15 @@ export class DurableJobRunner {
             this.onStatus({ state: 'failed', job, error });
             return { job, error };
         }
-        this.active.set(job.id, job);
+        const controller = new AbortController();
+        this.active.set(job.id, { job, controller });
         this.onStatus({ state: 'running', job });
         try {
             const result = await withTimeout(
-                Promise.resolve().then(() => handler(job.payload, { scopeId: String(scopeId), job, workerId: this.workerId })),
+                Promise.resolve().then(() => handler(job.payload, { scopeId: String(scopeId), job, workerId: this.workerId, signal: controller.signal })),
                 timeoutMs,
                 job.type,
+                controller.signal,
             );
             const completed = await this.store.completeJob(scopeId, job.id, {
                 value: result ?? null,
@@ -89,6 +104,12 @@ export class DurableJobRunner {
             this.onStatus({ state: 'completed', job: completed, result });
             return { job: completed, result };
         } catch (error) {
+            const latestJobs = await this.store.listJobs(scopeId, { limit: 1000 });
+            const latest = latestJobs.find(item => item.id === job.id);
+            if (latest?.status === 'cancelled' || error?.code === 'JOB_CANCELLED') {
+                this.onStatus({ state: 'cancelled', job: latest || job, error });
+                return { job: latest || job, cancelled: true };
+            }
             const failed = await this.store.failJob(scopeId, job.id, error, {
                 maxRetries: job.maxRetries,
                 baseDelayMs: positiveInteger(settings.retryDelayMs, 1000, 600000),
@@ -121,6 +142,7 @@ export class DurableJobRunner {
     }
 
     async cancel(scopeId, jobId) {
+        this.active.get(String(jobId))?.controller.abort();
         const result = await this.store.cancelJob(scopeId, jobId);
         if (result) this.onStatus({ state: 'cancelled', job: result });
         return result;
