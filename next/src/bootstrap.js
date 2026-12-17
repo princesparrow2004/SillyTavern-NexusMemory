@@ -4,6 +4,7 @@ import { createSillyTavernPlatformAdapter, createSillyTavernSettingsAdapter, cre
 import { GenerationProviderRegistry, StructuredMemoryExtractor } from './application/extraction/structured-memory-extractor.js';
 import { IngestionService } from './application/ingestion/ingestion-service.js';
 import { IngestionScheduler } from './application/ingestion/ingestion-scheduler.js';
+import { DurableJobRunner } from './application/jobs/durable-job-runner.js';
 import { WkwIncrementalEngine } from './application/extraction/wkw-incremental-engine.js';
 import { RecordReconciler } from './application/reconciliation/record-reconciler.js';
 import { MemoryRetriever } from './application/retrieval/memory-retriever.js';
@@ -170,13 +171,21 @@ export async function createNexusMemoryNext({
         },
     });
     let wkwEngine = null;
+    let jobRunner = null;
     const scheduler = new IngestionScheduler({
         service: ingestion,
         getSettings,
         onStatus: status => {
             log.debug('Ingestion status', status);
             if (status.state === 'completed' && wkwEngine && getSettings().wkw?.enabled !== false) {
-                void wkwEngine.run().catch(error => log.warn('Automatic WKW extraction failed', error));
+                const scopeId = status.scopeId;
+                if (jobRunner && scopeId) {
+                    void jobRunner.enqueue(scopeId, 'wkw', { force: false })
+                        .then(() => jobRunner.runAvailable(scopeId, { maxJobs: 1 }))
+                        .catch(error => log.warn('Automatic WKW job failed', error));
+                } else {
+                    void wkwEngine.run().catch(error => log.warn('Automatic WKW extraction failed', error));
+                }
             }
         },
     });
@@ -195,6 +204,28 @@ export async function createNexusMemoryNext({
     });
 
     wkwEngine = wkw;
+    jobRunner = new DurableJobRunner({
+        store,
+        getSettings,
+        onStatus: status => log.debug('Durable job status', status),
+    });
+    jobRunner.register('ingestion', async (payload, context) => {
+        if (platform.getActiveScope()?.id !== context.scopeId) throw new Error('Active story changed before the queued ingestion job started');
+        return ingestion.ingest({ scopeId: context.scopeId, forceFullScan: payload.forceFullScan === true });
+    });
+    jobRunner.register('wkw', async (payload, context) => {
+        if (platform.getActiveScope()?.id !== context.scopeId) throw new Error('Active story changed before the queued WKW job started');
+        return wkw.run({ scopeId: context.scopeId, force: payload.force === true });
+    });
+    const runDurableJob = async (type, payload = {}) => {
+        const scopeId = platform.getActiveScope()?.id;
+        if (!scopeId) throw new Error('Open a chat before starting a memory job');
+        await jobRunner.enqueue(scopeId, type, payload);
+        const results = await jobRunner.runAvailable(scopeId, { maxJobs: 1 });
+        if (!results.length) throw new Error('The queued memory job could not be started');
+        if (results[0].error) throw results[0].error;
+        return results[0].result;
+    };
     scheduler.start(platform);
 
     const retriever = new MemoryRetriever({
@@ -378,9 +409,9 @@ export async function createNexusMemoryNext({
         document,
         repository: settingsRepository,
         actions: {
-            ingestNow: () => ingestion.ingest(),
-            fullScan: () => ingestion.ingest({ forceFullScan: true }),
-            wkwNow: () => wkw.run({ force: true }),
+            ingestNow: () => runDurableJob('ingestion', { forceFullScan: false }),
+            fullScan: () => runDurableJob('ingestion', { forceFullScan: true }),
+            wkwNow: () => runDurableJob('wkw', { force: true }),
             refreshAvatars: () => renderIca(),
             exportMemory,
             importMemory,
@@ -423,6 +454,7 @@ export async function createNexusMemoryNext({
         store,
         ingestion,
         scheduler,
+        jobRunner,
         wkw,
         extractor,
         retriever,
