@@ -25,6 +25,9 @@
     font-size: .72em;
     font-weight: 600;
 }
+.nm-next-ica-placeholder::before {
+    content: attr(data-initials);
+}
 .nm-next-ica-shape-circle { border-radius: 50%; }
 .nm-next-ica-shape-rounded { border-radius: 6px; }
 .nm-next-ica-shape-square { border-radius: 0; }
