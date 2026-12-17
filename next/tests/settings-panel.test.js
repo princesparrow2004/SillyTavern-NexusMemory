@@ -51,7 +51,7 @@ test('category and custom prompt controls save through the same settings reposit
     const repository = makeRepository();
     const panel = new SettingsPanel({ document: dom.window.document, repository });
     const root = panel.mount();
-    const category = [...root.querySelectorAll('label')].find(label => label.textContent.includes('Facts'))?.querySelector('input');
+    const category = root.querySelector('[data-setting-path="extraction.categories.facts"]');
     assert.ok(category);
     category.checked = false;
     category.dispatchEvent(new dom.window.Event('change'));
