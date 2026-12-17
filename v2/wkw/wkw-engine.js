@@ -405,7 +405,7 @@ export class WkwExtractionEngine {
                 const recordId = this.canonical.stableId('knowledge_claim', `wkw:${chatId}:${normalizedFact}`);
                 const recordData = {
                     id: recordId,
-                    title: String(rawItem.title || '').trim() || conciseMemoryTitle(fact),
+                    title: conciseMemoryTitle(rawItem.title || fact),
                     claim: fact,
                     subjectId: subjectId || '',
                     holderId,
