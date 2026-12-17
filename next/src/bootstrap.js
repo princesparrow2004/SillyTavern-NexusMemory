@@ -220,11 +220,12 @@ export async function createNexusMemoryNext({
     const runDurableJob = async (type, payload = {}) => {
         const scopeId = platform.getActiveScope()?.id;
         if (!scopeId) throw new Error('Open a chat before starting a memory job');
-        await jobRunner.enqueue(scopeId, type, payload);
-        const results = await jobRunner.runAvailable(scopeId, { maxJobs: 1 });
-        if (!results.length) throw new Error('The queued memory job could not be started');
-        if (results[0].error) throw results[0].error;
-        return results[0].result;
+        const queued = await jobRunner.enqueue(scopeId, type, payload);
+        const results = await jobRunner.runAvailable(scopeId);
+        const completed = results.find(item => item.job.id === queued.id);
+        if (!completed) throw new Error('The queued memory job could not be started');
+        if (completed.error) throw completed.error;
+        return completed.result;
     };
     scheduler.start(platform);
 
