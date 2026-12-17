@@ -1,4 +1,4 @@
-import { createMemoryRecord } from '../../domain/memory-document.js';
+import { createMemoryRecord, MemoryTypeRegistry } from '../../domain/memory-document.js';
 
 const DEFAULT_SYSTEM_PROMPT = [
     'You extract durable, evidence-grounded memory from a roleplay or narrative conversation.',
@@ -104,7 +104,7 @@ export class StructuredMemoryExtractor {
     } = {}) {
         if (!providers || typeof providers.get !== 'function') throw new TypeError('A generation provider registry is required');
         this.providers = providers;
-        this.typeRegistry = typeRegistry;
+        this.typeRegistry = typeRegistry || new MemoryTypeRegistry();
         this.tokenCounter = tokenCounter;
         this.getSettings = getSettings;
         this.now = now;
@@ -123,9 +123,11 @@ export class StructuredMemoryExtractor {
     async extract(messages, {
         scopeId,
         selectedMessageIds = [],
-        characterRoster = [],
+        characterRoster = null,
+        characterContext = null,
         customPrompt = '',
         maxRecords = null,
+        maxFactsPerRun = null,
     } = {}) {
         const scope = String(scopeId ?? '').trim();
         if (!scope) throw new TypeError('Extraction requires an explicit chat scope');
@@ -136,6 +138,12 @@ export class StructuredMemoryExtractor {
         const maxMessages = Math.max(1, Math.min(500, Math.trunc(Number(extractionSettings.maxInputMessages) || 50)));
         const maxInputTokens = Math.max(256, Math.trunc(Number(extractionSettings.maxInputTokens) || 12000));
         const input = (Array.isArray(messages) ? messages : []).slice(-maxMessages);
+        if (!input.length) return { records: [], warnings: [], skipped: 'no-messages' };
+        if (!Array.isArray(characterRoster)) {
+            characterRoster = Array.isArray(characterContext) ? characterContext
+                : Array.isArray(characterContext?.characters) ? characterContext.characters
+                    : Array.isArray(characterContext?.roster) ? characterContext.roster : [];
+        }
         const requestedSelectedIds = new Set(selectedMessageIds.map(String));
         const inputIds = new Set(input.map(message => String(message.id)));
         const missingSelected = [...requestedSelectedIds].filter(id => !inputIds.has(id));
@@ -184,14 +192,26 @@ export class StructuredMemoryExtractor {
             'Return JSON only: {"records":[...]}',
         ].join('\\n\\n');
         const custom = customPrompt || settings.prompts?.extraction || extractionSettings.promptTemplate || '';
-        const systemPrompt = [DEFAULT_SYSTEM_PROMPT, custom].filter(Boolean).join('\\n\\n');
-        const response = await provider.generateRaw({
+        const systemPrompt = [custom, DEFAULT_SYSTEM_PROMPT].filter(Boolean).join('\\n\\n');
+        const providerArgs = {
             prompt: userPrompt,
             systemPrompt,
             responseLength: Math.max(128, Math.trunc(Number(extractionSettings.maxOutputTokens) || 2400)),
             temperature: Math.max(0, Math.min(2, Number.isFinite(Number(extractionSettings.temperature))
                 ? Number(extractionSettings.temperature) : 0.2)),
-        });
+        };
+        const maxRetries = Math.max(0, Math.min(10, Math.trunc(Number(extractionSettings.maxRetries) || 0)));
+        const retryDelay = Math.max(100, Math.trunc(Number(extractionSettings.retryDelayMs) || 1000));
+        let response;
+        for (let attempt = 0; ; attempt += 1) {
+            try {
+                response = await provider.generateRaw(providerArgs);
+                break;
+            } catch (error) {
+                if (attempt >= maxRetries) throw error;
+                await new Promise(resolve => setTimeout(resolve, Math.min(30000, retryDelay * (2 ** attempt))));
+            }
+        }
         const parsed = parseJsonResponse(response?.text ?? response?.content ?? response);
         if (!parsed || !Array.isArray(parsed.records)) {
             const error = new Error('Extraction response is missing the records array');
@@ -199,7 +219,7 @@ export class StructuredMemoryExtractor {
             throw error;
         }
 
-        const limit = Math.max(1, Math.trunc(Number(maxRecords || extractionSettings.maxRecordsPerRun) || 100));
+        const limit = Math.max(1, Math.trunc(Number(maxRecords || maxFactsPerRun || extractionSettings.maxRecordsPerRun) || 100));
         const records = [];
         const warnings = [];
         for (const raw of parsed.records.slice(0, limit)) {
@@ -218,11 +238,11 @@ export class StructuredMemoryExtractor {
                 if (!['public', 'character-specific', 'unknown'].includes(knowledge.visibility)) {
                     throw new Error('Knowledge visibility is invalid');
                 }
+                if (Array.isArray(knowledge.knownBy) && knowledge.knownBy.some(id => !allowedCharacterIds.has(String(id)))) {
+                    throw new Error('Knowledge boundary references a character outside the active roster');
+                }
                 if (knowledge.visibility === 'character-specific') {
                     if (!Array.isArray(knowledge.knownBy) || !knowledge.knownBy.length) throw new Error('Character-specific knowledge must identify who knows it');
-                    if (knowledge.knownBy.some(id => !allowedCharacterIds.has(String(id)))) {
-                        throw new Error('Knowledge boundary references a character outside the active roster');
-                    }
                 }
                 const normalized = {
                     ...raw,
