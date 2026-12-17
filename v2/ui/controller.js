@@ -3,7 +3,7 @@ import { createLogger } from '../core/logger.js';
 import { deepClone, deepMerge, isPlainObject } from '../core/validation.js';
 import { RECORD_TYPES } from '../domain/canonical/constants.js';
 import { normalizeV1BackupSnapshot } from '../migration/v1-migration.js';
-import { parseIcaPackage } from '../compatibility/ica-package.js';
+import { getPrimaryCharacterAvatarAssignments, parseIcaPackage } from '../compatibility/ica-package.js';
 import { parseRecordEditorFields } from './editors.js';
 import {
     VIEW_LABELS,
@@ -28,6 +28,11 @@ function renderSummaryKpis(summary, raw, label = 'View raw JSON details') {
         return `<div class="nmv2-kpi"><span>${escapeHtml(humanize(key))}</span><strong>${escapeHtml(display)}</strong></div>`;
     }).join('');
     return `<div class="nmv2-kpi-grid">${cards || '<div class="nmv2-hint">No summary metrics were returned.</div>'}</div><details class="nmv2-section"><summary>${escapeHtml(label)}</summary><pre class="nmv2-pre">${escapeHtml(safeJson(raw ?? summary ?? {}))}</pre></details>`;
+}
+
+function icaCharacterSettingsKey(name) {
+    const encoded = [...String(name || '')].map(character => character.codePointAt(0).toString(16)).join('_');
+    return 'ica_character_' + (encoded || 'unknown');
 }
 
 function uniqueStrings(values) {
@@ -173,6 +178,7 @@ export class UiController {
         this._jobsRecent = [];
         this._v1Summary = null;
         this._icaSettings = null;
+        this._settingInputValues = new WeakMap();
         this._icaScene = null;
         this._icaAssets = [];
         this._migrationPreview = null;
@@ -596,8 +602,23 @@ export class UiController {
     _computeViewCounts(doc, storyId) {
         const views = this._service('views.service');
         const counts = {};
-        if (!views || typeof views.getView !== 'function') return counts;
+        const records = Array.isArray(doc?.records) ? doc.records : [];
+        const storyRecords = records.filter(record => {
+            const scope = record?.scope || {};
+            const kind = String(scope.kind || '').toLowerCase();
+            if (kind === 'story' || kind === 'chat') return String(scope.id || '') === String(storyId || '');
+            if (kind === 'global') return this.state.includeGlobal === true && (scope.shared === true || scope.metadata?.shared === true);
+            return false;
+        });
+        const wikiTypes = new Set(['entity', 'relationship', 'fact', 'event', 'rule']);
+        counts.dynamic_wiki = storyRecords.filter(record => wikiTypes.has(record?.type)).length;
+        counts.character_states = storyRecords.filter(record => record?.type === 'state').length;
         for (const viewName of Object.keys(VIEW_LABELS)) {
+            if (viewName === 'dynamic_wiki' || viewName === 'character_states') continue;
+            if (!views || typeof views.getView !== 'function') {
+                counts[viewName] = 0;
+                continue;
+            }
             try {
                 const view = views.getView(doc, viewName, {
                     storyId,
@@ -1043,6 +1064,8 @@ export class UiController {
         if (!target || typeof target.closest !== 'function') return;
         const setting = target.closest('[data-setting]');
         if (setting) {
+            const token = setting.type === 'checkbox' ? Boolean(setting.checked) : String(setting.value ?? '');
+            if (this._settingInputValues.get(setting) === token) return;
             void this._handleSettingChange(setting).catch(error => this._showError(error));
             return;
         }
@@ -1072,6 +1095,14 @@ export class UiController {
         if (this._disposed) return;
         const target = event?.target;
         if (!target || typeof target.closest !== 'function') return;
+        const setting = target.closest('[data-setting]');
+        if (setting && setting.tagName === 'INPUT' && (setting.type === 'text' || setting.dataset.settingType === 'string')) {
+            const token = String(setting.value ?? '');
+            if (this._settingInputValues.get(setting) !== token) {
+                void this._handleSettingChange(setting).catch(error => this._showError(error));
+            }
+            return;
+        }
         const filter = target.closest('[data-filter]');
         if (!filter) return;
         const name = filter.dataset.filter;
@@ -1196,6 +1227,12 @@ export class UiController {
         try {
             config.set(path, value);
             await config.save();
+            this._settingInputValues.set(element, type === 'boolean' ? Boolean(element.checked) : String(element.value ?? ''));
+            if (path === 'ica' || path.startsWith('ica.')) {
+                const integration = this._service('integration.sillytavern');
+                if (typeof integration?.refreshIca === 'function') await integration.refreshIca({ chatId: this._currentChatId(), invalidateAssets: false });
+                try { this._icaSettings = integration?.getIcaSettings?.() || null; } catch { this._icaSettings = null; }
+            }
             this._lastAction = `Saved ${path}`;
             this._showSuccess(`Saved ${path}.`);
             this._renderStatusOnly();
@@ -1821,6 +1858,7 @@ export class UiController {
     async _handleRefreshViews() {
         this._invalidateCaches();
         await this._loadDoc({ force: true });
+        await this._refreshAuxData();
         this._lastAction = 'Views refreshed';
         this._renderChrome();
         this._renderMain();
@@ -2282,11 +2320,36 @@ export class UiController {
             const pendingAssets = packageAssets.filter(asset => !existingKeys.has(asset.key));
             const writtenKeys = [];
             try {
-                await nif.importToStore(chatId, pending.package.nif, { mode, conflictPolicy, existingDocument: doc, now: this.clock() });
+                await nif.importToStore(chatId, pending.package.nif, { mode, conflictPolicy, existingDocument: doc, now: this.clock(), targetStoryId: chatId });
                 for (const asset of pendingAssets) {
                     await indexedDB.putAsset({ ...asset, importedAt: new Date(this.clock()).toISOString() });
                     writtenKeys.push(asset.key);
                 }
+                const config = this._requireService('config');
+                const icaConfig = config.get('ica') || {};
+                const characters = { ...(icaConfig.characters || {}) };
+                for (const assignment of getPrimaryCharacterAvatarAssignments(pending.package.assets)) {
+                    const existingKey = Object.keys(characters).find(key => String(characters[key]?.name || key).trim().toLocaleLowerCase() === assignment.characterName.toLocaleLowerCase());
+                    const key = existingKey && !existingKey.includes('.') ? existingKey : icaCharacterSettingsKey(assignment.characterName);
+                    if (existingKey && existingKey !== key) {
+                        characters[key] = { ...characters[existingKey] };
+                        delete characters[existingKey];
+                    }
+                    const current = characters[key] || {};
+                    if (current.defaultAvatarAssetId || current.defaultAssetId || current.defaultAvatar?.assetId || current.defaultAvatar?.url) continue;
+                    characters[key] = {
+                        ...current,
+                        id: current.id || key,
+                        name: assignment.characterName,
+                        defaultAvatarAssetId: assignment.assetId,
+                        defaultAssetId: assignment.assetId,
+                        defaultAvatar: { ...(current.defaultAvatar || {}), assetId: assignment.assetId },
+                    };
+                }
+                config.set('ica.characters', characters);
+                await config.save();
+                const integration = this._service('integration.sillytavern');
+                if (typeof integration?.refreshIca === 'function') await integration.refreshIca({ chatId, invalidateAssets: true });
                 this._doc = null;
                 await this._loadDoc({ force: true });
                 this._lastAction = 'Imported ICA package ' + packageId;
@@ -2304,11 +2367,11 @@ export class UiController {
             const mode = this.root.querySelector('[data-modal-field="import-mode"]')?.value || 'merge';
             const conflictPolicy = this.root.querySelector('[data-modal-field="import-conflict-policy"]')?.value || 'preserve';
             if (store && typeof nif.importToStore === 'function') {
-                await nif.importToStore(chatId, pending.parsed, { mode, conflictPolicy, existingDocument: doc, now: this.clock() });
+                await nif.importToStore(chatId, pending.parsed, { mode, conflictPolicy, existingDocument: doc, now: this.clock(), targetStoryId: chatId });
                 this._doc = null;
                 await this._loadDoc({ force: true });
             } else {
-                const result = nif.import(pending.parsed, { existingDocument: doc, mode, conflictPolicy, now: this.clock() });
+                const result = nif.import(pending.parsed, { existingDocument: doc, mode, conflictPolicy, now: this.clock(), targetStoryId: chatId });
                 await this._saveDoc(result.document, { reason: 'ui-import-nif' });
             }
         } else {

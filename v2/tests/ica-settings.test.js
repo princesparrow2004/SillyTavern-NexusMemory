@@ -83,3 +83,39 @@ test('default avatars only toggle overrides image mode and per-character toggle 
     assert.equal(resolved.avatarMode, 'mapped');
     assert.equal(resolved.variantMode, 'happy');
 });
+
+
+test('ICA restores active-scene and auto-variant settings and supports sizes beyond 36px', () => {
+    const settings = normalizeIcaSettings({
+        enabled: true,
+        displayFrequency: 'active_scene',
+        variantStrategy: 'auto',
+        intimacyKeywords: 'embrace, affection',
+        avatarSize: 480,
+        characters: {
+            qiu: { id: 'qiu', name: 'Qiu Meihua', avatarSize: 512, defaultAvatarAssetId: 'asset-qiu' },
+        },
+    });
+    assert.equal(settings.displayFrequency, 'active_scene');
+    assert.equal(settings.variantStrategy, 'auto');
+    assert.equal(settings.intimacyKeywords, 'embrace, affection');
+    assert.equal(settings.avatarSize, 480);
+    const resolved = resolveIcaCharacterSettings(settings, { id: 'qiu', name: 'Qiu Meihua' });
+    assert.equal(resolved.avatarSize, 512);
+    assert.equal(resolved.avatarWidth, 512);
+    assert.equal(resolved.avatarHeight, 512);
+    assert.equal(resolved.defaultAvatarAssetId, 'asset-qiu');
+    assert.equal(resolved.defaultAssetId, 'asset-qiu');
+});
+
+
+test('per-character ICA overrides resolve by character name even when the storage key is normalized', () => {
+    const settings = normalizeIcaSettings({
+        characters: {
+            ica_character_51_69_75_20_4d_65_69_68_75_61: { id: 'ica_character_517569204d6569687561', name: 'Qiu Meihua', enabled: false, avatarSize: 96 },
+        },
+    });
+    const resolved = resolveIcaCharacterSettings(settings, { id: 'sillytavern-character-id', name: 'Qiu Meihua' });
+    assert.equal(resolved.enabled, false);
+    assert.equal(resolved.avatarSize, 96);
+});

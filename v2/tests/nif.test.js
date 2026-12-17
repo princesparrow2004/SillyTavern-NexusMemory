@@ -340,3 +340,33 @@ test('NIF store export/import creates backup and rolls back on failed save', asy
     assert.equal(afterFailure.records.some(record => record.id === 'fact_new'), true);
     await kernel.dispose();
 });
+
+
+test('NIF import remaps story-scoped records to the destination chat without changing global canon', () => {
+    const source = makeAllTypesDoc();
+    const globalRule = createRecord('rule', {
+        id: 'rule_global',
+        name: 'Shared rule',
+        description: 'A globally shared rule',
+        ruleType: 'world_rule',
+        scope: { kind: 'global', id: null, label: 'Global', metadata: { owner: 'global', shared: true } },
+        sourceEvidence: [evidence('global', 'A globally shared rule')],
+        confidence: 0.9,
+        lifecycle: { status: 'active' },
+        protection: { level: 'none', locked: false },
+        revision: { number: 1 },
+        metadata: {},
+        extensions: {},
+    }, { now: NOW });
+    source.records.push(globalRule);
+    const input = exportNif({ document: source }, { now: NOW });
+    const imported = importNif(input, { targetStoryId: 'chat-destination' });
+    for (const record of imported.document.records.filter(item => item.scope?.kind === 'story')) {
+        assert.equal(record.scope.id, 'chat-destination');
+        assert.equal(record.scope.metadata.owner, 'chat-destination');
+    }
+    assert.equal(imported.document.records.find(record => record.id === 'rule_global').scope.kind, 'global');
+    assert.equal(imported.document.metadata.chatId, 'chat-destination');
+    const reimported = importNif(input, { existingDocument: source, targetStoryId: 'chat-destination', conflictPolicy: 'preserve' });
+    assert.equal(reimported.document.records.filter(record => record.scope?.kind === 'story').every(record => record.scope.id === 'chat-destination'), true);
+});

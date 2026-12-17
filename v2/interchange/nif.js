@@ -660,6 +660,25 @@ export function importNif(input, options = {}) {
         ? createEmptyDocument(canonical, now)
         : deepClone(existingDocument);
     const incomingDocument = normalizeDocumentInput(nif.document, canonical);
+    const targetStoryId = String(options.targetStoryId || '').trim();
+    if (targetStoryId) {
+        incomingDocument.records = incomingDocument.records.map(record => {
+            const scope = isPlainObject(record?.scope) ? record.scope : {};
+            const kind = String(scope.kind || '').toLowerCase();
+            if (kind !== 'story' && kind !== 'chat') return record;
+            return {
+                ...record,
+                scope: {
+                    ...scope,
+                    kind: 'story',
+                    id: targetStoryId,
+                    label: targetStoryId,
+                    metadata: { ...(isPlainObject(scope.metadata) ? scope.metadata : {}), owner: targetStoryId, shared: false },
+                },
+            };
+        });
+        incomingDocument.metadata = { ...(isPlainObject(incomingDocument.metadata) ? incomingDocument.metadata : {}), chatId: targetStoryId };
+    }
     const existingMap = new Map((baseDocument.records || []).map(record => [record.id, record]));
     const conflicts = [];
     let importedRecords = 0;
@@ -677,6 +696,20 @@ export function importNif(input, options = {}) {
             existingMap.set(record.id, record);
             importedRecords++;
             continue;
+        }
+        if (targetStoryId && ['story', 'chat'].includes(String(existing.scope?.kind || '').toLowerCase())
+            && String(existing.scope?.id || '') !== targetStoryId) {
+            const existingComparable = { ...existing };
+            const incomingComparable = { ...record };
+            delete existingComparable.scope;
+            delete incomingComparable.scope;
+            if (stableStringify(existingComparable) === stableStringify(incomingComparable)) {
+                const index = baseDocument.records.findIndex(item => item.id === record.id);
+                baseDocument.records[index] = deepClone(record);
+                existingMap.set(record.id, record);
+                replacedRecords++;
+                continue;
+            }
         }
         if (stableStringify(existing) === stableStringify(record)) {
             duplicateRecords++;

@@ -194,3 +194,24 @@ export function parseIcaPackage(input) {
         },
     };
 }
+
+
+export function getPrimaryCharacterAvatarAssignments(assets = []) {
+    const grouped = new Map();
+    for (const asset of Array.isArray(assets) ? assets : []) {
+        if (asset?.assetType !== 'character_avatar') continue;
+        const name = String(asset.characterName || '').trim();
+        const assetId = String(asset.id || asset.assetId || '').trim();
+        if (!name || !assetId) continue;
+        const key = name.toLocaleLowerCase();
+        if (!grouped.has(key)) grouped.set(key, { characterName: name, assets: [] });
+        grouped.get(key).assets.push({ ...asset, assetId });
+    }
+    return [...grouped.values()].map(group => {
+        const primary = group.assets.find(asset => asset.isPrimary === true || asset.primary === true
+            || asset.isDefault === true || asset.default === true || asset.role === 'primary')
+            || group.assets.find(asset => /\\b(primary|default|main)\\b/i.test(`${asset.label || ''} ${asset.path || ''}`))
+            || group.assets[0];
+        return { characterName: group.characterName, assetId: primary.assetId };
+    });
+}

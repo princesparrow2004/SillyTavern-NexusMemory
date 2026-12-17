@@ -183,20 +183,24 @@ export const UI_STYLES = `
     padding: 2px 0;
 }
 .nmv2-nav-item {
+    box-sizing: border-box;
     min-width: 0;
     width: 100%;
-    white-space: normal;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: clip;
+    overflow-wrap: normal;
     text-align: center;
-    padding: 7px 3px;
+    padding: 7px 2px;
+    font-family: inherit;
     font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
     border: 1px solid var(--nmv2-border);
     background: var(--nmv2-panel-strong);
     color: var(--nmv2-text);
     border-radius: 999px;
-    padding: 7px 11px;
     min-height: 38px;
-    font: inherit;
     cursor: pointer;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
@@ -379,9 +383,14 @@ export const UI_STYLES = `
     .nmv2-kv { grid-template-columns: minmax(0, 1fr); }
     .nmv2-modal-layer { padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom)); }
     .nmv2-modal { max-height: 85dvh; max-height: min(85dvh, 85vh); padding: 10px; }
-    .nmv2-nav-item { min-height: 44px; font-size: 11px; padding-inline: 2px; }
+    .nmv2-nav { gap: 3px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .nmv2-nav-item { min-height: 44px; font-size: 10px; padding-inline: 1px; border-radius: 8px; }
     .nmv2-btn { min-height: 44px; }
     .nmv2-input, .nmv2-select, .nmv2-textarea { min-height: 44px; }
+}
+@media (max-width: 390px) {
+    .nmv2-nav { gap: 2px; }
+    .nmv2-nav-item { font-size: 9px; padding-inline: 0; letter-spacing: -0.15px; }
 }
 @media (prefers-reduced-motion: reduce) {
     .nmv2-root *, .nmv2-root *::before, .nmv2-root *::after {

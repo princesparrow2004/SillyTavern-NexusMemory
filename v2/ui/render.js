@@ -772,7 +772,10 @@ function renderSettingField(config, field) {
         return `<label class="nmv2-switch"><span>${label}</span><input type="checkbox" data-setting="${path}" data-setting-type="boolean" ${value ? 'checked' : ''}><i aria-hidden="true"></i></label>`;
     }
     if (field.type === 'select') {
-        const options = (field.options || []).map(option => `<option value="${escapeHtml(option)}"${String(option) === String(value) ? ' selected' : ''}>${escapeHtml(option)}</option>`).join('');
+        const options = (field.options || []).map(option => {
+            const label = field.optionLabels?.[option] || String(option).replace(/[-_]+/g, ' ').replace(/\\b\\w/g, char => char.toUpperCase());
+            return `<option value="${escapeHtml(option)}"${String(option) === String(value) ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+        }).join('');
         return `<label class="nmv2-field"><span>${label}</span><select class="nmv2-select" data-setting="${path}" data-setting-type="string">${options}</select></label>`;
     }
     if (field.type === 'number') {
@@ -975,12 +978,12 @@ export function renderModal(modal) {
 }
 
 export function renderIca(ctx) {
-    const { v1Summary, icaSettings, icaScene, icaAssets = [], config } = ctx;
+    const { icaSettings, icaScene, icaAssets = [], config } = ctx;
     const icaJson = icaSettings ? safeJson(icaSettings) : '';
     const byName = new Map();
     for (const [key, character] of Object.entries(icaSettings?.characters || {})) {
         const name = String(character?.name || key).trim();
-        if (name) byName.set(name.toLocaleLowerCase(), { key: name, name, ...character });
+        if (name) byName.set(name.toLocaleLowerCase(), { key, name, ...character });
     }
     for (const asset of icaAssets) {
         const name = String(asset.characterName || '').trim();
@@ -990,8 +993,9 @@ export function renderIca(ctx) {
         const key = character.key || character.name;
         const path = 'ica.characters.' + key;
         const assets = icaAssets.filter(asset => String(asset.characterName || '').toLocaleLowerCase() === character.name.toLocaleLowerCase() && asset.assetType === 'character_avatar');
+        const defaultId = character.defaultAvatarAssetId || character.defaultAssetId || character.defaultAvatar?.assetId || '';
         const assetOptions = ['<option value="">Choose default avatar…</option>', ...assets.map(asset =>
-            '<option value="' + escapeHtml(asset.assetId) + '"' + (character.defaultAssetId === asset.assetId || character.defaultAvatar?.assetId === asset.assetId ? ' selected' : '') + '>' + escapeHtml(asset.label || asset.assetId) + '</option>'
+            '<option value="' + escapeHtml(asset.assetId) + '"' + (defaultId === asset.assetId ? ' selected' : '') + '>' + escapeHtml(asset.label || asset.assetId) + '</option>'
         )].join('');
         const mappings = Array.isArray(character.imageMappings) ? character.imageMappings : [];
         return `
@@ -999,18 +1003,18 @@ export function renderIca(ctx) {
                 <div class="nmv2-row-between"><span class="nmv2-card-title">${escapeHtml(character.name)}</span><span class="nmv2-hint">${assets.length} avatar image(s)</span></div>
                 <label class="nmv2-field"><span>Enable ICA for this character</span><input type="checkbox" data-setting="${escapeHtml(path)}.enabled" data-setting-type="boolean" ${character.enabled === false ? '' : 'checked'}></label>
                 <div class="nmv2-grid">
-                    <label class="nmv2-field"><span>Recognition mode</span><select class="nmv2-input" data-setting="${escapeHtml(path)}.recognitionMode"><option value="">Use global default</option>${['first','full','last','first-and-full','first-and-last','all','aliases-only','custom'].map(value => '<option value="' + value + '"' + (character.recognitionMode === value ? ' selected' : '') + '>' + value + '</option>').join('')}</select></label>
-                    <label class="nmv2-field"><span>Display frequency</span><select class="nmv2-input" data-setting="${escapeHtml(path)}.displayFrequency"><option value="">Use global default</option>${['every','first','once-per-message','every-nth'].map(value => '<option value="' + value + '"' + (character.displayFrequency === value ? ' selected' : '') + '>' + value + '</option>').join('')}</select></label>
-                    <label class="nmv2-field"><span>Message sources</span><select class="nmv2-input" data-setting="${escapeHtml(path)}.messageScope"><option value="">Use global default</option>${['both','assistant','user'].map(value => '<option value="' + value + '"' + (character.messageScope === value ? ' selected' : '') + '>' + value + '</option>').join('')}</select></label>
-                    <label class="nmv2-field"><span>Default avatars only for this character</span><input type="checkbox" data-setting="${escapeHtml(path)}.defaultAvatarsOnly" data-setting-type="boolean" ${character.defaultAvatarsOnly === true ? 'checked' : ''}></label>
-                    <label class="nmv2-field"><span>Avatar shape</span><select class="nmv2-input" data-setting="${escapeHtml(path)}.avatarShape"><option value="">Use global default</option>${['circle','rounded','square'].map(value => '<option value="' + value + '"' + (character.avatarShape === value ? ' selected' : '') + '>' + value + '</option>').join('')}</select></label>
-                    <label class="nmv2-field"><span>Accepted aliases (comma separated)</span><input class="nmv2-input" data-setting="${escapeHtml(path)}.aliases" value="${escapeHtml((character.aliases || []).join(', '))}"></label>
-                    <label class="nmv2-field"><span>Excluded names (comma separated)</span><input class="nmv2-input" data-setting="${escapeHtml(path)}.excludedNames" value="${escapeHtml((character.excludedNames || []).join(', '))}"></label>
-                    <label class="nmv2-field"><span>Mapped image label to display</span><input class="nmv2-input" data-setting="${escapeHtml(path)}.variantMode" value="${escapeHtml(character.variantMode || 'default')}"></label>
-                    <label class="nmv2-field"><span>Avatar size override (px)</span><input type="number" min="8" max="512" class="nmv2-input" data-setting="${escapeHtml(path)}.avatarSize" data-setting-type="number" value="${escapeHtml(character.avatarSize ?? '')}"></label>
-                    <label class="nmv2-field"><span>Default avatar</span><select class="nmv2-input" data-setting="${escapeHtml(path)}.defaultAssetId">${assetOptions}</select></label>
+                    <label class="nmv2-field"><span>Recognition mode</span><select class="nmv2-select" data-setting="${escapeHtml(path)}.recognitionMode"><option value="">Use global default</option>${['first','full','last','first-and-full','first-and-last','all','aliases-only','custom'].map(value => '<option value="' + value + '"' + (character.recognitionMode === value ? ' selected' : '') + '>' + value + '</option>').join('')}</select></label>
+                    <label class="nmv2-field"><span>Display frequency</span><select class="nmv2-select" data-setting="${escapeHtml(path)}.displayFrequency"><option value="">Use global default</option>${['every','first','once-per-message','every-nth','active_scene'].map(value => '<option value="' + value + '"' + (character.displayFrequency === value ? ' selected' : '') + '>' + (value === 'active_scene' ? 'Active scene only' : value) + '</option>').join('')}</select></label>
+                    <label class="nmv2-field"><span>Message sources</span><select class="nmv2-select" data-setting="${escapeHtml(path)}.messageScope"><option value="">Use global default</option>${['both','assistant','user'].map(value => '<option value="' + value + '"' + (character.messageScope === value ? ' selected' : '') + '>' + value + '</option>').join('')}</select></label>
+                    <label class="nmv2-field"><span>Default avatars only</span><input type="checkbox" data-setting="${escapeHtml(path)}.defaultAvatarsOnly" data-setting-type="boolean" ${character.defaultAvatarsOnly === true ? 'checked' : ''}></label>
+                    <label class="nmv2-field"><span>Avatar shape</span><select class="nmv2-select" data-setting="${escapeHtml(path)}.avatarShape"><option value="">Use global default</option>${['circle','rounded','square'].map(value => '<option value="' + value + '"' + (character.avatarShape === value ? ' selected' : '') + '>' + value + '</option>').join('')}</select></label>
+                    <label class="nmv2-field"><span>Accepted aliases (comma separated)</span><input class="nmv2-input" data-setting="${escapeHtml(path)}.aliases" data-setting-type="string" value="${escapeHtml((character.aliases || []).join(', '))}"></label>
+                    <label class="nmv2-field"><span>Excluded names (comma separated)</span><input class="nmv2-input" data-setting="${escapeHtml(path)}.excludedNames" data-setting-type="string" value="${escapeHtml((character.excludedNames || []).join(', '))}"></label>
+                    <label class="nmv2-field"><span>Mapped image label</span><input class="nmv2-input" data-setting="${escapeHtml(path)}.variantMode" data-setting-type="string" value="${escapeHtml(character.variantMode || 'default')}"></label>
+                    <label class="nmv2-field"><span>Avatar size override (px)</span><input type="number" min="8" max="1024" step="1" class="nmv2-input" data-setting="${escapeHtml(path)}.avatarSize" data-setting-type="number" value="${escapeHtml(character.avatarSize ?? '')}"></label>
+                    <label class="nmv2-field"><span>Default avatar</span><select class="nmv2-select" data-setting="${escapeHtml(path)}.defaultAvatarAssetId">${assetOptions}</select></label>
                 </div>
-                <label class="nmv2-field"><span>Explicit image mappings (JSON array: label + assetId)</span><textarea rows="3" class="nmv2-input" data-setting="${escapeHtml(path)}.imageMappings" data-setting-type="json">${escapeHtml(JSON.stringify(mappings, null, 2))}</textarea></label>
+                <label class="nmv2-field"><span>Explicit image mappings (JSON array: label + assetId)</span><textarea rows="3" class="nmv2-textarea" data-setting="${escapeHtml(path)}.imageMappings" data-setting-type="json">${escapeHtml(JSON.stringify(mappings, null, 2))}</textarea></label>
                 ${assets.length ? '<div class="nmv2-hint">Available images: ' + assets.map(asset => escapeHtml(asset.label || asset.assetId)).join(' • ') + '</div>' : '<div class="nmv2-hint">No imported avatar images are associated with this character yet.</div>'}
             </div>`;
     }).join('');
@@ -1018,28 +1022,29 @@ export function renderIca(ctx) {
         <div class="nmv2-section nmv2-ica-view">
             <div class="nmv2-section-title"><span>Inline Character Avatars</span><span class="nmv2-row">${badge(icaSettings?.enabled ? 'ICA enabled' : 'ICA disabled', icaSettings?.enabled ? 'ok' : 'warn')}</span></div>
             <div class="nmv2-hint">ICA decorates rendered chat text only. It never edits saved messages, character cards, or World Info.</div>
-            <div class="nmv2-grid">
-                ${renderSettingField(config, { path: 'ica.enabled', label: 'Enable inline character avatars', type: 'boolean' })}
-                ${renderSettingField(config, { path: 'ica.displayFrequency', label: 'Default frequency', type: 'select', options: ['every', 'first', 'once-per-message', 'every-nth'] })}
-                ${renderSettingField(config, { path: 'ica.everyNth', label: 'Every Nth mention', type: 'number', min: 2, max: 100 })}
-                ${renderSettingField(config, { path: 'ica.messageScope', label: 'Apply to messages', type: 'select', options: ['both', 'assistant', 'user'] })}
-                ${renderSettingField(config, { path: 'ica.defaultAvatarsOnly', label: 'Default avatars only', type: 'boolean' })}
-                ${renderSettingField(config, { path: 'ica.avatarSize', label: 'Default avatar size (px)', type: 'number', min: 8, max: 256 })}
-                ${renderSettingField(config, { path: 'ica.variantMode', label: 'Default mapped image label', type: 'text' })}
-                ${renderSettingField(config, { path: 'ica.avatarWidth', label: 'Avatar width (px)', type: 'number', min: 8, max: 512 })}
-                ${renderSettingField(config, { path: 'ica.avatarHeight', label: 'Avatar height (px)', type: 'number', min: 8, max: 512 })}
-                ${renderSettingField(config, { path: 'ica.avatarShape', label: 'Avatar shape', type: 'select', options: ['circle', 'rounded', 'square'] })}
-                ${renderSettingField(config, { path: 'ica.nameMatch', label: 'Recognize character names by', type: 'select', options: ['first', 'full', 'last', 'first-and-full', 'first-and-last', 'all', 'aliases-only'] })}
-                ${renderSettingField(config, { path: 'ica.caseSensitive', label: 'Case-sensitive name matching', type: 'boolean' })}
-                ${renderSettingField(config, { path: 'ica.exactWordMatch', label: 'Require exact word boundaries', type: 'boolean' })}
-                ${renderSettingField(config, { path: 'lorebook.enabled', label: 'Enable lorebook synchronization', type: 'boolean' })}
-                ${renderSettingField(config, { path: 'integration.autoLorebook', label: 'Automatically sync lorebook', type: 'boolean' })}
-            </div>
-            <div class="nmv2-hint">Global defaults can be overridden per character. Map alternate images explicitly using the JSON mapping editor; the selected default is always the fallback. Position is immediately before the matched name.</div>
+            <details class="nmv2-section" open>
+                <summary>Global defaults</summary>
+                <div class="nmv2-grid">
+                    ${renderSettingField(config, { path: 'ica.enabled', label: 'Enable inline character avatars', type: 'boolean' })}
+                    ${renderSettingField(config, { path: 'ica.displayFrequency', label: 'Display frequency', type: 'select', options: ['every', 'first', 'once-per-message', 'every-nth', 'active_scene'], optionLabels: { every: 'Every mention', first: 'First mention per character', 'once-per-message': 'Once per message', 'every-nth': 'Every Nth mention', active_scene: 'Active scene characters only' } })}
+                    ${renderSettingField(config, { path: 'ica.everyNth', label: 'Every Nth mention', type: 'number', min: 2, max: 100 })}
+                    ${renderSettingField(config, { path: 'ica.messageScope', label: 'Message source', type: 'select', options: ['both', 'assistant', 'user'], optionLabels: { both: 'AI and user messages', assistant: 'AI messages only', user: 'User messages only' } })}
+                    ${renderSettingField(config, { path: 'ica.avatarSize', label: 'Default avatar size (px)', type: 'number', min: 8, max: 1024, step: 1 })}
+                    ${renderSettingField(config, { path: 'ica.avatarShape', label: 'Avatar shape', type: 'select', options: ['circle', 'rounded', 'square'] })}
+                    ${renderSettingField(config, { path: 'ica.nameMatch', label: 'Recognize character names by', type: 'select', options: ['first', 'full', 'last', 'first-and-full', 'first-and-last', 'all', 'aliases-only'] })}
+                    ${renderSettingField(config, { path: 'ica.caseSensitive', label: 'Case-sensitive name matching', type: 'boolean' })}
+                    ${renderSettingField(config, { path: 'ica.exactWordMatch', label: 'Require exact word boundaries', type: 'boolean' })}
+                    ${renderSettingField(config, { path: 'ica.defaultAvatarsOnly', label: 'Use default avatars only', type: 'boolean' })}
+                    ${renderSettingField(config, { path: 'ica.variantStrategy', label: 'Avatar variant mode', type: 'select', options: ['default', 'alt', 'auto'] })}
+                    ${renderSettingField(config, { path: 'ica.variantMode', label: 'Default mapped image label', type: 'text' })}
+                </div>
+                <label class="nmv2-field"><span>Auto-switch keywords (comma separated)</span><textarea class="nmv2-textarea" rows="2" data-setting="ica.intimacyKeywords" data-setting-type="string">${escapeHtml(icaSettings?.intimacyKeywords || '')}</textarea></label>
+                <div class="nmv2-hint">Size is a single square measurement. Values up to 1024px are supported; there are no separate global width and height controls.</div>
+            </details>
             <div class="nmv2-row">
-                <button type="button" class="nmv2-action-pill nmv2-action-primary" data-action="sync-lorebook">Sync Lorebook</button>
-                <button type="button" class="nmv2-action-pill" data-action="refresh-ica">Refresh ICA</button>
-                <button type="button" class="nmv2-action-pill" data-action="nav" data-nav="tools">Open Maintenance Tools</button>
+                <button type="button" class="nmv2-btn" data-action="sync-lorebook">Sync Lorebook</button>
+                <button type="button" class="nmv2-btn" data-action="refresh-ica">Refresh ICA</button>
+                <button type="button" class="nmv2-btn" data-action="nav" data-nav="tools">Open Maintenance Tools</button>
             </div>
             <div class="nmv2-section-title"><span>Per-character configuration</span></div>
             ${characterEditors || '<div class="nmv2-empty">Import an ICA package containing character avatar images to configure characters and their image mappings.</div>'}

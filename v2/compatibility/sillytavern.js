@@ -168,7 +168,7 @@ export function createSillyTavernSettingsStorage(platform, { namespace = 'nexusM
             } catch {
                 /* backup is best effort */
             }
-            platform.saveSettings();
+            await platform.saveSettings();
             return true;
         },
     };

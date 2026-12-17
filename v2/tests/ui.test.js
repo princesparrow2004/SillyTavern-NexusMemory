@@ -177,7 +177,8 @@ async function createUiHarness({
         name2: 'Alice',
         characters: [{ name: 'Alice', avatar: 'Alice.png' }],
         saveMetadata: async () => true,
-        saveSettingsDebounced: () => {},
+        savedSettings: 0,
+        saveSettingsDebounced: () => { ctx.savedSettings++; },
         setExtensionPrompt: () => {},
     };
     const worldInfo = createWorldInfo();
@@ -688,4 +689,67 @@ test('template includes mobile/touch/reduced-motion styles and every rendered bu
     } finally {
         await app.shutdown();
     }
+});
+
+
+test('Overview counts Dynamic Wiki and Character States from canonical records', async () => {
+    const harness = await createUiHarness({ seedDocs: { 'chat-1': makeFixtureDoc('chat-1') } });
+    const { app, controller } = harness;
+    try {
+        const counts = controller._computeViewCounts(makeFixtureDoc('chat-1'), 'chat-1');
+        assert.equal(counts.dynamic_wiki, 7);
+        assert.equal(counts.character_states, 1);
+        await controller._handleNav('dashboard');
+        const html = controller.root.querySelector('[data-nmv2-main]').innerHTML;
+        assert.match(html, /7 entries/);
+        assert.match(html, /1 entries/);
+    } finally {
+        await app.shutdown();
+    }
+});
+
+test('ICA settings save through SillyTavern and immediately request a visible-message refresh', async () => {
+    const harness = await createUiHarness({ seedDocs: { 'chat-1': makeFixtureDoc('chat-1') } });
+    const { app, controller, ctx } = harness;
+    try {
+        app.config.set('ica.enabled', true);
+        app.config.set('ica.characters.Qiu Meihua', { id: 'Qiu Meihua', name: 'Qiu Meihua', enabled: true });
+        await app.config.save();
+        ctx.savedSettings = 0;
+        let refreshes = 0;
+        const integration = app.getService('integration.sillytavern');
+        const originalRefresh = integration.refreshIca.bind(integration);
+        integration.refreshIca = async options => { refreshes++; return originalRefresh(options); };
+        await controller.refresh({ reloadDoc: true });
+        await controller._handleNav('ica');
+        const size = controller.root.querySelector('[data-setting="ica.avatarSize"]');
+        assert.ok(size);
+        size.value = '480';
+        await controller._handleSettingChange(size);
+        assert.equal(app.config.get('ica.avatarSize'), 480);
+        assert.equal(ctx.savedSettings, 1);
+        assert.equal(refreshes, 1);
+        const toggle = controller.root.querySelector('[data-setting="ica.characters.Qiu Meihua.enabled"]');
+        assert.ok(toggle);
+        toggle.checked = false;
+        await controller._handleSettingChange(toggle);
+        assert.equal(app.config.get('ica.characters.Qiu Meihua.enabled'), false);
+        assert.equal(ctx.savedSettings, 2);
+        assert.equal(refreshes, 2);
+        const html = controller.root.querySelector('[data-nmv2-main]').innerHTML;
+        assert.match(html, /max="1024"/);
+        assert.doesNotMatch(html, /data-setting="ica\.avatarWidth"/);
+        assert.doesNotMatch(html, /data-setting="ica\.avatarHeight"/);
+    } finally {
+        await app.shutdown();
+    }
+});
+
+
+test('five-tab navigation remains compact on narrow Android widths', () => {
+    const template = renderV2Template();
+    assert.match(template, /grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/);
+    assert.match(template, /max-width: 390px/);
+    assert.match(template, /font-size: 9px/);
+    assert.match(template, /white-space: nowrap/);
 });

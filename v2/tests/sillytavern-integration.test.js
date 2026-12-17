@@ -812,3 +812,22 @@ test('integration discards stale asynchronous ingestion results after chat chang
     assert.equal(staleDoc, null);
     await app.shutdown();
 });
+
+
+test('integration schedules ICA re-render after APP_READY and CHAT_CHANGED', async () => {
+    const harness = await createHarness();
+    const { integration, eventSource, eventTypes, ctx, app } = harness;
+    const calls = [];
+    app.config.set('ica.enabled', true);
+    await app.config.save();
+    integration._reprocessIcaMessages = async chatId => { calls.push(String(chatId)); return 1; };
+    eventSource.emit(eventTypes.APP_READY, { chatId: 'chat-1' });
+    await sleep(120);
+    assert.equal(calls.includes('chat-1'), true);
+    ctx.chatId = 'chat-2';
+    ctx.chat = [];
+    eventSource.emit(eventTypes.CHAT_CHANGED, { chatId: 'chat-2' });
+    await sleep(120);
+    assert.equal(calls.includes('chat-2'), true);
+    await app.shutdown();
+});

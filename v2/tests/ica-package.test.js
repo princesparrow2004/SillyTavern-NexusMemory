@@ -186,3 +186,19 @@ test('ICA asset metadata listing avoids reading binary payloads', async () => {
     assert.deepEqual(Object.values(stored.data), [1, 2, 3, 4]);
     await adapter.close();
 });
+
+
+test('primary character avatar assignment chooses the declared primary or first character portrait', async () => {
+    const { getPrimaryCharacterAvatarAssignments } = await import('../compatibility/ica-package.js');
+    const assignments = getPrimaryCharacterAvatarAssignments([
+        { id: 'qiu-alt', assetType: 'character_avatar', characterName: 'Qiu Meihua', label: 'Alt' },
+        { id: 'qiu-main', assetType: 'character_avatar', characterName: 'Qiu Meihua', label: 'Main', isPrimary: true },
+        { id: 'lore', assetType: 'lore_image', characterName: 'Qiu Meihua' },
+        { id: 'alice-alt', assetType: 'character_avatar', characterName: 'Alice', label: 'Alternate' },
+        { id: 'alice-main', assetType: 'character_avatar', characterName: 'Alice', label: 'Default portrait' },
+    ]);
+    assert.deepEqual(assignments, [
+        { characterName: 'Qiu Meihua', assetId: 'qiu-main' },
+        { characterName: 'Alice', assetId: 'alice-main' },
+    ]);
+});

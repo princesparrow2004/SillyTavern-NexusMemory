@@ -29,7 +29,16 @@ export function mapV1SettingsToV2Config(v1Settings = {}, v1WkwSettings = {}, v1I
     if (typeof settings.lorebook?.enabled === 'boolean') integration.autoLorebook = settings.lorebook.enabled;
     if (typeof inlineAvatars.enabled === 'boolean') integration.enableIca = inlineAvatars.enabled;
     if (Object.keys(integration).length) patch.integration = integration;
-    if (Object.keys(inlineAvatars).length) patch.ica = normalizeIcaSettings(inlineAvatars);
+    if (Object.keys(inlineAvatars).length) {
+        const legacyVariant = ['default', 'alt', 'auto'].includes(inlineAvatars.variantMode) ? inlineAvatars.variantMode : 'default';
+        patch.ica = normalizeIcaSettings({
+            ...inlineAvatars,
+            messageScope: inlineAvatars.messageScope === 'ai' ? 'assistant' : inlineAvatars.messageScope,
+            avatarShape: inlineAvatars.avatarShape || inlineAvatars.badgeShape,
+            variantStrategy: inlineAvatars.variantStrategy || legacyVariant,
+            variantMode: inlineAvatars.variantMode && !['default', 'alt', 'auto'].includes(inlineAvatars.variantMode) ? inlineAvatars.variantMode : 'default',
+        });
+    }
 
     const wkw = {};
     if (typeof settings.autoExtract === 'boolean') wkw.autoExtract = settings.autoExtract;

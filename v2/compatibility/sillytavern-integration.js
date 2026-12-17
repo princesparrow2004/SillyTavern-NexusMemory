@@ -90,6 +90,7 @@ export class SillyTavernIntegration {
         this._pending = new Set();
         this._seenEvents = new Map();
         this._refreshTimers = new Map();
+        this._icaReprocessTimer = null;
         this._lastContexts = new Map();
         this._started = false;
         this._activeChatId = null;
@@ -432,12 +433,14 @@ export class SillyTavernIntegration {
             if (this.jobs?.handleChatChange) this._track(this.jobs.handleChatChange(oldChatId));
         }
         this._track(this._clearPromptSlots());
+        this._scheduleIcaReprocess(newChatId, 100);
         if (this.autoContext) this._scheduleContextRefresh(newChatId);
         void this.events?.emit?.('integration:chat-changed', { chatId: newChatId, previousChatId: oldChatId });
     }
 
     _onChatLoaded(payload) {
         const chatId = this._getChatId(payload);
+        this._scheduleIcaReprocess(chatId, 100);
         const epoch = this._getEpoch(chatId);
         const chat = this._getChat();
         const snapshotHash = hashContent(JSON.stringify(chat.map(message => [message?.name, message?.is_user, messageText(message), message?.swipe_id])));
@@ -484,10 +487,69 @@ export class SillyTavernIntegration {
     _onSettingsUpdated(payload) {
         const chatId = this._getChatId(payload);
         if (!this._ica.isEnabled()) this._icaRenderer?.cleanupChat(chatId);
+        else this._scheduleIcaReprocess(chatId, 80);
         if (this.autoContext) this._scheduleContextRefresh(chatId);
     }
 
-    async _renderIcaMessage({ chatId, payload, settings } = {}) {
+    _scheduleIcaReprocess(chatId, delay = 80) {
+        if (this._icaReprocessTimer) clearTimeout(this._icaReprocessTimer);
+        const targetChatId = String(chatId || this._getChatId());
+        this._icaReprocessTimer = setTimeout(() => {
+            this._icaReprocessTimer = null;
+            if (targetChatId !== String(this._getChatId())) return;
+            this._track(this._reprocessIcaMessages(targetChatId).catch(error => {
+                this.logger.warn('ICA chat re-render failed', { chatId: targetChatId, error });
+            }));
+        }, Math.max(0, delay));
+    }
+
+    async _reprocessIcaMessages(chatId = this._getChatId()) {
+        const id = String(chatId || this._getChatId());
+        if (id !== String(this._getChatId())) return false;
+        if (!this._ica.isEnabled()) {
+            this._icaRenderer?.cleanupChat(id);
+            return false;
+        }
+        const docElement = this.platform?.getDocument?.();
+        if (!docElement?.querySelectorAll) return false;
+        const chat = this._getChat();
+        const messageElements = [...docElement.querySelectorAll('#chat .mes')];
+        if (!messageElements.length) return false;
+        const canonicalDoc = await this._loadDoc(id);
+        if (id !== String(this._getChatId())) return false;
+        const sceneContext = this._ica.getSceneContext(canonicalDoc, {
+            chatId: id,
+            activeCharacters: this._getActiveCharacters(),
+            recentMessages: this._getRecentMessages(),
+        });
+        const settings = this._ica.getSettings();
+        let rendered = 0;
+        for (let domIndex = 0; domIndex < messageElements.length; domIndex++) {
+            const element = messageElements[domIndex];
+            const rawIndex = element.getAttribute?.('mesid') ?? element.dataset?.mesid;
+            const parsedIndex = rawIndex === null || rawIndex === undefined || rawIndex === '' ? NaN : Number(rawIndex);
+            const index = Number.isInteger(parsedIndex) && parsedIndex >= 0 && parsedIndex < chat.length ? parsedIndex : domIndex;
+            if (!chat[index]) continue;
+            const decorated = await this._ica.decorateMessage({
+                chatId: id,
+                payload: { messageElement: element, index },
+                sceneContext,
+                settings,
+                doc: canonicalDoc,
+            });
+            if (decorated) rendered++;
+            if (id !== String(this._getChatId())) return false;
+        }
+        return rendered;
+    }
+
+    async refreshIca({ chatId = null, invalidateAssets = true } = {}) {
+        const id = String(chatId || this._getChatId());
+        if (invalidateAssets) this._icaRenderer?.invalidateAssets(id);
+        return this._reprocessIcaMessages(id);
+    }
+
+    async _renderIcaMessage({ chatId, payload, settings, sceneContext } = {}) {
         const chat = this._getChat();
         const resolved = this._getMessageAt(payload, chat);
         if (!resolved.message || !Number.isInteger(resolved.index)) return false;
@@ -498,6 +560,7 @@ export class SillyTavernIntegration {
             index: resolved.index,
             chat,
             settings,
+            sceneContext,
             characters: this._getActiveCharacters(),
         });
     }
@@ -693,6 +756,8 @@ export class SillyTavernIntegration {
         if (!this._started) return { stopped: false };
         this._started = false;
         this._unregisterListeners();
+        if (this._icaReprocessTimer) clearTimeout(this._icaReprocessTimer);
+        this._icaReprocessTimer = null;
         this._icaRenderer?.cleanup();
         for (const unsubscribe of this._busUnsubscribers.splice(0)) {
             try { unsubscribe(); } catch { /* ignore */ }

@@ -10,7 +10,7 @@ function messageText(message) {
     return String(message?.mes ?? message?.message ?? message?.text ?? message?.content ?? '');
 }
 
-export function getIcaDisplayMatches(chat, index, characters, settings) {
+export function getIcaDisplayMatches(chat, index, characters, settings, sceneContext = null) {
     const source = Array.isArray(chat) ? chat : [];
     const current = source[index];
     const normalized = normalizeIcaSettings(settings);
@@ -23,6 +23,10 @@ export function getIcaDisplayMatches(chat, index, characters, settings) {
         const character = characters.find(item => String(item.id) === String(match.characterId)) || { id: match.characterId, name: match.characterName };
         const local = resolveIcaCharacterSettings(normalized, character);
         if (!local.enabled || !messageAllowed(current, local.messageScope)) continue;
+        if (local.displayFrequency === 'active_scene' && sceneContext?.activeCharNames instanceof Set) {
+            const active = [...sceneContext.activeCharNames].some(name => String(name).trim().toLocaleLowerCase() === String(character.name || '').trim().toLocaleLowerCase());
+            if (!active) continue;
+        }
         let previous = counts.get(match.characterId);
         if (previous === undefined) {
             previous = 0;
@@ -80,33 +84,73 @@ export class IcaInlineRenderer {
         this.logger = logger;
         this.urls = new Map();
         this.assets = new Map();
+        this.assetVersions = new Map();
+        this.renderVersions = new Map();
+        this.renderSequence = 0;
     }
 
     async _assetsFor(chatId) {
-        if (this.assets.has(chatId)) return this.assets.get(chatId);
-        const records = await this.assetStore?.listAssets?.(chatId) || [];
+        const id = String(chatId || 'default');
+        if (this.assets.has(id)) return this.assets.get(id);
+        if (!this.assetVersions.has(id)) this.assetVersions.set(id, 0);
+        const version = this.assetVersions.get(id);
+        const records = await this.assetStore?.listAssets?.(id) || [];
+        if (this.assetVersions.get(id) !== version) return this._assetsFor(id);
         const assets = records.filter(asset => asset?.kind === 'ica-image' && asset.data);
-        this.assets.set(chatId, assets);
+        this.assets.set(id, assets);
         return assets;
+    }
+
+    invalidateAssets(chatId = null) {
+        const ids = chatId === null || chatId === undefined
+            ? [...new Set([...this.assets.keys(), ...this.assetVersions.keys()])]
+            : [String(chatId)];
+        const doc = this.platform?.getDocument?.();
+        const URLApi = doc?.defaultView?.URL || globalThis.URL;
+        for (const id of ids) {
+            this.assetVersions.set(id, (this.assetVersions.get(id) || 0) + 1);
+            for (const key of this.renderVersions.keys()) if (key.startsWith(id + ':')) this.renderVersions.delete(key);
+            const assets = this.assets.get(id) || [];
+            for (const asset of assets) {
+                const key = asset.key || asset.assetId;
+                const url = this.urls.get(key);
+                if (!url) continue;
+                try { URLApi?.revokeObjectURL?.(url); } catch { /* ignore */ }
+                this.urls.delete(key);
+            }
+            this.assets.delete(id);
+        }
     }
 
     _assetUrl(asset) {
         if (!asset) return '';
-        if (this.urls.has(asset.key)) return this.urls.get(asset.key);
+        if (typeof asset.url === 'string' && (/^(https?:|blob:|data:image\\/)/i.test(asset.url) || asset.url.startsWith('/'))) return asset.url;
+        const assetKey = asset.key || asset.assetId;
+        if (this.urls.has(assetKey)) return this.urls.get(assetKey);
         const bytes = bytesOf(asset.data);
         const doc = this.platform?.getDocument?.();
         const BlobCtor = doc?.defaultView?.Blob || globalThis.Blob;
         const URLApi = doc?.defaultView?.URL || globalThis.URL;
         if (!bytes || typeof BlobCtor !== 'function' || typeof URLApi?.createObjectURL !== 'function') return '';
         const url = URLApi.createObjectURL(new BlobCtor([bytes], { type: asset.mimeType || 'image/png' }));
-        this.urls.set(asset.key, url);
+        this.urls.set(assetKey, url);
         return url;
     }
 
     _selectAsset(assets, character, settings) {
-        const own = assets.filter(asset => asset.assetType === 'character_avatar'
+        const own = assets.filter(asset => ['character_avatar', 'intimacy_portrait'].includes(asset.assetType)
             && String(asset.characterName || '').trim().toLocaleLowerCase() === String(character.name || '').trim().toLocaleLowerCase());
-        if (!own.length) return null;
+        const legacyUrl = typeof settings.defaultAvatar?.url === 'string' ? settings.defaultAvatar.url.trim() : '';
+        const legacyAsset = legacyUrl
+            ? { assetId: settings.defaultAvatarAssetId || settings.defaultAssetId || 'legacy-default', assetType: 'character_avatar', characterName: character.name, url: legacyUrl }
+            : null;
+        if (legacyAsset && !settings.defaultAvatarAssetId && !settings.defaultAssetId) return legacyAsset;
+        if (!own.length) return legacyAsset;
+        if (settings.preferAlt) {
+            const alt = own.find(asset => asset.assetType === 'intimacy_portrait')
+                || own.find(asset => /^(alt|intimacy|intimate|affection)$/i.test(String(asset.label || '')));
+            if (alt) return alt;
+        }
         if (settings.avatarMode !== 'default-only') {
             const mapped = (settings.imageMappings || []).find(item => item.label === settings.variantMode);
             if (mapped) {
@@ -114,13 +158,12 @@ export class IcaInlineRenderer {
                 if (selected) return selected;
             }
         }
-        const defaultId = settings.defaultAssetId || settings.defaultAvatar?.assetId;
+        const defaultId = settings.defaultAvatarAssetId || settings.defaultAssetId || settings.defaultAvatar?.assetId;
         if (defaultId) {
             const selected = own.find(asset => asset.assetId === defaultId);
             if (selected) return selected;
         }
-        // A single imported image is an unambiguous fallback. With multiple images,
-        // require an explicit default selection rather than guessing by filename.
+        if (legacyAsset) return legacyAsset;
         return own.length === 1 ? own[0] : null;
     }
 
@@ -131,7 +174,7 @@ export class IcaInlineRenderer {
         return selector ? doc.querySelector(selector) : null;
     }
 
-    async render({ chatId, payload, message, index, chat, settings, characters = [] } = {}) {
+    async render({ chatId, payload, message, index, chat, settings, characters = [], sceneContext = null } = {}) {
         const normalized = normalizeIcaSettings(settings);
         if (!normalized.enabled) return false;
         const doc = this.platform?.getDocument?.();
@@ -139,8 +182,15 @@ export class IcaInlineRenderer {
         const messageElement = this._messageElement(payload, index, doc);
         const root = messageElement?.querySelector?.('.mes_text') || messageElement?.querySelector?.('.mes_text p') || null;
         if (!root) return false;
+        const renderKey = String(chatId || 'default') + ':' + String(index);
+        const renderToken = ++this.renderSequence;
+        this.renderVersions.set(renderKey, renderToken);
         this._removeFromRoot(root);
+        const activeChatId = this.platform?.getChatId?.();
         const allAssets = await this._assetsFor(String(chatId || 'default'));
+        if (this.renderVersions.get(renderKey) !== renderToken) return false;
+        if (root.isConnected === false || (typeof doc.contains === 'function' && !doc.contains(root))) return false;
+        if (activeChatId && String(activeChatId) !== String(chatId || 'default')) return false;
         const inferred = allAssets.map(asset => asset.characterName).filter(Boolean);
         const characterMap = new Map();
         for (const item of characters || []) {
@@ -157,11 +207,15 @@ export class IcaInlineRenderer {
             }
         }
         const list = [...characterMap.values()];
-        const display = getIcaDisplayMatches(chat || [], Number.isInteger(index) ? index : -1, list, normalized);
+        const display = getIcaDisplayMatches(chat || [], Number.isInteger(index) ? index : -1, list, normalized, sceneContext);
         if (!display.length) return false;
         const assetsByCharacter = new Map();
         for (const match of display) {
-            const asset = this._selectAsset(allAssets, { name: match.characterName }, match.settings);
+            const content = messageText(message).toLocaleLowerCase();
+            const keywords = String(match.settings.intimacyKeywords || '').split(/[,;\n]/).map(value => value.trim().toLocaleLowerCase()).filter(Boolean);
+            const preferAlt = match.settings.variantStrategy === 'alt'
+                || (match.settings.variantStrategy === 'auto' && keywords.some(keyword => content.includes(keyword)));
+            const asset = this._selectAsset(allAssets, { name: match.characterName }, { ...match.settings, preferAlt });
             if (asset) assetsByCharacter.set(match.characterId, asset);
         }
         const nodes = textNodes(root, doc);
@@ -190,8 +244,9 @@ export class IcaInlineRenderer {
                 image.dataset.nmIcaChat = String(chatId || 'default');
                 image.dataset.nmIcaCharacter = String(match.characterId);
                 image.dataset.nmIcaMessage = String(index);
-                image.style.width = String(match.settings.avatarWidth || match.settings.avatarSize) + 'px';
-                image.style.height = String(match.settings.avatarHeight || match.settings.avatarSize) + 'px';
+                const avatarSize = Math.max(8, Math.min(1024, Number(match.settings.avatarSize) || 22));
+                image.style.width = avatarSize + 'px';
+                image.style.height = avatarSize + 'px';
                 image.style.objectFit = 'cover';
                 image.style.verticalAlign = 'middle';
                 image.style.marginInlineEnd = '0.25em';
@@ -214,7 +269,7 @@ export class IcaInlineRenderer {
             if (image.dataset?.nmIcaChat === String(chatId)) image.remove();
         }
         doc?.querySelector?.('#chat')?.normalize?.();
-        this.assets.delete(String(chatId));
+        this.invalidateAssets(String(chatId));
     }
 
     cleanup() {
@@ -227,5 +282,7 @@ export class IcaInlineRenderer {
         }
         this.urls.clear();
         this.assets.clear();
+        this.assetVersions.clear();
+        this.renderVersions.clear();
     }
 }

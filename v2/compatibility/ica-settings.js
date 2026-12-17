@@ -4,6 +4,8 @@ export const ICA_DEFAULTS = Object.freeze({
     enabled: false,
     displayFrequency: 'every',
     everyNth: 2,
+    variantStrategy: 'default',
+    intimacyKeywords: 'kiss, embrace, blush, intimate, intimacy, caress, whisper, heartbeat, love, affection, tender, cuddle, hold hands, romantic, seduce',
     messageScope: 'both',
     avatarMode: 'default-only',
     defaultAvatarsOnly: true,
@@ -23,15 +25,17 @@ export const ICA_CONFIG_SCHEMA = Object.freeze({
     type: 'object',
     properties: {
         enabled: { type: 'boolean' },
-        displayFrequency: { type: 'string', enum: ['every', 'first', 'once-per-message', 'every-nth'] },
+        displayFrequency: { type: 'string', enum: ['every', 'first', 'once-per-message', 'every-nth', 'active_scene'] },
+        variantStrategy: { type: 'string', enum: ['default', 'alt', 'auto'] },
+        intimacyKeywords: { type: 'string', maxLength: 2000 },
         everyNth: { type: 'integer', min: 2, max: 100 },
         messageScope: { type: 'string', enum: ['both', 'assistant', 'user'] },
         avatarMode: { type: 'string', enum: ['default-only', 'mapped'] },
         defaultAvatarsOnly: { type: 'boolean' },
         variantMode: { type: 'string', maxLength: 40 },
-        avatarSize: { type: 'integer', min: 8, max: 256 },
-        avatarWidth: { type: 'integer', min: 8, max: 512 },
-        avatarHeight: { type: 'integer', min: 8, max: 512 },
+        avatarSize: { type: 'integer', min: 8, max: 1024 },
+        avatarWidth: { type: 'integer', min: 8, max: 1024 },
+        avatarHeight: { type: 'integer', min: 8, max: 1024 },
         avatarShape: { type: 'string', enum: ['circle', 'rounded', 'square'] },
         nameMatch: { type: 'string', enum: ['first', 'full', 'last', 'first-and-full', 'first-and-last', 'all', 'aliases-only', 'custom'] },
         caseSensitive: { type: 'boolean' },
@@ -42,7 +46,7 @@ export const ICA_CONFIG_SCHEMA = Object.freeze({
     required: ['enabled', 'displayFrequency', 'everyNth', 'messageScope', 'avatarMode', 'variantMode', 'avatarSize', 'avatarWidth', 'avatarHeight', 'avatarShape', 'nameMatch', 'caseSensitive', 'exactWordMatch', 'position', 'characters'],
 });
 
-const FREQUENCIES = new Set(['every', 'first', 'once-per-message', 'every-nth']);
+const FREQUENCIES = new Set(['every', 'first', 'once-per-message', 'every-nth', 'active_scene']);
 const MESSAGE_SCOPES = new Set(['both', 'assistant', 'user']);
 const NAME_MODES = new Set(['first', 'full', 'last', 'first-and-full', 'first-and-last', 'all', 'aliases-only', 'custom']);
 const AVATAR_MODES = new Set(['default-only', 'mapped']);
@@ -69,13 +73,13 @@ function stringList(value, maxItems = 100) {
 function normalizeCharacter(raw) {
     if (!isPlainObject(raw)) return null;
     const character = {};
-    for (const key of ['id', 'name', 'displayFrequency', 'messageScope', 'recognitionMode', 'avatarMode', 'defaultAssetId', 'variantMode', 'avatarShape']) {
+    for (const key of ['id', 'name', 'displayFrequency', 'messageScope', 'recognitionMode', 'avatarMode', 'defaultAssetId', 'defaultAvatarAssetId', 'variantMode', 'avatarShape']) {
         if (typeof raw[key] === 'string') character[key] = boundedString(raw[key]);
     }
     if (typeof raw.defaultAvatarsOnly === 'boolean') character.defaultAvatarsOnly = raw.defaultAvatarsOnly;
     if (typeof raw.enabled === 'boolean') character.enabled = raw.enabled;
     for (const key of ['avatarSize', 'avatarWidth', 'avatarHeight', 'everyNth']) {
-        if (Number.isFinite(Number(raw[key]))) character[key] = Math.max(8, Math.min(512, Math.round(Number(raw[key]))));
+        if (Number.isFinite(Number(raw[key]))) character[key] = Math.max(8, Math.min(1024, Math.round(Number(raw[key]))));
     }
     character.aliases = stringList(raw.aliases);
     character.excludedNames = stringList(raw.excludedNames);
@@ -99,14 +103,16 @@ export function normalizeIcaSettings(input = {}) {
         ...deepClone(ICA_DEFAULTS),
         enabled: typeof source.enabled === 'boolean' ? source.enabled : ICA_DEFAULTS.enabled,
         displayFrequency: FREQUENCIES.has(source.displayFrequency) ? source.displayFrequency : ICA_DEFAULTS.displayFrequency,
+        variantStrategy: ['default', 'alt', 'auto'].includes(source.variantStrategy) ? source.variantStrategy : ICA_DEFAULTS.variantStrategy,
+        intimacyKeywords: boundedString(source.intimacyKeywords || ICA_DEFAULTS.intimacyKeywords, 2000),
         everyNth: Number.isFinite(Number(source.everyNth)) ? Math.max(2, Math.min(100, Math.trunc(Number(source.everyNth)))) : ICA_DEFAULTS.everyNth,
-        messageScope: MESSAGE_SCOPES.has(source.messageScope) ? source.messageScope : ICA_DEFAULTS.messageScope,
+        messageScope: MESSAGE_SCOPES.has(source.messageScope === 'ai' ? 'assistant' : source.messageScope) ? (source.messageScope === 'ai' ? 'assistant' : source.messageScope) : ICA_DEFAULTS.messageScope,
         avatarMode: typeof source.defaultAvatarsOnly === 'boolean' ? (source.defaultAvatarsOnly ? 'default-only' : 'mapped') : (AVATAR_MODES.has(source.avatarMode) ? source.avatarMode : ICA_DEFAULTS.avatarMode),
         defaultAvatarsOnly: typeof source.defaultAvatarsOnly === 'boolean' ? source.defaultAvatarsOnly : (source.avatarMode ? source.avatarMode === 'default-only' : true),
         variantMode: boundedString(source.variantMode || ICA_DEFAULTS.variantMode, 40),
-        avatarSize: Number.isFinite(Number(source.avatarSize)) ? Math.max(8, Math.min(256, Math.round(Number(source.avatarSize)))) : ICA_DEFAULTS.avatarSize,
-        avatarWidth: Number.isFinite(Number(source.avatarWidth)) ? Math.max(8, Math.min(512, Math.round(Number(source.avatarWidth)))) : ICA_DEFAULTS.avatarWidth,
-        avatarHeight: Number.isFinite(Number(source.avatarHeight)) ? Math.max(8, Math.min(512, Math.round(Number(source.avatarHeight)))) : ICA_DEFAULTS.avatarHeight,
+        avatarSize: Number.isFinite(Number(source.avatarSize)) ? Math.max(8, Math.min(1024, Math.round(Number(source.avatarSize)))) : ICA_DEFAULTS.avatarSize,
+        avatarWidth: Number.isFinite(Number(source.avatarWidth)) ? Math.max(8, Math.min(1024, Math.round(Number(source.avatarWidth)))) : ICA_DEFAULTS.avatarWidth,
+        avatarHeight: Number.isFinite(Number(source.avatarHeight)) ? Math.max(8, Math.min(1024, Math.round(Number(source.avatarHeight)))) : ICA_DEFAULTS.avatarHeight,
         avatarShape: SHAPES.has(source.avatarShape) ? source.avatarShape : ICA_DEFAULTS.avatarShape,
         nameMatch: NAME_MODES.has(source.nameMatch) ? source.nameMatch : ICA_DEFAULTS.nameMatch,
         caseSensitive: source.caseSensitive === true,
@@ -127,7 +133,7 @@ export function resolveIcaCharacterSettings(settings, character) {
     const global = normalizeIcaSettings(settings);
     const key = boundedString(character?.id || character?.characterId || character?.name || character, 200);
     const name = boundedString(character?.name || character, 200);
-    const local = global.characters[key] || global.characters[name] || {};
+    const local = global.characters[key] || global.characters[name] || Object.values(global.characters).find(item => String(item?.name || '').trim().toLocaleLowerCase() === name.toLocaleLowerCase()) || {};
     return {
         ...global,
         ...local,
@@ -136,11 +142,15 @@ export function resolveIcaCharacterSettings(settings, character) {
         excludedNames: Array.isArray(local.excludedNames) ? local.excludedNames : [],
         avatarMode: typeof local.defaultAvatarsOnly === 'boolean' ? (local.defaultAvatarsOnly ? 'default-only' : 'mapped') : (local.avatarMode || global.avatarMode),
         variantMode: local.variantMode || global.variantMode,
+        variantStrategy: local.variantStrategy || global.variantStrategy,
+        intimacyKeywords: local.intimacyKeywords || global.intimacyKeywords,
+        defaultAvatarAssetId: local.defaultAvatarAssetId || local.defaultAssetId || local.defaultAvatar?.assetId || '',
+        defaultAssetId: local.defaultAvatarAssetId || local.defaultAssetId || local.defaultAvatar?.assetId || '',
         displayFrequency: local.displayFrequency || global.displayFrequency,
         messageScope: local.messageScope || global.messageScope,
         avatarSize: local.avatarSize || global.avatarSize,
-        avatarWidth: local.avatarWidth || global.avatarWidth,
-        avatarHeight: local.avatarHeight || global.avatarHeight,
+        avatarWidth: local.avatarSize || global.avatarSize,
+        avatarHeight: local.avatarSize || global.avatarSize,
         imageMappings: Array.isArray(local.imageMappings) ? local.imageMappings : [],
     };
 }
