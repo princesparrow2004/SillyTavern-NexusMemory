@@ -507,4 +507,4 @@ The following repairs are being applied against the current v2 implementation. E
 
 Regression coverage added/updated for canonical mirror recovery, explicit manual ranges beyond automatic-run caps, arbitrary-count extraction UI, ICA frequency 1, bracketed speaker attribution, destination story scoping, concise titles, and non-jumping editor behavior.
 
-Verification status for this repair batch: GitHub Actions regression run pending; live SillyTavern Android/browser verification has not yet been performed.
+Verification status for this repair batch: GitHub Actions workflow run #79 passed all 248 tests (248 passed, 0 failed). The final ICA rendered-text alignment adjustment is included in that run. Live SillyTavern Android/browser verification has not yet been performed.
