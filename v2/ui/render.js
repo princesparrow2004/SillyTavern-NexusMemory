@@ -975,7 +975,7 @@ export function renderModal(modal) {
 }
 
 export function renderIca(ctx) {
-    const { v1Summary, icaSettings, icaScene, config } = ctx;
+    const { v1Summary, icaSettings, icaScene, icaAssets = [], config } = ctx;
     const icaJson = icaSettings ? safeJson(icaSettings) : '';
     return `
         <div class="nmv2-section nmv2-ica-view">
@@ -999,6 +999,8 @@ export function renderIca(ctx) {
                 ['ICA scene characters', icaScene?.activeCharNames ? [...icaScene.activeCharNames].join(', ') : ''],
             ])}
             ${icaJson ? `<details class="nmv2-settings-subsection"><summary>Legacy ICA settings (read-only)</summary><pre class="nmv2-pre">${escapeHtml(icaJson)}</pre></details>` : ''}
+            <div class="nmv2-section-title"><span>Imported ICA assets</span><span class="nmv2-row">${badge(String(icaAssets.length) + ' images', icaAssets.length ? 'ok' : 'muted')}</span></div>
+            ${icaAssets.length ? `<div class="nmv2-list">${icaAssets.map(asset => `<div class="nmv2-card"><div class="nmv2-row-between"><span class="nmv2-card-title">${escapeHtml(asset.label || asset.assetId || 'ICA image')}</span>${badge(asset.assetType || 'image', 'muted')}</div><div class="nmv2-hint">${escapeHtml([asset.category, asset.characterName, asset.mimeType, asset.size ? Math.round(asset.size / 1024) + ' KB' : ''].filter(Boolean).join(' • '))}</div></div>`).join('')}</div>` : '<div class="nmv2-empty">No ICA package images imported for this chat yet. Use Import JSON / NIF / ICA ZIP in Maintenance Tools.</div>'}
         </div>`;
 }
 
