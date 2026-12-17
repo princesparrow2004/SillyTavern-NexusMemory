@@ -380,7 +380,7 @@ export class WkwExtractionEngine {
 
             if (existing) {
                 const changes = {
-                    title: String(rawItem.title || '').trim() || conciseMemoryTitle(fact),
+                    title: conciseMemoryTitle(rawItem.title || fact),
                     claim: fact,
                     subjectId: subjectId || existing.subjectId || '',
                     holderId,
