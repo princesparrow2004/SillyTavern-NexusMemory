@@ -10,9 +10,13 @@
 
 ## Runtime APIs
 - Obtain context from `SillyTavern.getContext()` / extension context.
-- Event subscriptions use `eventSource.on(eventType, handler)`; clean up with `removeListener` / supported emitter removal.
-- Event names are sourced from `event_types`, not hardcoded string literals.
-- `MESSAGE_SENT` and `MESSAGE_RECEIVED` occur after the message is recorded but before it is rendered; rendered-message events are separate.
+- Current release context exposes `chat`, `characters`, `groups`, `characterId`, `groupId`, `chatId`, `getCurrentChatId()`, `getThumbnailUrl()`, `eventSource`, `eventTypes`, `extensionSettings`, `saveSettingsDebounced()`, `generateRaw()` and `getTokenCountAsync()`.
+- Use `getCurrentChatId()` as the read-only scope key. It resolves the active character chat or active group chat.
+- Group `members` are character avatar identifiers; resolve only those members against the global character list. Do not treat the global character list as the active story roster.
+- Resolve native character portraits with `getThumbnailUrl('avatar', character.avatar)`; keep the original avatar identifier separate from the resolved thumbnail URL.
+- Event subscriptions use `eventSource.on(eventType, handler)`; clean up with `off` / `removeListener` as supported by the emitter.
+- Event names are sourced from `eventTypes` (or legacy `event_types`), not hardcoded event-name strings.
+- `MESSAGE_SENT` and `MESSAGE_RECEIVED` occur after the message is recorded but before it is rendered; `USER_MESSAGE_RENDERED` and `CHARACTER_MESSAGE_RENDERED` are separate. Edit, delete, swipe and chat-change events must be handled independently.
 - Event payload shapes are not uniform. The adapter must project only known primitive identifiers and re-read a fresh immutable transcript snapshot when content is required.
 
 ## Persistence constraints
@@ -23,9 +27,15 @@
 
 ## UI and safety
 - Extensions run in the browser and can interact with the DOM and chat APIs. This power is not a requirement to mutate transcript content.
+- Do not register a generation interceptor for memory retrieval unless a separate immutable prompt-injection contract is verified: the documented interceptor receives a mutable chat array. Prefer a supported prompt-injection API that does not mutate the transcript.
 - Heavy operations must be asynchronous and bounded.
 - Event listeners and DOM observers must be cleaned up when chats change or the extension is disabled.
 - Large image assets must not be placed in extension settings. Keep binary assets in the dedicated asset store.
+
+## Official references
+- [UI Extensions contributor guide](https://docs.sillytavern.app/for-contributors/writing-extensions/) — manifest, lifecycle, context, settings, events, generation and UI APIs.
+- [Current release context implementation](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/st-context.js) — actual context members and supported adapters.
+- [Current release chat/group implementation](https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/group-chats.js) — group member avatar identifiers and roster resolution.
 
 ## Compatibility policy
 - Do not depend on undocumented internal APIs where a documented context API exists.
