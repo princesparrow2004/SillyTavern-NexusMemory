@@ -237,9 +237,16 @@ export class IndexedDbMemoryStore {
         const scoped = values.filter(job => job?.scopeId === scope
             && ['queued', 'running', 'retrying'].includes(job.status));
         if (scoped.length >= Math.max(1, Math.trunc(Number(maxQueueLength) || 500))) {
-            transaction.abort();
+            await done;
             const error = new Error('The configured job queue limit has been reached');
             error.code = 'JOB_QUEUE_LIMIT';
+            throw error;
+        }
+        const key = scope + ':' + id;
+        if (await requestResult(store.get(key))) {
+            await done;
+            const error = new Error('A job with this ID already exists in the active chat scope');
+            error.code = 'JOB_ID_COLLISION';
             throw error;
         }
         const now = this.now();
@@ -259,7 +266,7 @@ export class IndexedDbMemoryStore {
             result: null,
             lastError: null,
         };
-        store.put(job, scope + ':' + id);
+        store.put(job, key);
         await done;
         return clone(job);
     }
