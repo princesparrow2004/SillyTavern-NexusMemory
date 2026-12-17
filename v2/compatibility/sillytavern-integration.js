@@ -76,6 +76,8 @@ export class SillyTavernIntegration {
         const integrationConfig = config?.get?.('integration') || {};
         this.enableIca = enableIca !== null ? Boolean(enableIca) : Boolean(integrationConfig.enableIca);
         this.autoIngest = integrationConfig.autoIngest !== false;
+        this.autoDynamicWiki = integrationConfig.autoDynamicWiki !== false;
+        this.autoCharacterStates = integrationConfig.autoCharacterStates !== false;
         this.autoWkw = integrationConfig.autoWkw !== false;
         this.autoContext = integrationConfig.autoContext !== false;
         this.autoLorebook = integrationConfig.autoLorebook !== false;
@@ -394,6 +396,13 @@ export class SillyTavernIntegration {
         }).catch(error => this.logger.warn('Message event processing failed', { type, chatId, error }));
     }
 
+    _automaticRecordTypes() {
+        const recordTypes = [];
+        if (this.autoDynamicWiki) recordTypes.push('fact', 'event', 'relationship', 'rule');
+        if (this.autoCharacterStates) recordTypes.push('knowledge_claim', 'state');
+        return recordTypes;
+    }
+
     async _processMessageEvent(type, payload, chatId, epoch, key, snapshot = null) {
         if (!this.autoIngest || !this.jobs) return;
         const resolved = snapshot || this._getMessageAt(payload, this._getChat());
@@ -412,6 +421,7 @@ export class SillyTavernIntegration {
             event,
             storyId: chatId,
             includeGlobal: false,
+            options: { recordTypes: this._automaticRecordTypes() },
         }, {
             dedupeKey: `ingest:${chatId}:${key}`,
             orderingKey: `ingest:${chatId}`,
@@ -471,6 +481,7 @@ export class SillyTavernIntegration {
                     usePlatformChat: true,
                     storyId: chatId,
                     includeGlobal: false,
+                    options: { recordTypes: this._automaticRecordTypes() },
                 }, {
                     dedupeKey: `ingest:${chatId}:load:${snapshotHash}`,
                     orderingKey: `ingest:${chatId}`,
