@@ -492,3 +492,19 @@ Dependency baseline for future prompts:
 - UI asset listings and duplicate checks use metadata-only IndexedDB reads so large image payloads are not loaded repeatedly during refresh/navigation.
 - New tests cover valid package parsing, CRC failures, traversal rejection, unsupported versions/compression and chat-scoped ICA asset access.
 - Remaining verification: GitHub Actions regression suite and live SillyTavern browser/Android import and IndexedDB smoke test.
+
+
+## 13. Full-extension repair batch (2026-12-17)
+
+The following repairs are being applied against the current v2 implementation. Existing features and automatic-run limits remain in place unless a manual range is explicitly selected.
+
+- Canonical persistence now mirrors the complete portable canonical bundle into the existing IndexedDB state store after a successful hybrid-state transaction. Loads fall back to this durable mirror when the current chat metadata copy is missing or invalid, then attempt to repair the portable chat metadata copy. Canonical deletion removes the mirror too. This covers imported and generated records through the same canonical store.
+- Manual WKW extraction jobs now call the explicit manual extraction path. The UI asks for first N or last N messages and accepts an arbitrary positive whole-number count up to the current chat length. Explicit manual ranges reprocess exactly the selected message indices and are not truncated by automatic `maxMessagesPerRun` or `maxCyclesPerRun`; batch size, bounded context windows and token budgets remain active. Automatic extraction retains its existing limits.
+- ICA every-Nth frequency now accepts 1 in global and per-character settings and in the UI. Rendering matches against the actual rendered text-node stream so source offsets changed by SillyTavern/Markdown markup do not prevent avatars from appearing beside bracketed speaker names or narration mentions.
+- NIF/ICA ZIP imports normalize every non-explicitly-shared record into the destination story scope. Explicitly shared global records remain global. Existing package import rollback removes newly written assets and restores the pre-import canonical document if package application fails.
+- Record and WKW editors are placed inline after the selected entry without forcing the page to scroll to a distant editor. Editor containers and form controls are constrained to the available width. The UI modal opener is implemented as a controller method so preview and action dialogs can render.
+- Memory titles prefer concise AI-provided titles for WKW records. Other imported/generated records use a short extractive display title when the stored title duplicates or repeats the full memory text.
+
+Regression coverage added/updated for canonical mirror recovery, explicit manual ranges beyond automatic-run caps, arbitrary-count extraction UI, ICA frequency 1, bracketed speaker attribution, destination story scoping, concise titles, and non-jumping editor behavior.
+
+Verification status for this repair batch: GitHub Actions regression run pending; live SillyTavern Android/browser verification has not yet been performed.
