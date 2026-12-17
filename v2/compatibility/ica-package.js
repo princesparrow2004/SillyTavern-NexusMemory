@@ -210,7 +210,10 @@ export function getPrimaryCharacterAvatarAssignments(assets = []) {
     return [...grouped.values()].map(group => {
         const primary = group.assets.find(asset => asset.isPrimary === true || asset.primary === true
             || asset.isDefault === true || asset.default === true || asset.role === 'primary')
-            || group.assets.find(asset => /\\b(primary|default|main)\\b/i.test(`${asset.label || ''} ${asset.path || ''}`))
+            || group.assets.find(asset => {
+                const label = `${asset.label || ''} ${asset.path || ''}`.toLocaleLowerCase();
+                return label.includes('primary') || label.includes('default') || label.includes('main');
+            })
             || group.assets[0];
         return { characterName: group.characterName, assetId: primary.assetId };
     });
