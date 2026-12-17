@@ -157,7 +157,14 @@ export class AiBackend {
     getConnectionProfiles() {
         const extensionSettings = this._getExtensionSettings();
         const ctx = this._getContext();
-        const raw = extensionSettings?.connectionManager?.profiles ?? ctx.connectionManager?.profiles ?? ctx.connectionProfiles;
+        let raw = null;
+        try {
+            const service = ctx.ConnectionManagerRequestService;
+            if (typeof service?.getSupportedProfiles === 'function') raw = service.getSupportedProfiles();
+        } catch {
+            /* Connection Manager may be disabled or not initialized yet. */
+        }
+        raw = raw ?? extensionSettings?.connectionManager?.profiles ?? ctx.connectionManager?.profiles ?? ctx.connectionProfiles;
         const profiles = [];
         if (Array.isArray(raw)) {
             for (const profile of raw) {
