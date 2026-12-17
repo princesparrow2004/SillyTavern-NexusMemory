@@ -137,6 +137,7 @@ export async function createNexusMemoryNext({
     });
     const applyCandidates = reconcileIntoStore({ store, reconciler, getSettings, logger: log });
     const roster = () => platform.getCharacterRoster();
+    let dashboard = null;
 
     const ingestion = new IngestionService({
         platform,
@@ -178,6 +179,7 @@ export async function createNexusMemoryNext({
         getSettings,
         onStatus: status => {
             log.debug('Ingestion status', status);
+            if (status.state === 'completed') void dashboard?.refresh().catch(error => log.warn('Dashboard refresh failed', error));
             if (status.state === 'completed' && wkwEngine && getSettings().wkw?.enabled !== false) {
                 const scopeId = status.scopeId;
                 if (jobRunner && scopeId) {
@@ -208,7 +210,10 @@ export async function createNexusMemoryNext({
     jobRunner = new DurableJobRunner({
         store,
         getSettings,
-        onStatus: status => log.debug('Durable job status', status),
+        onStatus: status => {
+            log.debug('Durable job status', status);
+            if (status.state === 'completed') void dashboard?.refresh().catch(error => log.warn('Dashboard refresh failed', error));
+        },
     });
     jobRunner.register('ingestion', async (payload, context) => {
         if (platform.getActiveScope()?.id !== context.scopeId) throw new Error('Active story changed before the queued ingestion job started');
@@ -294,7 +299,6 @@ export async function createNexusMemoryNext({
         });
     };
 
-    let dashboard = null;
     const unsubs = [];
     const subscribe = (type, callback) => {
         if (!type) return;
