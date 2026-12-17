@@ -808,8 +808,9 @@ test('integration discards stale asynchronous ingestion results after chat chang
     await integration.waitForIdle({ timeoutMs: 3000 });
     const cancelled = jobs.getJob(running.id);
     assert.equal(cancelled.status, 'cancelled');
-    const staleDoc = await store.load('chat-stale', { now: NOW });
-    assert.equal(staleDoc, null);
+    // The active metadata object now belongs to chat-other. The adapter must
+    // reject the stale write instead of allowing it to contaminate this chat.
+    assert.equal(ctx.chatMetadata.nexusMemoryV2Canonical, undefined);
     await app.shutdown();
 });
 
