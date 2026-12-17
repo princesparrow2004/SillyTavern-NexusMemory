@@ -1,0 +1,11 @@
+{
+  "name": "nexus-memory-next",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "test:guard": "node --test tests/transcript-safety.test.js"
+  },
+  "engines": { "node": ">=20" }
+}
