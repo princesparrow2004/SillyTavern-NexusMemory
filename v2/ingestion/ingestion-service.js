@@ -220,7 +220,7 @@ export class MessageIngestionService {
             const previousSwipeId = entry.swipeId;
             const sameContent = contentHash === entry.contentHash;
             const sameSwipe = swipeId === previousSwipeId;
-            if (sameContent && entry.status === 'active' && sameSwipe) {
+            if (sameContent && entry.status === 'active' && sameSwipe && options.forceReprocess !== true) {
                 report.skipped = true;
                 report.reason = 'unchanged';
                 report.unchanged = 1;
@@ -268,6 +268,12 @@ export class MessageIngestionService {
                 report.recordIds.push(...result.recordIds);
                 report.processedMessageIds.push(entry.id);
                 report.swiped = 1;
+            } else if (options.forceReprocess === true) {
+                const result = await this._processMessage(workingDoc, entry, message, { chatId, now, options, messageIndex: entry.index });
+                workingDoc = result.doc;
+                report.recordIds.push(...result.recordIds);
+                report.processedMessageIds.push(entry.id);
+                report.unchanged = 1;
             } else {
                 report.skipped = true;
                 report.reason = 'unchanged';
@@ -566,6 +572,10 @@ export class MessageIngestionService {
         if (candidates === null) {
             candidates = extractClaimsFromMessage(message, context);
         }
+        if (Array.isArray(options?.recordTypes)) {
+            const allowed = new Set(options.recordTypes.filter(type => ['fact', 'event', 'relationship', 'knowledge_claim', 'state', 'rule'].includes(type)));
+            candidates = candidates.filter(candidate => allowed.has(candidate.recordType));
+        }
         let workingDoc = doc;
         const recordIds = [];
         for (const candidate of candidates) {
@@ -576,7 +586,9 @@ export class MessageIngestionService {
         entry.processedHash = entry.contentHash;
         entry.processedRevision = entry.revision;
         entry.processedAt = isoNow(now);
-        entry.claimIds = [...new Set(recordIds)];
+        entry.claimIds = Array.isArray(options?.recordTypes)
+            ? [...new Set([...(Array.isArray(entry.claimIds) ? entry.claimIds : []), ...recordIds])]
+            : [...new Set(recordIds)];
         entry.status = 'active';
         return { doc: workingDoc, recordIds };
     }
