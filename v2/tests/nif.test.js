@@ -285,6 +285,56 @@ test('NIF safe import supports merge, replace and conflict policies without muta
     await kernel.dispose();
 });
 
+test('ICA-style NIF imports preserve destination ingestion state in merge and replace modes', async () => {
+    const { kernel, nif } = await createNifHarness();
+    const source = makeAllTypesDoc();
+    source.extensions.ingestion = {
+        version: 1,
+        chatId: 'source-chat',
+        messages: { source_message: { id: 'source_message', index: 0, processedHash: 'source-hash' } },
+        order: ['source_message'],
+        updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const incoming = nif.export({ document: source }, { now: NOW });
+
+    const destination = makeAllTypesDoc();
+    destination.extensions.ingestion = {
+        version: 1,
+        chatId: 'destination-chat',
+        messages: { destination_message: { id: 'destination_message', index: 4, processedHash: 'destination-hash' } },
+        order: ['destination_message'],
+        updatedAt: '2026-01-02T00:00:00.000Z',
+    };
+    const expectedDestinationState = deepClone(destination.extensions.ingestion);
+
+    const merged = nif.import(incoming, {
+        existingDocument: destination,
+        targetStoryId: 'destination-chat',
+        preserveIngestionState: true,
+    });
+    assert.deepEqual(merged.document.extensions.ingestion, expectedDestinationState);
+    assert.equal(merged.document.extensions.ingestion.messages.source_message, undefined);
+
+    const replaced = nif.import(incoming, {
+        existingDocument: destination,
+        targetStoryId: 'destination-chat',
+        mode: 'replace',
+        preserveIngestionState: true,
+    });
+    assert.deepEqual(replaced.document.extensions.ingestion, expectedDestinationState);
+    assert.equal(replaced.document.extensions.ingestion.messages.source_message, undefined);
+
+    const destinationWithoutHistory = makeAllTypesDoc();
+    delete destinationWithoutHistory.extensions.ingestion;
+    const cleanImport = nif.import(incoming, {
+        existingDocument: destinationWithoutHistory,
+        targetStoryId: 'destination-chat',
+        preserveIngestionState: true,
+    });
+    assert.equal(cleanImport.document.extensions.ingestion, undefined);
+    await kernel.dispose();
+});
+
 test('NIF store export/import creates backup and rolls back on failed save', async () => {
     const { kernel, nif, store } = await createNifHarness();
     const existingDoc = makeAllTypesDoc();
