@@ -57,9 +57,9 @@ export function recordTitle(record) {
     if (!isPlainObject(record)) return '';
     if (typeof record.shortTitle === 'string' && record.shortTitle.trim()) return record.shortTitle.trim();
     if (typeof record.name === 'string' && record.name.trim()) return record.name.trim();
-    const raw = String(record.title || record.statement || record.claim || record.summary || record.description || record.extensions?.wkw?.fact || record.id || '').trim();
+    const raw = String(record.title || record.statement || record.claim || record.fact || record.summary || record.description || record.text || record.extensions?.wkw?.fact || record.id || '').trim();
     if (!raw) return '';
-    const comparison = String(record.statement || record.claim || record.summary || record.description || record.extensions?.wkw?.fact || '').trim();
+    const comparison = String(record.statement || record.claim || record.fact || record.summary || record.description || record.text || record.extensions?.wkw?.fact || '').trim();
     if (raw.length <= 64 && raw.toLocaleLowerCase() !== comparison.toLocaleLowerCase()) return raw;
     return compactMemoryTitle(raw);
 }
