@@ -64,7 +64,7 @@ Bootstrap module order:
 | 17 — Complete UI Redesign (Phase 3) | Complete | Unified v2 interface around six memory views and canonical data model: dashboard/navigation, search/filters/record inspector, editors for all nine canonical record types, settings/extraction controls, status/error reporting, provenance/uncertainty/protection/temporal/character-knowledge display, WKW editor, v1 compatibility/migration tools, NIF/JSON import/export, snapshots, jobs, lorebook and ICA compatibility panels |
 | 18 — UI Behavior and Mobile Optimization (Phase 3) | Complete | Event delegation, incremental region rendering, rAF-coalesced updates, pagination/load-more batching, listener/timer/event cleanup, duplicate-action guards, reduced-motion-aware scrolling, reliable dialogs/tabs/search/filters/editors/import/export/settings, Android touch/mobile CSS, WKW editor scroll to `#wkw-edit-fact`, inspector editor scroll to `#nm-ed-title` |
 | 19 — Comprehensive Subsystem and Regression Testing (Phase 3) | Complete | Added end-to-end story lifecycle acceptance, large-world multi-character acceptance, mocked-extractor WKW incremental/bounded-context acceptance, release-gate checks, and full UI action/mobile coverage; fixed confirmed ingestion status-extraction defect; full suite 194 passed, 0 failed |
-| 20 — Final Integration, Release and Acceptance Gate (Phase 3) | Complete | Verified standalone SillyTavern extension, no external platform adapters or Scenario Importer/Exporter dependencies, canonical six-view dataset, configurable incremental WKW, knowledge isolation, evidence/chronology/uncertainty preservation, storage/migration/recovery, v1 preservation, UI/mobile behavior and bounded large-world performance; documented installation/update and final test report; awaiting explicit approval before destructive release action |
+| 20 — Final Integration, Release and Acceptance Gate (Phase 3) | Complete | Verified standalone SillyTavern extension, no external platform adapters or Scenario Importer/Exporter dependencies, canonical six-view dataset, configurable incremental WKW, knowledge isolation, evidence/chronology/uncertainty preservation, storage/migration/recovery, v1 preservation, UI/mobile behavior and bounded large-world performance; documented installation/update and final test report; v2 is active through the root entry point; v1 compatibility and migration recovery remain available |
 
 ## 3. Modules, Ownership, Interfaces and Dependencies
 
@@ -282,11 +282,11 @@ View names:
 - Original v1 IDs are preserved when unique; otherwise stable canonical IDs are generated. Original entries, evidence, revisions, metadata, protection flags and unknown fields are preserved in `extensions.v1.legacyEntry` / `additionalLegacyEntries`.
 - Settings, WKW settings, inline avatars, lorebook settings/links, checkpoints and raw v1 snapshot are preserved in `extensions.v1` and in the migration NIF backup; malformed checkpoints are preserved in `extensions.v1.invalidCheckpoints`.
 - Migration provides preview, validation, progress events/callback, backup metadata, rollback and recovery. It validates before saving, writes v2 only after validation, verifies the saved document, rolls back on save/verification failure, and supports repeatable idempotent migration without duplicating records or removing existing v2 records.
-- v1 remains active and readable as fallback; migration does not activate v2 or modify the root manifest.
+- v2 is active through root `manifest.json` and root `index.js`; the v1 compatibility bridge remains read-only and migration does not delete v1 data.
 
 ## 5. Critical Invariants and Acceptance Requirements
 
-- v1 remains untouched and active until v2 replacement is explicitly wired and tested.
+- v2 is active through the root manifest and root entry point; preserve v1 source data and its read-only compatibility bridge unless explicitly instructed otherwise.
 - No duplicate WKW, epistemic, timeline, scene, reconciliation or view databases.
 - Every canonical record has explicit story scope; invalid scope never becomes global.
 - Story-specific records never leak into another story's views, search, WKW, secrets, timeline, retrieval or prompt context.
@@ -464,5 +464,5 @@ Dependency baseline for future prompts:
 - Current repair branch failures: **none** in the 210-test CI run.
 - Skipped tests: **none**.
 - Untested areas: live SillyTavern browser/Android layout and touch behavior; real-browser IndexedDB; live generation/connection-profile behavior; live AI backend extraction against a real SillyTavern Connection Manager provider (unit tests use a mocked request service); v2 slash commands; automatic lorebook sync on v2 events; automatic application of migrated v1 settings to active v2 config.
-- Release action status: **not performed** — v1 remains active, v2 is not activated in `manifest.json`, and no commit/push has been made. Explicit approval is required before any destructive release action.
+- Release state: **v2 active** through root `manifest.json` and root `index.js`; v1 compatibility/migration data and source files remain preserved, with no v1 data deletion performed.
 
