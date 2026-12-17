@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseIcaPackage } from '../compatibility/ica-package.js';
+import { IcaCompatibility } from '../compatibility/ica.js';
 
 const encoder = new TextEncoder();
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
@@ -149,4 +150,23 @@ test('ICA package parser rejects unsupported package versions and compressed ZIP
     assert.ok(central >= 0);
     view.setUint16(central + 10, 8, true);
     assert.throws(() => parseIcaPackage(compressed), /uncompressed ZIP format/);
+});
+
+
+test('ICA compatibility exposes chat-scoped imported assets without leaking other chats', async () => {
+    const store = {
+        async listAssets(chatId) {
+            return [
+                { chatId, kind: 'ica-image', assetId: 'alice', assetType: 'character_avatar', category: 'Character', importedAt: '2026-01-01T00:00:00.000Z', data: png },
+                { chatId, kind: 'ica-image', assetId: 'gate', assetType: 'lore_image', category: 'Lore', importedAt: '2026-01-02T00:00:00.000Z', data: png },
+                { chatId, kind: 'ica-card-json', assetId: 'card', data: new Uint8Array() },
+            ];
+        },
+    };
+    const ica = new IcaCompatibility({ assetStore: store });
+    const characters = await ica.getAssets('chat-a', { assetType: 'character_avatar' });
+    assert.equal(characters.length, 1);
+    assert.equal(characters[0].assetId, 'alice');
+    assert.equal((await ica.getAsset('chat-a', 'gate')).assetType, 'lore_image');
+    assert.equal(await ica.getAsset('chat-b', 'missing'), null);
 });
