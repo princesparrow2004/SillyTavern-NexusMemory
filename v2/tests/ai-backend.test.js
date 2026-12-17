@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AiBackend } from '../extraction/ai-backend.js';
+import { extractClaimsWithAi, aiReconcileParams } from '../extraction/ai-extractors.js';
 
 function makeConfig(values = {}) {
     return {
@@ -131,4 +132,45 @@ test('aborted Connection Manager requests propagate cancellation without retryin
         error => error.name === 'AbortError',
     );
     assert.equal(calls, 1);
+});
+
+
+test('AI ingestion toggle and rule fallback behavior are explicit', async () => {
+    let calls = 0;
+    const disabled = {
+        generateJson: async () => { calls++; return { claims: [] }; },
+        isFeatureEnabled: () => false,
+        isAvailable: () => true,
+    };
+    const message = { name: 'Narrator', is_user: false, mes: 'Alice opened the gate.' };
+    assert.equal(await extractClaimsWithAi(disabled, { message }), null);
+    assert.equal(calls, 0);
+
+    const fallbackEnabled = {
+        config: makeConfig({ ai: { fallbackToRules: true } }),
+        generateJson: async () => { calls++; throw new Error('provider unavailable'); },
+        isFeatureEnabled: () => true,
+        isAvailable: () => true,
+    };
+    assert.equal(await extractClaimsWithAi(fallbackEnabled, { message }), null);
+
+    const fallbackDisabled = {
+        config: makeConfig({ ai: { fallbackToRules: false } }),
+        generateJson: async () => { throw new Error('provider unavailable'); },
+        isFeatureEnabled: () => true,
+        isAvailable: () => true,
+    };
+    assert.deepEqual(await extractClaimsWithAi(fallbackDisabled, { message }), []);
+});
+
+test('AI reconciliation toggle skips provider calls when disabled', async () => {
+    let calls = 0;
+    const params = { recordId: 'record-1', operation: 'update', proposed: { statement: 'new' } };
+    const result = await aiReconcileParams({
+        generateJson: async () => { calls++; return {}; },
+        isFeatureEnabled: () => false,
+        isAvailable: () => true,
+    }, { record: { id: 'record-1' }, params });
+    assert.equal(calls, 0);
+    assert.equal(result, params);
 });
