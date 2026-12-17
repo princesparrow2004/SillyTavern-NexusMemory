@@ -20,7 +20,7 @@ function toLorebookEntry(record, existing = null) {
     const text = typeof record.content === 'string' ? record.content : JSON.stringify(record.content ?? {});
     return {
         uid: existing?.uid,
-        key: [record.title, ...(Array.isArray(record.metadata?.aliases) ? record.metadata.aliases : [])].filter(Boolean).join(', '),
+        key: [record.title, ...(Array.isArray(record.metadata?.aliases) ? record.metadata.aliases : [])].filter(Boolean),
         comment: record.title,
         content: text,
         enabled: existing?.enabled !== false,
