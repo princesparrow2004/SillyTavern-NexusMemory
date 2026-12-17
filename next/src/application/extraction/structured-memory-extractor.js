@@ -65,7 +65,7 @@ function messagePrompt(messages) {
 function buildInputPayload({ scopeId, selectedIds, characterRoster, categories, typeRegistry, messages }) {
     return JSON.stringify({
         scopeId,
-        selectedMessageIds: [...selectedIds],
+        selectedMessageIds: [...requestedSelectedIds],
         characterRoster: characterRoster.map(character => ({ id: String(character.id), name: String(character.name) })),
         enabledCategories: categories,
         allowedRecordTypes: typeRegistry?.list?.() || [],
@@ -190,9 +190,9 @@ export class StructuredMemoryExtractor {
             'Extract memory records from this JSON input:',
             prompt,
             'Return JSON only: {"records":[...]}',
-        ].join('\\n\\n');
+        ].join('\n\n');
         const custom = customPrompt || settings.prompts?.extraction || extractionSettings.promptTemplate || '';
-        const systemPrompt = [custom, DEFAULT_SYSTEM_PROMPT].filter(Boolean).join('\\n\\n');
+        const systemPrompt = [custom, DEFAULT_SYSTEM_PROMPT].filter(Boolean).join('\n\n');
         const providerArgs = {
             prompt: userPrompt,
             systemPrompt,
@@ -264,7 +264,7 @@ export class StructuredMemoryExtractor {
             warnings,
             inputMessages: bounded.length,
             inputTokens: tokens,
-            selectedMessageIds: [...selectedIds],
+            selectedMessageIds: [...requestedSelectedIds],
             providerId: extractionSettings.providerId || 'active-platform',
         };
     }
