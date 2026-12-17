@@ -97,3 +97,19 @@ test('timestamp-backed message identity stays stable across edits while revision
     assert.equal(first.identityQuality, 'timestamp');
     assert.notEqual(first.revision, second.revision);
 });
+
+
+test('exposes only the active character identity supplied by the platform adapter', () => {
+    const adapter = new ReadOnlySillyTavernAdapter({
+        getChatId: () => 'chat-a',
+        getMessages: () => [],
+        getActiveCharacterId: () => 'character-17',
+    });
+    assert.equal(adapter.getActiveCharacterId(), 'character-17');
+    const empty = new ReadOnlySillyTavernAdapter({
+        getChatId: () => 'chat-a',
+        getMessages: () => [],
+        getActiveCharacterId: () => null,
+    });
+    assert.equal(empty.getActiveCharacterId(), null);
+});
