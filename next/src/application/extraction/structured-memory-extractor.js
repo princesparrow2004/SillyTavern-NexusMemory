@@ -54,6 +54,19 @@ function parseJsonResponse(value) {
     }
 }
 
+function generateWithTimeout(provider, args, timeoutMs) {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+            const error = new Error('Memory extraction exceeded the configured timeout');
+            error.code = 'EXTRACTION_TIMEOUT';
+            reject(error);
+        }, timeoutMs);
+    });
+    return Promise.race([Promise.resolve().then(() => provider.generateRaw(args)), timeout])
+        .finally(() => clearTimeout(timer));
+}
+
 function messagePrompt(messages) {
     return messages.map(message => ({
         id: String(message.id),
@@ -206,7 +219,8 @@ export class StructuredMemoryExtractor {
         let response;
         for (let attempt = 0; ; attempt += 1) {
             try {
-                response = await provider.generateRaw(providerArgs);
+                const timeoutMs = Math.max(1000, Math.min(600000, Math.trunc(Number(extractionSettings.timeoutMs) || 90000)));
+                response = await generateWithTimeout(provider, providerArgs, timeoutMs);
                 break;
             } catch (error) {
                 if (attempt >= maxRetries) throw error;
