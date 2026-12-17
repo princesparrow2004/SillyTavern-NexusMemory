@@ -505,8 +505,8 @@ export class SillyTavernIntegration {
         if (!this._ica.isEnabled() && !this._ica.decorator) return;
         const chatId = this._getChatId(payload);
         const epoch = this._getEpoch(chatId);
-        const key = `render|${this._eventKey('render', payload, chatId)}`;
-        if (this._isDuplicateEvent(key)) return;
+        // Render events may fire again after SillyTavern replaces a message node.
+        // The DOM decorator is idempotent, so do not suppress legitimate re-renders.
         void this._enqueue(chatId, async () => {
             if (!this._isCurrent(chatId, epoch)) return;
             const doc = await this._loadDoc(chatId);

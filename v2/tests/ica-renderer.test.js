@@ -48,3 +48,17 @@ test('every-nth frequency is deterministic and character-local', () => {
     });
     assert.deepEqual(matches.map(item => item.characterId), ['alice']);
 });
+
+test('per-character message source overrides are honored independently', () => {
+    const chat = [
+        { is_user: true, mes: 'Alice Smith from the user.' },
+        { is_user: false, mes: 'Alice Smith from the assistant.' },
+    ];
+    const settings = {
+        enabled: true, displayFrequency: 'first', messageScope: 'both', nameMatch: 'full',
+        characters: { alice: { id: 'alice', name: 'Alice Smith', messageScope: 'assistant' } },
+    };
+    const matches = getIcaDisplayMatches(chat, 1, characters, settings);
+    assert.deepEqual(matches.map(item => item.characterId), ['alice']);
+    assert.equal(getIcaDisplayMatches(chat, 0, characters, settings).length, 0);
+});
