@@ -397,9 +397,14 @@ export class SillyTavernIntegration {
     }
 
     _automaticRecordTypes() {
+        // Read live settings so changing either switch takes effect without
+        // requiring the SillyTavern extension to be restarted.
+        const settings = this.config?.get?.('integration') || {};
+        const autoDynamicWiki = settings.autoDynamicWiki !== false;
+        const autoCharacterStates = settings.autoCharacterStates !== false;
         const recordTypes = [];
-        if (this.autoDynamicWiki) recordTypes.push('fact', 'event', 'relationship', 'rule');
-        if (this.autoCharacterStates) recordTypes.push('knowledge_claim', 'state');
+        if (autoDynamicWiki) recordTypes.push('fact', 'event', 'relationship', 'rule');
+        if (autoCharacterStates) recordTypes.push('knowledge_claim', 'state');
         return recordTypes;
     }
 
