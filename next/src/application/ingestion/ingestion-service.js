@@ -1,0 +1,187 @@
+function validState(value, scopeId) {
+    return Boolean(value && value.version === 1 && value.scopeId === scopeId
+        && value.messages && typeof value.messages === 'object' && !Array.isArray(value.messages));
+}
+
+export class IngestionPlanner {
+    plan(snapshot, previousState = null, { forceFullScan = false, processEdits = true } = {}) {
+        const scopeId = String(snapshot?.scope?.id ?? '').trim();
+        if (!scopeId) throw new TypeError('Snapshot must have an explicit chat scope');
+        const messages = Array.isArray(snapshot.messages) ? snapshot.messages : [];
+        const state = validState(previousState, scopeId) ? previousState : null;
+        const previous = state?.messages || {};
+        const currentIds = new Set(messages.map(message => String(message.id)));
+        const hasPositionalIdentity = messages.some(message => message.identityQuality === 'position')
+            || Object.values(previous).some(message => message?.identityQuality === 'position');
+        const structuralShift = Boolean(state && hasPositionalIdentity
+            && state.structuralSignature !== snapshot.structuralSignature);
+        const fullScan = forceFullScan || !state || structuralShift;
+
+        const added = [];
+        const edited = [];
+        const unchanged = [];
+        const skippedEdits = [];
+        for (const message of messages) {
+            const id = String(message.id);
+            const prior = previous[id];
+            if (fullScan || !prior) {
+                added.push({ message, previous: prior || null, reason: fullScan ? 'full-scan' : 'new-message' });
+            } else if (prior.revision !== message.revision) {
+                if (processEdits) edited.push({ message, previous: prior, reason: 'revision-changed' });
+                else skippedEdits.push({ message, previous: prior, reason: 'message-edits-disabled' });
+            } else {
+                unchanged.push({ message, previous: prior });
+            }
+        }
+
+        const deleted = Object.entries(previous)
+            .filter(([id]) => !currentIds.has(id))
+            .map(([id, previousEntry]) => ({ id, previous: previousEntry }));
+
+        return {
+            scopeId,
+            fullScan,
+            structuralShift,
+            added,
+            edited,
+            deleted,
+            unchanged,
+            skippedEdits,
+            total: messages.length,
+        };
+    }
+}
+
+export class IngestionService {
+    constructor({ platform, store, extractMessage, applyExtraction, retractMessage, getSettings, now = () => Date.now() } = {}) {
+        if (!platform || typeof platform.getTranscriptSnapshot !== 'function') throw new TypeError('A read-only platform adapter is required');
+        if (!store || typeof store.loadIngestionState !== 'function' || typeof store.saveIngestionState !== 'function') {
+            throw new TypeError('A scoped ingestion-state store is required');
+        }
+        if (typeof extractMessage !== 'function' || typeof applyExtraction !== 'function') {
+            throw new TypeError('Extraction and apply callbacks are required');
+        }
+        this.platform = platform;
+        this.store = store;
+        this.extractMessage = extractMessage;
+        this.applyExtraction = applyExtraction;
+        this.retractMessage = typeof retractMessage === 'function' ? retractMessage : async () => {};
+        this.getSettings = typeof getSettings === 'function' ? getSettings : () => ({});
+        this.now = now;
+        this.planner = new IngestionPlanner();
+        this.running = new Map();
+    }
+
+    async ingest({ scopeId = null, forceFullScan = false } = {}) {
+        const snapshot = this.platform.getTranscriptSnapshot();
+        const scope = String(scopeId || snapshot?.scope?.id || '').trim();
+        if (!scope || snapshot?.scope?.id !== scope) {
+            const error = new Error('The active chat changed or has no stable scope; ingestion was not started.');
+            error.code = 'INGESTION_SCOPE_MISMATCH';
+            throw error;
+        }
+        if (this.running.has(scope)) return this.running.get(scope);
+        const operation = this._run(scope, snapshot, forceFullScan).finally(() => this.running.delete(scope));
+        this.running.set(scope, operation);
+        return operation;
+    }
+
+    async _run(scopeId, snapshot, forceFullScan) {
+        const settings = this.getSettings();
+        const state = await this.store.loadIngestionState(scopeId) || {
+            version: 1,
+            scopeId,
+            structuralSignature: '',
+            messages: {},
+            updatedAt: this.now(),
+        };
+        const plan = this.planner.plan(snapshot, state, {
+            forceFullScan: forceFullScan || settings.ingestion?.fullScanOnChatLoad === true,
+            processEdits: settings.ingestion?.processEdits !== false,
+        });
+        const nextState = {
+            ...state,
+            version: 1,
+            scopeId,
+            messages: { ...state.messages },
+            structuralSignature: snapshot.structuralSignature || '',
+            updatedAt: this.now(),
+        };
+        const stats = {
+            scopeId,
+            fullScan: plan.fullScan,
+            added: 0,
+            edited: 0,
+            deleted: 0,
+            unchanged: plan.unchanged.length,
+            skippedEdits: plan.skippedEdits.length,
+            deferred: 0,
+            failed: [],
+        };
+
+        for (const item of plan.deleted) {
+            try {
+                await this.retractMessage(item.id, { scopeId, previous: item.previous });
+                delete nextState.messages[item.id];
+                stats.deleted += 1;
+            } catch (error) {
+                stats.failed.push({ id: item.id, stage: 'retract', message: String(error?.message || error) });
+            }
+        }
+
+        const candidates = [...plan.added, ...plan.edited];
+        const maxPending = Math.max(1, Math.trunc(Number(settings.ingestion?.maxPendingMessages) || 1000));
+        const batchSize = Math.max(1, Math.min(maxPending, Math.trunc(Number(settings.ingestion?.batchSize) || 20)));
+        const selected = candidates.slice(0, maxPending);
+        stats.deferred = Math.max(0, candidates.length - selected.length);
+
+        for (let offset = 0; offset < selected.length; offset += batchSize) {
+            const batch = selected.slice(offset, offset + batchSize);
+            for (const item of batch) {
+                const message = item.message;
+                if (message.isUser && settings.ingestion?.includeUserMessages !== true) {
+                    nextState.messages[message.id] = {
+                        revision: message.revision,
+                        identityQuality: message.identityQuality,
+                        status: 'skipped-user-message',
+                        processedAt: this.now(),
+                    };
+                    continue;
+                }
+                try {
+                    const extraction = await this.extractMessage(message, {
+                        scopeId,
+                        revision: message.revision,
+                        previous: item.previous,
+                        reason: item.reason,
+                    });
+                    await this.applyExtraction(extraction, message, {
+                        scopeId,
+                        revision: message.revision,
+                        previous: item.previous,
+                        reason: item.reason,
+                    });
+                    nextState.messages[message.id] = {
+                        revision: message.revision,
+                        identityQuality: message.identityQuality,
+                        status: 'processed',
+                        processedAt: this.now(),
+                    };
+                    if (item.previous) stats.edited += 1;
+                    else stats.added += 1;
+                } catch (error) {
+                    stats.failed.push({
+                        id: message.id,
+                        stage: 'extract-or-apply',
+                        message: String(error?.message || error),
+                    });
+                }
+            }
+            nextState.updatedAt = this.now();
+            await this.store.saveIngestionState(scopeId, nextState);
+        }
+
+        await this.store.saveIngestionState(scopeId, nextState);
+        return stats;
+    }
+}
