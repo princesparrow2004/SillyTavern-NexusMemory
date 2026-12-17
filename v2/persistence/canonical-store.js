@@ -396,8 +396,10 @@ export class CanonicalDocumentStore {
         let largeExtensions = {};
         let recovered = recoveredFromMirror;
         let source = recoveredFromMirror ? 'mirror' : 'hybrid';
+        let canRepairSupportingState = false;
         if (hybridState.summary && hybridState.summary.checksum === bundle.checksum) {
             largeExtensions = hybridState.extensions || {};
+            canRepairSupportingState = true;
         } else {
             recovered = true;
             const snapshot = hybridState.latestSnapshot;
@@ -408,6 +410,7 @@ export class CanonicalDocumentStore {
                     if (snapshotPortable.bundle.checksum === bundle.checksum) {
                         largeExtensions = snapshotPortable.largeExtensions;
                         source = 'snapshot-state';
+                        canRepairSupportingState = true;
                         warnings.push('Recovered large supporting state from IndexedDB snapshot.');
                     } else {
                         largeExtensions = isPlainObject(hybridState.extensions) ? hybridState.extensions : {};
@@ -422,11 +425,12 @@ export class CanonicalDocumentStore {
             } else {
                 largeExtensions = isPlainObject(hybridState.extensions) ? hybridState.extensions : {};
                 source = Object.keys(largeExtensions).length ? 'portable-with-preserved-support' : 'portable-only';
+                canRepairSupportingState = !hybridState.summary && Object.keys(largeExtensions).length === 0;
                 warnings.push(Object.keys(largeExtensions).length
                     ? 'IndexedDB supporting state was missing or mismatched. The last known supporting extensions were retained to prevent data loss.'
                     : 'IndexedDB supporting state missing; using portable canonical records with empty supporting state.');
             }
-            if (repair) {
+            if (repair && canRepairSupportingState) {
                 try {
                     const merged = this._validateDocument({ ...portableDoc, extensions: { ...portableDoc.extensions, ...largeExtensions } }, now);
                     const index = buildRecordIndex(chatId, merged, now);
