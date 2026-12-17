@@ -1,0 +1,259 @@
+import { ErrorCodes, NexusError } from '../core/errors.js';
+import { defineModule } from '../core/module.js';
+import { deepClone, isPlainObject } from '../core/validation.js';
+
+function requireChatId(payload) {
+    const chatId = String(payload?.chatId ?? '').trim();
+    if (!chatId) throw new NexusError('Job payload requires chatId', { code: ErrorCodes.VALIDATION_ERROR });
+    return chatId;
+}
+
+function storyScope(storyId) {
+    return { kind: 'story', id: storyId, label: storyId, metadata: { owner: storyId, shared: false } };
+}
+
+function collectEvidence(records) {
+    const out = [];
+    const seen = new Set();
+    for (const record of records) {
+        for (const evidence of Array.isArray(record?.sourceEvidence) ? record.sourceEvidence : []) {
+            if (!isPlainObject(evidence)) continue;
+            const key = `${evidence.ref || ''}|${evidence.messageId || ''}|${evidence.kind || ''}|${evidence.excerpt || ''}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            out.push(deepClone(evidence));
+        }
+    }
+    return out;
+}
+
+export function createJobHandlersModule() {
+    let unbinders = [];
+    return defineModule({
+        id: 'jobs.handlers',
+        layer: 'ui',
+        version: '2.0.0',
+        description: 'Built-in job handlers integrating persistence, ingestion, WKW, reconciliation, recaps, indexing, maintenance and views',
+        dependencies: ['domain.canonical', 'persistence.canonical', 'jobs.service', 'ingestion.service', 'wkw.service', 'reconciliation.service', 'views.service'],
+        provides: ['jobs.handlers'],
+        requires: ['domain.canonical', 'persistence.canonical', 'jobs.service', 'ingestion.service', 'wkw.service', 'reconciliation.service', 'views.service'],
+        init(ctx) {
+            const canonical = ctx.getService('domain.canonical');
+            const store = ctx.getService('persistence.canonical');
+            const jobs = ctx.getService('jobs.service');
+            const ingestion = ctx.getService('ingestion.service');
+            const wkw = ctx.getService('wkw.service');
+            const reconciliation = ctx.getService('reconciliation.service');
+            const views = ctx.getService('views.service');
+
+            const loadDoc = async (chatId, now) => {
+                const existing = await store.load(chatId, { now });
+                return existing || canonical.createCanonicalDocument({ metadata: { chatId } }, { now });
+            };
+
+            const updateViews = async (doc, { storyId, changedRecordIds, includeGlobal = false, now }) => {
+                if (!storyId) return null;
+                try {
+                    return views.updateViews(doc, { storyId, changedRecordIds, includeGlobal, now });
+                } catch (error) {
+                    ctx.logger.warn('View update after job failed', { error });
+                    return null;
+                }
+            };
+
+            unbinders = [
+                jobs.registerHandler('ingestion.ingestChat', async ({ payload, signal, logger, isStale, updateCheckpoint }) => {
+                    const chatId = requireChatId(payload);
+                    const now = Number.isFinite(payload.now) ? payload.now : ctx.clock();
+                    const doc = await loadDoc(chatId, now);
+                    const platformChat = payload.usePlatformChat && typeof ctx.platform?.getChat === 'function' ? ctx.platform.getChat() : null;
+                    const snapshot = payload.snapshot || (platformChat ? { chatId, messages: platformChat } : null);
+                    if (!snapshot) throw new NexusError('ingestion.ingestChat requires a snapshot or platform chat', { code: ErrorCodes.VALIDATION_ERROR });
+                    const result = await ingestion.ingestChat(doc, snapshot, { ...(payload.options || {}), signal, now });
+                    if (isStale?.()) return { stale: true };
+                    await store.save(chatId, result.doc, { now });
+                    await updateCheckpoint?.({ processedMessageIds: result.report.processedMessageIds, added: result.report.added, edited: result.report.edited });
+                    const storyId = payload.storyId || payload.snapshot?.chatId || chatId;
+                    await updateViews(result.doc, { storyId, changedRecordIds: result.report.recordIds, includeGlobal: Boolean(payload.includeGlobal), now });
+                    logger.debug('Ingestion job completed', { chatId, added: result.report.added, edited: result.report.edited });
+                    return { report: result.report };
+                }),
+                jobs.registerHandler('ingestion.ingestMessage', async ({ payload, signal, logger, isStale, updateCheckpoint }) => {
+                    const chatId = requireChatId(payload);
+                    const now = Number.isFinite(payload.now) ? payload.now : ctx.clock();
+                    const doc = await loadDoc(chatId, now);
+                    const event = isPlainObject(payload.event) ? payload.event : {};
+                    const result = await ingestion.ingestMessageEvent(doc, { ...event, chatId }, { ...(payload.options || {}), signal, now });
+                    if (isStale?.()) return { stale: true };
+                    await store.save(chatId, result.doc, { now });
+                    await updateCheckpoint?.({
+                        processedMessageIds: result.report.processedMessageIds,
+                        deletedMessageIds: result.report.deletedMessageIds,
+                        eventType: result.report.eventType,
+                    });
+                    const storyId = payload.storyId || chatId;
+                    await updateViews(result.doc, { storyId, changedRecordIds: result.report.recordIds, includeGlobal: Boolean(payload.includeGlobal), now });
+                    logger.debug('Incremental ingestion job completed', { chatId, eventType: result.report.eventType, added: result.report.added, edited: result.report.edited, deleted: result.report.deleted });
+                    return { report: result.report };
+                }),
+                jobs.registerHandler('wkw.extract', async ({ payload, signal, logger, isStale, updateCheckpoint }) => {
+                    const chatId = requireChatId(payload);
+                    const now = Number.isFinite(payload.now) ? payload.now : ctx.clock();
+                    const doc = await loadDoc(chatId, now);
+                    const platformChat = payload.usePlatformChat && typeof ctx.platform?.getChat === 'function' ? ctx.platform.getChat() : null;
+                    const messages = Array.isArray(payload.messages) ? payload.messages : (platformChat || undefined);
+                    const snapshot = payload.snapshot || (platformChat ? { chatId, messages: platformChat } : undefined);
+                    const result = await wkw.runExtraction(doc, {
+                        ...(payload.options || {}),
+                        chatId,
+                        messages,
+                        snapshot,
+                        signal,
+                        now,
+                    });
+                    if (isStale?.()) return { stale: true };
+                    await store.save(chatId, result.doc, { now });
+                    await updateCheckpoint?.({ processedMessageIds: result.report.processedMessageIds, cycles: result.report.cycles });
+                    const storyId = payload.storyId || chatId;
+                    await updateViews(result.doc, { storyId, changedRecordIds: result.report.recordIds, includeGlobal: Boolean(payload.includeGlobal), now });
+                    logger.debug('WKW job completed', { chatId, cycles: result.report.cycles, created: result.report.createdRecords });
+                    return { report: result.report };
+                }),
+                jobs.registerHandler('reconciliation.reconcile', async ({ payload, logger, isStale, updateCheckpoint }) => {
+                    const chatId = requireChatId(payload);
+                    const now = Number.isFinite(payload.now) ? payload.now : ctx.clock();
+                    const doc = await loadDoc(chatId, now);
+                    const result = reconciliation.reconcileRecord(doc, { ...(payload.params || {}), now });
+                    if (isStale?.()) return { stale: true };
+                    await store.save(chatId, result.doc, { now });
+                    await updateCheckpoint?.({ decisionId: result.result?.decisionId || null });
+                    const changedRecordIds = (result.result?.affectedRecords || []).map(record => record.recordId).filter(Boolean);
+                    const storyId = payload.storyId || chatId;
+                    await updateViews(result.doc, { storyId, changedRecordIds, includeGlobal: Boolean(payload.includeGlobal), now });
+                    logger.debug('Reconciliation job completed', { chatId, decision: result.result?.decision });
+                    return { result: result.result };
+                }),
+                jobs.registerHandler('recap.generate', async ({ payload, logger, isStale, updateCheckpoint }) => {
+                    const chatId = requireChatId(payload);
+                    const now = Number.isFinite(payload.now) ? payload.now : ctx.clock();
+                    const storyId = String(payload.storyId || chatId);
+                    const doc = await loadDoc(chatId, now);
+                    const recapView = views.getView(doc, 'rolling_recaps', { storyId, includeGlobal: Boolean(payload.includeGlobal) });
+                    const events = recapView.sections?.events || [];
+                    const relationships = recapView.sections?.relationships || [];
+                    const developments = recapView.sections?.characterDevelopments || [];
+                    const lines = [
+                        ...events.map(entry => entry.text || entry.title),
+                        ...relationships.map(entry => entry.title),
+                        ...developments.map(entry => entry.text),
+                    ].filter(Boolean).slice(0, 20);
+                    const summary = String(payload.summary || lines.join(' ') || 'No new recap content.').trim();
+                    const eventIds = Array.isArray(payload.eventIds) ? payload.eventIds : events.map(entry => entry.recordId).filter(Boolean);
+                    const actorIds = Array.isArray(payload.actorIds) ? payload.actorIds : [];
+                    const sequence = Number.isFinite(payload.sequence) ? payload.sequence : (doc.records.filter(record => record.type === 'recap').length + 1);
+                    const recapId = payload.recapId || canonical.stableId('recap', `job:${chatId}:${storyId}:${sequence}:${eventIds.join(',')}`);
+                    const referenced = eventIds.map(id => canonical.getRecordById(doc, id)).filter(Boolean);
+                    const evidence = Array.isArray(payload.evidence) ? payload.evidence.filter(isPlainObject) : collectEvidence(referenced);
+                    const existing = canonical.getRecordById(doc, recapId);
+                    let recap;
+                    if (existing) {
+                        recap = canonical.updateRecord(existing, {
+                            title: payload.title || existing.title || `Recap ${sequence}`,
+                            summary,
+                            eventIds,
+                            actorIds,
+                            sequence,
+                            sourceEvidence: evidence.length ? evidence : existing.sourceEvidence,
+                        }, { now, reason: 'recap generation', changedBy: 'jobs' });
+                        const index = doc.records.findIndex(record => record.id === recapId);
+                        doc.records[index] = recap;
+                    } else {
+                        recap = canonical.createRecord('recap', {
+                            id: recapId,
+                            title: payload.title || `Recap ${sequence}`,
+                            summary,
+                            eventIds,
+                            actorIds,
+                            sequence,
+                            scope: storyScope(storyId),
+                            sourceEvidence: evidence,
+                            confidence: 0.8,
+                            lifecycle: { status: 'active' },
+                            protection: { level: 'none', locked: false },
+                            revision: { number: 1 },
+                            metadata: { createdBy: 'jobs' },
+                            extensions: { epistemic: { kind: 'direct_statement', establishedTruth: true, requiresConfirmation: false, evidenceKinds: ['direct_statement'] } },
+                        }, { now });
+                        doc.records.push(recap);
+                    }
+                    if (isStale?.()) return { stale: true };
+                    await store.save(chatId, doc, { now });
+                    await updateCheckpoint?.({ recapId });
+                    await updateViews(doc, { storyId, changedRecordIds: [recapId], includeGlobal: Boolean(payload.includeGlobal), now });
+                    logger.debug('Recap generation job completed', { chatId, recapId, sequence });
+                    return { recapId, summary, created: !existing };
+                }),
+                jobs.registerHandler('indexing.rebuild', async ({ payload, isStale }) => {
+                    const chatId = requireChatId(payload);
+                    const now = Number.isFinite(payload.now) ? payload.now : ctx.clock();
+                    const doc = await store.load(chatId, { now });
+                    if (!doc) return { ok: false, reason: 'no-document' };
+                    if (typeof store.rebuildIndexes !== 'function') return { ok: false, reason: 'indexing-unavailable' };
+                    if (isStale?.()) return { stale: true };
+                    const index = await store.rebuildIndexes(chatId, doc, { now });
+                    return { ok: true, recordCount: index?.recordCount ?? doc.records.length };
+                }),
+                jobs.registerHandler('maintenance.run', async ({ payload }) => {
+                    const chatId = payload?.chatId ? String(payload.chatId) : null;
+                    const report = { prunedSnapshots: 0, clearedJobs: 0 };
+                    if (chatId && typeof store.pruneSnapshots === 'function') {
+                        report.prunedSnapshots = await store.pruneSnapshots(chatId, { maxSnapshots: payload.maxSnapshots });
+                    }
+                    report.clearedJobs = await jobs.clearCompleted({ olderThanMs: Number.isFinite(payload?.olderThanMs) ? payload.olderThanMs : 0 });
+                    return report;
+                }),
+                jobs.registerHandler('views.update', async ({ payload }) => {
+                    const chatId = requireChatId(payload);
+                    const now = Number.isFinite(payload.now) ? payload.now : ctx.clock();
+                    const doc = await store.load(chatId, { now });
+                    if (!doc) return { ok: false, reason: 'no-document' };
+                    const storyId = payload.storyId || chatId;
+                    return views.updateViews(doc, {
+                        storyId,
+                        changedRecordIds: payload.changedRecordIds || [],
+                        includeGlobal: Boolean(payload.includeGlobal),
+                        now,
+                    });
+                }),
+            ];
+            const service = {
+                handlers: jobs.listHandlers(),
+                scheduleWkwExtraction(payload, options = {}) {
+                    const chatId = requireChatId(payload);
+                    const delayMs = Number.isFinite(options.delayMs)
+                        ? options.delayMs
+                        : (ctx.config?.get('jobs.wkwDebounceMs') ?? 15000);
+                    return jobs.debounceJob('wkw.extract', payload, {
+                        ...options,
+                        delayMs,
+                        dedupeKey: options.dedupeKey || `wkw:${chatId}`,
+                        orderingKey: options.orderingKey || `wkw:${chatId}`,
+                        scopeKey: chatId,
+                    });
+                },
+                handleChatChange(chatId, options = {}) {
+                    return jobs.handleChatChange(chatId, options);
+                },
+                cleanup(options = {}) {
+                    return jobs.cleanup(options);
+                },
+            };
+            ctx.provide('jobs.handlers', service);
+        },
+        dispose() {
+            for (const unbind of unbinders.splice(0)) {
+                try { unbind(); } catch { /* ignore */ }
+            }
+        },
+    });
+}
