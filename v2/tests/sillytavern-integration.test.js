@@ -873,3 +873,20 @@ test('chat metadata adapter refuses cross-chat access and never invents a defaul
         /without an active SillyTavern chat ID/,
     );
 });
+
+test('integration ignores placeholder and stale event chat IDs when no matching active chat exists', async () => {
+    const harness = await createHarness({ chatId: '' });
+    const { integration, jobs, ctx, app } = harness;
+
+    assert.equal(integration._getChatId({ chatId: 'default' }), '');
+    integration._onChatLoaded({ chatId: 'default' });
+    await integration.waitForIdle({ timeoutMs: 1000 });
+    assert.equal(jobs.listJobs().length, 0);
+
+    ctx.chatId = 'active-chat';
+    assert.equal(integration._getChatId({ chatId: 'default' }), '');
+    assert.equal(integration._getChatId({ chatId: 'stale-chat' }), '');
+    assert.equal(integration._getChatId({ chatId: 'active-chat' }), 'active-chat');
+
+    await app.shutdown();
+});
