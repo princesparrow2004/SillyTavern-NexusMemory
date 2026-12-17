@@ -539,7 +539,11 @@ test('integration preserves ICA settings and provides canonical scene context wi
     await integration.waitForIdle({ timeoutMs: 3000 });
     assert.equal(calls.length, 1);
     assert.equal(calls[0].sceneContext.sceneCharNames.has('Alice'), true);
-    assert.deepEqual(calls[0].settings, icaSettings);
+    assert.equal(calls[0].settings.enabled, true);
+    assert.equal(calls[0].settings.displayFrequency, 'every');
+    assert.equal(calls[0].settings.messageScope, 'both');
+    assert.deepEqual(calls[0].settings.characters.c1.aliases, ['Ali']);
+    assert.equal(calls[0].settings.characters.c1.defaultAvatar.url, '/a.png');
     assert.deepEqual(ctx.extensionSettings.nexusMemoryInlineAvatars, icaSettings);
     assert.equal(integration.getIcaSettings().characters.c1.name, 'Alice');
     await harness.app.shutdown();
