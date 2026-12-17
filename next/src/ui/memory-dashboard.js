@@ -20,6 +20,7 @@ export class MemoryDashboard {
         store,
         getScope,
         getSettings = () => ({}),
+        identityResolver = null,
         onStatus = () => {},
     } = {}) {
         if (!document || !container || !store || typeof store.loadDocument !== 'function') {
@@ -30,6 +31,7 @@ export class MemoryDashboard {
         this.store = store;
         this.getScope = getScope;
         this.getSettings = getSettings;
+        this.identityResolver = identityResolver;
         this.onStatus = onStatus;
         this.listeners = [];
         this.renderListeners = [];
@@ -136,6 +138,7 @@ export class MemoryDashboard {
         this.page = Math.min(this.page, pageCount - 1);
         const pageRecords = visible.slice(this.page * pageSize, (this.page + 1) * pageSize);
         this.listElement.replaceChildren();
+        this._renderIdentityHistory();
         if (!pageRecords.length) {
             this.listElement.appendChild(textNode(this.document, 'p', 'No matching memory records.', 'nm-next-dashboard-empty'));
         }
@@ -203,6 +206,14 @@ export class MemoryDashboard {
         this.renderListeners.push(() => pin.removeEventListener('click', onPin));
         this.renderListeners.push(() => archive.removeEventListener('click', onArchive));
         actions.append(inspect, edit, pin, archive);
+        if (record.type === 'entity' && this.identityResolver) {
+            const matches = textNode(this.document, 'button', 'Find identity matches');
+            matches.type = 'button';
+            const onMatches = () => void this._showIdentityMatches(record, card);
+            matches.addEventListener('click', onMatches);
+            this.renderListeners.push(() => matches.removeEventListener('click', onMatches));
+            actions.appendChild(matches);
+        }
         card.append(heading, content, evidence, actions);
         return card;
     }
@@ -236,6 +247,76 @@ export class MemoryDashboard {
         this.renderListeners.push(() => cancel.removeEventListener('click', onCancel));
         editor.append(title, content, save, cancel);
         card.appendChild(editor);
+    }
+
+    async _showIdentityMatches(record, card) {
+        card.querySelector('.nm-next-dashboard-identity-matches')?.remove();
+        const panel = this.document.createElement('div');
+        panel.className = 'nm-next-dashboard-identity-matches';
+        const matches = this.identityResolver.suggest(this.currentDocument, record.id, {
+            threshold: this.getSettings().reconciliation?.duplicateThreshold ?? 0.35,
+        });
+        panel.appendChild(textNode(this.document, 'strong', 'Possible matches (review before merging)'));
+        if (!matches.length) panel.appendChild(textNode(this.document, 'p', 'No likely matches found.'));
+        for (const match of matches) {
+            const row = this.document.createElement('div');
+            row.className = 'nm-next-dashboard-identity-row';
+            const description = textNode(this.document, 'span', match.title + ' · ' + Math.round(match.score * 100) + '% match');
+            const merge = textNode(this.document, 'button', 'Merge into ' + record.title);
+            merge.type = 'button';
+            const onMerge = () => void this._mergeEntity(record.id, match.entityId);
+            merge.addEventListener('click', onMerge);
+            this.renderListeners.push(() => merge.removeEventListener('click', onMerge));
+            row.append(description, merge);
+            panel.appendChild(row);
+        }
+        card.appendChild(panel);
+    }
+
+    async _mergeEntity(canonicalId, duplicateId) {
+        const scopeId = this.getScope?.();
+        if (!scopeId || scopeId !== this.currentDocument?.scope?.id) throw new Error('Active chat changed; no entity was merged');
+        if (typeof globalThis.confirm !== 'function'
+            || !globalThis.confirm('Merge entity ' + duplicateId + ' into ' + canonicalId + '? This can be undone from the merge history.')) return;
+        const latest = await this.store.loadDocument(scopeId);
+        const result = this.identityResolver.merge(latest, canonicalId, duplicateId, { confirmed: true });
+        await this.store.saveDocument(scopeId, result.document, { revision: result.document.revision, snapshot: true });
+        this.onStatus({ action: 'entity-merged', canonicalId, duplicateId });
+        await this.refresh();
+    }
+
+    async _undoIdentityMerge(historyId) {
+        const scopeId = this.getScope?.();
+        if (!scopeId || scopeId !== this.currentDocument?.scope?.id) throw new Error('Active chat changed; no entity merge was undone');
+        if (typeof globalThis.confirm !== 'function' || !globalThis.confirm('Undo this entity merge?')) return;
+        const latest = await this.store.loadDocument(scopeId);
+        const restored = this.identityResolver.undoMerge(latest, historyId);
+        await this.store.saveDocument(scopeId, restored, { revision: restored.revision, snapshot: true });
+        this.onStatus({ action: 'entity-merge-undone', historyId });
+        await this.refresh();
+    }
+
+    _renderIdentityHistory() {
+        if (!this.identityResolver) return;
+        const history = Array.isArray(this.currentDocument?.metadata?.identityMerges)
+            ? this.currentDocument.metadata.identityMerges : [];
+        if (!history.length) return;
+        const section = this.document.createElement('div');
+        section.className = 'nm-next-dashboard-identity-history';
+        section.appendChild(textNode(this.document, 'strong', 'Recent entity merges'));
+        for (const item of history) {
+            const row = this.document.createElement('div');
+            row.className = 'nm-next-dashboard-identity-row';
+            const label = textNode(this.document, 'span', item.duplicateId + ' → ' + item.canonicalId);
+            const undo = textNode(this.document, 'button', 'Undo');
+            undo.type = 'button';
+            const onUndo = () => void this._undoIdentityMerge(item.id);
+            undo.addEventListener('click', onUndo);
+            this.renderListeners.push(() => undo.removeEventListener('click', onUndo));
+            row.append(label, undo);
+            section.appendChild(row);
+        }
+        this.listElement.before(section);
     }
 
     async _mutate(recordId, change) {
