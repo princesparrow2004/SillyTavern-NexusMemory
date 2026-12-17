@@ -222,6 +222,46 @@ export class IndexedDbMemoryStore {
         return true;
     }
 
+    async saveEngineState(scopeId, engineId, state) {
+        const scope = assertScopeId(scopeId);
+        const engine = String(engineId ?? '').trim();
+        if (!engine || !/^[a-z0-9_-]{1,80}$/i.test(engine)) throw new TypeError('A valid engine ID is required');
+        const payload = clone(state);
+        const envelope = {
+            kind: 'engine-state',
+            scopeId: scope,
+            engineId: engine,
+            savedAt: this.now(),
+            checksum: checksum(payload),
+            payload,
+        };
+        const database = await this.open();
+        const transaction = database.transaction(['metadata'], 'readwrite');
+        const done = transactionDone(transaction);
+        transaction.objectStore('metadata').put(envelope, scope + ':engine:' + engine);
+        await done;
+        return clone(envelope);
+    }
+
+    async loadEngineState(scopeId, engineId) {
+        const scope = assertScopeId(scopeId);
+        const engine = String(engineId ?? '').trim();
+        if (!engine || !/^[a-z0-9_-]{1,80}$/i.test(engine)) throw new TypeError('A valid engine ID is required');
+        const database = await this.open();
+        const transaction = database.transaction(['metadata'], 'readonly');
+        const done = transactionDone(transaction);
+        const envelope = await requestResult(transaction.objectStore('metadata').get(scope + ':engine:' + engine));
+        await done;
+        if (!envelope) return null;
+        if (envelope.kind !== 'engine-state' || envelope.scopeId !== scope || envelope.engineId !== engine
+            || envelope.checksum !== checksum(envelope.payload)) {
+            const error = new Error('Stored engine state failed integrity validation');
+            error.code = 'ENGINE_STATE_INTEGRITY_FAILURE';
+            throw error;
+        }
+        return clone(envelope.payload);
+    }
+
     async saveIngestionState(scopeId, state) {
         const scope = assertScopeId(scopeId);
         const payload = clone(state);
