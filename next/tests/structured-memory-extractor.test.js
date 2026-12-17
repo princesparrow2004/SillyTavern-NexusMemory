@@ -182,3 +182,22 @@ test('provider generation stops waiting after the configured timeout', async () 
         error => error.code === 'EXTRACTION_TIMEOUT',
     );
 });
+
+
+test('rejects scene and knowledge boundaries that name characters outside or on both sides of the roster', async () => {
+    const sceneRecord = { ...validFact('m1'), scene: { activeCharacterIds: ['not-in-roster'] } };
+    const contradictoryKnowledge = {
+        ...validFact('m1'),
+        knowledge: { visibility: 'character-specific', knownBy: ['ari'], notKnownBy: ['ari'], evidenceIds: ['m1'] },
+    };
+    const extractor = new StructuredMemoryExtractor({
+        providers: registryFor(JSON.stringify({ records: [sceneRecord, contradictoryKnowledge] })),
+        getSettings: () => settings(),
+    });
+    const result = await extractor.extract([{ id: 'm1', text: 'Ari enters the archive.' }], {
+        scopeId: 'story-a',
+        characterRoster: [{ id: 'ari', name: 'Ari' }],
+    });
+    assert.equal(result.records.length, 0);
+    assert.equal(result.warnings.length, 2);
+});
