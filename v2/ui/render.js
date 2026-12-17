@@ -233,7 +233,7 @@ function renderEntryCard(entry, { viewName = '' } = {}) {
     const title = entryTitle(entry);
     const text = entryText(entry);
     const badges = [];
-    if (entry.type) badges.push(badge(entry.type));
+    if (entry.type) badges.push(badge(entry.type, entry.type));
     if (entry.certainty) badges.push(badge(entry.certainty, entry.certainty === 'confirmed' ? 'ok' : entry.certainty === 'disputed' ? 'danger' : 'warn'));
     if (entry.awareness) badges.push(badge(entry.awareness, entry.awareness === 'character_knowledge' ? 'warn' : 'muted'));
     if (entry.lifecycle && entry.lifecycle !== 'active') badges.push(badge(entry.lifecycle, 'warn'));
@@ -272,7 +272,7 @@ function renderEntryCard(entry, { viewName = '' } = {}) {
         if (flags.length) extra.push(`Character state: ${flags.join(', ')}`);
     }
     return `
-        <div class="nmv2-card nmv2-card-clickable" data-action="select-record" data-record-id="${escapeHtml(recordId)}" role="button" tabindex="0">
+        <div class="nmv2-card nmv2-card-clickable${entry.type ? ` nmv2-type-${escapeHtml(entry.type)}` : ''}" data-action="select-record" data-record-id="${escapeHtml(recordId)}" role="button" tabindex="0">
             <div class="nmv2-row-between">
                 <div class="nmv2-card-title">${escapeHtml(title || recordId || 'Untitled')}</div>
                 <div class="nmv2-row">${badges.join('')}</div>
@@ -322,7 +322,7 @@ export function renderStatus(status = {}) {
     if (status.viewStatus) pills.push(badge(`Views: ${status.viewStatus}`, status.viewStatus === 'ready' ? 'ok' : 'warn'));
     if (status.jobs) pills.push(badge(`Jobs: ${status.jobs.queued || 0}q/${status.jobs.runningNow || 0}r/${status.jobs.failed || 0}f`, status.jobs.failed ? 'warn' : 'muted'));
     if (status.migrationStatus) pills.push(badge(`Migration: ${status.migrationStatus}`, status.migrationStatus === 'completed' ? 'ok' : 'warn'));
-    if (status.hasV1) pills.push(badge('v1 data present', 'muted'));
+    if (status.hasV1) pills.push(badge('v1 data present', 'info'));
     if (status.busy) pills.push(badge('Working…', 'warn'));
     if (status.lastAction) pills.push(badge(status.lastAction, 'muted'));
     return pills.join('');
@@ -330,7 +330,7 @@ export function renderStatus(status = {}) {
 
 export function renderDashboard(ctx) {
     const { doc, counts, viewCounts, status, migrationState, v1Summary } = ctx;
-    const typeCards = RECORD_TYPES.map(type => `<div class="nmv2-card"><div class="nmv2-hint">${escapeHtml(RECORD_TYPE_LABELS[type] || type)}</div><div class="nmv2-card-title">${counts.byType[type] || 0}</div></div>`).join('');
+    const typeCards = RECORD_TYPES.map(type => `<div class="nmv2-card nmv2-type-${escapeHtml(type)}"><div class="nmv2-hint">${escapeHtml(RECORD_TYPE_LABELS[type] || type)}</div><div class="nmv2-card-title">${counts.byType[type] || 0}</div></div>`).join('');
     const viewCards = Object.entries(VIEW_LABELS).map(([viewName, label]) => `
         <div class="nmv2-card nmv2-card-clickable" data-action="nav" data-nav="${escapeHtml(viewName)}" role="button" tabindex="0">
             <div class="nmv2-card-title">${escapeHtml(label)}</div>
@@ -360,9 +360,9 @@ export function renderDashboard(ctx) {
             <div class="nmv2-grid">
                 <div class="nmv2-card"><div class="nmv2-hint">Total records</div><div class="nmv2-card-title">${counts.total}</div></div>
                 <div class="nmv2-card"><div class="nmv2-hint">Active</div><div class="nmv2-card-title">${counts.active}</div></div>
-                <div class="nmv2-card"><div class="nmv2-hint">Protected / pinned</div><div class="nmv2-card-title">${counts.protected}</div></div>
-                <div class="nmv2-card"><div class="nmv2-hint">Conflicts</div><div class="nmv2-card-title">${counts.conflicts}</div></div>
-                <div class="nmv2-card"><div class="nmv2-hint">v1 data</div><div class="nmv2-card-title">${v1Summary?.hasV1Data ? 'Present' : 'None'}</div></div>
+                <div class="nmv2-card nmv2-stat-protected"><div class="nmv2-hint">Protected / pinned</div><div class="nmv2-card-title">${counts.protected}</div></div>
+                <div class="nmv2-card nmv2-stat-conflict"><div class="nmv2-hint">Conflicts</div><div class="nmv2-card-title">${counts.conflicts}</div></div>
+                <div class="nmv2-card nmv2-stat-v1"><div class="nmv2-hint">v1 data</div><div class="nmv2-card-title">${v1Summary?.hasV1Data ? 'Present' : 'None'}</div></div>
                 <div class="nmv2-card"><div class="nmv2-hint">Migration</div><div class="nmv2-card-title">${escapeHtml(migrationState?.status || 'not started')}</div></div>
             </div>
         </div>
@@ -526,7 +526,7 @@ export function renderRecordsList(records, total, state) {
     const cards = slice.map(record => {
         const selected = state.selectedRecordId === record.id;
         const badges = [
-            badge(RECORD_TYPE_LABELS[record.type] || record.type, 'muted'),
+            badge(RECORD_TYPE_LABELS[record.type] || record.type, record.type),
             badge(record.lifecycle?.status || 'active', record.lifecycle?.status === 'active' ? 'ok' : 'warn'),
         ];
         if (record.protection?.level && record.protection.level !== 'none') badges.push(badge(record.protection.level, 'warn'));
@@ -535,7 +535,7 @@ export function renderRecordsList(records, total, state) {
         if (record.extensions?.reconciliation?.conflicts?.length) badges.push(badge('conflict', 'danger'));
         const evidenceCount = Array.isArray(record.sourceEvidence) ? record.sourceEvidence.length : 0;
         return `
-            <div class="nmv2-card nmv2-card-clickable${selected ? ' nmv2-editor' : ''}" data-action="select-record" data-record-id="${escapeHtml(record.id)}" role="button" tabindex="0">
+            <div class="nmv2-card nmv2-card-clickable nmv2-type-${escapeHtml(record.type)}${selected ? ' nmv2-editor' : ''}" data-action="select-record" data-record-id="${escapeHtml(record.id)}" role="button" tabindex="0">
                 <div class="nmv2-row-between">
                     <div class="nmv2-card-title">${escapeHtml(recordTitle(record) || record.id)}</div>
                     <div class="nmv2-row">${badges.join('')}</div>
@@ -670,10 +670,10 @@ export function renderRecordInspector(record, doc, state) {
         : '';
     const commitments = Array.isArray(record.commitments) ? record.commitments : [];
     return `
-        <div class="nmv2-section">
+        <div class="nmv2-section nmv2-type-${escapeHtml(record.type)}">
             <div class="nmv2-section-title">
                 <span>${escapeHtml(recordTitle(record) || record.id)}</span>
-                <span class="nmv2-row">${badge(RECORD_TYPE_LABELS[record.type] || record.type, 'muted')}${badge(record.lifecycle?.status || 'active', record.lifecycle?.status === 'active' ? 'ok' : 'warn')}${badge(`rev ${record.revision?.number ?? 1}`, 'muted')}</span>
+                <span class="nmv2-row">${badge(RECORD_TYPE_LABELS[record.type] || record.type, record.type)}${badge(record.lifecycle?.status || 'active', record.lifecycle?.status === 'active' ? 'ok' : 'warn')}${badge(`rev ${record.revision?.number ?? 1}`, 'muted')}</span>
             </div>
             <div class="nmv2-hint">${escapeHtml(record.id)} • ${escapeHtml(record.scope?.kind || 'invalid')}${record.scope?.id ? `:${escapeHtml(record.scope.id)}` : ''}</div>
             <div class="nmv2-row">
@@ -710,7 +710,7 @@ export function renderRecordEditor(record, type, doc, state) {
         ? `<label class="nmv2-field"><span>Record type</span><select class="nmv2-select" data-editor-type>${renderEditorTypeOptions(editorType)}</select></label>`
         : `<div class="nmv2-hint">Type: ${escapeHtml(EDITOR_TYPE_LABELS[editorType] || editorType)} • ID: ${escapeHtml(record.id)}</div>`;
     return `
-        <div class="nmv2-section nmv2-editor" id="nmv2-record-editor">
+        <div class="nmv2-section nmv2-editor nmv2-type-${escapeHtml(editorType)}" id="nmv2-record-editor">
             <div class="nmv2-section-title"><span>${escapeHtml(title)}</span><span class="nmv2-row"><button type="button" class="nmv2-btn nmv2-btn-primary" data-action="save-record">Save</button><button type="button" class="nmv2-btn" data-action="cancel-edit">Cancel</button></span></div>
             ${typeControl}
             <div id="nmv2-record-editor-fields">${renderRecordEditorFields(record || {}, editorType, doc)}</div>
@@ -725,7 +725,7 @@ export function renderWkwList(records, state) {
         const wkw = isPlainObject(record.extensions?.wkw) ? record.extensions.wkw : {};
         const fact = wkw.fact || record.claim || record.id;
         return `
-            <div class="nmv2-card">
+            <div class="nmv2-card nmv2-type-knowledge_claim">
                 <div class="nmv2-row-between">
                     <div class="nmv2-card-title">${escapeHtml(fact)}</div>
                     <div class="nmv2-row">${badge(record.truthStatus || 'unknown', record.truthStatus === 'true' ? 'ok' : record.truthStatus === 'false' ? 'danger' : 'warn')}${badge(record.protection?.level || 'none', record.protection?.level === 'secret' ? 'warn' : 'muted')}</div>
@@ -754,7 +754,7 @@ export function renderWkwEditor(record, state) {
     const truthStatus = record?.truthStatus || 'unknown';
     const protection = record?.protection?.level || 'secret';
     return `
-        <div id="wkw-entry-editor" class="nmv2-section nmv2-editor">
+        <div id="wkw-entry-editor" class="nmv2-section nmv2-editor nmv2-type-knowledge_claim">
             <div class="nmv2-section-title"><span>${isNew ? 'New WKW Entry' : 'Edit WKW Entry'}</span><span class="nmv2-row"><button type="button" class="nmv2-btn nmv2-btn-primary" data-action="wkw-save">Save Entry</button><button type="button" class="nmv2-btn" data-action="wkw-cancel">Cancel</button></span></div>
             <input type="hidden" id="wkw-edit-entry-id" value="${escapeHtml(isNew ? '' : record?.id || '')}">
             <label class="nmv2-field"><span>Fact / Secret</span><input type="text" id="wkw-edit-fact" class="nmv2-input" value="${escapeHtml(wkw.fact || record?.claim || '')}" placeholder="Enter the fact or secret"></label>
@@ -848,7 +848,7 @@ export function renderTools(ctx) {
         ? jobs.recent.map(job => `<div class="nmv2-card"><div class="nmv2-row-between"><span class="nmv2-card-title">${escapeHtml(job.type)}</span>${badge(job.status, job.status === 'completed' ? 'ok' : job.status === 'failed' ? 'danger' : 'warn')}</div><div class="nmv2-hint">${escapeHtml(job.id)}${job.lastError ? ` • ${escapeHtml(job.lastError)}` : ''}</div></div>`).join('')
         : '<div class="nmv2-empty">No jobs recorded.</div>';
     return `
-        <div class="nmv2-section">
+        <div class="nmv2-section nmv2-v1">
             <div class="nmv2-section-title"><span>v1 compatibility and migration</span><span class="nmv2-row"><button type="button" class="nmv2-btn nmv2-btn-small" data-action="refresh-v1">Refresh v1</button></span></div>
             ${renderKv([
                 ['v1 data present', v1Summary?.hasV1Data ? 'yes' : 'no'],
