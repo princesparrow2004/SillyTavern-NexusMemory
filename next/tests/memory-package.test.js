@@ -69,3 +69,15 @@ test('rejects package checksum tampering and unsupported runtime fields', () => 
     assert.throws(() => previewMemoryPackage(tampered, fixture()), /checksum/);
     assert.throws(() => previewMemoryPackage({ ...pkg, payload: { ...pkg.payload, records: {}, assets: [] } }, fixture()), /checksum/);
 });
+
+
+test('persists same-ID content collisions for later manual review', () => {
+    const source = fixture('source-story');
+    const destination = fixture('destination-story');
+    destination.records[0].title = 'Different destination canon';
+    const result = importMemoryPackage(createMemoryPackage(source), destination, { mode: 'merge', now: () => 400 });
+    assert.equal(result.conflicts.length, 1);
+    assert.equal(result.document.metadata.conflicts.length, 1);
+    assert.equal(result.document.metadata.conflicts[0].reason, 'import-id-collision');
+    assert.equal(result.document.metadata.conflicts[0].status, 'pending-review');
+});
