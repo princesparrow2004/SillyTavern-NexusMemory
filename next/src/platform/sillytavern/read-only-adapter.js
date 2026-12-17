@@ -145,7 +145,7 @@ export class ReadOnlySillyTavernAdapter {
         const roster = this.getCharacters();
         if (!Array.isArray(roster)) return deepFreeze([]);
         return deepFreeze(roster.map((character, index) => ({
-            id: String(character?.avatar ?? character?.id ?? character?.name ?? index),
+            id: String(character?.id ?? character?.characterId ?? character?.avatar ?? character?.name ?? index),
             name: String(character?.name ?? ''),
             avatar: character?.avatar == null ? '' : String(character.avatar),
         })).filter(character => character.name));
