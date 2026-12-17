@@ -121,8 +121,8 @@ export class SillyTavernIntegration {
 
     _getChatId(payload = null) {
         if (payload && typeof payload === 'object' && payload.chatId) return String(payload.chatId);
-        if (typeof this.platform?.getChatId === 'function') return String(this.platform.getChatId());
-        return 'default';
+        if (typeof this.platform?.getChatId === 'function') return String(this.platform.getChatId() || '');
+        return '';
     }
 
     _getChat() {
@@ -368,6 +368,10 @@ export class SillyTavernIntegration {
 
     _onMessageEvent(type, payload) {
         const chatId = this._getChatId(payload);
+        if (!chatId) {
+            this.logger.warn('Ignoring chat event because SillyTavern has no active chat ID', { type });
+            return;
+        }
         const epoch = this._getEpoch(chatId);
         const chat = this._getChat();
         const resolved = this._getMessageAt(payload, chat);
@@ -440,6 +444,10 @@ export class SillyTavernIntegration {
 
     _onChatLoaded(payload) {
         const chatId = this._getChatId(payload);
+        if (!chatId) {
+            this.logger.warn('Ignoring chat-loaded event because SillyTavern has no active chat ID');
+            return;
+        }
         this._scheduleIcaReprocess(chatId, 100);
         const epoch = this._getEpoch(chatId);
         const chat = this._getChat();
