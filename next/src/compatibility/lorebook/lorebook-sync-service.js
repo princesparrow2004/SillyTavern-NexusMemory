@@ -70,6 +70,7 @@ export class LorebookSyncService {
         const categoryByType = { entity: 'entities', fact: 'facts', event: 'events', relationship: 'relationships', state: 'characterStates', knowledge_claim: 'secrets', rule: 'rules', chapter: 'chapters', recap: 'recaps' };
         const records = document.records.filter(record => record.lifecycle === 'active'
             && allowed.has(categoryByType[record.type]));
+        const bookName = typeof this.adapter.getBookName === 'function' ? String(this.adapter.getBookName() || '') : '';
         const existing = await this.adapter.listEntries();
         const byRecordId = new Map((Array.isArray(existing) ? existing : []).map(entry => [
             String(entry?.extensions?.nexusMemoryNext?.recordId || ''),
@@ -85,10 +86,11 @@ export class LorebookSyncService {
         }).filter(item => item.action !== 'unchanged');
         const token = stableHash({ scope, direction, actions: actions.map(item => [item.action, item.recordId, item.entry.content]) });
         const createdAt = this.now();
-        this.previews.set(token, { scope, direction, actions, createdAt });
+        this.previews.set(token, { scope, direction, bookName, actions, createdAt });
         return {
             scopeId: scope,
             direction,
+            bookName,
             createdAt,
             token,
             actions: actions.map(item => ({ action: item.action, recordId: item.recordId, title: item.entry.comment })),
@@ -109,6 +111,10 @@ export class LorebookSyncService {
         }
         const currentScope = String(this.adapter.getActiveScopeId?.() || stored.scope);
         if (currentScope !== stored.scope) throw new Error('Active story changed after preview; no lorebook entries were written');
+        if (stored.bookName && typeof this.adapter.getBookName === 'function'
+            && String(this.adapter.getBookName() || '') !== stored.bookName) {
+            throw new Error('The selected lorebook changed after preview; no entries were written');
+        }
         const results = [];
         for (const action of stored.actions) {
             if (action.action === 'update' && settings.overwriteExisting === false) {
