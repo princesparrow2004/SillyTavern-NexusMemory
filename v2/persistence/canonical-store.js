@@ -315,6 +315,7 @@ export class CanonicalDocumentStore {
             warnings.push(`Chat metadata canonical read failed: ${error?.message || error}`);
         }
         let portable = this._decodePortable(portableRaw, now);
+        let recoveredFromMirror = false;
         // Chat metadata is the portable authority, but keep a durable IndexedDB mirror
         // so a failed/omitted SillyTavern metadata save cannot make records disappear.
         if ((!portable.ok || !portable.doc) && typeof this.indexedDB?.read === 'function') {
@@ -324,6 +325,7 @@ export class CanonicalDocumentStore {
                 if (mirrored.ok && mirrored.doc) {
                     portableRaw = mirroredRaw;
                     portable = mirrored;
+                    recoveredFromMirror = true;
                     warnings.push('Recovered canonical records from the durable IndexedDB mirror.');
                     if (repair) {
                         try { await this._writeRaw(key, mirroredRaw); }
@@ -392,8 +394,8 @@ export class CanonicalDocumentStore {
         const portableDoc = portable.doc;
         const hybridState = await this.indexedDB.readHybridState(chatId);
         let largeExtensions = {};
-        let recovered = false;
-        let source = 'hybrid';
+        let recovered = recoveredFromMirror;
+        let source = recoveredFromMirror ? 'mirror' : 'hybrid';
         if (hybridState.summary && hybridState.summary.checksum === bundle.checksum) {
             largeExtensions = hybridState.extensions || {};
         } else {
@@ -489,15 +491,6 @@ export class CanonicalDocumentStore {
         let metadataSaved = false;
         let mirrorError = null;
         let metadataError = null;
-        if (typeof this.indexedDB?.write === 'function') {
-            try {
-                await this.indexedDB.write(key, bundle);
-                mirrorSaved = true;
-            } catch (error) {
-                mirrorError = error;
-                this.logger.warn('Canonical IndexedDB mirror write failed', { chatId, error });
-            }
-        }
         try {
             await this._writeRaw(key, bundle);
             metadataSaved = true;
@@ -505,15 +498,6 @@ export class CanonicalDocumentStore {
             metadataError = error;
             this.logger.warn('Canonical chat metadata write failed', { chatId, error });
         }
-        if (!mirrorSaved && !metadataSaved) {
-            throw new NexusError('Canonical document could not be saved to either durable storage location', {
-                code: ErrorCodes.STORAGE_ERROR,
-                cause: metadataError || mirrorError,
-                details: { chatId, metadataError: metadataError?.message || null, mirrorError: mirrorError?.message || null },
-            });
-        }
-        if (!metadataSaved) this.logger.warn('Canonical document is saved in IndexedDB but its portable chat metadata copy failed', { chatId, error: metadataError });
-        if (!mirrorSaved) this.logger.warn('Canonical document is saved in chat metadata but its IndexedDB mirror failed', { chatId, error: mirrorError });
         const index = buildRecordIndex(chatId, normalized, now);
         const summary = this._summary(chatId, bundle, largeExtensions, index, now);
         const count = (this._saveCounts.get(chatId) || 0) + 1;
@@ -523,12 +507,32 @@ export class CanonicalDocumentStore {
         try {
             await this.indexedDB.writeHybridState({ chatId, extensions: largeExtensions, summary, index, snapshot: snapshotRecord });
         } catch (error) {
-            throw new NexusError(`Canonical records saved to chat metadata, but IndexedDB supporting state failed: ${error?.message || error}`, {
+            throw new NexusError(`Canonical records saved to chat metadata: ${metadataSaved}, but IndexedDB supporting state failed: ${error?.message || error}`, {
                 code: ErrorCodes.STORAGE_ERROR,
                 cause: error instanceof Error ? error : null,
-                details: { chatId, portableSaved: true },
+                details: { chatId, portableSaved: metadataSaved },
             });
         }
+        // Mirror the complete portable bundle only after the hybrid state transaction
+        // succeeds, so a failed supporting-state write keeps its original failure signal.
+        if (typeof this.indexedDB?.write === 'function') {
+            try {
+                await this.indexedDB.write(key, bundle);
+                mirrorSaved = true;
+            } catch (error) {
+                mirrorError = error;
+                this.logger.warn('Canonical IndexedDB mirror write failed', { chatId, error });
+            }
+        }
+        if (!metadataSaved && !mirrorSaved) {
+            throw new NexusError('Canonical document could not be saved to either durable storage location', {
+                code: ErrorCodes.STORAGE_ERROR,
+                cause: metadataError || mirrorError,
+                details: { chatId, metadataError: metadataError?.message || null, mirrorError: mirrorError?.message || null },
+            });
+        }
+        if (!metadataSaved) this.logger.warn('Canonical document is saved in IndexedDB but its portable chat metadata copy failed', { chatId, error: metadataError });
+        if (!mirrorSaved) this.logger.warn('Canonical document is saved in chat metadata but its IndexedDB mirror failed', { chatId, error: mirrorError });
         this._cache.set(chatId, { doc: normalized, checksum: bundle.checksum, loadedAt: now });
         if (snapshotRecord) await this.pruneSnapshots(chatId, { maxSnapshots: this.maxSnapshots });
         return normalized;
