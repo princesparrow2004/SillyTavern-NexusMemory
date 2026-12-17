@@ -62,3 +62,14 @@ test('rejects a stale or fabricated preview token', async () => {
     });
     await assert.rejects(service.apply({ token: 'fake', scopeId: 'story-a', createdAt: 1 }, { confirmed: true }), /missing or expired/);
 });
+
+
+test('does not pretend bidirectional sync is supported', async () => {
+    const service = new LorebookSyncService({
+        adapter: { listEntries: async () => [], upsertEntry: async () => assert.fail('must not write') },
+        getSettings: () => ({ lorebook: { enabled: true, syncDirection: 'bidirectional' } }),
+    });
+    const preview = await service.preview(makeDocument());
+    assert.equal(preview.unsupported, true);
+    assert.match(preview.warnings[0], /Only memory-to-lorebook/);
+});
