@@ -120,7 +120,13 @@ export class AvatarRegistry {
             for (const [label, directSource, referencedId, variant] of references) {
                 const directResolved = legacyImageSource(directSource, this.allowRemoteUrls, this.maxImageBytes);
                 const source = directResolved ? directSource : (referencedId ? uploaded[referencedId] : null);
-                if (!source) continue;
+                if (!source) {
+                    if (directSource || referencedId) {
+                        ignored += 1;
+                        warnings.push('Skipped an unsupported, oversized or unsafe legacy image for ' + characterName + '.');
+                    }
+                    continue;
+                }
                 const resolvedSource = directResolved || legacyImageSource(source, this.allowRemoteUrls, this.maxImageBytes);
                 if (!resolvedSource) {
                     ignored += 1;
