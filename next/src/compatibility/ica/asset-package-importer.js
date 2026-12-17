@@ -1,0 +1,264 @@
+const DEFAULT_LIMITS = Object.freeze({
+    maxArchiveBytes: 64 * 1024 * 1024,
+    maxEntryBytes: 12 * 1024 * 1024,
+    maxEntries: 500,
+    maxMetadataBytes: 2 * 1024 * 1024,
+});
+
+function bytesOf(value) {
+    if (value instanceof Uint8Array) return value;
+    if (value instanceof ArrayBuffer) return new Uint8Array(value);
+    if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    throw new TypeError('Expected binary file data');
+}
+
+function readU32BE(bytes, offset) {
+    return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(offset, false);
+}
+
+function readU32LE(bytes, offset) {
+    return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(offset, true);
+}
+
+function readU16LE(bytes, offset) {
+    return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint16(offset, true);
+}
+
+function decodeUtf8(bytes) {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
+
+function decodeBase64(text) {
+    const normalized = String(text || '').replace(/\s+/g, '');
+    if (!normalized || typeof atob !== 'function') throw new TypeError('Base64 decoding is unavailable');
+    const binary = atob(normalized);
+    return Uint8Array.from(binary, character => character.charCodeAt(0));
+}
+
+async function inflateRaw(bytes, maxOutputBytes) {
+    if (typeof DecompressionStream !== 'function') throw new Error('ZIP deflate decompression is not supported by this browser');
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    const reader = stream.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+        while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            total += value.byteLength;
+            if (total > maxOutputBytes) {
+                await reader.cancel();
+                throw new RangeError('ZIP entry exceeds the configured uncompressed size limit');
+            }
+            chunks.push(value);
+        }
+    } finally {
+        reader.releaseLock();
+    }
+    const output = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+        output.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+    return output;
+}
+
+function parseJsonCandidate(value) {
+    if (typeof value !== 'string' || !value.trim()) return null;
+    try {
+        const parsed = JSON.parse(value);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    } catch { return null; }
+}
+
+async function decodePngText(bytes, limits) {
+    const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+    if (bytes.length < 33 || !signature.every((value, index) => bytes[index] === value)) {
+        throw new TypeError('File is not a valid PNG image');
+    }
+    const metadata = {};
+    let offset = 8;
+    let chunks = 0;
+    while (offset + 12 <= bytes.length) {
+        const length = readU32BE(bytes, offset);
+        if (length > limits.maxMetadataBytes && length > limits.maxEntryBytes) throw new RangeError('PNG chunk is too large');
+        const type = decodeUtf8(bytes.subarray(offset + 4, offset + 8));
+        const dataStart = offset + 8;
+        const dataEnd = dataStart + length;
+        if (dataEnd + 4 > bytes.length) throw new TypeError('PNG chunk extends beyond file bounds');
+        const data = bytes.subarray(dataStart, dataEnd);
+        if (type === 'tEXt') {
+            const separator = data.indexOf(0);
+            if (separator > 0) {
+                const key = decodeUtf8(data.subarray(0, separator));
+                const value = decodeUtf8(data.subarray(separator + 1));
+                if (key === 'chara' || key === 'ccv3') metadata[key] = value;
+            }
+        } else if (type === 'iTXt') {
+            const first = data.indexOf(0);
+            if (first > 0) {
+                const key = decodeUtf8(data.subarray(0, first));
+                if (key === 'chara' || key === 'ccv3') {
+                    let cursor = first + 1;
+                    const compressed = data[cursor++] === 1;
+                    cursor += 1;
+                    const languageEnd = data.indexOf(0, cursor);
+                    if (languageEnd < 0) throw new TypeError('Malformed PNG international text chunk');
+                    cursor = languageEnd + 1;
+                    const translatedEnd = data.indexOf(0, cursor);
+                    if (translatedEnd < 0) throw new TypeError('Malformed PNG international text chunk');
+                    cursor = translatedEnd + 1;
+                    const payload = data.subarray(cursor);
+                    const decoded = compressed ? await inflateRaw(payload, limits.maxMetadataBytes) : payload;
+                    metadata[key] = decodeUtf8(decoded);
+                }
+            }
+        }
+        offset = dataEnd + 4;
+        chunks += 1;
+        if (type === 'IEND') break;
+        if (chunks > 100000) throw new RangeError('PNG contains too many chunks');
+    }
+    let card = parseJsonCandidate(metadata.ccv3);
+    if (!card && metadata.chara) {
+        try { card = parseJsonCandidate(decodeUtf8(decodeBase64(metadata.chara))); } catch { /* malformed card metadata */ }
+    }
+    if (!card && metadata.ccv3) card = parseJsonCandidate(metadata.ccv3);
+    if (!card) throw new TypeError('PNG does not contain supported character-card metadata');
+    const data = card.data && typeof card.data === 'object' ? card.data : card;
+    const name = String(data.name || card.name || '').trim();
+    if (!name) throw new TypeError('Character card metadata has no character name');
+    return { name, description: String(data.description || '').slice(0, 20000), metadata: card, image: bytes.slice(), mimeType: 'image/png' };
+}
+
+function findEocd(bytes) {
+    const min = Math.max(0, bytes.length - 22 - 65535);
+    for (let offset = bytes.length - 22; offset >= min; offset -= 1) {
+        if (readU32LE(bytes, offset) === 0x06054b50) return offset;
+    }
+    return -1;
+}
+
+function safeZipPath(path) {
+    const normalized = String(path || '').replace(/\\/g, '/');
+    if (!normalized || normalized.startsWith('/') || /^[a-z]:/i.test(normalized)) return false;
+    return !normalized.split('/').some(part => part === '..' || part === '.');
+}
+
+export class IcaAssetPackageImporter {
+    constructor({ avatarRegistry, limits = {}, logger = null } = {}) {
+        if (!avatarRegistry || typeof avatarRegistry.addImage !== 'function') throw new TypeError('A scoped avatar registry is required');
+        this.avatarRegistry = avatarRegistry;
+        this.limits = { ...DEFAULT_LIMITS, ...limits };
+        this.logger = logger;
+    }
+
+    async inspectPngCard(input) {
+        const bytes = bytesOf(input);
+        if (bytes.byteLength > this.limits.maxArchiveBytes) throw new RangeError('PNG card exceeds the configured file size limit');
+        return decodePngText(bytes, this.limits);
+    }
+
+    async inspectZip(input) {
+        const bytes = bytesOf(input);
+        if (bytes.byteLength > this.limits.maxArchiveBytes) throw new RangeError('ZIP package exceeds the configured archive size limit');
+        const eocd = findEocd(bytes);
+        if (eocd < 0 || eocd + 22 > bytes.length) throw new TypeError('Invalid ZIP archive');
+        const entryCount = readU16LE(bytes, eocd + 10);
+        const centralSize = readU32LE(bytes, eocd + 12);
+        const centralOffset = readU32LE(bytes, eocd + 16);
+        if (entryCount > this.limits.maxEntries || centralOffset + centralSize > eocd) throw new RangeError('ZIP directory exceeds configured limits');
+        const entries = [];
+        let cursor = centralOffset;
+        for (let index = 0; index < entryCount; index += 1) {
+            if (cursor + 46 > bytes.length || readU32LE(bytes, cursor) !== 0x02014b50) throw new TypeError('Invalid ZIP central directory');
+            const flags = readU16LE(bytes, cursor + 8);
+            const method = readU16LE(bytes, cursor + 10);
+            const compressedSize = readU32LE(bytes, cursor + 20);
+            const uncompressedSize = readU32LE(bytes, cursor + 24);
+            const nameLength = readU16LE(bytes, cursor + 28);
+            const extraLength = readU16LE(bytes, cursor + 30);
+            const commentLength = readU16LE(bytes, cursor + 32);
+            const localOffset = readU32LE(bytes, cursor + 42);
+            const nameStart = cursor + 46;
+            const nameEnd = nameStart + nameLength;
+            if (nameEnd + extraLength + commentLength > bytes.length) throw new TypeError('ZIP directory entry is out of bounds');
+            const name = decodeUtf8(bytes.subarray(nameStart, nameEnd));
+            cursor = nameEnd + extraLength + commentLength;
+            if (name.endsWith('/') || !safeZipPath(name)) continue;
+            if (flags & 1) throw new TypeError('Encrypted ZIP entries are not supported');
+            if (uncompressedSize > this.limits.maxEntryBytes || compressedSize > this.limits.maxArchiveBytes) throw new RangeError('ZIP entry exceeds configured limits');
+            if (![0, 8].includes(method)) continue;
+            if (localOffset + 30 > bytes.length || readU32LE(bytes, localOffset) !== 0x04034b50) throw new TypeError('Invalid ZIP local file header');
+            const localNameLength = readU16LE(bytes, localOffset + 26);
+            const localExtraLength = readU16LE(bytes, localOffset + 28);
+            const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+            const dataEnd = dataStart + compressedSize;
+            if (dataEnd > bytes.length) throw new TypeError('ZIP entry data is out of bounds');
+            const compressed = bytes.subarray(dataStart, dataEnd);
+            const data = method === 0 ? compressed.slice() : await inflateRaw(compressed, this.limits.maxEntryBytes);
+            if (data.byteLength !== uncompressedSize) throw new TypeError('ZIP entry size mismatch');
+            if (!/\.(png|jpe?g|webp|gif)$/i.test(name)) continue;
+            entries.push({ name, data, size: data.byteLength });
+        }
+        return entries;
+    }
+
+    async previewZip(input, characters = []) {
+        const entries = await this.inspectZip(input);
+        const roster = Array.isArray(characters) ? characters : [];
+        return entries.map(entry => {
+            const basename = entry.name.split('/').pop().replace(/\.[^.]+$/, '');
+            const matches = roster.filter(character => String(character.name || '').normalize('NFKC').toLocaleLowerCase()
+                === basename.normalize('NFKC').toLocaleLowerCase());
+            return {
+                ...entry,
+                suggestedCharacterId: matches.length === 1 ? String(matches[0].id) : null,
+                suggestedCharacterName: matches.length === 1 ? String(matches[0].name) : '',
+                ambiguous: matches.length > 1,
+                unmatched: matches.length === 0,
+            };
+        });
+    }
+
+    async importZip(scopeId, input, assignments = [], characters = []) {
+        const preview = await this.previewZip(input, characters);
+        const roster = new Map((Array.isArray(characters) ? characters : []).map(character => [String(character.id), character]));
+        const assignmentMap = new Map((Array.isArray(assignments) ? assignments : [])
+            .filter(item => item && item.entryName && item.characterId)
+            .map(item => [String(item.entryName), String(item.characterId)]));
+        const results = [];
+        for (const entry of preview) {
+            const characterId = assignmentMap.get(entry.name) || entry.suggestedCharacterId;
+            const character = characterId ? roster.get(characterId) : null;
+            if (!character) {
+                results.push({ entryName: entry.name, status: 'unassigned' });
+                continue;
+            }
+            try {
+                const assetId = await this.avatarRegistry.addImage(scopeId, character, 'default', entry.data, { filename: entry.name });
+                results.push({ entryName: entry.name, characterId, assetId, status: 'imported' });
+            } catch (error) {
+                results.push({ entryName: entry.name, status: 'rejected', reason: String(error?.message || error) });
+            }
+        }
+        return { results, imported: results.filter(item => item.status === 'imported').length };
+    }
+
+    async importPngCard(scopeId, input, characterId = null, characters = []) {
+        const card = await this.inspectPngCard(input);
+        const roster = Array.isArray(characters) ? characters : [];
+        const matches = characterId
+            ? roster.filter(character => String(character.id) === String(characterId))
+            : roster.filter(character => String(character.name || '').normalize('NFKC').toLocaleLowerCase()
+                === card.name.normalize('NFKC').toLocaleLowerCase());
+        if (matches.length !== 1) {
+            return { status: matches.length ? 'ambiguous' : 'unmatched', cardName: card.name, candidates: matches.map(item => ({ id: item.id, name: item.name })) };
+        }
+        const assetId = await this.avatarRegistry.addImage(scopeId, matches[0], 'default', card.image, { filename: card.name + '.png', label: 'PNG character card' });
+        return { status: 'imported', cardName: card.name, characterId: String(matches[0].id), assetId };
+    }
+}
+
+export const icaPackageImporterInternals = Object.freeze({ safeZipPath, findEocd, decodePngText });
