@@ -258,7 +258,9 @@ export class AvatarRegistry {
         const priority = ['character-avatar', 'imported-assets', 'manual-only'].includes(sourcePriority)
             ? sourcePriority : 'character-avatar';
         if (priority === 'manual-only') return selected ? { ...selected } : null;
-        if (priority === 'character-avatar') return nativeAsset || (selected ? { ...selected } : null) || legacyAsset;
+        if (priority === 'character-avatar' && preferred === 'default' && effectiveVariant === 'default') {
+            return nativeAsset || (selected ? { ...selected } : null) || legacyAsset;
+        }
         return (selected ? { ...selected } : null) || nativeAsset || legacyAsset;
     }
 }
