@@ -76,3 +76,13 @@ test('multiple imported avatars require explicit default and mapped label select
     }).assetId, 'a1');
     assert.equal(renderer._selectAsset([assets[0]], { name: 'Alice Smith' }, { avatarMode: 'default-only' }).assetId, 'a1');
 });
+
+test('per-character enable toggle suppresses only that character', () => {
+    const chat = [{ is_user: false, mes: 'Alice Smith and Bob Jones arrive.' }];
+    const settings = {
+        enabled: true, displayFrequency: 'every', messageScope: 'both', nameMatch: 'full',
+        characters: { alice: { id: 'alice', name: 'Alice Smith', enabled: false } },
+    };
+    const matches = getIcaDisplayMatches(chat, 0, characters, settings);
+    assert.deepEqual(matches.map(item => item.characterId), ['bob']);
+});
