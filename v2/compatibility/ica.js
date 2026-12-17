@@ -1,4 +1,5 @@
 import { deepClone, isPlainObject } from '../core/validation.js';
+import { normalizeIcaSettings } from './ica-settings.js';
 
 function uniqueStrings(values) {
     const seen = new Set();
@@ -36,11 +37,12 @@ function findSceneRecord(doc, chatId, sceneId = null) {
 }
 
 export class IcaCompatibility {
-    constructor({ compatibility = null, identity = null, epistemic = null, assetStore = null, decorator = null, logger = null } = {}) {
+    constructor({ compatibility = null, identity = null, epistemic = null, assetStore = null, config = null, decorator = null, logger = null } = {}) {
         this.compatibility = compatibility;
         this.identity = identity;
         this.epistemic = epistemic;
         this.assetStore = assetStore;
+        this.config = config;
         this.decorator = typeof decorator === 'function' ? decorator : null;
         this.logger = logger;
     }
@@ -66,13 +68,14 @@ export class IcaCompatibility {
     }
 
     getSettings() {
-        const settings = this.compatibility?.readV1InlineAvatars?.();
-        return isPlainObject(settings) ? deepClone(settings) : null;
+        const configured = this.config?.get?.('ica');
+        if (isPlainObject(configured)) return normalizeIcaSettings(configured);
+        const legacy = this.compatibility?.readV1InlineAvatars?.();
+        return isPlainObject(legacy) ? normalizeIcaSettings(legacy) : normalizeIcaSettings();
     }
 
     isEnabled() {
-        const settings = this.getSettings();
-        return settings ? settings.enabled !== false : false;
+        return this.getSettings().enabled === true;
     }
 
     getSceneContext(doc, { chatId = null, activeCharacters = [], recentMessages = [], sceneId = null } = {}) {
