@@ -261,7 +261,7 @@ const RULES = {
     'interchange.maxPackageBytes': { type: 'integer', min: 1024, max: 536870912 },
     'lorebook.enabled': { type: 'boolean' },
     'lorebook.worldName': { type: 'string', maxLength: 200 },
-    'lorebook.syncDirection': { type: 'enum', values: ['memory-to-lorebook', 'lorebook-to-memory', 'bidirectional'] },
+    'lorebook.syncDirection': { type: 'enum', values: ['memory-to-lorebook'] },
     'lorebook.requirePreview': { type: 'boolean' },
     'lorebook.overwriteExisting': { type: 'boolean' },
     'ui.defaultView': { type: 'string', maxLength: 80 },
