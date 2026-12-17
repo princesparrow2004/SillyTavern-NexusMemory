@@ -489,5 +489,6 @@ Dependency baseline for future prompts:
 - ICA images, the character-card PNG/JSON, standalone World Info JSON, and both manifests are stored in the current chat's existing IndexedDB asset store. Asset keys are chat- and package-scoped; re-importing the same package is idempotent, and existing assets are not overwritten.
 - Imported package data does not alter active extension settings, the active SillyTavern character card, or the active World Info/lorebook. Card and World Info payloads are retained as package assets for explicit later use.
 - ICA compatibility exposes chat-scoped getIcaAssets and getIcaAsset accessors. The ICA UI lists imported image metadata for the active chat.
+- UI asset listings and duplicate checks use metadata-only IndexedDB reads so large image payloads are not loaded repeatedly during refresh/navigation.
 - New tests cover valid package parsing, CRC failures, traversal rejection, unsupported versions/compression and chat-scoped ICA asset access.
 - Remaining verification: GitHub Actions regression suite and live SillyTavern browser/Android import and IndexedDB smoke test.
