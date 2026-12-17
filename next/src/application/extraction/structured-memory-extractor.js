@@ -1,3 +1,5 @@
+import { createMemoryRecord } from '../../domain/memory-document.js';
+
 const DEFAULT_SYSTEM_PROMPT = [
     'You extract durable, evidence-grounded memory from a roleplay or narrative conversation.',
     'Return exactly one JSON object with a records array. Do not include markdown fences or commentary.',
@@ -60,6 +62,38 @@ function messagePrompt(messages) {
     }));
 }
 
+function buildInputPayload({ scopeId, selectedIds, characterRoster, categories, typeRegistry, messages }) {
+    return JSON.stringify({
+        scopeId,
+        selectedMessageIds: [...selectedIds],
+        characterRoster: characterRoster.map(character => ({ id: String(character.id), name: String(character.name) })),
+        enabledCategories: categories,
+        allowedRecordTypes: typeRegistry?.list?.() || [],
+        allowedEvidenceKinds: ['direct_statement', 'observed_event', 'inference', 'speculation', 'rumour', 'user_confirmed_canon'],
+        requiredRecordShape: {
+            type: 'registered record type',
+            title: 'short title',
+            content: 'atomic fact or structured value',
+            confidence: 'number from 0 to 1',
+            sourceEvidence: [{ kind: 'evidence kind', messageId: 'one supplied message ID' }],
+            knowledge: { visibility: 'public | character-specific | unknown', knownBy: ['character ID'] },
+        },
+        messages: messagePrompt(messages),
+    });
+}
+
+const TYPE_CATEGORY = Object.freeze({
+    entity: 'entities',
+    fact: 'facts',
+    event: 'events',
+    relationship: 'relationships',
+    knowledge_claim: 'secrets',
+    state: 'characterStates',
+    rule: 'rules',
+    chapter: 'chapters',
+    recap: 'recaps',
+});
+
 export class StructuredMemoryExtractor {
     constructor({
         providers,
@@ -102,72 +136,63 @@ export class StructuredMemoryExtractor {
         const maxMessages = Math.max(1, Math.min(500, Math.trunc(Number(extractionSettings.maxInputMessages) || 50)));
         const maxInputTokens = Math.max(256, Math.trunc(Number(extractionSettings.maxInputTokens) || 12000));
         const input = (Array.isArray(messages) ? messages : []).slice(-maxMessages);
-        const allowedIds = new Set(input.map(message => String(message.id)));
-        const selectedIds = new Set(selectedMessageIds.map(String));
+        const requestedSelectedIds = new Set(selectedMessageIds.map(String));
+        const inputIds = new Set(input.map(message => String(message.id)));
+        const missingSelected = [...requestedSelectedIds].filter(id => !inputIds.has(id));
+        if (missingSelected.length) {
+            const error = new Error('Selected extraction messages are outside the supplied bounded context');
+            error.code = 'EXTRACTION_SELECTED_MESSAGE_MISSING';
+            throw error;
+        }
         const allowedCharacterIds = new Set(characterRoster.map(character => String(character.id)));
         const categories = Object.entries(extractionSettings.categories || {})
             .filter(([, enabled]) => enabled === true).map(([name]) => name);
+        if (!categories.length) return { records: [], warnings: [], skipped: 'no-categories-enabled' };
+
         let bounded = input;
-        let promptMessages = messagePrompt(bounded);
-        let prompt = JSON.stringify({
+        let prompt = buildInputPayload({
             scopeId: scope,
-            selectedMessageIds: [...selectedIds],
-            characterRoster: characterRoster.map(character => ({ id: String(character.id), name: String(character.name) })),
-            enabledCategories: categories,
-            allowedRecordTypes: this.typeRegistry?.list?.() || [],
-            allowedEvidenceKinds: ['direct_statement', 'observed_event', 'inference', 'speculation', 'rumour', 'user_confirmed_canon'],
-            requiredRecordShape: {
-                type: 'registered record type',
-                title: 'short title',
-                content: 'atomic fact or structured value',
-                confidence: 'number from 0 to 1',
-                sourceEvidence: [{ kind: 'evidence kind', messageId: 'one supplied message ID' }],
-                knowledge: { visibility: 'public | character-specific | unknown', knownBy: ['character ID'] },
-            },
-            messages: promptMessages,
+            selectedIds: requestedSelectedIds,
+            characterRoster,
+            categories,
+            typeRegistry: this.typeRegistry,
+            messages: bounded,
         });
         let tokens = await this._countTokens(prompt);
-        while (tokens > maxInputTokens && bounded.length > 1) {
-            bounded = bounded.slice(1);
-            promptMessages = messagePrompt(bounded);
-            prompt = JSON.stringify({
+        while (tokens > maxInputTokens) {
+            const removableIndex = bounded.findIndex(message => !requestedSelectedIds.has(String(message.id)));
+            if (removableIndex < 0) {
+                const error = new Error('Selected extraction messages exceed the configured token budget');
+                error.code = 'EXTRACTION_INPUT_BUDGET_EXCEEDED';
+                throw error;
+            }
+            bounded = bounded.filter((_, index) => index !== removableIndex);
+            prompt = buildInputPayload({
                 scopeId: scope,
-                selectedMessageIds: [...selectedIds],
-                characterRoster: characterRoster.map(character => ({ id: String(character.id), name: String(character.name) })),
-                enabledCategories: categories,
-                allowedRecordTypes: this.typeRegistry?.list?.() || [],
-                allowedEvidenceKinds: ['direct_statement', 'observed_event', 'inference', 'speculation', 'rumour', 'user_confirmed_canon'],
-                requiredRecordShape: {
-                    type: 'registered record type',
-                    title: 'short title',
-                    content: 'atomic fact or structured value',
-                    confidence: 'number from 0 to 1',
-                    sourceEvidence: [{ kind: 'evidence kind', messageId: 'one supplied message ID' }],
-                    knowledge: { visibility: 'public | character-specific | unknown', knownBy: ['character ID'] },
-                },
-                messages: promptMessages,
+                selectedIds: requestedSelectedIds,
+                characterRoster,
+                categories,
+                typeRegistry: this.typeRegistry,
+                messages: bounded,
             });
             tokens = await this._countTokens(prompt);
         }
-        if (tokens > maxInputTokens) {
-            const error = new Error('Even the smallest extraction input exceeds the configured token budget');
-            error.code = 'EXTRACTION_INPUT_BUDGET_EXCEEDED';
-            throw error;
-        }
-
+        const allowedIds = new Set(bounded.map(message => String(message.id)));
         const userPrompt = [
             'Extract memory records from this JSON input:',
             prompt,
             'Return JSON only: {"records":[...]}',
-        ].join('\n\n');
-        const systemPrompt = [DEFAULT_SYSTEM_PROMPT, customPrompt || extractionSettings.promptTemplate || ''].filter(Boolean).join('\n\n');
+        ].join('\\n\\n');
+        const custom = customPrompt || settings.prompts?.extraction || extractionSettings.promptTemplate || '';
+        const systemPrompt = [DEFAULT_SYSTEM_PROMPT, custom].filter(Boolean).join('\\n\\n');
         const response = await provider.generateRaw({
             prompt: userPrompt,
             systemPrompt,
             responseLength: Math.max(128, Math.trunc(Number(extractionSettings.maxOutputTokens) || 2400)),
-            temperature: Math.max(0, Math.min(2, Number(extractionSettings.temperature) || 0)),
+            temperature: Math.max(0, Math.min(2, Number.isFinite(Number(extractionSettings.temperature))
+                ? Number(extractionSettings.temperature) : 0.2)),
         });
-        const parsed = parseJsonResponse(response);
+        const parsed = parseJsonResponse(response?.text ?? response?.content ?? response);
         if (!parsed || !Array.isArray(parsed.records)) {
             const error = new Error('Extraction response is missing the records array');
             error.code = 'EXTRACTION_INVALID_SHAPE';
@@ -182,10 +207,17 @@ export class StructuredMemoryExtractor {
                 if (!raw || typeof raw !== 'object' || !Array.isArray(raw.sourceEvidence) || raw.sourceEvidence.length === 0) {
                     throw new Error('Record must include source evidence');
                 }
+                const category = TYPE_CATEGORY[String(raw.type || '').toLowerCase()];
+                if (category && extractionSettings.categories?.[category] === false) {
+                    throw new Error('Record category is disabled in settings');
+                }
                 for (const evidence of raw.sourceEvidence) {
                     if (!allowedIds.has(String(evidence.messageId))) throw new Error('Evidence references a message outside the bounded input');
                 }
                 const knowledge = raw.knowledge || { visibility: 'unknown', knownBy: [] };
+                if (!['public', 'character-specific', 'unknown'].includes(knowledge.visibility)) {
+                    throw new Error('Knowledge visibility is invalid');
+                }
                 if (knowledge.visibility === 'character-specific') {
                     if (!Array.isArray(knowledge.knownBy) || !knowledge.knownBy.length) throw new Error('Character-specific knowledge must identify who knows it');
                     if (knowledge.knownBy.some(id => !allowedCharacterIds.has(String(id)))) {
@@ -199,7 +231,6 @@ export class StructuredMemoryExtractor {
                         knownBy: Array.isArray(knowledge.knownBy) ? knowledge.knownBy.map(String) : [],
                     },
                 };
-                const { createMemoryRecord } = await import('../../domain/memory-document.js');
                 records.push(createMemoryRecord(normalized, { kind: 'chat', id: scope }, {
                     registry: this.typeRegistry,
                     now: this.now,
