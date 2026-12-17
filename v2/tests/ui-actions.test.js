@@ -361,6 +361,8 @@ test('UI async actions cover refresh, extraction jobs, snapshots, validation, pr
         await controller._handleModalAction('prompt-preview-close');
         await controller._handleAction('sync-lorebook', findAction(controller, 'sync-lorebook'));
         assert.equal(controller.state.modal.title, 'Lorebook synchronization');
+        assert.match(controller.state.modal.body, /nmv2-kpi-grid/);
+        assert.match(controller.state.modal.body, /View raw JSON details/);
         await controller._handleModalAction('close');
         await controller._handleAction('refresh-views', findAction(controller, 'refresh-views'));
         assert.equal(controller._lastAction, 'Views refreshed');
@@ -376,6 +378,8 @@ test('UI async actions cover refresh, extraction jobs, snapshots, validation, pr
         assert.equal(clicked, 1);
         await controller._handleAction('migration-preview', findAction(controller, 'migration-preview'));
         assert.equal(controller.state.modal.title, 'v1 migration preview');
+        assert.match(controller.state.modal.body, /nmv2-kpi-grid/);
+        assert.match(controller.state.modal.body, /View raw JSON details/);
         await controller._handleModalAction('migration-preview-close');
         await controller._handleNav('settings');
         await controller._handleAction('settings-save', findAction(controller, 'settings-save'));
@@ -474,6 +478,9 @@ test('UI migration actions preview, apply, rollback and recover work with v1 dat
         assert.match(controller._lastAction, /Migration recovery/);
         await controller._handleAction('migration-preview', findAction(controller, 'migration-preview'));
         await controller._handleModalAction('migration-apply');
+        assert.equal(controller.state.modal.title, 'Migration result');
+        assert.match(controller.state.modal.body, /nmv2-kpi-grid/);
+        assert.match(controller.state.modal.body, /View raw JSON details/);
         assert.equal(controller._doc.records.some(record => record.id === 'wik_1'), true);
     } finally {
         await app.shutdown();
@@ -532,7 +539,7 @@ test('mobile CSS includes touch, safe-area, scroll containment and reduced-motio
     const template = renderV2Template();
     assert.match(template, /@media \(max-width: 720px\)/);
     assert.match(template, /touch-action: manipulation/);
-    assert.match(template, /touch-action: pan-x/);
+    assert.ok(template.includes('grid-template-columns: repeat(5, minmax(0, 1fr))'));
     assert.match(template, /overscroll-behavior: contain/);
     assert.match(template, /-webkit-overflow-scrolling: touch/);
     assert.match(template, /env\(safe-area-inset/);

@@ -336,6 +336,8 @@ export function renderStatus(status = {}) {
     if (status.hasV1) pills.push(badge('v1 data present', 'info'));
     if (status.busy) pills.push(badge('Working…', 'warn'));
     if (status.lastAction) pills.push(badge(status.lastAction, 'muted'));
+    if (status.connectionProfileName) pills.push(badge(`AI: ${status.connectionProfileName}`, 'info'));
+    pills.push('<button type="button" class="nmv2-btn nmv2-btn-small" data-action="nav" data-nav="settings">AI Settings</button>');
     return pills.join('');
 }
 
@@ -799,7 +801,7 @@ export function renderSettings(config, ai = {}) {
     ].join('');
     const aiStatus = ai.status || {};
     const aiSection = `
-        <details class="nmv2-section nmv2-settings-group">
+        <details class="nmv2-section nmv2-settings-group" open>
             <summary><span>AI & Connection Profile</span><small>${aiStatus.profile?.name ? escapeHtml(aiStatus.profile.name) : 'Profile not selected'}</small></summary>
             <div class="nmv2-hint">Nexus Memory uses SillyTavern's Connection Manager. Create and configure your provider/API credentials in SillyTavern first, then select its profile here. API keys remain managed by SillyTavern and are not copied into Nexus Memory.</div>
             <div class="nmv2-grid">
