@@ -1002,6 +1002,7 @@ export function renderIca(ctx) {
                     <label class="nmv2-field"><span>Display frequency</span><select class="nmv2-input" data-setting="${escapeHtml(path)}.displayFrequency"><option value="">Use global default</option>${['every','first','once-per-message','every-nth'].map(value => '<option value="' + value + '"' + (character.displayFrequency === value ? ' selected' : '') + '>' + value + '</option>').join('')}</select></label>
                     <label class="nmv2-field"><span>Accepted aliases (comma separated)</span><input class="nmv2-input" data-setting="${escapeHtml(path)}.aliases" value="${escapeHtml((character.aliases || []).join(', '))}"></label>
                     <label class="nmv2-field"><span>Excluded names (comma separated)</span><input class="nmv2-input" data-setting="${escapeHtml(path)}.excludedNames" value="${escapeHtml((character.excludedNames || []).join(', '))}"></label>
+                    <label class="nmv2-field"><span>Mapped image label to display</span><input class="nmv2-input" data-setting="${escapeHtml(path)}.variantMode" value="${escapeHtml(character.variantMode || 'default')}"></label>
                     <label class="nmv2-field"><span>Avatar size override (px)</span><input type="number" min="8" max="512" class="nmv2-input" data-setting="${escapeHtml(path)}.avatarSize" data-setting-type="number" value="${escapeHtml(character.avatarSize ?? '')}"></label>
                     <label class="nmv2-field"><span>Default avatar</span><select class="nmv2-input" data-setting="${escapeHtml(path)}.defaultAssetId">${assetOptions}</select></label>
                 </div>
@@ -1018,8 +1019,9 @@ export function renderIca(ctx) {
                 ${renderSettingField(config, { path: 'ica.displayFrequency', label: 'Default frequency', type: 'select', options: ['every', 'first', 'once-per-message', 'every-nth'] })}
                 ${renderSettingField(config, { path: 'ica.everyNth', label: 'Every Nth mention', type: 'number', min: 2, max: 100 })}
                 ${renderSettingField(config, { path: 'ica.messageScope', label: 'Apply to messages', type: 'select', options: ['both', 'assistant', 'user'] })}
-                ${renderSettingField(config, { path: 'ica.avatarMode', label: 'Default avatars only (disable mapped alternatives)', type: 'select', options: ['default-only', 'mapped'] })}
+                ${renderSettingField(config, { path: 'ica.defaultAvatarsOnly', label: 'Default avatars only', type: 'boolean' })}
                 ${renderSettingField(config, { path: 'ica.avatarSize', label: 'Default avatar size (px)', type: 'number', min: 8, max: 256 })}
+                ${renderSettingField(config, { path: 'ica.variantMode', label: 'Default mapped image label', type: 'text' })}
                 ${renderSettingField(config, { path: 'ica.avatarWidth', label: 'Avatar width (px)', type: 'number', min: 8, max: 512 })}
                 ${renderSettingField(config, { path: 'ica.avatarHeight', label: 'Avatar height (px)', type: 'number', min: 8, max: 512 })}
                 ${renderSettingField(config, { path: 'ica.avatarShape', label: 'Avatar shape', type: 'select', options: ['circle', 'rounded', 'square'] })}

@@ -6,6 +6,7 @@ export const ICA_DEFAULTS = Object.freeze({
     everyNth: 2,
     messageScope: 'both',
     avatarMode: 'default-only',
+    defaultAvatarsOnly: true,
     variantMode: 'default',
     avatarSize: 22,
     avatarWidth: 22,
@@ -26,6 +27,7 @@ export const ICA_CONFIG_SCHEMA = Object.freeze({
         everyNth: { type: 'integer', min: 2, max: 100 },
         messageScope: { type: 'string', enum: ['both', 'assistant', 'user'] },
         avatarMode: { type: 'string', enum: ['default-only', 'mapped'] },
+        defaultAvatarsOnly: { type: 'boolean' },
         variantMode: { type: 'string', maxLength: 40 },
         avatarSize: { type: 'integer', min: 8, max: 256 },
         avatarWidth: { type: 'integer', min: 8, max: 512 },
@@ -67,7 +69,7 @@ function stringList(value, maxItems = 100) {
 function normalizeCharacter(raw) {
     if (!isPlainObject(raw)) return null;
     const character = {};
-    for (const key of ['id', 'name', 'displayFrequency', 'messageScope', 'recognitionMode', 'avatarMode', 'defaultAssetId']) {
+    for (const key of ['id', 'name', 'displayFrequency', 'messageScope', 'recognitionMode', 'avatarMode', 'defaultAvatarsOnly', 'defaultAssetId', 'variantMode']) {
         if (typeof raw[key] === 'string') character[key] = boundedString(raw[key]);
     }
     for (const key of ['avatarSize', 'avatarWidth', 'avatarHeight']) {
@@ -97,7 +99,8 @@ export function normalizeIcaSettings(input = {}) {
         displayFrequency: FREQUENCIES.has(source.displayFrequency) ? source.displayFrequency : ICA_DEFAULTS.displayFrequency,
         everyNth: Number.isFinite(Number(source.everyNth)) ? Math.max(2, Math.min(100, Math.trunc(Number(source.everyNth)))) : ICA_DEFAULTS.everyNth,
         messageScope: MESSAGE_SCOPES.has(source.messageScope) ? source.messageScope : ICA_DEFAULTS.messageScope,
-        avatarMode: AVATAR_MODES.has(source.avatarMode) ? source.avatarMode : (source.variantMode === 'default' ? 'default-only' : ICA_DEFAULTS.avatarMode),
+        avatarMode: source.defaultAvatarsOnly === false ? 'mapped' : (AVATAR_MODES.has(source.avatarMode) ? source.avatarMode : ICA_DEFAULTS.avatarMode),
+        defaultAvatarsOnly: typeof source.defaultAvatarsOnly === 'boolean' ? source.defaultAvatarsOnly : (source.avatarMode ? source.avatarMode === 'default-only' : true),
         variantMode: boundedString(source.variantMode || ICA_DEFAULTS.variantMode, 40),
         avatarSize: Number.isFinite(Number(source.avatarSize)) ? Math.max(8, Math.min(256, Math.round(Number(source.avatarSize)))) : ICA_DEFAULTS.avatarSize,
         avatarWidth: Number.isFinite(Number(source.avatarWidth)) ? Math.max(8, Math.min(512, Math.round(Number(source.avatarWidth)))) : ICA_DEFAULTS.avatarWidth,
@@ -128,7 +131,8 @@ export function resolveIcaCharacterSettings(settings, character) {
         ...local,
         aliases: Array.isArray(local.aliases) ? local.aliases : [],
         excludedNames: Array.isArray(local.excludedNames) ? local.excludedNames : [],
-        avatarMode: local.avatarMode || global.avatarMode,
+        avatarMode: typeof local.defaultAvatarsOnly === 'boolean' ? (local.defaultAvatarsOnly ? 'default-only' : 'mapped') : (local.avatarMode || global.avatarMode),
+        variantMode: local.variantMode || global.variantMode,
         displayFrequency: local.displayFrequency || global.displayFrequency,
         messageScope: local.messageScope || global.messageScope,
         avatarSize: local.avatarSize || global.avatarSize,
