@@ -410,13 +410,21 @@ export class CanonicalDocumentStore {
                         source = 'snapshot-state';
                         warnings.push('Recovered large supporting state from IndexedDB snapshot.');
                     } else {
-                        source = 'portable-only';
-                        warnings.push('IndexedDB state did not match portable canonical bundle; using portable records with empty supporting state.');
+                        largeExtensions = isPlainObject(hybridState.extensions) ? hybridState.extensions : {};
+                        source = 'portable-with-preserved-support';
+                        warnings.push('IndexedDB state did not match the portable bundle. The last known supporting extensions were retained to prevent data loss; their consistency should be reviewed.');
                     }
+                } else {
+                    largeExtensions = isPlainObject(hybridState.extensions) ? hybridState.extensions : {};
+                    source = 'portable-with-preserved-support';
+                    warnings.push('The latest IndexedDB snapshot was invalid. The last known supporting extensions were retained to prevent data loss.');
                 }
             } else {
-                source = 'portable-only';
-                warnings.push('IndexedDB supporting state missing; using portable canonical records with empty supporting state.');
+                largeExtensions = isPlainObject(hybridState.extensions) ? hybridState.extensions : {};
+                source = Object.keys(largeExtensions).length ? 'portable-with-preserved-support' : 'portable-only';
+                warnings.push(Object.keys(largeExtensions).length
+                    ? 'IndexedDB supporting state was missing or mismatched. The last known supporting extensions were retained to prevent data loss.'
+                    : 'IndexedDB supporting state missing; using portable canonical records with empty supporting state.');
             }
             if (repair) {
                 try {
