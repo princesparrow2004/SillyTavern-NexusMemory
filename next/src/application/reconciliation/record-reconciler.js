@@ -142,11 +142,12 @@ export class RecordReconciler {
             }
 
             if (candidate.type === 'entity' && config.autoMergeEntities === true) {
-                const threshold = Math.max(0, Math.min(1, Number(config.duplicateThreshold) || 0.92));
+                const rawThreshold = Number(config.duplicateThreshold);
+                const threshold = Math.max(0, Math.min(1, Number.isFinite(rawThreshold) ? rawThreshold : 0.92));
                 const entity = result.records.find(record => record.type === 'entity'
                     && sameKnowledgeBoundary(record, candidate)
                     && this._entitySimilarity(record, candidate) >= threshold);
-                if (entity) {
+                if (entity && canUpdateField(entity, 'metadata.aliases', config)) {
                     const mergedEvidence = mergeEvidence(entity.sourceEvidence, candidate.sourceEvidence);
                     const aliases = [...new Set([
                         ...(Array.isArray(entity.metadata?.aliases) ? entity.metadata.aliases : []),
