@@ -283,7 +283,7 @@ export function renderNav(state) {
 export function renderStatus(status = {}) {
     const pills = [];
     pills.push(`<span class="nmv2-pill ${status.healthy ? 'nmv2-pill-ok' : 'nmv2-pill-danger'}">${status.healthy ? 'Healthy' : 'Unhealthy'}</span>`);
-    if (status.chatId) pills.push(badge(`Chat: ${status.chatId}`, 'muted'));
+    if (status.chatName) pills.push(badge(`Chat: ${status.chatName}`, 'muted'));
     if (Number.isFinite(status.recordCount)) pills.push(badge(`Records: ${status.recordCount}`, 'muted'));
     if (status.viewStatus) pills.push(badge(`Views: ${status.viewStatus}`, status.viewStatus === 'ready' ? 'ok' : 'warn'));
     if (status.jobs) pills.push(badge(`Jobs: ${status.jobs.queued || 0}q/${status.jobs.runningNow || 0}r/${status.jobs.failed || 0}f`, status.jobs.failed ? 'warn' : 'muted'));
