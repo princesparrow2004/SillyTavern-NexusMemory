@@ -233,45 +233,13 @@ function renderEntryCard(entry, { viewName = '' } = {}) {
     const recordId = entry.recordId || entry.id || '';
     const title = entryTitle(entry);
     const text = entryText(entry);
+    // Keep cards focused on the memory itself. Full canonical metadata remains
+    // available in the record inspector; tags and secondary classifications
+    // should not overwhelm the browsing list.
     const badges = [];
     if (entry.type) badges.push(badge(entry.type, entry.type));
-    if (entry.certainty) badges.push(badge(entry.certainty, entry.certainty === 'confirmed' ? 'ok' : entry.certainty === 'disputed' ? 'danger' : 'warn'));
-    if (entry.awareness) badges.push(badge(entry.awareness, entry.awareness === 'character_knowledge' ? 'warn' : 'muted'));
-    if (entry.lifecycle && entry.lifecycle !== 'active') badges.push(badge(entry.lifecycle, 'warn'));
-    if (entry.historical) badges.push(badge('historical', 'muted'));
-    if (entry.revision) badges.push(badge(`rev ${entry.revision}`, 'muted'));
-    if (entry.characterKnowledge) badges.push(badge('character knowledge', 'warn'));
     if (entry.conflict) badges.push(badge('conflict', 'danger'));
-    if (entry.status) badges.push(badge(entry.status, entry.status === 'publicly_revealed' ? 'ok' : 'warn'));
-    if (entry.current === true) badges.push(badge('current', 'ok'));
-    if (entry.current === false) badges.push(badge('historical', 'muted'));
-    if (entry.temporary) badges.push(badge('temporary', 'warn'));
-    const evidenceCount = Array.isArray(entry.sourceEvidence) ? entry.sourceEvidence.length : 0;
-    const temporal = entry.temporal && typeof entry.temporal === 'object'
-        ? [entry.temporal.eventTime?.value, entry.temporal.observationTime?.value].filter(Boolean).join(' / ')
-        : '';
-    const extra = [];
-    if (entry.knownBy?.length) extra.push(`Known by: ${entry.knownBy.join(', ')}`);
-    if (entry.unknownTo?.length) extra.push(`Unknown to: ${entry.unknownTo.join(', ')}`);
-    if (entry.suspectedBy?.length) extra.push(`Suspected by: ${entry.suspectedBy.join(', ')}`);
-    if (entry.hidingFrom?.length) extra.push(`Hiding from: ${entry.hidingFrom.join(', ')}`);
-    if (entry.falseBeliefs?.length) extra.push(`False beliefs: ${entry.falseBeliefs.map(item => (typeof item === 'string' ? item : `${item.character}: ${item.belief}`)).join('; ')}`);
-    if (entry.subjectName) extra.push(`Subject: ${entry.subjectName}`);
-    if (entry.fromName || entry.toName) extra.push(`${entry.fromName || entry.fromId || ''} → ${entry.toName || entry.toId || ''}`);
-    if (entry.relationshipType) extra.push(`Relationship: ${entry.relationshipType}`);
-    if (entry.stateType) extra.push(`State: ${entry.stateType}`);
-    if (entry.tags?.length) extra.push(`Tags: ${entry.tags.join(', ')}`);
-    if (entry.coverage?.missingReferences?.length) extra.push(`Missing refs: ${entry.coverage.missingReferences.join(', ')}`);
-    if (entry.protection?.level) extra.push(`Protection: ${entry.protection.level}${entry.protection.locked ? ' (locked)' : ''}`);
-    if (entry.precedence?.length) extra.push(`Precedence: ${entry.precedence.join(', ')}`);
-    if (entry.conflicts?.length) extra.push(`Conflicts: ${entry.conflicts.length}`);
-    if (entry.proposedChanges?.length) extra.push(`Proposed changes: ${entry.proposedChanges.length}`);
-    if (entry.disclosureHistory?.length) extra.push(`Disclosures: ${entry.disclosureHistory.length}`);
-    if (entry.characterKnowledge && typeof entry.characterKnowledge === 'object') {
-        const ck = entry.characterKnowledge;
-        const flags = ['knows', 'believes', 'suspects', 'conceals', 'partial'].filter(key => ck[key]);
-        if (flags.length) extra.push(`Character state: ${flags.join(', ')}`);
-    }
+    if (entry.protection?.locked || entry.protection?.pinned) badges.push(badge('protected', 'warn'));
     return `
         <div class="nmv2-card nmv2-card-clickable${entry.type ? ` nmv2-type-${escapeHtml(entry.type)}` : ''}" data-action="select-record" data-record-id="${escapeHtml(recordId)}" role="button" tabindex="0">
             <div class="nmv2-row-between">
@@ -279,11 +247,8 @@ function renderEntryCard(entry, { viewName = '' } = {}) {
                 <div class="nmv2-row">${badges.join('')}</div>
             </div>
             ${text ? `<div class="nmv2-card-text">${escapeHtml(truncate(text, 420))}</div>` : ''}
-            ${extra.length ? `<div class="nmv2-hint">${escapeHtml(extra.join(' • '))}</div>` : ''}
-            ${evidenceCount ? `<div class="nmv2-hint">Evidence: ${evidenceCount}${temporal ? ` • Temporal: ${escapeHtml(temporal)}` : ''}</div>` : (temporal ? `<div class="nmv2-hint">Temporal: ${escapeHtml(temporal)}</div>` : '')}
         </div>`;
 }
-
 function renderSectionedEntries(sections, state, { emptyText = 'No entries.' } = {}) {
     const limit = Math.max(1, Number.isInteger(state.viewLimit) ? state.viewLimit : 100);
     let remaining = limit;
