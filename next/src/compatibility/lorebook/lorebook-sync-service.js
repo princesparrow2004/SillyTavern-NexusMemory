@@ -83,11 +83,12 @@ export class LorebookSyncService {
             return { action: unchanged ? 'unchanged' : current ? 'update' : 'create', recordId: record.id, entry: next };
         }).filter(item => item.action !== 'unchanged');
         const token = stableHash({ scope, direction, actions: actions.map(item => [item.action, item.recordId, item.entry.content]) });
-        this.previews.set(token, { scope, direction, actions, createdAt: this.now() });
+        const createdAt = this.now();
+        this.previews.set(token, { scope, direction, actions, createdAt });
         return {
             scopeId: scope,
             direction,
-            createdAt: this.now(),
+            createdAt,
             token,
             actions: actions.map(item => ({ action: item.action, recordId: item.recordId, title: item.entry.comment })),
             unchanged: records.length - actions.length,
