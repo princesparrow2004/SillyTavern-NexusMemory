@@ -29,6 +29,7 @@ function isSkippedTextNode(node) {
 
 function chooseAvatarVariant(character, messageText, globalSettings) {
     const avatarMode = character.avatarMode || globalSettings.avatarMode || 'default-only';
+    if (character.defaultAvatarsOnly === true) return 'default';
     if (avatarMode !== 'mapped' && character.defaultAvatarsOnly !== false) return 'default';
     const strategy = character.variantStrategy || globalSettings.variantStrategy || 'default';
     const mappings = Array.isArray(character.imageMappings) ? character.imageMappings : [];
