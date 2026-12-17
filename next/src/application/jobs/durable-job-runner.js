@@ -142,8 +142,8 @@ export class DurableJobRunner {
     }
 
     async cancel(scopeId, jobId) {
-        this.active.get(String(jobId))?.controller.abort();
         const result = await this.store.cancelJob(scopeId, jobId);
+        this.active.get(String(jobId))?.controller.abort();
         if (result) this.onStatus({ state: 'cancelled', job: result });
         return result;
     }
