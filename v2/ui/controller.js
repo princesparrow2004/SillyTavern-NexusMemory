@@ -1347,7 +1347,7 @@ export class UiController {
             return;
         }
         if (action === 'wkw-edit') {
-            await this._handleWkwEdit(recordId);
+            await this._handleWkwEdit(recordId, element);
             return;
         }
         if (action === 'wkw-cancel') {
@@ -1701,15 +1701,25 @@ export class UiController {
         this._scrollTo('#wkw-edit-fact');
     }
 
-    async _handleWkwEdit(recordId) {
+    async _handleWkwEdit(recordId, triggerElement = null) {
         await this._loadDoc();
         const record = this._getRecord(recordId);
         if (!record) throw new NexusError(`Record "${recordId}" was not found`, { code: ErrorCodes.VALIDATION_ERROR });
         this.state.nav = 'wkw';
         this.state.wkwEditingId = recordId;
+        const anchor = triggerElement?.closest?.('.nmv2-card')
+            || [...(this.root.querySelectorAll?.('.nmv2-card') || [])]
+                .find(item => [...(item.querySelectorAll?.('[data-record-id]') || [])].some(button => String(button.dataset?.recordId || '') === String(recordId)));
         this._renderChrome();
-        this._renderMain();
-        this._scrollTo('#wkw-edit-fact');
+        this._renderWkwEditorRegion();
+        const region = this.root.querySelector('[data-region="wkw-editor"]');
+        if (anchor?.parentNode && region) {
+            anchor.parentNode.insertBefore(region, anchor.nextSibling);
+            anchor.classList.add('nmv2-editor');
+        } else {
+            this._renderMain();
+        }
+        // Keep the user's scroll position and place the editor directly after its entry.
     }
 
     async _handleWkwSave() {
