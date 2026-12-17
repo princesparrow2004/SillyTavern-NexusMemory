@@ -13,6 +13,7 @@ import { InlineAvatarRenderer } from './compatibility/ica/inline-renderer.js';
 import { IcaAssetPackageImporter } from './compatibility/ica/asset-package-importer.js';
 import { LorebookSyncService } from './compatibility/lorebook/lorebook-sync-service.js';
 import { SettingsPanel } from './ui/settings-panel.js';
+import { IcaImportPanel } from './ui/ica-import-panel.js';
 import { migrateLegacyIcaSettings } from './migration/legacy-ica-migration.js';
 import { createMemoryDocument, validateMemoryDocument } from './domain/memory-document.js';
 
@@ -273,6 +274,15 @@ export async function createNexusMemoryNext({
         },
     });
     panel.mount();
+    const icaImportPanel = new IcaImportPanel({
+        document,
+        container: panel.root,
+        importer: icaImporter,
+        getScope: () => platform.getActiveScope()?.id || null,
+        getCharacters: roster,
+        onStatus: result => log.info('ICA photo import completed', result),
+    });
+    icaImportPanel.mount();
 
     await migrateLegacyIcaSettings({
         context: context(),
@@ -300,6 +310,7 @@ export async function createNexusMemoryNext({
         renderer,
         lorebook,
         panel,
+        icaImportPanel,
         async destroy() {
             if (stopped) return;
             stopped = true;
@@ -311,6 +322,7 @@ export async function createNexusMemoryNext({
             if (mutationFrame !== null) cancelAnimationFrame(mutationFrame);
             renderer.cleanup();
             contextInjector.clear();
+            icaImportPanel.unmount();
             panel.unmount();
             await store.close();
         },
