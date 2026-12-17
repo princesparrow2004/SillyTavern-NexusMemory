@@ -1,7 +1,8 @@
 export class IcaImportPanel {
     constructor({ document = globalThis.document, container, importer, getScope, getCharacters, onStatus = () => {} } = {}) {
         if (!document || !container) throw new TypeError('ICA import panel requires a document and container');
-        if (!importer || typeof importer.inspectZip !== 'function' || typeof importer.inspectPngCard !== 'function') {
+        if (!importer || typeof importer.inspectZip !== 'function' || typeof importer.inspectPngCard !== 'function'
+            || typeof importer.importStandaloneImage !== 'function') {
             throw new TypeError('ICA import panel requires an asset package importer');
         }
         this.document = document;
@@ -25,7 +26,7 @@ export class IcaImportPanel {
         description.textContent = 'Import PNG character cards or ZIP image packs. Review character matches before saving images locally to this chat.';
         const input = this.document.createElement('input');
         input.type = 'file';
-        input.accept = '.png,.zip,image/png,application/zip';
+        input.accept = '.png,.jpg,.jpeg,.webp,.gif,.zip,image/png,image/jpeg,image/webp,image/gif,application/zip';
         input.multiple = false;
         input.setAttribute('aria-label', 'Choose a PNG character card or ZIP image pack');
         const preview = this.document.createElement('div');
@@ -71,13 +72,30 @@ export class IcaImportPanel {
             this._status('Reviewed ' + entries.length + ' supported image file(s). Choose a character for each image.');
             return;
         }
-        const card = await this.importer.inspectPngCard(bytes);
-        const matches = characters.filter(character => String(character.name || '').normalize('NFKC').toLocaleLowerCase()
-            === card.name.normalize('NFKC').toLocaleLowerCase());
-        this.pending = { kind: 'png', bytes, card, matches, scopeId: scope };
-        this._renderPngPreview(card, matches, characters);
-        this.importButton.disabled = characters.length === 0;
-        this._status('PNG card detected: ' + card.name + '. Confirm its character assignment.');
+        let card = null;
+        if (/\.png$/i.test(file.name) || file.type === 'image/png') {
+            try { card = await this.importer.inspectPngCard(bytes); }
+            catch (error) {
+                if (String(error?.message || '').includes('PNG')) this._status('No readable character-card metadata; treating this as a normal image.');
+                else throw error;
+            }
+        }
+        if (card) {
+            const matches = characters.filter(character => String(character.name || '').normalize('NFKC').toLocaleLowerCase()
+                === card.name.normalize('NFKC').toLocaleLowerCase());
+            this.pending = { kind: 'png', bytes, card, matches, scopeId: scope, filename: file.name };
+            this._renderPngPreview(card, matches, characters);
+            this.importButton.disabled = characters.length === 0;
+            this._status('PNG card detected: ' + card.name + '. Confirm its character assignment.');
+        } else {
+            const stem = String(file.name || '').replace(/\.[^.]+$/, '');
+            const matches = characters.filter(character => String(character.name || '').normalize('NFKC').toLocaleLowerCase()
+                === stem.normalize('NFKC').toLocaleLowerCase());
+            this.pending = { kind: 'image', bytes, matches, scopeId: scope, filename: file.name };
+            this._renderImagePreview(file.name, matches, characters);
+            this.importButton.disabled = characters.length === 0;
+            this._status('Image ready. Choose a character and portrait slot.');
+        }
     }
 
     _renderZipPreview(entries, characters) {
@@ -95,6 +113,33 @@ export class IcaImportPanel {
             this.previewElement.appendChild(row);
             this.pending.rows.push({ entryName: entry.name, select });
         }
+    }
+
+    _renderImagePreview(filename, matches, characters) {
+        const heading = this.document.createElement('strong');
+        heading.textContent = 'Image: ' + filename;
+        const row = this.document.createElement('label');
+        row.className = 'nm-next-ica-import-row';
+        const caption = this.document.createElement('span');
+        caption.textContent = 'Assign image to';
+        const select = this._characterSelect(characters, matches.length === 1 ? String(matches[0].id) : '');
+        row.append(caption, select);
+        const variant = this._variantSelect();
+        this.previewElement.append(heading, row, variant);
+        this.pending.select = select;
+        this.pending.variant = variant;
+    }
+
+    _variantSelect() {
+        const select = this.document.createElement('select');
+        select.setAttribute('aria-label', 'Portrait slot');
+        for (const [value, label] of [['default', 'Default portrait'], ['alternate', 'Alternate portrait']]) {
+            const option = this.document.createElement('option');
+            option.value = value;
+            option.textContent = label;
+            select.appendChild(option);
+        }
+        return select;
     }
 
     _renderPngPreview(card, matches, characters) {
@@ -134,6 +179,15 @@ export class IcaImportPanel {
         if (!scope || scope !== pending.scopeId) throw new Error('Active chat changed; no images were imported');
         const characters = this.getCharacters?.() || [];
         let result;
+        if (pending.kind === 'image') {
+            const result = await this.importer.importStandaloneImage(scope, pending.bytes, pending.select.value,
+                characters, pending.variant.value, pending.filename);
+            this._status('Imported ' + pending.filename + ' as ' + pending.variant.value + ' portrait.');
+            this.onStatus(result);
+            this.importButton.disabled = true;
+            this.pending = null;
+            return result;
+        }
         if (pending.kind === 'png') {
             const characterId = pending.select.value;
             if (!characterId) throw new Error('Select a character for the PNG card');
