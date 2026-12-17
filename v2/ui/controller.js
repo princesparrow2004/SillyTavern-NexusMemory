@@ -2021,11 +2021,6 @@ export class UiController {
             orderingKey: `manual-extract:${chatId}`,
             scopeKey: chatId,
         });
-        const categoryLabels = {
-            dynamic_wiki: 'Dynamic Wiki',
-            character_states: 'Character States',
-            wkw: 'WKW',
-        };
         this._lastAction = 'Manual extraction queued';
         await this._refreshAuxData();
         this._renderChrome();
