@@ -63,7 +63,7 @@ Bootstrap module order:
 | 16 — Legacy Migration and Recovery (Phase 3) | Complete | Loss-conscious v1 migration mapping all v1 tiers and WKW items to canonical records with preserved IDs/evidence/metadata/protection/knowledge boundaries, preserved checkpoints/settings/lorebook/inline avatars, unmappable legacy preservation, preview, validation, progress, backup, rollback, interrupted-save recovery and repeatable idempotent migration |
 | 17 — Complete UI Redesign (Phase 3) | Complete | Unified v2 interface around six memory views and canonical data model: dashboard/navigation, search/filters/record inspector, editors for all nine canonical record types, settings/extraction controls, status/error reporting, provenance/uncertainty/protection/temporal/character-knowledge display, WKW editor, v1 compatibility/migration tools, NIF/JSON import/export, snapshots, jobs, lorebook and ICA compatibility panels |
 | 18 — UI Behavior and Mobile Optimization (Phase 3) | Complete | Event delegation, incremental region rendering, rAF-coalesced updates, pagination/load-more batching, listener/timer/event cleanup, duplicate-action guards, reduced-motion-aware scrolling, reliable dialogs/tabs/search/filters/editors/import/export/settings, Android touch/mobile CSS, WKW editor scroll to `#wkw-edit-fact`, inspector editor scroll to `#nm-ed-title` |
-| 19 — Comprehensive Subsystem and Regression Testing (Phase 3) | Complete | Added end-to-end story lifecycle acceptance, large-world multi-character acceptance, mocked-extractor WKW incremental/bounded-context acceptance, release-gate checks, and full UI action/mobile coverage; fixed confirmed ingestion status-extraction defect; full suite 194 passed, 0 failed |
+| 19 — Comprehensive Subsystem and Regression Testing (Phase 3) | Complete | Added end-to-end story lifecycle acceptance, large-world multi-character acceptance, mocked-extractor WKW incremental/bounded-context acceptance, release-gate checks, and full UI action/mobile coverage; fixed confirmed ingestion status-extraction defect; full suite 210 passed, 0 failed |
 | 20 — Final Integration, Release and Acceptance Gate (Phase 3) | Complete | Verified standalone SillyTavern extension, no external platform adapters or Scenario Importer/Exporter dependencies, canonical six-view dataset, configurable incremental WKW, knowledge isolation, evidence/chronology/uncertainty preservation, storage/migration/recovery, v1 preservation, UI/mobile behavior and bounded large-world performance; documented installation/update and final test report; v2 is active through the root entry point; v1 compatibility and migration recovery remain available |
 
 ## 3. Modules, Ownership, Interfaces and Dependencies
@@ -437,7 +437,7 @@ Dependency baseline for future prompts:
 5. If a regression is found, revert the `v2/` files to the previous backup; v1 remains active and untouched.
 
 ### Rollback
-- Because v1 files and `manifest.json` are preserved until approval, rollback is restoring the previous `manifest.json`/`v2/` backup. Canonical v2 data remains in chat metadata/IndexedDB and can be exported as NIF before rollback.
+- Because v2 is active through the root manifest and entry point, rollback is restoring the previous root `manifest.json`/`index.js` and `v2/` backup; v1 source files and legacy data remain preserved. Canonical v2 data remains in chat metadata/IndexedDB and can be exported as NIF before rollback.
 
 ## 11. Final Acceptance Gate and Test Report
 
