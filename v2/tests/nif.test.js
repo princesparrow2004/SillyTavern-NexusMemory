@@ -359,6 +359,18 @@ test('NIF import remaps story-scoped records to the destination chat without cha
         extensions: {},
     }, { now: NOW });
     source.records.push(globalRule);
+    source.records.push(createRecord('fact', {
+        id: 'fact_unshared_global',
+        statement: 'A non-shared global record must be assigned to the imported story.',
+        scope: { kind: 'global', id: null, label: 'Global', metadata: { owner: 'global', shared: false } },
+        sourceEvidence: [evidence('global-unshared', 'A non-shared global record')],
+        confidence: 0.8,
+        lifecycle: { status: 'active' },
+        protection: { level: 'none', locked: false },
+        revision: { number: 1 },
+        metadata: {},
+        extensions: {},
+    }, { now: NOW }));
     const input = exportNif({ document: source }, { now: NOW });
     const imported = importNif(input, { targetStoryId: 'chat-destination' });
     for (const record of imported.document.records.filter(item => item.scope?.kind === 'story')) {
@@ -366,6 +378,10 @@ test('NIF import remaps story-scoped records to the destination chat without cha
         assert.equal(record.scope.metadata.owner, 'chat-destination');
     }
     assert.equal(imported.document.records.find(record => record.id === 'rule_global').scope.kind, 'global');
+    const repairedScope = imported.document.records.find(record => record.id === 'fact_unshared_global').scope;
+    assert.equal(repairedScope.kind, 'story');
+    assert.equal(repairedScope.id, 'chat-destination');
+    assert.equal(repairedScope.metadata.shared, false);
     assert.equal(imported.document.metadata.chatId, 'chat-destination');
     const reimported = importNif(input, { existingDocument: source, targetStoryId: 'chat-destination', conflictPolicy: 'preserve' });
     assert.equal(reimported.document.records.filter(record => record.scope?.kind === 'story').every(record => record.scope.id === 'chat-destination'), true);
