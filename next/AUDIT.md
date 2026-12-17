@@ -33,6 +33,12 @@ Evidence in current V2:
 
 **Likely failure modes to verify in tests:** (a) V1 ICA enabled/settings are shadowed by default V2 config; (b) V1 image bytes remain in the legacy settings object and are not resolvable by the V2 asset-store renderer. Clean-room implementation will use a unified avatar registry with migration adapters, explicit source priority, per-character asset resolution and fallback rendering. Do not copy either renderer.
 
+## Transcript persistence coupling — verified design risk
+- V1 imports `saveChatConditional`; its `saveChatMemory()` path persists memory stored in `chat_metadata`, and additional UI/reconciliation actions call it. The V1 source also contains a settings-save path that may call `saveChatConditional`.
+- V2 imports and injects `saveChatConditional` into its SillyTavern platform adapter. `createSillyTavernChatAdapter.saveChatMetadata()` calls that API. V2's canonical persistence design stores a portable memory bundle in chat metadata (documented in the root implementation spec).
+- This does not prove either version caused the reported transcript loss. It does prove that memory persistence is coupled to a whole-chat save pathway.
+- **Next design response:** story memory, jobs, snapshots and ICA assets will be stored in IndexedDB, keyed by the read-only active chat ID. Next will not write `chat_metadata` or call `saveChatConditional` / chat-save APIs. Global extension preferences may use extension-settings persistence only.
+
 ## Initial behaviour inventory to verify
 | Area | Audit questions | Status |
 |---|---|---|
