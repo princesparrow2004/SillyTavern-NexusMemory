@@ -757,7 +757,7 @@ test('manual WKW extraction opens a range-selection dialog with arbitrary numeri
     const { app, controller } = harness;
     try {
         await controller._handleRunWkw();
-        assert.equal(controller.state.modal.title, 'Manual WKW extraction');
+        assert.equal(controller.state.modal.title, 'Manual Memory Extraction');
         assert.match(controller.state.modal.body, /data-modal-field="manual-range"/);
         assert.match(controller.state.modal.body, /data-modal-field="manual-count"/);
         assert.match(controller.state.modal.body, /1250/);
