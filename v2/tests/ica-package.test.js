@@ -183,6 +183,6 @@ test('ICA asset metadata listing avoids reading binary payloads', async () => {
     assert.equal(metadata[0].assetId, 'alice');
     assert.equal(Object.hasOwn(metadata[0], 'data'), false);
     const stored = await adapter.getAsset('chat-a:ica:pkg:alice');
-    assert.deepEqual([...stored.data], [1, 2, 3, 4]);
+    assert.deepEqual(Object.values(stored.data), [1, 2, 3, 4]);
     await adapter.close();
 });
