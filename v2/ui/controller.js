@@ -218,11 +218,15 @@ export class UiController {
 
     _currentChatId() {
         try {
-            if (typeof this.platform?.getChatId === 'function') return String(this.platform.getChatId() || 'default');
+            const platformChatId = typeof this.platform?.getChatId === 'function'
+                ? String(this.platform.getChatId() || '').trim()
+                : '';
+            if (platformChatId && platformChatId.toLowerCase() !== 'default') return platformChatId;
         } catch {
             /* ignore */
         }
-        return String(this.state.chatId || 'default');
+        const stateChatId = String(this.state.chatId || '').trim();
+        return stateChatId && stateChatId.toLowerCase() !== 'default' ? stateChatId : '';
     }
 
     _storyId() {
@@ -521,6 +525,15 @@ export class UiController {
         }
         if (!force && this._doc) return this._doc;
         let doc = null;
+        // SillyTavern can mount extensions before a chat is active. Never turn
+        // that state into a synthetic "default" storage key.
+        if (!chatId) {
+            doc = canonical?.createCanonicalDocument
+                ? canonical.createCanonicalDocument({ metadata: { chatId: '' } }, { now: this.clock() })
+                : { schemaVersion: 1, records: [], metadata: { chatId: '' }, extensions: {} };
+            this._doc = doc;
+            return doc;
+        }
         if (store && typeof store.load === 'function') {
             try {
                 doc = await store.load(chatId);
@@ -539,7 +552,9 @@ export class UiController {
                 : { schemaVersion: 1, records: [], metadata: { chatId }, extensions: {} };
         }
         this._doc = doc;
-        try { store?.setActiveChat?.(chatId); } catch { /* ignore */ }
+        if (chatId) {
+            try { store?.setActiveChat?.(chatId); } catch { /* ignore */ }
+        }
         return doc;
     }
 
@@ -553,7 +568,9 @@ export class UiController {
                 details: { errors: validation.errors },
             });
         }
-        const saved = await store.save(this._currentChatId(), doc, { now: this.clock(), reason });
+        const chatId = this._currentChatId();
+        if (!chatId) throw new NexusError('Open a SillyTavern chat before saving memory.', { code: ErrorCodes.STORAGE_ERROR });
+        const saved = await store.save(chatId, doc, { now: this.clock(), reason });
         this._doc = saved || doc;
         this._invalidateCaches();
         return this._doc;
@@ -658,6 +675,22 @@ export class UiController {
         }
         const jobs = this._jobsSummary();
         const migration = this._migrationState(doc);
+        const activeExtractionJob = jobs.recent.find(job =>
+            job?.type === 'memory.manualExtract'
+            && ['queued', 'running', 'retrying'].includes(job.status)
+            && (job.payload?.chatId === this._currentChatId() || job.scopeKey === this._currentChatId())
+        ) || null;
+        const extractionCheckpoint = isPlainObject(activeExtractionJob?.checkpoint) ? activeExtractionJob.checkpoint : {};
+        const extractionRange = activeExtractionJob?.payload?.messageRange || {};
+        const extractionTotal = Number.isFinite(extractionCheckpoint.total) && extractionCheckpoint.total > 0
+            ? extractionCheckpoint.total
+            : (Number.isInteger(extractionRange.start) && Number.isInteger(extractionRange.end) && extractionRange.end >= extractionRange.start
+                ? extractionRange.end - extractionRange.start + 1 : 0);
+        const manualExtraction = activeExtractionJob ? {
+            processed: Number.isFinite(extractionCheckpoint.processed) ? extractionCheckpoint.processed : 0,
+            total: extractionTotal,
+            stage: extractionCheckpoint.stage || activeExtractionJob.status,
+        } : null;
         let chatName = '';
         try {
             const context = this.platform?.getContext?.() || {};
@@ -671,6 +704,7 @@ export class UiController {
             recordCount: Array.isArray(doc?.records) ? doc.records.length : 0,
             viewStatus,
             jobs,
+            manualExtraction,
             migrationStatus: migration?.status || null,
             hasV1: Boolean(this._v1Summary?.hasV1Data),
             busy: this._busy.size > 0,
@@ -978,7 +1012,7 @@ export class UiController {
         const jobs = this._service('jobs.service');
         const compatibility = this._service('compatibility.v1');
         const integration = this._service('integration.sillytavern');
-        if (store && typeof store.listSnapshots === 'function') {
+        if (chatId && store && typeof store.listSnapshots === 'function') {
             try { this._snapshots = await store.listSnapshots(chatId); } catch { this._snapshots = []; }
         } else {
             this._snapshots = [];
@@ -1017,7 +1051,7 @@ export class UiController {
         } else {
             this._v1Summary = null;
         }
-        if (store?.indexedDB && (typeof store.indexedDB.listAssetMetadata === 'function' || typeof store.indexedDB.listAssets === 'function')) {
+        if (chatId && store?.indexedDB && (typeof store.indexedDB.listAssetMetadata === 'function' || typeof store.indexedDB.listAssets === 'function')) {
             try {
                 const assets = await (typeof store.indexedDB.listAssetMetadata === 'function' ? store.indexedDB.listAssetMetadata(chatId) : store.indexedDB.listAssets(chatId));
                 this._icaAssets = assets.filter(asset => asset?.kind === 'ica-image').map(asset => ({
