@@ -44,7 +44,7 @@ function chooseAvatarVariant(character, messageText, globalSettings) {
             return { mapping, matched };
         }).filter(item => item.matched.length)
             .sort((a, b) => (Number(b.mapping.priority) || 0) - (Number(a.mapping.priority) || 0)
-                || Math.max(...b.matched.map(value => value.length)) - Math.max(...a.matched.map(value => value.length));
+                || Math.max(...b.matched.map(value => value.length)) - Math.max(...a.matched.map(value => value.length)));
         if (matches[0]) return matches[0].mapping.label || 'default';
     }
     return character.variantMode || globalSettings.variantMode || 'default';
