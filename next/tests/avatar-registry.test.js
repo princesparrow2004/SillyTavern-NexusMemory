@@ -84,3 +84,37 @@ test('safe relative SillyTavern thumbnail paths are accepted but traversal is re
     assert.equal(result.url, 'characters/ari.png');
     await store.close();
 });
+
+test('legacy uploaded asset IDs and mapped portrait variants resolve independently', async () => {
+    const store = makeStore();
+    const registry = new AvatarRegistry({ assetStore: store });
+    const legacy = {
+        uploadedAssets: {
+            defaultAsset: { dataUrl: 'data:image/png;base64,iVBORw0KGgo=' },
+            happyAsset: { dataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==' },
+        },
+        characters: {
+            ari: {
+                name: 'Ari',
+                defaultAvatar: { assetId: 'defaultAsset' },
+                defaultAvatarAssetId: 'defaultAsset',
+                imageMappings: [{ label: 'Happy', assetId: 'happyAsset', triggers: ['smiles'] }],
+            },
+        },
+    };
+    const imported = await registry.importLegacySettings('story-a', legacy);
+    assert.equal(imported.imported, 2);
+    const character = {
+        id: 'ari',
+        name: 'Ari',
+        avatarMode: 'mapped',
+        variantMode: 'default',
+        defaultAvatarAssetId: 'defaultAsset',
+        imageMappings: legacy.characters.ari.imageMappings,
+    };
+    const defaultAsset = await registry.resolve('story-a', character, 'default');
+    const mappedAsset = await registry.resolve('story-a', character, 'Happy');
+    assert.equal(defaultAsset.legacyAssetId, 'defaultAsset');
+    assert.equal(mappedAsset.legacyAssetId, 'happyAsset');
+    await store.close();
+});
