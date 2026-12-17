@@ -85,8 +85,11 @@ export class MemoryRetriever {
         const scope = String(scopeId ?? '').trim();
         if (!scope) throw new TypeError('Retrieval requires an explicit active chat scope');
         const maxTokens = Math.max(64, Math.trunc(Number(settings.maxTokens) || 1800));
-        const staticBudget = Math.min(maxTokens, Math.max(0, Math.trunc(Number(settings.staticTokens) || 0)));
-        const dynamicBudget = Math.min(maxTokens - staticBudget, Math.max(0, Math.trunc(Number(settings.dynamicTokens) || (maxTokens - staticBudget))));
+        const rawStatic = Number(settings.staticTokens);
+        const staticBudget = Math.min(maxTokens, Math.max(0, Math.trunc(Number.isFinite(rawStatic) ? rawStatic : 600)));
+        const rawDynamic = Number(settings.dynamicTokens);
+        const dynamicBudget = Math.min(maxTokens - staticBudget, Math.max(0,
+            Math.trunc(Number.isFinite(rawDynamic) ? rawDynamic : (maxTokens - staticBudget))));
         const maxRecords = Math.max(1, Math.trunc(Number(settings.maxRecords) || 50));
         const minConfidence = Math.max(0, Math.min(1, Number(settings.minConfidence) || 0));
         const includeUncertain = settings.includeUncertain !== false;
@@ -104,7 +107,8 @@ export class MemoryRetriever {
                 const confidence = Number(record.confidence);
                 if (!includeUncertain && confidence < Math.max(0.5, minConfidence)) continue;
                 if (confidence < minConfidence) continue;
-                if (record.scene?.activeCharacterIds && sceneContext?.activeCharacterIds instanceof Set) {
+                if (Array.isArray(record.scene?.activeCharacterIds)) {
+                    if (!(sceneContext?.activeCharacterIds instanceof Set)) continue;
                     const active = sceneContext.activeCharacterIds;
                     if (!record.scene.activeCharacterIds.some(id => active.has(String(id)))) continue;
                 }
