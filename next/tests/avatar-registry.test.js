@@ -118,3 +118,23 @@ test('legacy uploaded asset IDs and mapped portrait variants resolve independent
     assert.equal(mappedAsset.legacyAssetId, 'happyAsset');
     await store.close();
 });
+
+
+test('configurable avatar source priority chooses native or imported portraits without overriding mapped alternates', async () => {
+    const store = makeStore();
+    const registry = new AvatarRegistry({
+        assetStore: store,
+        resolveNativeAvatar: () => '/characters/native.png',
+    });
+    const character = { id: 'ari', name: 'Ari', avatarMode: 'mapped', variantMode: 'alternate' };
+    await registry.addImage('story-a', character, 'default', new Uint8Array([137,80,78,71,13,10,26,10]));
+    const nativeFirst = await registry.resolve('story-a', character, 'default', { sourcePriority: 'character-avatar' });
+    const importedFirst = await registry.resolve('story-a', character, 'default', { sourcePriority: 'imported-assets' });
+    const alternate = await registry.resolve('story-a', character, 'alternate', { sourcePriority: 'character-avatar' });
+    const manualOnly = await registry.resolve('story-a', { id: 'mira', name: 'Mira' }, 'default', { sourcePriority: 'manual-only' });
+    assert.equal(nativeFirst.kind, 'native-avatar');
+    assert.equal(importedFirst.kind, 'avatar');
+    assert.equal(alternate.variant, 'default');
+    assert.equal(manualOnly, null);
+    await store.close();
+});
