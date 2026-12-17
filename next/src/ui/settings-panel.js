@@ -158,6 +158,8 @@ export class SettingsPanel {
             const input = this.document.createElement('input');
             input.type = 'checkbox';
             input.checked = enabled === true;
+            input.dataset.settingPath = 'extraction.categories.' + name;
+            input.dataset.category = name;
             const text = this.document.createElement('span');
             text.textContent = titleFor(name);
             label.append(input, text);
