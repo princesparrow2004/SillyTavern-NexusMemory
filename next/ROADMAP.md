@@ -11,7 +11,7 @@ Status values: **Not started**, **In progress**, **Blocked**, **Verified**.
 | 4 | Build read-only platform adapter and transcript safety tests | In progress — immutable snapshots, event adapter and static no-transcript-write guard implemented; real-chat acceptance tests remain |
 | 5 | Build persistence, snapshots, recovery and settings | In progress — scoped IndexedDB documents, assets, engine state, snapshots, recovery and validated extension settings implemented |
 | 6 | Build ingestion, extraction, jobs and reconciliation | In progress — incremental ingestion, bounded WKW, provider registry, extraction timeout, retries, durable jobs and record reconciliation implemented |
-| 7 | Build structured memory, character knowledge, scene and temporal engines | In progress — structured records, explicit knowledge boundaries and evidence-gated scene presence implemented; full identity and temporal reconciliation remain |
+| 7 | Build structured memory, character knowledge, scene and temporal engines | In progress — structured records, explicit knowledge boundaries, evidence-gated scene presence, interval-aware temporal reconciliation and reversible entity identity merges implemented; live-story edge-case acceptance remains |
 | 8 | Build retrieval and generation integration | In progress — character-aware bounded retrieval and non-transcript prompt injection implemented; live prompt verification across supported ST versions remains |
 | 9 | Build ICA, avatar/photo handling and lorebook compatibility | In progress — legacy V1 avatar migration, native/imported source priority, PNG-card metadata, ZIP packs, standalone images, responsive renderer and native World Info adapter implemented; live UI/package compatibility remains |
 | 10 | Build UI, mobile behaviour, diagnostics and settings | In progress — configurable settings panel, memory library/search/editor, photo-import preview and responsive styling implemented; accessibility and live mobile acceptance remain |
@@ -20,8 +20,8 @@ Status values: **Not started**, **In progress**, **Blocked**, **Verified**.
 
 ## Latest verified CI
 - Workflow: [Nexus Memory Next](https://github.com/princesparrow2004/SillyTavern-NexusMemory/actions/runs/50076486739)
-- Result: **134 tests passed, 0 failed** at commit `99aa2fcc1d`.
-- The suite covers domain/storage, transcript-write guards, ingestion/WKW, provider validation and timeout, durable jobs/retries/cancellation, character knowledge and scene presence, retrieval/prompt injection, ICA matching/rendering/migration/PNG/ZIP/photo source priority, lorebook adapters/sync, settings, dashboard actions and package import/export.
+- Result: **148 tests passed, 0 failed** at commit `f86bbb29d5`.
+- The suite covers domain/storage, transcript-write guards, ingestion/WKW, provider validation and timeout, durable jobs/retries/cancellation, character knowledge and scene presence, interval-aware temporal reconciliation, entity identity suggestions/merge/undo, retrieval/prompt injection, ICA matching/rendering/migration/PNG/ZIP/photo source priority, lorebook adapters/sync, settings, dashboard actions and package import/export.
 - A green unit-test run does not prove compatibility with a live SillyTavern instance. The branch remains development-only.
 
 ## Current release blockers
