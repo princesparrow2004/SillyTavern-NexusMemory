@@ -183,16 +183,18 @@ export class AvatarRegistry {
         const matches = assets.filter(asset => ['avatar', 'ica-image'].includes(asset?.kind) && assetMatchesCharacter(asset, character));
         const settings = character && typeof character === 'object' ? character : {};
         const mappedMode = settings.avatarMode === 'mapped' || settings.defaultAvatarsOnly === false;
-        let preferred = variantKey(mappedMode ? (settings.variantMode || variant) : variant);
-        if (!mappedMode && preferred.startsWith('mapped:')) preferred = 'default';
-        if (mappedMode && settings.variantMode && settings.variantMode !== 'default') {
+        const requestedVariant = String(variant || 'default');
+        const effectiveVariant = requestedVariant !== 'default'
+            ? requestedVariant : (settings.variantMode || 'default');
+        let preferred = variantKey(mappedMode ? effectiveVariant : 'default');
+        if (mappedMode && effectiveVariant && effectiveVariant !== 'default') {
             const mapping = (Array.isArray(settings.imageMappings) ? settings.imageMappings : [])
-                .find(item => String(item.label || '').toLocaleLowerCase() === String(settings.variantMode).toLocaleLowerCase());
+                .find(item => String(item.label || '').toLocaleLowerCase() === effectiveVariant.toLocaleLowerCase());
             if (mapping?.assetId) {
                 const mapped = matches.find(asset => asset.assetId === mapping.assetId || asset.legacyAssetId === mapping.assetId);
                 if (mapped) return { ...mapped };
             }
-            preferred = variantKey(settings.variantMode);
+            preferred = variantKey(effectiveVariant);
         }
         const defaultAssetId = String(settings.defaultAvatarAssetId || settings.defaultAssetId || settings.defaultAvatar?.assetId || '');
         const sort = list => list.sort((a, b) => {
