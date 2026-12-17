@@ -562,7 +562,12 @@ export class MessageIngestionService {
     async _processMessage(doc, entry, message, { chatId, now, options, messageIndex }) {
         const context = this._buildExtractionContext(entry, message, { chatId, options, messageIndex });
         let candidates = null;
-        if (this.aiBackend) {
+        const allowedRecordTypes = Array.isArray(options?.recordTypes)
+            ? new Set(options.recordTypes.filter(type => ['fact', 'event', 'relationship', 'knowledge_claim', 'state', 'rule'].includes(type)))
+            : null;
+        if (allowedRecordTypes && allowedRecordTypes.size === 0) {
+            candidates = [];
+        } else if (this.aiBackend) {
             candidates = await extractClaimsWithAi(this.aiBackend, {
                 message,
                 context: { ...context, message },
@@ -572,10 +577,7 @@ export class MessageIngestionService {
         if (candidates === null) {
             candidates = extractClaimsFromMessage(message, context);
         }
-        if (Array.isArray(options?.recordTypes)) {
-            const allowed = new Set(options.recordTypes.filter(type => ['fact', 'event', 'relationship', 'knowledge_claim', 'state', 'rule'].includes(type)));
-            candidates = candidates.filter(candidate => allowed.has(candidate.recordType));
-        }
+        if (allowedRecordTypes) candidates = candidates.filter(candidate => allowedRecordTypes.has(candidate.recordType));
         let workingDoc = doc;
         const recordIds = [];
         for (const candidate of candidates) {
