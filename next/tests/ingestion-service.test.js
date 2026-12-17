@@ -1,0 +1,157 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { IngestionPlanner, IngestionService } from '../src/application/ingestion/ingestion-service.js';
+
+function snapshot(messages, structuralSignature = messages.map(message => message.id).join('|')) {
+    return { scope: { kind: 'chat', id: 'story-a' }, messages, structuralSignature };
+}
+function message(id, revision, extra = {}) {
+    return { id, revision, text: 'text-' + id, identityQuality: 'explicit', isUser: false, swipeId: '', ...extra };
+}
+function state(messages, structuralSignature = messages.map(message => message.id).join('|')) {
+    return {
+        version: 1,
+        scopeId: 'story-a',
+        structuralSignature,
+        messages: Object.fromEntries(messages.map(item => [item.id, {
+            revision: item.revision,
+            swipeId: item.swipeId || '',
+            identityQuality: item.identityQuality,
+            status: 'processed',
+        }])),
+    };
+}
+
+test('planner separates new, edited, unchanged and deleted messages', () => {
+    const previous = state([message('m1', 'r1'), message('m2', 'r1'), message('m3', 'r1')]);
+    const plan = new IngestionPlanner().plan(snapshot([
+        message('m1', 'r1'),
+        message('m2', 'r2'),
+        message('m4', 'r1'),
+    ]), previous);
+    assert.deepEqual(plan.unchanged.map(item => item.message.id), ['m1']);
+    assert.deepEqual(plan.edited.map(item => item.message.id), ['m2']);
+    assert.deepEqual(plan.added.map(item => item.message.id), ['m4']);
+    assert.deepEqual(plan.deleted.map(item => item.id), ['m3']);
+});
+
+test('positional identity shifts trigger a full reconciliation instead of misattributing messages', () => {
+    const previousMessages = [
+        message('position:0', 'r1', { identityQuality: 'position' }),
+        message('position:1', 'r2', { identityQuality: 'position' }),
+    ];
+    const previous = state(previousMessages, 'old-order');
+    const plan = new IngestionPlanner().plan(snapshot([
+        message('position:0', 'r1', { identityQuality: 'position' }),
+        message('position:1', 'r3', { identityQuality: 'position' }),
+    ], 'new-order'), previous);
+    assert.equal(plan.structuralShift, true);
+    assert.equal(plan.fullScan, true);
+    assert.equal(plan.added.length, 2);
+});
+
+test('edit, swipe, deletion and user-message settings are independent', () => {
+    const previous = state([
+        message('edit', 'r1'),
+        message('swipe', 'r1', { swipeId: '0' }),
+        message('deleted', 'r1'),
+        message('user', 'r1', { isUser: true }),
+    ]);
+    const plan = new IngestionPlanner().plan(snapshot([
+        message('edit', 'r2'),
+        message('swipe', 'r2', { swipeId: '1' }),
+        message('user', 'r1', { isUser: true }),
+    ]), previous, {
+        processEdits: false,
+        processSwipes: false,
+        processDeletions: false,
+        includeUserMessages: false,
+    });
+    assert.equal(plan.skippedEdits.length, 1);
+    assert.equal(plan.skippedSwipes.length, 1);
+    assert.equal(plan.skippedDeletions.length, 1);
+    assert.equal(plan.skippedUserMessages.length, 1);
+    const enabled = new IngestionPlanner().plan(snapshot([
+        message('user', 'r1', { isUser: true }),
+    ]), state([message('user', 'r1', { isUser: true })]), { includeUserMessages: true });
+    assert.equal(enabled.unchanged.length, 1);
+});
+
+test('service processes incrementally and does not repeat unchanged extraction', async () => {
+    let current = snapshot([message('m1', 'r1'), message('m2', 'r1')]);
+    let stored = null;
+    const calls = [];
+    const service = new IngestionService({
+        platform: { getTranscriptSnapshot: () => current },
+        store: {
+            async loadIngestionState() { return stored; },
+            async saveIngestionState(_scope, value) { stored = structuredClone(value); },
+        },
+        async extractMessage(item) { calls.push('extract:' + item.id); return { claims: [item.id] }; },
+        async applyExtraction(result) { calls.push('apply:' + result.claims[0]); },
+        getSettings: () => ({ ingestion: { batchSize: 1, maxPendingMessages: 10 } }),
+        now: () => 100,
+    });
+    const first = await service.ingest();
+    assert.equal(first.added, 2);
+    const second = await service.ingest();
+    assert.equal(second.unchanged, 2);
+    assert.equal(calls.length, 4);
+});
+
+test('failed extraction is not marked processed and is retried next time', async () => {
+    let stored = null;
+    let attempts = 0;
+    const current = snapshot([message('m1', 'r1')]);
+    const service = new IngestionService({
+        platform: { getTranscriptSnapshot: () => current },
+        store: {
+            async loadIngestionState() { return stored; },
+            async saveIngestionState(_scope, value) { stored = structuredClone(value); },
+        },
+        async extractMessage() { attempts += 1; if (attempts === 1) throw new Error('temporary'); return { ok: true }; },
+        async applyExtraction() {},
+        getSettings: () => ({ ingestion: { batchSize: 5, maxPendingMessages: 10 } }),
+    });
+    assert.equal((await service.ingest()).failed.length, 1);
+    assert.equal((await service.ingest()).added, 1);
+    assert.equal(attempts, 2);
+});
+
+test('pending work is bounded and deferred messages remain eligible', async () => {
+    const messages = Array.from({ length: 5 }, (_, index) => message('m' + index, 'r1'));
+    let stored = null;
+    const extracted = [];
+    const service = new IngestionService({
+        platform: { getTranscriptSnapshot: () => snapshot(messages) },
+        store: {
+            async loadIngestionState() { return stored; },
+            async saveIngestionState(_scope, value) { stored = structuredClone(value); },
+        },
+        async extractMessage(item) { extracted.push(item.id); return {}; },
+        async applyExtraction() {},
+        getSettings: () => ({ ingestion: { batchSize: 2, maxPendingMessages: 2 } }),
+    });
+    const first = await service.ingest();
+    assert.equal(first.deferred, 3);
+    assert.equal(extracted.length, 2);
+    const second = await service.ingest();
+    assert.equal(second.added, 3);
+    assert.equal(extracted.length, 5);
+});
+
+test('scope mismatch stops before persistence or extraction', async () => {
+    let writes = 0;
+    const service = new IngestionService({
+        platform: { getTranscriptSnapshot: () => snapshot([message('m1', 'r1')]) },
+        store: {
+            async loadIngestionState() { return null; },
+            async saveIngestionState() { writes += 1; },
+        },
+        async extractMessage() { throw new Error('must not run'); },
+        async applyExtraction() {},
+        getSettings: () => ({}),
+    });
+    await assert.rejects(service.ingest({ scopeId: 'other-story' }), error => error.code === 'INGESTION_SCOPE_MISMATCH');
+    assert.equal(writes, 0);
+});
