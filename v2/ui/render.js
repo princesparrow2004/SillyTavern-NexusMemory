@@ -849,6 +849,12 @@ export function renderSettings(config, ai = {}) {
         ['cancel-pending-jobs', 'Cancel Pending Jobs', ''],
         ['clear-completed-jobs', 'Clear Completed Jobs', ''],
         ['recover-jobs', 'Recover Jobs', ''],
+        ['export-nif', 'Export NIF', ''],
+        ['export-json', 'Export JSON', ''],
+        ['import-json', 'Import JSON / NIF', ''],
+        ['migration-apply', 'Apply v1 Migration', ''],
+        ['migration-rollback', 'Rollback Migration', ''],
+        ['migration-recover', 'Recover Migration', ''],
     ].map(([action, label, variant]) => `<button type="button" class="nmv2-btn ${variant === 'primary' ? 'nmv2-btn-primary' : ''}" data-action="${escapeHtml(action)}">${escapeHtml(label)}</button>`).join('');
     return `
         <div class="nmv2-section">
@@ -857,10 +863,11 @@ export function renderSettings(config, ai = {}) {
         </div>
         ${aiSection}
         ${sections}
-        <div class="nmv2-section">
-            <div class="nmv2-section-title"><span>Extraction and maintenance controls</span></div>
-            <div class="nmv2-row">${extractionControls}</div>
-        </div>`;
+        <details class="nmv2-section nmv2-settings-group">
+            <summary><span>Import/Export & Maintenance Actions</span><small>Backup, migration and jobs</small></summary>
+            <div class="nmv2-quick-actions">${extractionControls}</div>
+            <input type="file" data-file="import-json" accept=".json,.nif,application/json" hidden>
+        </details>`;
 }
 
 export function renderTools(ctx) {
