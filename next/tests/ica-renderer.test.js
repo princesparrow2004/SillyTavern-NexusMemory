@@ -100,3 +100,36 @@ test('binary image object URLs are cached and revoked during cleanup', async () 
     assert.equal(element.querySelectorAll('.nm-next-ica-wrap').length, 0);
     dom.window.close();
 });
+
+test('incremental rendering retains chat-wide first-mention frequency state', async () => {
+    const { dom, renderer } = setup('<div id="chat"><div class="mes" mesid="0"><div class="mes_text">Ari arrived.</div></div><div class="mes" mesid="1"><div class="mes_text">Ari spoke again.</div></div>');
+    const elements = [...dom.window.document.querySelectorAll('.mes')];
+    const characters = [{ id: 'ari', name: 'Ari Voss' }];
+    const settings = { messageScope: 'both', nameMatch: 'first-and-full', displayFrequency: 'first' };
+    await renderer.renderAll({
+        scopeId: 'story-a',
+        messages: [
+            { id: 'm1', index: 0, text: 'Ari arrived.', isUser: false },
+            { id: 'm2', index: 1, text: 'Ari spoke again.', isUser: false },
+        ],
+        messageElements: elements,
+        characters,
+        settings,
+    });
+    assert.equal(elements[0].querySelectorAll('.nm-next-ica-wrap').length, 1);
+    assert.equal(elements[1].querySelectorAll('.nm-next-ica-wrap').length, 0);
+    const third = dom.window.document.createElement('div');
+    third.className = 'mes';
+    third.setAttribute('mesid', '2');
+    third.innerHTML = '<div class="mes_text">Ari returned.</div>';
+    dom.window.document.querySelector('#chat').appendChild(third);
+    await renderer.renderMessage({
+        scopeId: 'story-a',
+        messageElement: third,
+        message: { id: 'm3', text: 'Ari returned.', isUser: false },
+        characters,
+        settings,
+    });
+    assert.equal(third.querySelectorAll('.nm-next-ica-wrap').length, 0);
+    dom.window.close();
+});
