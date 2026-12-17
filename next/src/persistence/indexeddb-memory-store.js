@@ -222,6 +222,41 @@ export class IndexedDbMemoryStore {
         return true;
     }
 
+    async saveIngestionState(scopeId, state) {
+        const scope = assertScopeId(scopeId);
+        const payload = clone(state);
+        const envelope = {
+            kind: 'ingestion-state',
+            scopeId: scope,
+            savedAt: this.now(),
+            checksum: checksum(payload),
+            payload,
+        };
+        const database = await this.open();
+        const transaction = database.transaction(['metadata'], 'readwrite');
+        const done = transactionDone(transaction);
+        transaction.objectStore('metadata').put(envelope, scope + ':ingestion');
+        await done;
+        return clone(envelope);
+    }
+
+    async loadIngestionState(scopeId) {
+        const scope = assertScopeId(scopeId);
+        const database = await this.open();
+        const transaction = database.transaction(['metadata'], 'readonly');
+        const done = transactionDone(transaction);
+        const envelope = await requestResult(transaction.objectStore('metadata').get(scope + ':ingestion'));
+        await done;
+        if (!envelope) return null;
+        if (envelope.kind !== 'ingestion-state' || envelope.scopeId !== scope
+            || envelope.checksum !== checksum(envelope.payload)) {
+            const error = new Error('Stored ingestion state failed integrity validation');
+            error.code = 'INGESTION_STATE_INTEGRITY_FAILURE';
+            throw error;
+        }
+        return clone(envelope.payload);
+    }
+
     async close() {
         if (!this.databasePromise) return;
         const database = await this.databasePromise;
