@@ -8,6 +8,7 @@ const DEFAULT_SYSTEM_PROMPT = [
     'Classify knowledge visibility as public, character-specific, or unknown. For character-specific knowledge, list only character IDs explicitly supported as knowing the information.',
     'A character name being mentioned does not establish physical presence, awareness, or knowledge.',
     'For scene state records, use metadata.characterId and metadata.scenePresence only when explicit evidence supports it. Set metadata.physicalPresence=true only for direct physical presence supported by observed_event, direct_statement, or user_confirmed_canon evidence. Remote communication is not physical presence.',
+    'For scene-bound facts or events, optionally include scene.activeCharacterIds only when each character is explicitly physically present in the cited scene. A mere name mention is not presence.',
     'Do not transfer one character’s private knowledge to another character. Preserve uncertainty and contradictions rather than guessing.',
     'Prefer concise atomic records. Do not duplicate an existing fact unless the new evidence changes or strengthens it.',
     'Use supported record types and evidence kinds from the supplied schema. Omit unsupported claims.',
@@ -269,6 +270,13 @@ export class StructuredMemoryExtractor {
                 }
                 if (knowledge.visibility === 'character-specific') {
                     if (!Array.isArray(knowledge.knownBy) || !knowledge.knownBy.length) throw new Error('Character-specific knowledge must identify who knows it');
+                }
+                if (raw.scene?.activeCharacterIds !== undefined) {
+                    if (!Array.isArray(raw.scene.activeCharacterIds)
+                        || raw.scene.activeCharacterIds.some(id => !allowedCharacterIds.has(String(id)))) {
+                        throw new Error('Scene boundary references a character outside the active roster');
+                    }
+                    raw.scene.activeCharacterIds = [...new Set(raw.scene.activeCharacterIds.map(String))];
                 }
                 const normalized = {
                     ...raw,
