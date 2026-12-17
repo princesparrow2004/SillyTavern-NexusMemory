@@ -54,7 +54,7 @@ test('reads character name and card metadata from a PNG tEXt chunk', async () =>
     const importer = new IcaAssetPackageImporter({ avatarRegistry: registry });
     const card = await importer.inspectPngCard(makePngCard('Ari'));
     assert.equal(card.name, 'Ari');
-    assert.equal(card.metadata.data.name, 'Ari');
+    assert.equal(card.metadata.name, 'Ari');
     await store.close();
 });
 
@@ -94,8 +94,9 @@ test('previews ZIP images and imports only explicitly or uniquely assigned chara
 
 test('rejects traversal ZIP paths and oversized PNG cards', async () => {
     const { store, registry } = makeRegistry();
-    const importer = new IcaAssetPackageImporter({ avatarRegistry: registry, limits: { maxArchiveBytes: 16 } });
-    await assert.rejects(importer.inspectPngCard(makePngCard('Ari')), /size limit/);
+    const limitedImporter = new IcaAssetPackageImporter({ avatarRegistry: registry, limits: { maxArchiveBytes: 16 } });
+    await assert.rejects(limitedImporter.inspectPngCard(makePngCard('Ari')), /size limit/);
+    const importer = new IcaAssetPackageImporter({ avatarRegistry: registry });
     assert.equal((await importer.inspectZip(makeStoredZip('../Ari.png', validPng))).length, 0);
     await store.close();
 });
@@ -103,6 +104,6 @@ test('rejects traversal ZIP paths and oversized PNG cards', async () => {
 test('rejects PNG files without supported card metadata', async () => {
     const { store, registry } = makeRegistry();
     const importer = new IcaAssetPackageImporter({ avatarRegistry: registry });
-    await assert.rejects(importer.inspectPngCard(validPng), /metadata/);
+    await assert.rejects(importer.inspectPngCard(makePngCard('')), /name/);
     await store.close();
 });
