@@ -137,7 +137,8 @@ export class InlineAvatarRenderer {
             if (!character) continue;
             try {
                 const variant = chooseAvatarVariant(character, text, settings);
-                const asset = await this.avatarRegistry.resolve(scopeId, character, variant);
+                const sourcePriority = character.defaultImageSource || character.avatarSourcePriority || settings.defaultImageSource || 'character-avatar';
+                const asset = await this.avatarRegistry.resolve(scopeId, character, variant, { sourcePriority });
                 const url = asset ? await this._imageUrl(asset) : '';
                 prepared.push({ ...match, url, character });
             } catch (error) {
