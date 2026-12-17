@@ -2243,9 +2243,9 @@ export class UiController {
             const existingAssets = await indexedDB.listAssets(chatId);
             const existingKeys = new Set(existingAssets.map(asset => asset.key));
             const packageText = JSON.stringify(pending.package.packageManifest);
+            const encoder = new TextEncoder();
             const packageFingerprint = packageText + JSON.stringify(pending.package.icaManifest) + this._hashImportBytes(pending.package.cardPng) + this._hashImportBytes(encoder.encode(JSON.stringify(pending.package.cardJson))) + this._hashImportBytes(encoder.encode(JSON.stringify(pending.package.worldInfo))) + pending.package.assets.map(asset => asset.id + ':' + this._hashImportBytes(asset.data)).join('|');
             const packageId = 'ica_pkg_' + this._hashImportText(packageFingerprint);
-            const encoder = new TextEncoder();
             const cardJsonBytes = encoder.encode(JSON.stringify(pending.package.cardJson));
             const worldInfoBytes = encoder.encode(JSON.stringify(pending.package.worldInfo));
             const packageAssets = [
