@@ -119,7 +119,9 @@ export class IcaInlineRenderer {
             const selected = own.find(asset => asset.assetId === defaultId);
             if (selected) return selected;
         }
-        return own.slice().sort((a, b) => String(a.label || a.assetId).localeCompare(String(b.label || b.assetId)))[0];
+        // A single imported image is an unambiguous fallback. With multiple images,
+        // require an explicit default selection rather than guessing by filename.
+        return own.length === 1 ? own[0] : null;
     }
 
     _messageElement(payload, index, doc) {

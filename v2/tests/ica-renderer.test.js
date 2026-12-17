@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getIcaDisplayMatches } from '../compatibility/ica-renderer.js';
+import { getIcaDisplayMatches, IcaInlineRenderer } from '../compatibility/ica-renderer.js';
 
 const characters = [
     { id: 'alice', name: 'Alice Smith' },
@@ -61,4 +61,18 @@ test('per-character message source overrides are honored independently', () => {
     const matches = getIcaDisplayMatches(chat, 1, characters, settings);
     assert.deepEqual(matches.map(item => item.characterId), ['alice']);
     assert.equal(getIcaDisplayMatches(chat, 0, characters, settings).length, 0);
+});
+
+test('multiple imported avatars require explicit default and mapped label selection', () => {
+    const renderer = new IcaInlineRenderer();
+    const assets = [
+        { assetId: 'a1', label: 'Happy', assetType: 'character_avatar', characterName: 'Alice Smith' },
+        { assetId: 'a2', label: 'Neutral', assetType: 'character_avatar', characterName: 'Alice Smith' },
+    ];
+    assert.equal(renderer._selectAsset(assets, { name: 'Alice Smith' }, { avatarMode: 'default-only' }), null);
+    assert.equal(renderer._selectAsset(assets, { name: 'Alice Smith' }, { avatarMode: 'default-only', defaultAssetId: 'a2' }).assetId, 'a2');
+    assert.equal(renderer._selectAsset(assets, { name: 'Alice Smith' }, {
+        avatarMode: 'mapped', variantMode: 'Happy', imageMappings: [{ label: 'Happy', assetId: 'a1' }], defaultAssetId: 'a2',
+    }).assetId, 'a1');
+    assert.equal(renderer._selectAsset([assets[0]], { name: 'Alice Smith' }, { avatarMode: 'default-only' }).assetId, 'a1');
 });

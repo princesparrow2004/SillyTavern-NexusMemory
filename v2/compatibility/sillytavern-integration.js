@@ -483,6 +483,7 @@ export class SillyTavernIntegration {
 
     _onSettingsUpdated(payload) {
         const chatId = this._getChatId(payload);
+        if (!this._ica.isEnabled()) this._icaRenderer?.cleanupChat(chatId);
         if (this.autoContext) this._scheduleContextRefresh(chatId);
     }
 
