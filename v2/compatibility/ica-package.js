@@ -15,7 +15,7 @@ function fail(message, details = {}) {
 }
 
 function safePath(path) {
-    if (typeof path !== 'string' || !path || path.includes('\\\\') || path.startsWith('/') || /^[a-zA-Z]:/.test(path)) return false;
+    if (typeof path !== 'string' || !path || path.includes('\\') || path.startsWith('/') || /^[a-zA-Z]:/.test(path)) return false;
     const parts = path.split('/');
     return parts.every(part => part && part !== '.' && part !== '..' && !part.includes('\0'));
 }
@@ -110,7 +110,7 @@ function parseZip(input) {
 function sniffImage(bytes) {
     if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
     if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
-    if (bytes.length >= 12 && decoder.decode(bytes.subarray(0, 4)) === 'RIFF' && decoder.decode(bytes.subarray(8, 12)) === 'WEBP') return 'image/webp';
+    if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp';
     if (bytes.length >= 6 && (decoder.decode(bytes.subarray(0, 6)) === 'GIF87a' || decoder.decode(bytes.subarray(0, 6)) === 'GIF89a')) return 'image/gif';
     return '';
 }
@@ -162,6 +162,8 @@ export function parseIcaPackage(input) {
         seenPaths.add(asset.path);
         const inventoryEntry = inventory.get(asset.path);
         if (!inventoryEntry || inventoryEntry.assetId !== asset.id || !files.has(asset.path)) fail(`ICA asset is missing from the package inventory: ${asset.path}`);
+        if (!(asset.path.startsWith('ica/assets/characters/') || asset.path.startsWith('ica/assets/lore/'))) fail(`ICA asset path is outside the allowed asset folders: ${asset.path}`);
+        if (!['scenario_cover', 'character_avatar', 'intimacy_portrait', 'lore_image'].includes(asset.assetType)) fail(`Unsupported ICA asset type: ${asset.assetType}`);
         const data = files.get(asset.path);
         const detectedMime = sniffImage(data);
         if (!detectedMime || detectedMime !== asset.mimeType) fail(`ICA asset MIME type does not match its image data: ${asset.path}`);
