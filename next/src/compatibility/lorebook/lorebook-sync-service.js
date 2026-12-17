@@ -98,7 +98,7 @@ export class LorebookSyncService {
     async apply(preview, { confirmed = false } = {}) {
         const settings = this.getSettings().lorebook || {};
         if (settings.enabled !== true) throw new Error('Lorebook synchronization is disabled');
-        if (settings.requirePreview !== false && confirmed !== true) throw new Error('Lorebook changes require explicit confirmation');
+        if (confirmed !== true) throw new Error('Lorebook changes require explicit confirmation');
         if (!preview?.token) throw new TypeError('A valid preview token is required');
         const stored = this.previews.get(String(preview.token));
         if (!stored) throw new Error('Preview is missing or expired; create a new preview');
@@ -109,8 +109,9 @@ export class LorebookSyncService {
         if (currentScope !== stored.scope) throw new Error('Active story changed after preview; no lorebook entries were written');
         const results = [];
         for (const action of stored.actions) {
-            if (action.action === 'create' && settings.overwriteExisting === false) {
-                results.push({ recordId: action.recordId, status: 'created-or-skipped' });
+            if (action.action === 'update' && settings.overwriteExisting === false) {
+                results.push({ recordId: action.recordId, status: 'skipped-existing' });
+                continue;
             }
             await this.adapter.upsertEntry(action.entry);
             results.push({ recordId: action.recordId, status: action.action === 'create' ? 'created' : 'updated' });
