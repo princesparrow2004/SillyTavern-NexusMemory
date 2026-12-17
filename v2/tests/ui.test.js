@@ -279,7 +279,7 @@ test('UI service mounts the v2 template, renders dashboard/navigation and cleans
         assert.ok(template.includes('grid-template-columns: repeat(5, minmax(0, 1fr))'));
         assert.match(template, /max-width: 480px/);
         assert.match(template, /max-height: 85dvh/);
-        assert.equal(controller.root.querySelector('[data-nmv2-modal]').parentElement.className, 'nmv2-root');
+        assert.ok(template.includes('<main class="nmv2-main" data-nmv2-main></main>\n        </div>\n        <div class="nmv2-modal-layer"'), 'modal overlay must be a sibling of the clipped shell');
         assert.equal(controller.root.querySelectorAll('.nmv2-kpi').length, 6);
         assert.equal(controller.root.querySelectorAll('.nmv2-action-pill').length, 3);
         assert.match(controller.root.querySelector('[data-nmv2-main]').innerHTML, /Dashboard/);
