@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+import { InlineAvatarRenderer } from '../src/compatibility/ica/inline-renderer.js';
+
+function setup(html = '<div id="chat"></div>', avatar = { assetId: 'ari', url: '/characters/ari.png' }) {
+    const dom = new JSDOM(html, { url: 'http://localhost/' });
+    const calls = [];
+    const registry = {
+        async resolve(scopeId, character, variant) {
+            calls.push({ scopeId, characterId: character.id, variant });
+            return avatar;
+        },
+    };
+    const revoked = [];
+    const renderer = new InlineAvatarRenderer({
+        document: dom.window.document,
+        avatarRegistry: registry,
+        createObjectURL: () => 'blob:test-avatar',
+        revokeObjectURL: url => revoked.push(url),
+    });
+    return { dom, renderer, calls, revoked };
+}
+
+test('renders a character photo beside a matching name without changing message data', async () => {
+    const { dom, renderer, calls } = setup('<div id="chat"><div class="mes" mesid="0"><div class="mes_text">Ari Voss entered the room.</div></div></div>');
+    const message = { name: 'Ari Voss', mes: 'Ari Voss entered the room.', isUser: false };
+    const element = dom.window.document.querySelector('.mes');
+    const changed = await renderer.renderMessage({
+        scopeId: 'story-a',
+        messageElement: element,
+        message,
+        characters: [{ id: 'ari', name: 'Ari Voss' }],
+        settings: { enabled: true, messageScope: 'both', nameMatch: 'first-and-full', avatarSize: 32, avatarShape: 'circle' },
+    });
+    assert.equal(changed, true);
+    assert.equal(element.querySelectorAll('.nm-next-ica-wrap').length, 1);
+    assert.equal(element.querySelector('.nm-next-ica-avatar').getAttribute('src'), '/characters/ari.png');
+    assert.equal(element.querySelector('.nm-next-ica-name').textContent, 'Ari Voss');
+    assert.equal(message.mes, 'Ari Voss entered the room.');
+    assert.equal(calls.length, 1);
+    dom.window.close();
+});
+
+test('does not decorate code blocks and repeated unchanged rendering is idempotent', async () => {
+    const { dom, renderer } = setup('<div id="chat"><div class="mes"><div class="mes_text"><code>Ari Voss</code><p>Ari Voss spoke.</p></div></div></div>');
+    const element = dom.window.document.querySelector('.mes');
+    const args = {
+        scopeId: 'story-a',
+        messageElement: element,
+        message: { isUser: false },
+        characters: [{ id: 'ari', name: 'Ari Voss' }],
+        settings: { messageScope: 'both', nameMatch: 'full' },
+    };
+    assert.equal(await renderer.renderMessage(args), true);
+    assert.equal(element.querySelector('code .nm-next-ica-wrap'), null);
+    assert.equal(element.querySelectorAll('.nm-next-ica-wrap').length, 1);
+    assert.equal(await renderer.renderMessage(args), false);
+    assert.equal(element.querySelectorAll('.nm-next-ica-wrap').length, 1);
+    dom.window.close();
+});
+
+test('message scope and active-scene restrictions are respected', async () => {
+    const { dom, renderer } = setup('<div id="chat"><div class="mes" is_user="true"><div class="mes_text">Ari arrived.</div></div></div>');
+    const element = dom.window.document.querySelector('.mes');
+    const base = {
+        scopeId: 'story-a',
+        messageElement: element,
+        message: { isUser: true },
+        characters: [{ id: 'ari', name: 'Ari Voss' }],
+        settings: { messageScope: 'assistant', nameMatch: 'first-and-full' },
+    };
+    assert.equal(await renderer.renderMessage(base), false);
+    assert.equal(element.querySelectorAll('.nm-next-ica-wrap').length, 0);
+    const active = {
+        ...base,
+        settings: { messageScope: 'both', nameMatch: 'first-and-full', displayFrequency: 'active-scene' },
+        sceneContext: {},
+    };
+    assert.equal(await renderer.renderMessage(active), false);
+    dom.window.close();
+});
+
+test('binary image object URLs are cached and revoked during cleanup', async () => {
+    const binary = { assetId: 'binary-ari', mimeType: 'image/png', data: new Uint8Array([1, 2, 3]) };
+    const { dom, renderer, revoked } = setup('<div id="chat"><div class="mes"><div class="mes_text">Ari arrived.</div></div></div>', binary);
+    const element = dom.window.document.querySelector('.mes');
+    const args = {
+        scopeId: 'story-a',
+        messageElement: element,
+        message: {},
+        characters: [{ id: 'ari', name: 'Ari Voss' }],
+        settings: { messageScope: 'both', nameMatch: 'first-and-full' },
+    };
+    await renderer.renderMessage(args);
+    await renderer.renderMessage({ ...args, force: true });
+    assert.equal(renderer.objectUrls.size, 1);
+    assert.equal(renderer.cleanup(), true);
+    assert.deepEqual(revoked, ['blob:test-avatar']);
+    assert.equal(element.querySelectorAll('.nm-next-ica-wrap').length, 0);
+    dom.window.close();
+});
