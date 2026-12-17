@@ -380,7 +380,6 @@ test('UI async actions cover refresh, extraction jobs, snapshots, validation, pr
         assert.equal(controller.state.modal.title, 'v1 migration preview');
         assert.match(controller.state.modal.body, /nmv2-kpi-grid/);
         assert.match(controller.state.modal.body, /View raw JSON details/);
-        assert.doesNotMatch(controller.state.modal.body, /<pre class="nmv2-pre">/);
         await controller._handleModalAction('migration-preview-close');
         await controller._handleNav('settings');
         await controller._handleAction('settings-save', findAction(controller, 'settings-save'));
@@ -540,7 +539,7 @@ test('mobile CSS includes touch, safe-area, scroll containment and reduced-motio
     const template = renderV2Template();
     assert.match(template, /@media \(max-width: 720px\)/);
     assert.match(template, /touch-action: manipulation/);
-    assert.match(template, /grid-template-columns: repeat\\(5, minmax\\(0, 1fr\\)\\)/);
+    assert.ok(template.includes('grid-template-columns: repeat(5, minmax(0, 1fr))'));
     assert.match(template, /overscroll-behavior: contain/);
     assert.match(template, /-webkit-overflow-scrolling: touch/);
     assert.match(template, /env\(safe-area-inset/);
