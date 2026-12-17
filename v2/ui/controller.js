@@ -3,6 +3,7 @@ import { createLogger } from '../core/logger.js';
 import { deepClone, deepMerge, isPlainObject } from '../core/validation.js';
 import { RECORD_TYPES } from '../domain/canonical/constants.js';
 import { normalizeV1BackupSnapshot } from '../migration/v1-migration.js';
+import { parseIcaPackage } from '../compatibility/ica-package.js';
 import { parseRecordEditorFields } from './editors.js';
 import {
     VIEW_LABELS,
@@ -900,6 +901,20 @@ export class UiController {
         try { anchor.remove(); } catch { /* ignore */ }
         try { URLApi.revokeObjectURL(url); } catch { /* ignore */ }
         return true;
+    }
+
+    async _readFileBytes(file) {
+        if (!file) throw new NexusError('No file selected', { code: ErrorCodes.VALIDATION_ERROR });
+        if (typeof file.arrayBuffer === 'function') return new Uint8Array(await file.arrayBuffer());
+        if (typeof globalThis.FileReader === 'function') {
+            return new Promise((resolve, reject) => {
+                const reader = new globalThis.FileReader();
+                reader.onload = () => resolve(new Uint8Array(reader.result));
+                reader.onerror = () => reject(reader.error || new Error('Failed to read file'));
+                reader.readAsArrayBuffer(file);
+            });
+        }
+        throw new NexusError('Binary file reading is not available', { code: ErrorCodes.UI_FAILED });
     }
 
     async _readFileText(file) {
@@ -2062,6 +2077,29 @@ export class UiController {
     }
 
     async _handleImportJsonFile(file) {
+        if (/\.zip$/i.test(String(file?.name || '')) || /application\/zip/i.test(String(file?.type || ''))) {
+            const pkg = parseIcaPackage(await this._readFileBytes(file));
+            const doc = await this._loadDoc();
+            const nif = this._requireService('interchange.nif');
+            const preview = nif.previewImport(pkg.nif, { existingDocument: doc });
+            if (!preview.ok) throw new NexusError('ICA package NIF preview failed', { code: ErrorCodes.VALIDATION_ERROR, details: { errors: preview.errors } });
+            this._lastImportPreview = { kind: 'ica', package: pkg, preview };
+            const conflicts = Array.isArray(preview.conflicts) ? preview.conflicts : [];
+            const assetSummary = pkg.icaManifest.assets.map(({ data, ...asset }) => asset);
+            const body = '<div class="nmv2-hint">Scenario: ' + escapeHtml(pkg.summary.scenarioName) + ' • ' + pkg.summary.recordCount + ' canonical records • ' + pkg.summary.assetCount + ' ICA image assets • ' + pkg.summary.packageFileCount + ' package files.</div>'
+                + '<div class="nmv2-hint">Memory will be imported using the selected merge policy. Card PNG/JSON, World Info and ICA images will be stored in this chat\'s private asset store. The active character card, lorebook and extension settings will not be changed.</div>'
+                + (pkg.summary.captureStoppedEarly ? '<div class="nmv2-hint">The exporter stopped image capture early; available assets are still importable.</div>' : '')
+                + '<div class="nmv2-grid"><label class="nmv2-field"><span>Memory import mode</span><select class="nmv2-select" data-modal-field="import-mode"><option value="merge">Merge</option><option value="replace">Replace</option></select></label>'
+                + '<label class="nmv2-field"><span>Conflict policy</span><select class="nmv2-select" data-modal-field="import-conflict-policy"><option value="preserve">Preserve existing</option><option value="incoming">Use incoming</option><option value="skip">Skip conflicts</option><option value="error">Error on conflict</option></select></label></div>'
+                + (preview.warnings?.length ? '<div class="nmv2-hint">' + escapeHtml(preview.warnings.join(' ')) + '</div>' : '')
+                + '<details class="nmv2-section" open><summary>Memory conflicts (' + conflicts.length + ')</summary><pre class="nmv2-pre">' + escapeHtml(safeJson(conflicts)) + '</pre></details>'
+                + '<details class="nmv2-section"><summary>Memory import plan</summary><pre class="nmv2-pre">' + escapeHtml(safeJson(preview.importPlan || {})) + '</pre></details>'
+                + '<details class="nmv2-section"><summary>ICA asset manifest</summary><pre class="nmv2-pre">' + escapeHtml(safeJson(assetSummary)) + '</pre></details>';
+            this._openModal({ title: 'ICA scenario package preview', body, actions: [{ label: 'Import Package', action: 'apply-import', variant: 'primary' }, { label: 'Cancel', action: 'close' }] });
+            this._lastAction = 'ICA package previewed';
+            this._renderStatusOnly();
+            return preview;
+        }
         const text = await this._readFileText(file);
         return this._previewImportText(text);
     }
@@ -2142,6 +2180,16 @@ export class UiController {
         return validation;
     }
 
+    _hashImportText(value) {
+        let hash = 0x811c9dc5;
+        const text = String(value || '');
+        for (let i = 0; i < text.length; i++) {
+            hash ^= text.charCodeAt(i);
+            hash = Math.imul(hash, 0x01000193);
+        }
+        return (hash >>> 0).toString(36);
+    }
+
     async _applyImportFromModal() {
         const pending = this._lastImportPreview;
         if (!pending) throw new NexusError('No import preview is available', { code: ErrorCodes.VALIDATION_ERROR });
@@ -2159,6 +2207,58 @@ export class UiController {
             this._migrationBackup = result.backup || null;
             this._doc = null;
             await this._loadDoc({ force: true });
+        } else if (pending.kind === 'ica') {
+            const store = this._service('persistence.canonical');
+            const nif = this._requireService('interchange.nif');
+            const indexedDB = store?.indexedDB;
+            if (!indexedDB || typeof indexedDB.putAsset !== 'function' || typeof indexedDB.listAssets !== 'function') {
+                throw new NexusError('ICA package assets require Nexus Memory IndexedDB storage. Enable IndexedDB in SillyTavern and try again.', { code: ErrorCodes.STORAGE_ERROR });
+            }
+            const mode = this.root.querySelector('[data-modal-field="import-mode"]')?.value || 'merge';
+            const conflictPolicy = this.root.querySelector('[data-modal-field="import-conflict-policy"]')?.value || 'preserve';
+            const existingAssets = await indexedDB.listAssets(chatId);
+            const existingKeys = new Set(existingAssets.map(asset => asset.key));
+            const packageText = JSON.stringify(pending.package.packageManifest);
+            const packageId = 'ica_pkg_' + this._hashImportText(packageText);
+            const encoder = new TextEncoder();
+            const cardJsonBytes = encoder.encode(JSON.stringify(pending.package.cardJson));
+            const worldInfoBytes = encoder.encode(JSON.stringify(pending.package.worldInfo));
+            const packageAssets = [
+                ...pending.package.assets.map(asset => ({
+                    key: chatId + ':ica:' + asset.id, chatId, kind: 'ica-image', packageId,
+                    assetId: asset.id, path: asset.path, label: asset.label || asset.id,
+                    category: asset.category || '', assetType: asset.assetType || 'lore_image',
+                    characterName: asset.characterName || '', mimeType: asset.mimeType,
+                    sourceUrl: asset.sourceUrl || '', size: asset.data.byteLength, data: asset.data,
+                })),
+                { key: chatId + ':ica:' + packageId + ':card-png', chatId, kind: 'ica-card-png', packageId, path: pending.package.cardPngPath, mimeType: 'image/png', size: pending.package.cardPng.byteLength, data: pending.package.cardPng },
+                { key: chatId + ':ica:' + packageId + ':card-json', chatId, kind: 'ica-card-json', packageId, path: pending.package.cardJsonPath, mimeType: 'application/json', size: cardJsonBytes.byteLength, data: cardJsonBytes },
+                { key: chatId + ':ica:' + packageId + ':world-info', chatId, kind: 'ica-world-info', packageId, path: pending.package.worldInfoPath, mimeType: 'application/json', size: worldInfoBytes.byteLength, data: worldInfoBytes },
+                { key: chatId + ':ica:' + packageId + ':package-manifest', chatId, kind: 'ica-package-manifest', packageId, mimeType: 'application/json', data: encoder.encode(packageText) },
+                { key: chatId + ':ica:' + packageId + ':ica-manifest', chatId, kind: 'ica-asset-manifest', packageId, mimeType: 'application/json', data: encoder.encode(JSON.stringify(pending.package.icaManifest)) },
+            ];
+            const pendingAssets = packageAssets.filter(asset => !existingKeys.has(asset.key));
+            const writtenKeys = [];
+            try {
+                if (store && typeof store.createSnapshot === 'function' && doc) {
+                    try { await store.createSnapshot(chatId, doc, { label: 'pre-ica-package-import', reason: 'ica-package-import', now: this.clock() }); } catch { /* best effort */ }
+                }
+                await nif.importToStore(chatId, pending.package.nif, { mode, conflictPolicy, existingDocument: doc, now: this.clock() });
+                for (const asset of pendingAssets) {
+                    await indexedDB.putAsset({ ...asset, importedAt: new Date(this.clock()).toISOString() });
+                    writtenKeys.push(asset.key);
+                }
+                this._doc = null;
+                await this._loadDoc({ force: true });
+                this._lastAction = 'Imported ICA package ' + packageId;
+                this._icaImportResult = { packageId, storedAssets: pendingAssets.length, existingAssets: packageAssets.length - pendingAssets.length };
+            } catch (error) {
+                for (const key of writtenKeys) {
+                    try { await indexedDB.deleteAsset(key); } catch { /* best-effort rollback */ }
+                }
+                try { await store.save(chatId, doc, { now: this.clock(), reason: 'ica-package-import-rollback' }); } catch { /* best-effort canonical rollback */ }
+                throw error;
+            }
         } else if (pending.kind === 'nif') {
             const nif = this._requireService('interchange.nif');
             const store = this._service('persistence.canonical');
@@ -2186,7 +2286,9 @@ export class UiController {
         this._lastAction = 'Import applied';
         this._renderChrome();
         this._renderMain();
-        this._showSuccess('Import applied.');
+        this._showSuccess(pending.kind === 'ica'
+            ? 'ICA package imported: ' + (this._icaImportResult?.storedAssets ?? 0) + ' new asset files stored; ' + (this._icaImportResult?.existingAssets ?? 0) + ' already present.'
+            : 'Import applied.');
     }
 
     async _handleMigrationPreview() {
