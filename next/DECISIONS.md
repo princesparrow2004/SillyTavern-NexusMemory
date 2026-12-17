@@ -12,6 +12,10 @@
 **Decision:** Next will not call transcript save/replace APIs or mutate the chat message array. It will consume immutable snapshots/events and persist memory separately.
 **Reason:** The previous transcript-loss incident makes transcript protection a release-blocking invariant.
 
+## D-007 — Keep story memory out of chat_metadata
+**Decision:** All per-story memory, ingestion state, jobs, snapshots and ICA assets are stored in extension-owned IndexedDB, partitioned by the read-only active chat ID. Do not write `chat_metadata` or call `saveChatConditional` / transcript save APIs for memory persistence. Global extension preferences may use SillyTavern's extension-settings persistence.
+**Reason:** V1 and V2 both route some memory persistence through chat-save pathways. Even when only metadata is changed, that operation serializes the chat file and creates unnecessary coupling to transcript state. Removing that coupling is the strongest way to prevent memory operations from overwriting conversation content.
+
 ## D-004 — Configurable, not hardcoded
 **Decision:** Operational policies are schema-driven settings with safe defaults and bounds. Platform/provider specifics live behind adapters.
 **Reason:** Support different SillyTavern setups and providers without story-specific assumptions.
