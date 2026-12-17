@@ -119,3 +119,15 @@ test('per-character ICA overrides resolve by character name even when the storag
     assert.equal(resolved.enabled, false);
     assert.equal(resolved.avatarSize, 96);
 });
+
+
+test('ICA every-Nth frequency accepts one globally and per character', () => {
+    const settings = normalizeIcaSettings({
+        enabled: true,
+        displayFrequency: 'every-nth',
+        everyNth: 1,
+        characters: { qiu: { id: 'qiu', name: 'Qiu Meihua', everyNth: 1 } },
+    });
+    assert.equal(settings.everyNth, 1);
+    assert.equal(settings.characters.qiu.everyNth, 1);
+});
