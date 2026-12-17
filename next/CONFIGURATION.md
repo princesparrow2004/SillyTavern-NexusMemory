@@ -16,7 +16,7 @@
 |---|---|
 | General | Enable extension/features, active story scope, status verbosity, startup behaviour |
 | Ingestion | Manual/automatic mode, trigger interval, debounce, message batch size, backlog cap, edit/delete handling |
-| Extraction | Engine toggles, record categories, provider/model selection, temperature where supported, output limits, timeout, retries |
+| Extraction | Engine toggles, record categories, provider/model selection, temperature where supported, input/output token and message limits, records per run, timeout, retry count and backoff |
 | Context | Recent-message window, maximum input tokens, summarization strategy, context redaction |
 | WKW / incremental knowledge | Enablement, trigger policy, batch size, bounded context, checkpoint interval, maximum tracked message revisions, retry policy |
 | Reconciliation | Auto-merge thresholds, duplicate detection, conflict policy, protected fields, confirmation requirements |
