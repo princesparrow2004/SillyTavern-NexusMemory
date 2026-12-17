@@ -2,6 +2,7 @@ import { ErrorCodes, NexusError } from '../core/errors.js';
 import { createLogger } from '../core/logger.js';
 import { deepClone, deepMerge, isPlainObject } from '../core/validation.js';
 import { RECORD_TYPES } from '../domain/canonical/constants.js';
+import { normalizeV1BackupSnapshot } from '../migration/v1-migration.js';
 import { parseRecordEditorFields } from './editors.js';
 import {
     VIEW_LABELS,
@@ -530,6 +531,27 @@ export class UiController {
     }
 
     async _saveDoc(doc, { reason = 'ui' } = {}) {
+        const legacySnapshot = normalizeV1BackupSnapshot(parsed);
+        if (legacySnapshot) {
+            const migration = this._requireService('migration.v1');
+            const preview = migration.preview({ chatId: this._currentChatId(), snapshot: legacySnapshot, existingDocument: doc, preserveRaw: true });
+            if (!preview.ok) throw new NexusError('Legacy v1 backup preview failed', { code: ErrorCodes.VALIDATION_ERROR, details: { errors: preview.errors } });
+            this._lastImportPreview = { kind: 'v1', snapshot: legacySnapshot, preview };
+            const conflicts = Array.isArray(preview.conflicts) ? preview.conflicts : [];
+            const body = `
+                <div class="nmv2-hint">Legacy v1 backup detected: ${preview.summary?.sourceEntryCount ?? 0} source entries, ${preview.summary?.mappedEntryCount ?? 0} mapped, ${preview.summary?.preservedEntryCount ?? 0} preserved, ${conflicts.length} conflict(s).</div>
+                <div class="nmv2-grid">
+                    <label class="nmv2-field"><span>Import mode</span><select class="nmv2-select" data-modal-field="import-mode"><option value="merge">Merge (recommended)</option><option value="replace">Replace current chat memory</option></select></label>
+                    <label class="nmv2-field"><span>Conflict policy</span><select class="nmv2-select" data-modal-field="import-conflict-policy"><option value="preserve">Preserve existing</option><option value="incoming">Use incoming</option><option value="skip">Skip conflicts</option><option value="error">Error on conflict</option></select></label>
+                </div>
+                ${preview.warnings?.length ? `<div class="nmv2-hint">${escapeHtml(preview.warnings.join(' '))}</div>` : ''}
+                <details class="nmv2-section" open><summary>Migration conflicts (${conflicts.length})</summary><pre class="nmv2-pre">${escapeHtml(safeJson(conflicts))}</pre></details>
+                <details class="nmv2-section"><summary>Record mapping</summary><pre class="nmv2-pre">${escapeHtml(safeJson(preview.mapping || []))}</pre></details>`;
+            this._openModal({ title: 'Legacy v1 backup migration preview', body, actions: [{ label: 'Migrate Backup', action: 'apply-import', variant: 'primary' }, { label: 'Cancel', action: 'close' }] });
+            this._lastAction = 'Legacy v1 backup previewed';
+            this._renderStatusOnly();
+            return preview;
+        }
         const canonical = this._requireService('domain.canonical');
         const store = this._requireService('persistence.canonical');
         const validation = canonical.validateCanonicalDocument(doc);
@@ -2125,7 +2147,19 @@ export class UiController {
         if (!pending) throw new NexusError('No import preview is available', { code: ErrorCodes.VALIDATION_ERROR });
         const chatId = this._currentChatId();
         const doc = await this._loadDoc();
-        if (pending.kind === 'nif') {
+        if (pending.kind === 'v1') {
+            const migration = this._requireService('migration.v1');
+            const store = this._service('persistence.canonical');
+            const mode = this.root.querySelector('[data-modal-field="import-mode"]')?.value || 'merge';
+            const conflictPolicy = this.root.querySelector('[data-modal-field="import-conflict-policy"]')?.value || 'preserve';
+            if (store && typeof store.createSnapshot === 'function' && doc) {
+                try { await store.createSnapshot(chatId, doc, { label: 'pre-v1-backup-import', reason: 'v1-backup-import', now: this.clock() }); } catch { /* best effort */ }
+            }
+            const result = await migration.migrate({ chatId, snapshot: pending.snapshot, existingDocument: doc, apply: true, preserveRaw: true, mode, conflictPolicy, onProgress: payload => { this._lastAction = `Legacy migration ${payload.phase || ''} ${payload.percent ?? ''}%`.trim(); this._renderStatusOnly(); } });
+            this._migrationBackup = result.backup || null;
+            this._doc = null;
+            await this._loadDoc({ force: true });
+        } else if (pending.kind === 'nif') {
             const nif = this._requireService('interchange.nif');
             const store = this._service('persistence.canonical');
             const mode = this.root.querySelector('[data-modal-field="import-mode"]')?.value || 'merge';
