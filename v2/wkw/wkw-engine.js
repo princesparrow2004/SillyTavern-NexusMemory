@@ -441,7 +441,17 @@ export class WkwExtractionEngine {
             return { doc: workingDoc, report: skippedReport(chatId, 'no-messages') };
         }
         const descriptors = this._buildDescriptors(rawMessages, chatId, state);
-        const pendingAll = this._pendingDescriptors(descriptors, state);
+        const requestedRange = isPlainObject(options.messageRange) ? options.messageRange : null;
+        const rangeStart = requestedRange && Number.isFinite(Number(requestedRange.start))
+            ? Math.max(0, Math.trunc(Number(requestedRange.start))) : 0;
+        const rangeEnd = requestedRange && Number.isFinite(Number(requestedRange.end))
+            ? Math.min(descriptors.length - 1, Math.trunc(Number(requestedRange.end))) : descriptors.length - 1;
+        const selectedDescriptors = options.manual && requestedRange
+            ? descriptors.filter(descriptor => descriptor.index >= rangeStart && descriptor.index <= rangeEnd)
+            : descriptors;
+        const pendingAll = options.manual && options.reprocessSelected === true
+            ? selectedDescriptors
+            : this._pendingDescriptors(selectedDescriptors, state);
         if (!pendingAll.length) {
             workingDoc.extensions = { ...extensions, wkw: state };
             return { doc: workingDoc, report: skippedReport(chatId, 'no-new-messages') };
@@ -450,7 +460,9 @@ export class WkwExtractionEngine {
             workingDoc.extensions = { ...extensions, wkw: state };
             return { doc: workingDoc, report: skippedReport(chatId, 'interval', { pendingCount: pendingAll.length }) };
         }
-        const pending = pendingAll.slice(0, settings.maxMessagesPerRun);
+        // Manual extraction honors the user's selected range; batch/context limits still
+        // keep each AI request bounded, but automatic-run caps do not truncate the range.
+        const pending = options.manual ? pendingAll : pendingAll.slice(0, settings.maxMessagesPerRun);
         const index = buildKnowledgeIndex(workingDoc);
         const charCache = new Map();
         const resolveCharacterId = name => {
@@ -472,7 +484,7 @@ export class WkwExtractionEngine {
         for (let i = 0; i < pending.length; i += settings.batchSize) {
             batches.push(pending.slice(i, i + settings.batchSize));
         }
-        const maxCycles = Math.min(batches.length, settings.maxCyclesPerRun);
+        const maxCycles = options.manual ? batches.length : Math.min(batches.length, settings.maxCyclesPerRun);
         const extractorFn = options.extractor || this.extractor || (this.aiBackend ? createAiWkwExtractor(this.aiBackend, { logger: this.logger }) : defaultWkwExtractor);
         let createdRecords = 0;
         let updatedRecords = 0;
