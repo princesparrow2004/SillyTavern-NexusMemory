@@ -174,6 +174,7 @@ export class UiController {
         this._v1Summary = null;
         this._icaSettings = null;
         this._icaScene = null;
+        this._icaAssets = [];
         this._migrationPreview = null;
         this._migrationBackup = null;
         this._lastExport = null;
@@ -375,6 +376,7 @@ export class UiController {
         this._v1Summary = null;
         this._icaSettings = null;
         this._icaScene = null;
+        this._icaAssets = [];
         this._migrationPreview = null;
         this._migrationBackup = null;
         this._lastImportPreview = null;
@@ -718,6 +720,7 @@ export class UiController {
             jobs: this._jobsSummary(),
             icaSettings: this._icaSettings,
             icaScene: this._icaScene,
+            icaAssets: this._icaAssets,
             lastExport: this._lastExport,
             lastImportPreview: this._lastImportPreview,
         };
@@ -976,6 +979,18 @@ export class UiController {
             }
         } else {
             this._v1Summary = null;
+        }
+        if (store?.indexedDB && typeof store.indexedDB.listAssets === 'function') {
+            try {
+                const assets = await store.indexedDB.listAssets(chatId);
+                this._icaAssets = assets.filter(asset => asset?.kind === 'ica-image').map(asset => ({
+                    assetId: asset.assetId, label: asset.label, category: asset.category,
+                    assetType: asset.assetType, characterName: asset.characterName,
+                    mimeType: asset.mimeType, size: asset.size, importedAt: asset.importedAt,
+                }));
+            } catch { this._icaAssets = []; }
+        } else {
+            this._icaAssets = [];
         }
         if (integration) {
             try { this._icaSettings = typeof integration.getIcaSettings === 'function' ? integration.getIcaSettings() : null; } catch { this._icaSettings = null; }
