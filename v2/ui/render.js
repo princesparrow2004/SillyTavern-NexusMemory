@@ -822,18 +822,6 @@ export function renderSettings(config, ai = {}) {
             <div class="nmv2-hint">Available Connection Manager profiles: ${profiles.length}. Provider, endpoint, credentials and provider-specific options are configured in SillyTavern, not duplicated here.</div>
         </details>`;
 
-    const groupDefinitions = [
-        { title: 'Automation & Extraction', names: ['General', 'SillyTavern integration', 'WKW extraction', 'Jobs'] },
-        { title: 'Lorebook & ICA', names: ['Lorebook & ICA'] },
-        { title: 'Import/Export & Maintenance', names: ['Storage', 'UI', 'Prompt placement', 'Retrieval and context budgets', 'Compatibility'] },
-    ];
-    const sections = groupDefinitions.map(group => {
-        const children = SETTINGS_SECTIONS.filter(section => group.names.includes(section.title));
-        return `<details class="nmv2-section nmv2-settings-group">
-            <summary><span>${escapeHtml(group.title)}</span><small>${children.length} areas</small></summary>
-            ${children.map(section => `<details class="nmv2-settings-subsection"><summary>${escapeHtml(section.title)}</summary><div class="nmv2-grid">${section.fields.map(field => renderSettingField(config, field)).join('')}</div></details>`).join('')}
-        </details>`;
-    }).join('');
     const extractionControls = [
         ['ingest-chat', 'Ingest Chat', 'primary'],
         ['run-wkw', 'Run WKW Extraction', 'primary'],
@@ -856,6 +844,19 @@ export function renderSettings(config, ai = {}) {
         ['migration-rollback', 'Rollback Migration', ''],
         ['migration-recover', 'Recover Migration', ''],
     ].map(([action, label, variant]) => `<button type="button" class="nmv2-btn ${variant === 'primary' ? 'nmv2-btn-primary' : ''}" data-action="${escapeHtml(action)}">${escapeHtml(label)}</button>`).join('');
+    const groupDefinitions = [
+        { title: 'Automation & Extraction', names: ['General', 'SillyTavern integration', 'WKW extraction', 'Jobs'] },
+        { title: 'Lorebook & ICA', names: ['Lorebook & ICA'] },
+        { title: 'Import/Export & Maintenance', names: ['Storage', 'UI', 'Prompt placement', 'Retrieval and context budgets', 'Compatibility'] },
+    ];
+    const sections = groupDefinitions.map(group => {
+        const children = SETTINGS_SECTIONS.filter(section => group.names.includes(section.title));
+        return `<details class="nmv2-section nmv2-settings-group">
+            <summary><span>${escapeHtml(group.title)}</span><small>${children.length} areas</small></summary>
+            ${children.map(section => `<details class="nmv2-settings-subsection"><summary>${escapeHtml(section.title)}</summary><div class="nmv2-grid">${section.fields.map(field => renderSettingField(config, field)).join('')}</div></details>`).join('')}
+            ${group.title === 'Import/Export & Maintenance' ? `<div class="nmv2-quick-actions">${extractionControls}</div><input type="file" data-file="import-json" accept=".json,.nif,application/json" hidden>` : ''}
+        </details>`;
+    }).join('');
     return `
         <div class="nmv2-section">
             <div class="nmv2-section-title"><span>Settings</span><span class="nmv2-row"><button type="button" class="nmv2-btn nmv2-btn-primary" data-action="settings-save">Save Settings</button><button type="button" class="nmv2-btn" data-action="settings-reset">Reset to Defaults</button></span></div>
@@ -863,11 +864,7 @@ export function renderSettings(config, ai = {}) {
         </div>
         ${aiSection}
         ${sections}
-        <details class="nmv2-section nmv2-settings-group">
-            <summary><span>Import/Export & Maintenance Actions</span><small>Backup, migration and jobs</small></summary>
-            <div class="nmv2-quick-actions">${extractionControls}</div>
-            <input type="file" data-file="import-json" accept=".json,.nif,application/json" hidden>
-        </details>`;
+`;
 }
 
 export function renderTools(ctx) {
