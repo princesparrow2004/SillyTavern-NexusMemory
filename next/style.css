@@ -114,3 +114,56 @@
 @media (max-width: 600px) {
     .nm-next-ica-import-row { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+/* Story-scoped memory dashboard */
+.nm-next-dashboard {
+    display: flex;
+    flex-direction: column;
+    gap: .6em;
+    margin-top: 1em;
+    padding-top: .8em;
+    border-top: 1px solid var(--SmartThemeBorderColor, rgba(255,255,255,.2));
+}
+.nm-next-dashboard h3,
+.nm-next-dashboard p { margin: 0; }
+.nm-next-dashboard-intro,
+.nm-next-dashboard-health { opacity: .82; font-size: .9em; }
+.nm-next-dashboard-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, .5fr); gap: .5em; }
+.nm-next-dashboard-controls input,
+.nm-next-dashboard-controls select,
+.nm-next-dashboard-editor input,
+.nm-next-dashboard-editor textarea {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+.nm-next-dashboard-list { display: flex; flex-direction: column; gap: .55em; }
+.nm-next-dashboard-record {
+    display: flex;
+    flex-direction: column;
+    gap: .45em;
+    min-width: 0;
+    padding: .7em;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255,255,255,.16));
+    border-radius: 7px;
+}
+.nm-next-dashboard-record-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .45em; }
+.nm-next-dashboard-type,
+.nm-next-dashboard-tag { font-size: .78em; opacity: .78; padding: .1em .45em; border-radius: 99px; border: 1px solid var(--SmartThemeBorderColor, rgba(255,255,255,.2)); }
+.nm-next-dashboard-content { white-space: pre-wrap; overflow-wrap: anywhere; }
+.nm-next-dashboard-evidence { opacity: .7; overflow-wrap: anywhere; }
+.nm-next-dashboard-actions,
+.nm-next-dashboard-pagination,
+.nm-next-dashboard-editor { display: flex; flex-wrap: wrap; gap: .45em; align-items: center; }
+.nm-next-dashboard-actions button,
+.nm-next-dashboard-pagination button,
+.nm-next-dashboard-editor button { min-height: 34px; }
+.nm-next-dashboard-detail { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; }
+.nm-next-dashboard-editor { flex-direction: column; align-items: stretch; }
+.nm-next-dashboard-empty { opacity: .7; }
+@media (max-width: 600px) {
+    .nm-next-dashboard-controls { grid-template-columns: minmax(0, 1fr); }
+    .nm-next-dashboard-actions button { flex: 1 1 calc(50% - .5em); }
+    .nm-next-dashboard-pagination button { flex: 1 1 35%; }
+}
