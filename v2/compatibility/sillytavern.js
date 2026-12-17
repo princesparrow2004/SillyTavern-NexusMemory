@@ -34,7 +34,8 @@ export function createSillyTavernPlatform(st = {}) {
         },
         getChatId() {
             const ctx = getContext();
-            return String(ctx.chatId || ctx.chat?.id || st.chatId || 'default');
+            const value = ctx.chatId ?? st.chatId;
+            return typeof value === 'string' && value.trim() ? value.trim() : '';
         },
         getPromptTypes() {
             const ctx = getContext();
@@ -175,12 +176,37 @@ export function createSillyTavernSettingsStorage(platform, { namespace = 'nexusM
 }
 
 export function createSillyTavernChatAdapter(platform, { namespace = 'nexusMemoryV2' } = {}) {
+    const resolveExpectedChatId = key => {
+        if (typeof key !== 'string' || !key) return null;
+        const chatMatch = key.match(/:chat:(.+)$/);
+        if (chatMatch) return chatMatch[1];
+        const canonicalMatch = key.match(/:canonical:(.+?)(?::backup)?$/);
+        return canonicalMatch ? canonicalMatch[1] : null;
+    };
+
+    const assertActiveChat = key => {
+        const expectedChatId = resolveExpectedChatId(key);
+        if (!expectedChatId) return;
+        const activeChatId = typeof platform.getChatId === 'function' ? platform.getChatId() : '';
+        if (!activeChatId) {
+            throw new NexusError('Cannot access chat metadata without an active SillyTavern chat ID', { code: ErrorCodes.STORAGE_ERROR });
+        }
+        if (String(activeChatId) !== expectedChatId) {
+            throw new NexusError(`Refusing to access chat metadata for "${expectedChatId}" while "${activeChatId}" is active`, {
+                code: ErrorCodes.STORAGE_ERROR,
+                details: { expectedChatId, activeChatId },
+            });
+        }
+    };
+
     return {
-        async read() {
+        async read(key) {
+            assertActiveChat(key);
             const meta = platform.getChatMetadata();
             return isPlainObject(meta?.[namespace]) ? deepClone(meta[namespace]) : null;
         },
-        async write(_key, value) {
+        async write(key, value) {
+            assertActiveChat(key);
             const meta = platform.getChatMetadata();
             if (!isPlainObject(meta)) throw new NexusError('Chat metadata is not available', { code: ErrorCodes.STORAGE_ERROR });
             meta[namespace] = deepClone(value);
@@ -188,7 +214,8 @@ export function createSillyTavernChatAdapter(platform, { namespace = 'nexusMemor
             if (saved === false) throw new NexusError('Failed to save chat metadata', { code: ErrorCodes.STORAGE_ERROR });
             return true;
         },
-        async remove() {
+        async remove(key) {
+            assertActiveChat(key);
             const meta = platform.getChatMetadata();
             if (isPlainObject(meta)) delete meta[namespace];
             const saved = await platform.saveChatMetadata();
@@ -196,9 +223,11 @@ export function createSillyTavernChatAdapter(platform, { namespace = 'nexusMemor
             return true;
         },
         async keys() {
+            const chatId = typeof platform.getChatId === 'function' ? platform.getChatId() : '';
+            if (!chatId) return [];
             const meta = platform.getChatMetadata();
             if (!isPlainObject(meta?.[namespace])) return [];
-            return [`${namespace}:chat:${platform.getChatId()}`];
+            return [`${namespace}:chat:${chatId}`];
         },
     };
 }
