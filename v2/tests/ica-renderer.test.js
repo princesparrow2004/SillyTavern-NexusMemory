@@ -134,3 +134,23 @@ test('in-flight IndexedDB lookup cannot overwrite a newer cache after invalidati
     assert.equal(staleResult[0].assetId, 'new');
     assert.equal((await renderer._assetsFor('chat-a'))[0].assetId, 'new');
 });
+
+
+test('every-Nth frequency of one displays the first mention', () => {
+    const chat = [{ is_user: false, mes: 'Alice Smith arrives.' }];
+    const matches = getIcaDisplayMatches(chat, 0, characters, {
+        enabled: true, displayFrequency: 'every-nth', everyNth: 1, messageScope: 'both', nameMatch: 'full',
+    });
+    assert.deepEqual(matches.map(item => item.characterId), ['alice']);
+});
+
+test('ICA recognizes bracketed dialogue speaker names outside spoken dialogue', () => {
+    const qiu = [{ id: 'qiu', name: 'Qiu Meihua' }];
+    const chat = [{ is_user: false, mes: '[Qiu] (already turning): "we will meet again."' }];
+    const matches = getIcaDisplayMatches(chat, 0, qiu, {
+        enabled: true, displayFrequency: 'every', messageScope: 'both', nameMatch: 'first-and-full',
+    });
+    assert.equal(matches.length, 1);
+    assert.equal(matches[0].characterName, 'Qiu Meihua');
+    assert.equal(matches[0].matchedText, 'Qiu');
+});
