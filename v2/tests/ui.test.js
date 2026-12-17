@@ -411,7 +411,7 @@ test('editors create and edit all nine canonical record types', async () => {
     }
 });
 
-test('WKW editor scrolls to #wkw-edit-fact, saves knowledge boundaries and respects reduced motion', async () => {
+test('WKW editor opens without jumping away from its entry and saves knowledge boundaries', async () => {
     const harness = await createUiHarness({ seedDocs: { 'chat-1': makeFixtureDoc('chat-1') } });
     const { app, controller, document } = harness;
     try {
@@ -430,37 +430,33 @@ test('WKW editor scrolls to #wkw-edit-fact, saves knowledge boundaries and respe
         assert.deepEqual(created.extensions.wkw.knownBy, ['Alice', 'Carol']);
         assert.deepEqual(created.extensions.wkw.unknownTo, ['Bob']);
         assert.equal(created.extensions.wkw.falseBeliefs[0].character, 'Bob');
+        const scrollCountBeforeEdit = document.scrollLog.length;
         await controller._handleWkwEdit(created.id);
-        lastScroll = document.scrollLog.at(-1);
-        assert.equal(lastScroll.element.id, 'wkw-edit-fact');
+        assert.equal(document.scrollLog.length, scrollCountBeforeEdit);
+        assert.ok(controller.root.querySelector('[data-region="wkw-editor"]'));
         controller.root.querySelector('#wkw-edit-fact').value = 'Alice knows the updated password';
         await controller._handleWkwSave();
         assert.equal(controller._doc.records.find(record => record.id === created.id).extensions.wkw.fact, 'Alice knows the updated password');
         controller.matchMedia = () => ({ matches: true });
+        const scrollCountBeforeSecondEdit = document.scrollLog.length;
         await controller._handleWkwEdit(created.id);
-        lastScroll = document.scrollLog.at(-1);
-        assert.equal(lastScroll.element.id, 'wkw-edit-fact');
-        assert.equal(lastScroll.options.behavior, 'auto');
+        assert.equal(document.scrollLog.length, scrollCountBeforeSecondEdit);
     } finally {
         await app.shutdown();
     }
 });
 
-test('inspector editor scrolls to #nm-ed-title and respects reduced motion', async () => {
+test('record editor opens beside the selected entry without changing scroll position', async () => {
     const harness = await createUiHarness({ seedDocs: { 'chat-1': makeFixtureDoc('chat-1') } });
     const { app, controller, document } = harness;
     try {
         await controller._handleNav('records');
         await controller._handleSelectRecord('fact_1');
+        const scrollCountBeforeEdit = document.scrollLog.length;
         await controller._handleEditRecord('fact_1');
-        let lastScroll = document.scrollLog.at(-1);
-        assert.equal(lastScroll.element.id, 'nm-ed-title');
-        assert.equal(lastScroll.options.behavior, 'smooth');
-        controller.matchMedia = () => ({ matches: true });
-        await controller._handleEditRecord('fact_1');
-        lastScroll = document.scrollLog.at(-1);
-        assert.equal(lastScroll.element.id, 'nm-ed-title');
-        assert.equal(lastScroll.options.behavior, 'auto');
+        assert.equal(document.scrollLog.length, scrollCountBeforeEdit);
+        assert.ok(controller.root.querySelector('[data-region="record-editor"]'));
+        assert.ok(controller.root.querySelector('#nmv2-record-editor'));
     } finally {
         await app.shutdown();
     }
@@ -752,4 +748,19 @@ test('five-tab navigation remains compact on narrow Android widths', () => {
     assert.match(template, /max-width: 390px/);
     assert.match(template, /font-size: 9px/);
     assert.match(template, /white-space: nowrap/);
+});
+
+
+test('manual WKW extraction opens a range-selection dialog with arbitrary numeric input', async () => {
+    const harness = await createUiHarness({ seedDocs: { 'chat-1': makeFixtureDoc('chat-1') }, chat: Array.from({ length: 1250 }, (_, index) => ({ id: `m${index}`, name: 'Alice', is_user: false, mes: `Message ${index}` })) });
+    const { app, controller } = harness;
+    try {
+        await controller._handleRunWkw();
+        assert.equal(controller.state.modal.title, 'Manual WKW extraction');
+        assert.match(controller.state.modal.body, /data-modal-field="manual-range"/);
+        assert.match(controller.state.modal.body, /data-modal-field="manual-count"/);
+        assert.match(controller.state.modal.body, /1250/);
+    } finally {
+        await app.shutdown();
+    }
 });
