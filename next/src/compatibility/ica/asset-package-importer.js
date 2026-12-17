@@ -272,6 +272,15 @@ export class IcaAssetPackageImporter {
         return { results, imported: results.filter(item => item.status === 'imported').length };
     }
 
+    async importStandaloneImage(scopeId, input, characterId, characters = [], variant = 'default', filename = '') {
+        const roster = Array.isArray(characters) ? characters : [];
+        const character = roster.find(item => String(item.id) === String(characterId));
+        if (!character) throw new Error('Choose a valid character before importing this image');
+        const bytes = bytesOf(input);
+        const assetId = await this.avatarRegistry.addImage(scopeId, character, variant, bytes, { filename });
+        return { status: 'imported', characterId: String(character.id), assetId, variant };
+    }
+
     async importPngCard(scopeId, input, characterId = null, characters = []) {
         const card = await this.inspectPngCard(input);
         const roster = Array.isArray(characters) ? characters : [];
