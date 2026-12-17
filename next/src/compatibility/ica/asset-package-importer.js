@@ -36,9 +36,9 @@ function decodeBase64(text) {
     return Uint8Array.from(binary, character => character.charCodeAt(0));
 }
 
-async function inflateRaw(bytes, maxOutputBytes) {
-    if (typeof DecompressionStream !== 'function') throw new Error('ZIP deflate decompression is not supported by this browser');
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+async function inflate(bytes, maxOutputBytes, format) {
+    if (typeof DecompressionStream !== 'function') throw new Error('Compressed image metadata or ZIP entries are not supported by this browser');
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format));
     const reader = stream.getReader();
     const chunks = [];
     let total = 0;
@@ -65,6 +65,14 @@ async function inflateRaw(bytes, maxOutputBytes) {
     return output;
 }
 
+function inflateRaw(bytes, maxOutputBytes) {
+    return inflate(bytes, maxOutputBytes, 'deflate-raw');
+}
+
+function inflateZlib(bytes, maxOutputBytes) {
+    return inflate(bytes, maxOutputBytes, 'deflate');
+}
+
 function parseJsonCandidate(value) {
     if (typeof value !== 'string' || !value.trim()) return null;
     try {
@@ -89,6 +97,9 @@ async function decodePngText(bytes, limits) {
         const dataEnd = dataStart + length;
         if (dataEnd + 4 > bytes.length) throw new TypeError('PNG chunk extends beyond file bounds');
         const data = bytes.subarray(dataStart, dataEnd);
+        if ((type === 'tEXt' || type === 'iTXt') && length > limits.maxMetadataBytes) {
+            throw new RangeError('PNG character metadata exceeds the configured size limit');
+        }
         if (type === 'tEXt') {
             const separator = data.indexOf(0);
             if (separator > 0) {
@@ -111,7 +122,7 @@ async function decodePngText(bytes, limits) {
                     if (translatedEnd < 0) throw new TypeError('Malformed PNG international text chunk');
                     cursor = translatedEnd + 1;
                     const payload = data.subarray(cursor);
-                    const decoded = compressed ? await inflateRaw(payload, limits.maxMetadataBytes) : payload;
+                    const decoded = compressed ? await inflateZlib(payload, limits.maxMetadataBytes) : payload;
                     metadata[key] = decodeUtf8(decoded);
                 }
             }
@@ -152,7 +163,7 @@ function findEocd(bytes) {
 
 function safeZipPath(path) {
     const normalized = String(path || '').replace(/\\/g, '/');
-    if (!normalized || normalized.startsWith('/') || /^[a-z]:/i.test(normalized)) return false;
+    if (!normalized || normalized.startsWith('/') || /^[a-z]:/i.test(normalized) || /[\\u0000-\\u001f\\u007f]/.test(normalized)) return false;
     return !normalized.split('/').some(part => part === '..' || part === '.');
 }
 
