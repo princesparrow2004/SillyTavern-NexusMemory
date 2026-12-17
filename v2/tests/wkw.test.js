@@ -64,6 +64,31 @@ test('WKW settings default to an 8-message context window and are configurable',
     assert.throws(() => normalizeWkwSettings({ messageInterval: 0 }), error => error.code === ErrorCodes.CONFIG_ERROR);
 });
 
+test('WKW fallback message identities remain stable when messages are inserted or deleted', async () => {
+    const { kernel, engine } = await createEngine();
+    try {
+        const state = { processedHashes: {}, processedRevisions: {}, messageSignatures: {} };
+        const original = [
+            { name: 'Alice', is_user: false, send_date: '2026-01-01T00:00:00Z', mes: 'Alice found the key.' },
+            { name: 'Bob', is_user: false, send_date: '2026-01-01T00:01:00Z', mes: 'Bob opened the gate.' },
+        ];
+        const first = engine._buildDescriptors(original, 'stable-chat', state);
+        const firstIds = first.map(item => item.id);
+        const changed = [
+            { name: 'Narrator', is_user: false, send_date: '2026-01-01T00:00:30Z', mes: 'A storm began.' },
+            ...original,
+        ];
+        const second = engine._buildDescriptors(changed, 'stable-chat', state);
+        assert.equal(second[1].id, firstIds[0]);
+        assert.equal(second[2].id, firstIds[1]);
+        assert.notEqual(second[0].id, firstIds[0]);
+        const afterDeletion = engine._buildDescriptors([changed[0], changed[2]], 'stable-chat', state);
+        assert.equal(afterDeletion[1].id, firstIds[1]);
+    } finally {
+        await kernel.dispose();
+    }
+});
+
 test('WKW extraction updates canonical knowledge records and preserves character boundaries', async () => {
     const { kernel, engine } = await createEngine();
     const doc = createCanonicalDocument({ metadata: { chatId: 'wkw-1' } }, { now: NOW });
