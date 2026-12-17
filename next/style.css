@@ -86,3 +86,31 @@
     .nm-next-settings-fields { grid-template-columns: minmax(0, 1fr); }
     .nm-next-settings-actions button { flex: 1 1 100%; }
 }
+
+
+/* ICA asset import */
+.nm-next-ica-import {
+    display: flex;
+    flex-direction: column;
+    gap: .5em;
+    margin-top: .8em;
+    padding: .75em;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255,255,255,.18));
+    border-radius: 8px;
+}
+.nm-next-ica-import h4,
+.nm-next-ica-import p { margin: 0; }
+.nm-next-ica-import-preview { display: flex; flex-direction: column; gap: .45em; }
+.nm-next-ica-import-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(130px, .8fr);
+    align-items: center;
+    gap: .6em;
+}
+.nm-next-ica-import-row > span { overflow-wrap: anywhere; }
+.nm-next-ica-import select,
+.nm-next-ica-import input { max-width: 100%; min-width: 0; }
+.nm-next-ica-import-status { min-height: 1.4em; opacity: .85; }
+@media (max-width: 600px) {
+    .nm-next-ica-import-row { grid-template-columns: minmax(0, 1fr); }
+}
