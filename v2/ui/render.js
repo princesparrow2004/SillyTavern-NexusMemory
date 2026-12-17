@@ -287,6 +287,13 @@ export function renderStatus(status = {}) {
     if (Number.isFinite(status.recordCount)) pills.push(badge(`Records: ${status.recordCount}`, 'muted'));
     if (status.viewStatus) pills.push(badge(`Views: ${status.viewStatus}`, status.viewStatus === 'ready' ? 'ok' : 'warn'));
     if (status.jobs) pills.push(badge(`Jobs: ${status.jobs.queued || 0}q/${status.jobs.runningNow || 0}r/${status.jobs.failed || 0}f`, status.jobs.failed ? 'warn' : 'muted'));
+    if (status.manualExtraction) {
+        const { processed, total } = status.manualExtraction;
+        const safeTotal = Math.max(0, Number(total) || 0);
+        const safeProcessed = Math.max(0, Math.min(safeTotal || Number(processed) || 0, Number(processed) || 0));
+        const count = safeTotal > 0 ? `${safeProcessed}/${safeTotal}` : 'Starting…';
+        pills.push(badge(`Manual extraction · ${count}`, 'info'));
+    }
     if (status.migrationStatus) pills.push(badge(`Migration: ${status.migrationStatus}`, status.migrationStatus === 'completed' ? 'ok' : 'warn'));
     if (status.hasV1) pills.push(badge('v1 data present', 'info'));
     if (status.busy) pills.push(badge('Working…', 'warn'));
