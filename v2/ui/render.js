@@ -841,7 +841,7 @@ export function renderSettings(config, ai = {}) {
         ['recover-jobs', 'Recover Jobs', ''],
         ['export-nif', 'Export NIF', ''],
         ['export-json', 'Export JSON', ''],
-        ['import-json', 'Import JSON / NIF', ''],
+        ['import-json', 'Import JSON / NIF / ICA ZIP', ''],
         ['migration-apply', 'Apply v1 Migration', ''],
         ['migration-rollback', 'Rollback Migration', ''],
         ['migration-recover', 'Recover Migration', ''],
@@ -856,7 +856,7 @@ export function renderSettings(config, ai = {}) {
         return `<details class="nmv2-section nmv2-settings-group">
             <summary><span>${escapeHtml(group.title)}</span><small>${children.length} areas</small></summary>
             ${children.map(section => `<details class="nmv2-settings-subsection"><summary>${escapeHtml(section.title)}</summary><div class="nmv2-grid">${section.fields.map(field => renderSettingField(config, field)).join('')}</div></details>`).join('')}
-            ${group.title === 'Import/Export & Maintenance' ? `<div class="nmv2-quick-actions">${extractionControls}</div><input type="file" data-file="import-json" accept=".json,.nif,application/json" hidden>` : ''}
+            ${group.title === 'Import/Export & Maintenance' ? `<div class="nmv2-quick-actions">${extractionControls}</div><input type="file" data-file="import-json" accept=".json,.nif,.zip,application/json,application/zip" hidden>` : ''}
         </details>`;
     }).join('');
     return `
@@ -915,7 +915,7 @@ export function renderTools(ctx) {
                 <button type="button" class="nmv2-btn nmv2-btn-primary" data-action="export-nif">Export NIF</button>
                 <button type="button" class="nmv2-btn" data-action="export-json">Export Canonical JSON</button>
                 <button type="button" class="nmv2-btn" data-action="import-json">Import JSON / NIF</button>
-                <input type="file" data-file="import-json" accept=".json,.nif,application/json" hidden>
+                <input type="file" data-file="import-json" accept=".json,.nif,.zip,application/json,application/zip" hidden>
             </div>
             ${lastExport ? `<div class="nmv2-hint">Last export: ${escapeHtml(lastExport.filename)} (${escapeHtml(lastExport.format)})</div>` : ''}
             ${lastImportPreview ? `<div class="nmv2-hint">Last import preview: ${escapeHtml(lastImportPreview.summary || '')}</div>` : ''}
@@ -975,7 +975,7 @@ export function renderModal(modal) {
 }
 
 export function renderIca(ctx) {
-    const { v1Summary, icaSettings, icaScene, config } = ctx;
+    const { v1Summary, icaSettings, icaScene, icaAssets = [], config } = ctx;
     const icaJson = icaSettings ? safeJson(icaSettings) : '';
     return `
         <div class="nmv2-section nmv2-ica-view">
@@ -999,6 +999,8 @@ export function renderIca(ctx) {
                 ['ICA scene characters', icaScene?.activeCharNames ? [...icaScene.activeCharNames].join(', ') : ''],
             ])}
             ${icaJson ? `<details class="nmv2-settings-subsection"><summary>Legacy ICA settings (read-only)</summary><pre class="nmv2-pre">${escapeHtml(icaJson)}</pre></details>` : ''}
+            <div class="nmv2-section-title"><span>Imported ICA assets</span><span class="nmv2-row">${badge(String(icaAssets.length) + ' images', icaAssets.length ? 'ok' : 'muted')}</span></div>
+            ${icaAssets.length ? `<div class="nmv2-list">${icaAssets.map(asset => `<div class="nmv2-card"><div class="nmv2-row-between"><span class="nmv2-card-title">${escapeHtml(asset.label || asset.assetId || 'ICA image')}</span>${badge(asset.assetType || 'image', 'muted')}</div><div class="nmv2-hint">${escapeHtml([asset.category, asset.characterName, asset.mimeType, asset.size ? Math.round(asset.size / 1024) + ' KB' : ''].filter(Boolean).join(' • '))}</div></div>`).join('')}</div>` : '<div class="nmv2-empty">No ICA package images imported for this chat yet. Use Import JSON / NIF / ICA ZIP in Maintenance Tools.</div>'}
         </div>`;
 }
 

@@ -93,7 +93,7 @@ export class SillyTavernIntegration {
         this._started = false;
         this._activeChatId = null;
         this._generationGuard = new GenerationConfigGuard(platform);
-        this._ica = new IcaCompatibility({ compatibility, identity, epistemic, decorator: icaDecorator, logger });
+        this._ica = new IcaCompatibility({ compatibility, identity, epistemic, assetStore: store?.indexedDB || null, decorator: icaDecorator, logger });
         this._lorebook = new LorebookSyncService({ platform, compatibility, views, worldInfo, config, logger });
     }
 
@@ -604,6 +604,14 @@ export class SillyTavernIntegration {
 
     getIcaSettings() {
         return this._ica.getSettings();
+    }
+
+    getIcaAssets(chatId = null, filters = {}) {
+        return this._ica.getAssets(String(chatId || this._getChatId()), filters);
+    }
+
+    getIcaAsset(assetId, chatId = null) {
+        return this._ica.getAsset(String(chatId || this._getChatId()), assetId);
     }
 
     getIcaCharacterKnowledge(doc, character) {
