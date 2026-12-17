@@ -36,12 +36,29 @@ function findSceneRecord(doc, chatId, sceneId = null) {
 }
 
 export class IcaCompatibility {
-    constructor({ compatibility = null, identity = null, epistemic = null, decorator = null, logger = null } = {}) {
+    constructor({ compatibility = null, identity = null, epistemic = null, assetStore = null, decorator = null, logger = null } = {}) {
         this.compatibility = compatibility;
         this.identity = identity;
         this.epistemic = epistemic;
+        this.assetStore = assetStore;
         this.decorator = typeof decorator === 'function' ? decorator : null;
         this.logger = logger;
+    }
+
+    async getAssets(chatId, { assetType = null, category = null } = {}) {
+        if (!this.assetStore || typeof this.assetStore.listAssets !== 'function') return [];
+        const assets = await this.assetStore.listAssets(String(chatId || 'default'));
+        return (Array.isArray(assets) ? assets : []).filter(asset => asset?.kind === 'ica-image'
+            && (!assetType || asset.assetType === assetType)
+            && (!category || String(asset.category || '').toLowerCase() === String(category).toLowerCase()));
+    }
+
+    async getAsset(chatId, assetId) {
+        if (!assetId) return null;
+        const assets = await this.getAssets(chatId);
+        const matches = assets.filter(asset => asset.assetId === assetId);
+        matches.sort((a, b) => String(b.importedAt || '').localeCompare(String(a.importedAt || '')));
+        return matches[0] || null;
     }
 
     getSettingsNamespace() {
