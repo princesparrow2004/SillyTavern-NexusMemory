@@ -256,6 +256,17 @@ export class StructuredMemoryExtractor {
                 if (Array.isArray(knowledge.knownBy) && knowledge.knownBy.some(id => !allowedCharacterIds.has(String(id)))) {
                     throw new Error('Knowledge boundary references a character outside the active roster');
                 }
+                if (Array.isArray(knowledge.notKnownBy) && knowledge.notKnownBy.some(id => !allowedCharacterIds.has(String(id)))) {
+                    throw new Error('Knowledge exclusion references a character outside the active roster');
+                }
+                const knownBy = new Set((knowledge.knownBy || []).map(String));
+                if ((knowledge.notKnownBy || []).some(id => knownBy.has(String(id)))) {
+                    throw new Error('A character cannot be both allowed and excluded by the same knowledge boundary');
+                }
+                const evidenceIds = new Set(raw.sourceEvidence.map(item => String(item.messageId)));
+                if (Array.isArray(knowledge.evidenceIds) && knowledge.evidenceIds.some(id => !evidenceIds.has(String(id)))) {
+                    throw new Error('Knowledge evidence must reference evidence attached to the same record');
+                }
                 if (knowledge.visibility === 'character-specific') {
                     if (!Array.isArray(knowledge.knownBy) || !knowledge.knownBy.length) throw new Error('Character-specific knowledge must identify who knows it');
                 }
@@ -263,7 +274,9 @@ export class StructuredMemoryExtractor {
                     ...raw,
                     knowledge: {
                         ...knowledge,
-                        knownBy: Array.isArray(knowledge.knownBy) ? knowledge.knownBy.map(String) : [],
+                        knownBy: Array.isArray(knowledge.knownBy) ? [...new Set(knowledge.knownBy.map(String))] : [],
+                        notKnownBy: Array.isArray(knowledge.notKnownBy) ? [...new Set(knowledge.notKnownBy.map(String))] : [],
+                        evidenceIds: Array.isArray(knowledge.evidenceIds) ? [...new Set(knowledge.evidenceIds.map(String))] : [],
                     },
                 };
                 records.push(createMemoryRecord(normalized, { kind: 'chat', id: scope }, {
