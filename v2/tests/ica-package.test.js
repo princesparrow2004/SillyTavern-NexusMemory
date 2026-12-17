@@ -129,7 +129,8 @@ test('ICA package parser rejects path traversal before exposing package files', 
 test('ICA package parser rejects corrupted entry data using the ZIP CRC', () => {
     const bytes = storedZip(fixtureEntries());
     const damaged = bytes.slice();
-    damaged[31] ^= 0xff;
+    const firstNameLength = new DataView(damaged.buffer).getUint16(26, true);
+    damaged[30 + firstNameLength] ^= 0xff;
     assert.throws(() => parseIcaPackage(damaged), /checksum validation failed/);
 });
 
@@ -143,6 +144,9 @@ test('ICA package parser rejects unsupported package versions and compressed ZIP
 
     const compressed = storedZip(fixtureEntries());
     const view = new DataView(compressed.buffer, compressed.byteOffset, compressed.byteLength);
-    view.setUint16(8, 8, true);
+    let central = -1;
+    for (let i = 0; i <= compressed.length - 46; i++) { if (view.getUint32(i, true) === 0x02014b50) { central = i; break; } }
+    assert.ok(central >= 0);
+    view.setUint16(central + 10, 8, true);
     assert.throws(() => parseIcaPackage(compressed), /uncompressed ZIP format/);
 });
