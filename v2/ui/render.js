@@ -803,16 +803,16 @@ export function renderSettings(config, ai = {}) {
             <summary><span>AI & Connection Profile</span><small>${aiStatus.profile?.name ? escapeHtml(aiStatus.profile.name) : 'Profile not selected'}</small></summary>
             <div class="nmv2-hint">Nexus Memory uses SillyTavern's Connection Manager. Create and configure your provider/API credentials in SillyTavern first, then select its profile here. API keys remain managed by SillyTavern and are not copied into Nexus Memory.</div>
             <div class="nmv2-grid">
-                <label class="nmv2-switch"><span>enabled" data-setting-type="boolean" ${aiConfig.enabled !== false ? 'checked' : ''}><span>Enable AI extraction</span></label>
+                <label class="nmv2-switch"><span>Enable AI extraction</span><input type="checkbox" data-setting="ai.enabled" data-setting-type="boolean" ${aiConfig.enabled !== false ? 'checked' : ''}><i aria-hidden="true"></i></label>
                 <label class="nmv2-field"><span>Connection profile</span><select class="nmv2-select" data-setting="ai.connectionProfileId" data-setting-type="string">${profileOptions}</select></label>
                 <label class="nmv2-field"><span>Model override (optional)</span><input type="text" class="nmv2-input" data-setting="ai.model" data-setting-type="string" value="${escapeHtml(aiConfig.model || '')}" placeholder="Use profile default"></label>
                 <label class="nmv2-field"><span>Temperature</span><input type="number" class="nmv2-input" data-setting="ai.temperature" data-setting-type="number" min="0" max="2" step="0.05" value="${escapeHtml(aiConfig.temperature ?? 0.2)}"></label>
                 <label class="nmv2-field"><span>Maximum output tokens</span><input type="number" class="nmv2-input" data-setting="ai.maxTokens" data-setting-type="number" min="64" max="65536" step="1" value="${escapeHtml(aiConfig.maxTokens ?? 1600)}"></label>
-                <label class="nmv2-check"><input type="checkbox" data-setting="ai.ingestion" data-setting-type="boolean" ${aiConfig.ingestion !== false ? 'checked' : ''}><span>AI-assisted message ingestion</span></label>
-                <label class="nmv2-check"><input type="checkbox" data-setting="ai.wkw" data-setting-type="boolean" ${aiConfig.wkw !== false ? 'checked' : ''}><span>AI-assisted WKW extraction</span></label>
-                <label class="nmv2-check"><input type="checkbox" data-setting="ai.recaps" data-setting-type="boolean" ${aiConfig.recaps !== false ? 'checked' : ''}><span>AI-assisted recaps</span></label>
-                <label class="nmv2-check"><input type="checkbox" data-setting="ai.reconciliation" data-setting-type="boolean" ${aiConfig.reconciliation !== false ? 'checked' : ''}><span>AI-assisted reconciliation</span></label>
-                <label class="nmv2-check"><input type="checkbox" data-setting="ai.fallbackToRules" data-setting-type="boolean" ${aiConfig.fallbackToRules !== false ? 'checked' : ''}><span>Fall back to rule-based extraction on AI failure</span></label>
+                <label class="nmv2-switch"><span>AI-assisted message ingestion</span><input type="checkbox" data-setting="ai.ingestion" data-setting-type="boolean" ${aiConfig.ingestion !== false ? 'checked' : ''}><i aria-hidden="true"></i></label>
+                <label class="nmv2-switch"><span>AI-assisted WKW extraction</span><input type="checkbox" data-setting="ai.wkw" data-setting-type="boolean" ${aiConfig.wkw !== false ? 'checked' : ''}><i aria-hidden="true"></i></label>
+                <label class="nmv2-switch"><span>AI-assisted recaps</span><input type="checkbox" data-setting="ai.recaps" data-setting-type="boolean" ${aiConfig.recaps !== false ? 'checked' : ''}><i aria-hidden="true"></i></label>
+                <label class="nmv2-switch"><span>AI-assisted reconciliation</span><input type="checkbox" data-setting="ai.reconciliation" data-setting-type="boolean" ${aiConfig.reconciliation !== false ? 'checked' : ''}><i aria-hidden="true"></i></label>
+                <label class="nmv2-switch"><span>Fall back to rule-based extraction on AI failure</span><input type="checkbox" data-setting="ai.fallbackToRules" data-setting-type="boolean" ${aiConfig.fallbackToRules !== false ? 'checked' : ''}><i aria-hidden="true"></i></label>
             </div>
             <div class="nmv2-row">
                 <button type="button" class="nmv2-btn nmv2-btn-primary" data-action="test-ai-connection">Test AI Connection</button>
