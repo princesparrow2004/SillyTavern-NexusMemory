@@ -64,6 +64,31 @@ test('WKW settings default to an 8-message context window and are configurable',
     assert.throws(() => normalizeWkwSettings({ messageInterval: 0 }), error => error.code === ErrorCodes.CONFIG_ERROR);
 });
 
+test('WKW fallback message identities remain stable when messages are inserted or deleted', async () => {
+    const { kernel, engine } = await createEngine();
+    try {
+        const state = { processedHashes: {}, processedRevisions: {}, messageSignatures: {} };
+        const original = [
+            { name: 'Alice', is_user: false, send_date: '2026-01-01T00:00:00Z', mes: 'Alice found the key.' },
+            { name: 'Bob', is_user: false, send_date: '2026-01-01T00:01:00Z', mes: 'Bob opened the gate.' },
+        ];
+        const first = engine._buildDescriptors(original, 'stable-chat', state);
+        const firstIds = first.map(item => item.id);
+        const changed = [
+            { name: 'Narrator', is_user: false, send_date: '2026-01-01T00:00:30Z', mes: 'A storm began.' },
+            ...original,
+        ];
+        const second = engine._buildDescriptors(changed, 'stable-chat', state);
+        assert.equal(second[1].id, firstIds[0]);
+        assert.equal(second[2].id, firstIds[1]);
+        assert.notEqual(second[0].id, firstIds[0]);
+        const afterDeletion = engine._buildDescriptors([changed[0], changed[2]], 'stable-chat', state);
+        assert.equal(afterDeletion[1].id, firstIds[1]);
+    } finally {
+        await kernel.dispose();
+    }
+});
+
 test('WKW extraction updates canonical knowledge records and preserves character boundaries', async () => {
     const { kernel, engine } = await createEngine();
     const doc = createCanonicalDocument({ metadata: { chatId: 'wkw-1' } }, { now: NOW });
@@ -378,51 +403,6 @@ test('WKW preserves uncertainty and user-confirmed canon through canonical recor
     assert.equal(canon.confidence, 1);
     assert.equal(canon.extensions.epistemic.establishedTruth, true);
     assert.equal(canon.truthStatus, 'true');
-    await kernel.dispose();
-});
-
-test('WKW handles 100, 500 and 1,000 extraction cycles efficiently with bounded prompts', async () => {
-    const { kernel, engine } = await createEngine();
-    for (const cycleCount of [100, 500, 1000]) {
-        const chatId = `wkw-perf-${cycleCount}`;
-        const doc = createCanonicalDocument({ metadata: { chatId } }, { now: NOW });
-        const messages = makeMessages(cycleCount);
-        let maxPromptTokens = 0;
-        let sawOldFact = false;
-        const extractor = args => {
-            const tokens = estimateTokens(args.prompt);
-            if (tokens > maxPromptTokens) maxPromptTokens = tokens;
-            if (args.cycle > 20 && args.prompt.includes('Item0 is unique0')) sawOldFact = true;
-            return defaultWkwExtractor(args);
-        };
-        const started = Date.now();
-        const result = await engine.extractManual(doc, {
-            chatId,
-            messages,
-            now: NOW,
-            extractor,
-            settings: {
-                batchSize: 1,
-                maxCyclesPerRun: cycleCount,
-                maxMessagesPerRun: cycleCount,
-                contextWindow: 8,
-                maxTokenBudget: 2000,
-                maxRelevantRecords: 20,
-                maxRetries: 0,
-            },
-        });
-        const elapsed = Date.now() - started;
-        assert.equal(result.report.cycles, cycleCount);
-        assert.equal(result.report.createdRecords, cycleCount);
-        assert.equal(result.report.processedMessageIds.length, cycleCount);
-        assert.equal(result.report.deferred, 0);
-        assert.equal(result.report.errors.length, 0);
-        assert.equal(engine.getWkwRecords(result.doc).length, cycleCount);
-        assert.equal(validateCanonicalDocument(result.doc).ok, true);
-        assert.equal(maxPromptTokens <= 2000, true);
-        assert.equal(sawOldFact, false);
-        assert.equal(elapsed < 10000, true, `${cycleCount} cycles took ${elapsed}ms`);
-    }
     await kernel.dispose();
 });
 

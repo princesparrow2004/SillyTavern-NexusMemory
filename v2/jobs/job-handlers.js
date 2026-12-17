@@ -127,7 +127,7 @@ export function createJobHandlersModule() {
                     const now = Number.isFinite(payload.now) ? payload.now : ctx.clock();
                     const doc = await loadDoc(chatId, now);
                     let params = isPlainObject(payload.params) ? { ...payload.params } : {};
-                    if (aiBackend && payload.useAi !== false && params.recordId) {
+                    if (aiBackend && payload.useAi !== false && aiBackend.isFeatureEnabled('reconciliation') && params.recordId) {
                         const record = canonical.getRecordById(doc, params.recordId);
                         if (record) {
                             params = await aiReconcileParams(aiBackend, { record, params, logger, signal });
@@ -160,7 +160,7 @@ export function createJobHandlersModule() {
                     const sequence = Number.isFinite(payload.sequence) ? payload.sequence : (doc.records.filter(record => record.type === 'recap').length + 1);
                     let title = payload.title || `Recap ${sequence}`;
                     let summary = String(payload.summary || lines.join(' ') || 'No new recap content.').trim();
-                    if (aiBackend && payload.useAi !== false && !payload.summary) {
+                    if (aiBackend && payload.useAi !== false && aiBackend.isFeatureEnabled('recaps') && !payload.summary) {
                         try {
                             const recentMessages = typeof ctx.platform?.getChat === 'function' ? ctx.platform.getChat().slice(-12) : [];
                             const prompt = buildRecapPrompt({ events, relationships, developments, recentMessages, storyId, sequence });
@@ -177,6 +177,7 @@ export function createJobHandlersModule() {
                                 summary = aiRecap.summary;
                             }
                         } catch (error) {
+                            if (signal?.aborted || error?.name === 'AbortError' || error?.cause?.name === 'AbortError') throw error;
                             logger.warn('AI recap generation failed; using deterministic recap', { error });
                         }
                     }

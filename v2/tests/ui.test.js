@@ -268,7 +268,10 @@ test('UI service mounts the v2 template, renders dashboard/navigation and cleans
         assert.ok(controller);
         assert.equal(ui.isMounted(), true);
         assert.ok(controller.root.querySelector('[data-nmv2-nav]'));
-        assert.equal(controller.root.querySelectorAll('.nmv2-nav-item').length, 11);
+        assert.equal(controller.root.querySelectorAll('.nmv2-nav-item').length, 5);
+        assert.deepEqual([...controller.root.querySelectorAll('.nmv2-nav-item')].map(item => item.textContent), ['Overview', 'Records', 'WKW', 'ICA', 'Settings']);
+        assert.equal(controller.root.querySelectorAll('.nmv2-kpi').length, 6);
+        assert.equal(controller.root.querySelectorAll('.nmv2-action-pill').length, 3);
         assert.match(controller.root.querySelector('[data-nmv2-main]').innerHTML, /Dashboard/);
         assert.match(controller.root.querySelector('[data-nmv2-status]').innerHTML, /Healthy/);
         assert.equal(controller.root._listeners.get('click').length, 1);
@@ -452,6 +455,12 @@ test('settings controls validate and persist through ConfigStore', async () => {
     const { app, controller, extensionSettings } = harness;
     try {
         await controller._handleNav('settings');
+        assert.ok(controller.root.querySelector('.nmv2-settings-group'));
+        assert.ok(controller.root.querySelector('[data-setting="ai.ingestion"]'));
+        assert.ok(controller.root.querySelector('[data-setting="ai.wkw"]'));
+        assert.ok(controller.root.querySelector('[data-setting="ai.recaps"]'));
+        assert.ok(controller.root.querySelector('[data-setting="ai.reconciliation"]'));
+        assert.ok(controller.root.querySelector('[data-setting="lorebook.enabled"]'));
         const debug = controller.root.querySelector('[data-setting="debugLogging"]');
         assert.ok(debug);
         debug.checked = true;

@@ -113,6 +113,7 @@ export function createAiWkwExtractor(aiBackend, { logger = null } = {}) {
             if (Array.isArray(parsed?.items)) return parsed.items;
             return [];
         } catch (error) {
+            if (args.signal?.aborted || error?.name === 'AbortError' || error?.cause?.name === 'AbortError') throw error;
             logger?.warn?.('AI WKW extraction failed; falling back to deterministic extraction', { error });
             if (aiBackend.config?.get?.('ai.fallbackToRules') === false) throw error;
             return fallback();

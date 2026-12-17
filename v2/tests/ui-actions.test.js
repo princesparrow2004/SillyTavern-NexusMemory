@@ -243,12 +243,17 @@ test('UI sync actions cover navigation, selection, editors, filters, pagination,
     const harness = await createUiHarness({ seedDocs: { 'chat-1': makeFixtureDoc('chat-1') } });
     const { app, controller } = harness;
     try {
-        for (const nav of ['dashboard', 'rolling_recaps', 'chapter_archives', 'dynamic_wiki', 'character_states', 'secrets', 'pinned_canon', 'records', 'wkw', 'settings', 'tools']) {
+        for (const nav of ['dashboard', 'records', 'wkw', 'ica', 'settings']) {
             const element = findAction(controller, 'nav', { nav });
-            assert.ok(element, `nav ${nav} should exist`);
+            assert.ok(element, `primary tab ${nav} should exist`);
             await controller._handleAction('nav', element);
             assert.equal(controller.state.nav, nav);
         }
+        await controller._handleNav('ica');
+        const toolsLink = findAction(controller, 'nav', { nav: 'tools' });
+        assert.ok(toolsLink, 'ICA view should retain access to maintenance tools');
+        await controller._handleAction('nav', toolsLink);
+        assert.equal(controller.state.nav, 'tools');
         controller.state.lastError = 'test error';
         await controller._handleAction('dismiss-error', findAction(controller, 'dismiss-error'));
         assert.equal(controller.state.lastError, null);

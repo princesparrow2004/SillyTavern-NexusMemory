@@ -34,17 +34,11 @@ export const VIEW_LABELS = Object.freeze({
 });
 
 export const NAV_ITEMS = Object.freeze([
-    { id: 'dashboard', label: 'Dashboard' },
-    { id: 'rolling_recaps', label: 'Rolling Recaps', view: true },
-    { id: 'chapter_archives', label: 'Chapter Archives', view: true },
-    { id: 'dynamic_wiki', label: 'Dynamic Wiki', view: true },
-    { id: 'character_states', label: 'Character States', view: true },
-    { id: 'secrets', label: 'Secrets', view: true },
-    { id: 'pinned_canon', label: 'Pinned Canon', view: true },
+    { id: 'dashboard', label: 'Overview' },
     { id: 'records', label: 'Records' },
     { id: 'wkw', label: 'WKW' },
+    { id: 'ica', label: 'ICA' },
     { id: 'settings', label: 'Settings' },
-    { id: 'tools', label: 'Tools' },
 ]);
 
 export const SETTINGS_SECTIONS = Object.freeze([
@@ -106,10 +100,27 @@ export const SETTINGS_SECTIONS = Object.freeze([
             { path: 'integration.autoIngest', label: 'Auto-ingest messages', type: 'boolean' },
             { path: 'integration.autoWkw', label: 'Auto WKW extraction', type: 'boolean' },
             { path: 'integration.autoContext', label: 'Auto context refresh', type: 'boolean' },
-            { path: 'integration.enableIca', label: 'Enable v2 ICA compatibility', type: 'boolean' },
+            { path: 'integration.autoLorebook', label: 'Auto lorebook sync', type: 'boolean' },
+            { path: 'integration.autoReconcile', label: 'Auto reconciliation', type: 'boolean' },
             { path: 'integration.contextRefreshDebounceMs', label: 'Context refresh debounce (ms)', type: 'number', min: 0, max: 60000 },
             { path: 'integration.maxSeenEvents', label: 'Max seen events', type: 'number', min: 10, max: 100000 },
             { path: 'integration.eventDedupeTtlMs', label: 'Event dedupe TTL (ms)', type: 'number', min: 0, max: 3600000 },
+        ],
+    },
+    {
+        title: 'Lorebook & ICA',
+        fields: [
+            { path: 'integration.enableIca', label: 'Enable v2 ICA compatibility', type: 'boolean' },
+            { path: 'lorebook.enabled', label: 'Enable lorebook synchronization', type: 'boolean' },
+            { path: 'lorebook.syncWiki', label: 'Sync dynamic wiki', type: 'boolean' },
+            { path: 'lorebook.syncIndexTimeline', label: 'Sync index and timeline', type: 'boolean' },
+            { path: 'lorebook.syncStates', label: 'Sync character states', type: 'boolean' },
+            { path: 'lorebook.syncChapters', label: 'Sync chapters', type: 'boolean' },
+            { path: 'lorebook.syncSecrets', label: 'Sync secrets', type: 'boolean' },
+            { path: 'lorebook.overwriteExisting', label: 'Update existing owned entries', type: 'boolean' },
+            { path: 'lorebook.scanDepth', label: 'Lorebook scan depth', type: 'number', min: 0, max: 1000 },
+            { path: 'lorebook.targetName', label: 'Lorebook name template', type: 'text' },
+            { path: 'lorebook.lorebookPerTierMapping', label: 'Use separate tier mapping', type: 'boolean' },
         ],
     },
     {
@@ -309,7 +320,7 @@ function renderSectionedEntries(sections, state, { emptyText = 'No entries.' } =
 
 export function renderNav(state) {
     return NAV_ITEMS.map(item => {
-        const active = state.nav === item.id || (item.view && state.nav === item.id);
+        const active = item.id === 'dashboard' ? (state.nav === 'dashboard' || Boolean(VIEW_LABELS[state.nav])) : state.nav === item.id;
         return `<button type="button" class="nmv2-nav-item${active ? ' active' : ''}" data-action="nav" data-nav="${escapeHtml(item.id)}" aria-current="${active ? 'page' : 'false'}">${escapeHtml(item.label)}</button>`;
     }).join('');
 }
@@ -330,53 +341,33 @@ export function renderStatus(status = {}) {
 
 export function renderDashboard(ctx) {
     const { doc, counts, viewCounts, status, migrationState, v1Summary } = ctx;
-    const typeCards = RECORD_TYPES.map(type => `<div class="nmv2-card nmv2-type-${escapeHtml(type)}"><div class="nmv2-hint">${escapeHtml(RECORD_TYPE_LABELS[type] || type)}</div><div class="nmv2-card-title">${counts.byType[type] || 0}</div></div>`).join('');
+    const typeCards = RECORD_TYPES.map(type => '<span class="nmv2-type-chip nmv2-type-' + escapeHtml(type) + '"><b>' + escapeHtml(RECORD_TYPE_LABELS[type] || type) + '</b><strong>' + (counts.byType[type] || 0) + '</strong></span>').join('');
     const viewCards = Object.entries(VIEW_LABELS).map(([viewName, label]) => `
         <div class="nmv2-card nmv2-card-clickable" data-action="nav" data-nav="${escapeHtml(viewName)}" role="button" tabindex="0">
             <div class="nmv2-card-title">${escapeHtml(label)}</div>
             <div class="nmv2-hint">${Number.isFinite(viewCounts[viewName]) ? `${viewCounts[viewName]} entries` : 'View available'}</div>
         </div>`).join('');
-    const actions = [
-        ['ingest-chat', 'Ingest Chat', 'primary'],
-        ['run-wkw', 'Run WKW Extraction', 'primary'],
-        ['generate-recap', 'Generate Recap', ''],
-        ['merge-recaps-chapter', 'Merge Recaps into Chapter', ''],
-        ['rebuild-indexes', 'Rebuild Indexes', ''],
-        ['maintenance', 'Run Maintenance', ''],
-        ['create-snapshot', 'Create Snapshot', ''],
-        ['validate-stored', 'Validate Stored Data', ''],
-        ['preview-prompt', 'Preview Prompt Context', ''],
-        ['sync-lorebook', 'Sync Lorebook', ''],
-        ['refresh-views', 'Refresh Views & Cache', ''],
-        ['export-nif', 'Export NIF', ''],
-        ['export-json', 'Export Canonical JSON', ''],
-        ['import-json', 'Import JSON / NIF', ''],
-        ['migration-preview', 'Preview v1 Migration', ''],
-        ['reset-chat', 'Reset Chat', 'danger'],
-    ].map(([action, label, variant]) => `<button type="button" class="nmv2-btn ${variant === 'primary' ? 'nmv2-btn-primary' : variant === 'danger' ? 'nmv2-btn-danger' : ''}" data-action="${escapeHtml(action)}">${escapeHtml(label)}</button>`).join('');
+    const actions = [['run-wkw', 'Run Extraction'], ['migration-preview', 'Migrate v1'], ['sync-lorebook', 'Sync Lorebook']].map(([action, label], index) => '<button type="button" class="nmv2-action-pill' + (index === 0 ? ' nmv2-action-primary' : '') + '" data-action="' + escapeHtml(action) + '">' + escapeHtml(label) + '</button>').join('');
     return `
         <div class="nmv2-section">
             <div class="nmv2-section-title"><span>Dashboard</span><span class="nmv2-hint">${escapeHtml(status.chatId || '')}</span></div>
-            <div class="nmv2-grid">
-                <div class="nmv2-card"><div class="nmv2-hint">Total records</div><div class="nmv2-card-title">${counts.total}</div></div>
-                <div class="nmv2-card"><div class="nmv2-hint">Active</div><div class="nmv2-card-title">${counts.active}</div></div>
-                <div class="nmv2-card nmv2-stat-protected"><div class="nmv2-hint">Protected / pinned</div><div class="nmv2-card-title">${counts.protected}</div></div>
-                <div class="nmv2-card nmv2-stat-conflict"><div class="nmv2-hint">Conflicts</div><div class="nmv2-card-title">${counts.conflicts}</div></div>
-                <div class="nmv2-card nmv2-stat-v1"><div class="nmv2-hint">v1 data</div><div class="nmv2-card-title">${v1Summary?.hasV1Data ? 'Present' : 'None'}</div></div>
-                <div class="nmv2-card"><div class="nmv2-hint">Migration</div><div class="nmv2-card-title">${escapeHtml(migrationState?.status || 'not started')}</div></div>
+            <div class="nmv2-kpi-grid">
+                <div class="nmv2-kpi"><span>Total records</span><strong>${counts.total}</strong></div>
+                <div class="nmv2-kpi"><span>Active</span><strong>${counts.active}</strong></div>
+                <div class="nmv2-kpi nmv2-kpi-protected"><span>Protected / pinned</span><strong>${counts.protected}</strong></div>
+                <div class="nmv2-kpi nmv2-kpi-conflict"><span>Conflicts</span><strong>${counts.conflicts}</strong></div>
+                <div class="nmv2-kpi"><span>v1 data</span><strong>${v1Summary?.hasV1Data ? 'Present' : 'None'}</strong></div>
+                <div class="nmv2-kpi"><span>Migration</span><strong>${escapeHtml(migrationState?.status || 'not started')}</strong></div>
             </div>
+            <div class="nmv2-quick-actions">${actions}</div>
         </div>
         <div class="nmv2-section">
             <div class="nmv2-section-title"><span>Canonical records by type</span></div>
-            <div class="nmv2-grid">${typeCards}</div>
+            <div class="nmv2-type-strip">${typeCards}</div>
         </div>
         <div class="nmv2-section">
             <div class="nmv2-section-title"><span>Six memory views</span></div>
             <div class="nmv2-grid">${viewCards}</div>
-        </div>
-        <div class="nmv2-section">
-            <div class="nmv2-section-title"><span>Actions</span></div>
-            <div class="nmv2-row">${actions}</div>
         </div>
         <div class="nmv2-section">
             <div class="nmv2-section-title"><span>Current document</span></div>
@@ -776,7 +767,7 @@ function renderSettingField(config, field) {
     const path = escapeHtml(field.path);
     const label = escapeHtml(field.label);
     if (field.type === 'boolean') {
-        return `<label class="nmv2-check"><input type="checkbox" data-setting="${path}" data-setting-type="boolean" ${value ? 'checked' : ''}><span>${label}</span></label>`;
+        return `<label class="nmv2-switch"><span>${label}</span><input type="checkbox" data-setting="${path}" data-setting-type="boolean" ${value ? 'checked' : ''}><i aria-hidden="true"></i></label>`;
     }
     if (field.type === 'select') {
         const options = (field.options || []).map(option => `<option value="${escapeHtml(option)}"${String(option) === String(value) ? ' selected' : ''}>${escapeHtml(option)}</option>`).join('');
@@ -808,20 +799,20 @@ export function renderSettings(config, ai = {}) {
     ].join('');
     const aiStatus = ai.status || {};
     const aiSection = `
-        <details class="nmv2-section" open>
-            <summary>AI provider and extraction</summary>
+        <details class="nmv2-section nmv2-settings-group">
+            <summary><span>AI & Connection Profile</span><small>${aiStatus.profile?.name ? escapeHtml(aiStatus.profile.name) : 'Profile not selected'}</small></summary>
             <div class="nmv2-hint">Nexus Memory uses SillyTavern's Connection Manager. Create and configure your provider/API credentials in SillyTavern first, then select its profile here. API keys remain managed by SillyTavern and are not copied into Nexus Memory.</div>
             <div class="nmv2-grid">
-                <label class="nmv2-check"><input type="checkbox" data-setting="ai.enabled" data-setting-type="boolean" ${aiConfig.enabled !== false ? 'checked' : ''}><span>Enable AI extraction</span></label>
+                <label class="nmv2-switch"><span>Enable AI extraction</span><input type="checkbox" data-setting="ai.enabled" data-setting-type="boolean" ${aiConfig.enabled !== false ? 'checked' : ''}><i aria-hidden="true"></i></label>
                 <label class="nmv2-field"><span>Connection profile</span><select class="nmv2-select" data-setting="ai.connectionProfileId" data-setting-type="string">${profileOptions}</select></label>
                 <label class="nmv2-field"><span>Model override (optional)</span><input type="text" class="nmv2-input" data-setting="ai.model" data-setting-type="string" value="${escapeHtml(aiConfig.model || '')}" placeholder="Use profile default"></label>
                 <label class="nmv2-field"><span>Temperature</span><input type="number" class="nmv2-input" data-setting="ai.temperature" data-setting-type="number" min="0" max="2" step="0.05" value="${escapeHtml(aiConfig.temperature ?? 0.2)}"></label>
                 <label class="nmv2-field"><span>Maximum output tokens</span><input type="number" class="nmv2-input" data-setting="ai.maxTokens" data-setting-type="number" min="64" max="65536" step="1" value="${escapeHtml(aiConfig.maxTokens ?? 1600)}"></label>
-                <label class="nmv2-check"><input type="checkbox" data-setting="ai.ingestion" data-setting-type="boolean" ${aiConfig.ingestion !== false ? 'checked' : ''}><span>AI-assisted message ingestion</span></label>
-                <label class="nmv2-check"><input type="checkbox" data-setting="ai.wkw" data-setting-type="boolean" ${aiConfig.wkw !== false ? 'checked' : ''}><span>AI-assisted WKW extraction</span></label>
-                <label class="nmv2-check"><input type="checkbox" data-setting="ai.recaps" data-setting-type="boolean" ${aiConfig.recaps !== false ? 'checked' : ''}><span>AI-assisted recaps</span></label>
-                <label class="nmv2-check"><input type="checkbox" data-setting="ai.reconciliation" data-setting-type="boolean" ${aiConfig.reconciliation !== false ? 'checked' : ''}><span>AI-assisted reconciliation</span></label>
-                <label class="nmv2-check"><input type="checkbox" data-setting="ai.fallbackToRules" data-setting-type="boolean" ${aiConfig.fallbackToRules !== false ? 'checked' : ''}><span>Fall back to rule-based extraction on AI failure</span></label>
+                <label class="nmv2-switch"><span>AI-assisted message ingestion</span><input type="checkbox" data-setting="ai.ingestion" data-setting-type="boolean" ${aiConfig.ingestion !== false ? 'checked' : ''}><i aria-hidden="true"></i></label>
+                <label class="nmv2-switch"><span>AI-assisted WKW extraction</span><input type="checkbox" data-setting="ai.wkw" data-setting-type="boolean" ${aiConfig.wkw !== false ? 'checked' : ''}><i aria-hidden="true"></i></label>
+                <label class="nmv2-switch"><span>AI-assisted recaps</span><input type="checkbox" data-setting="ai.recaps" data-setting-type="boolean" ${aiConfig.recaps !== false ? 'checked' : ''}><i aria-hidden="true"></i></label>
+                <label class="nmv2-switch"><span>AI-assisted reconciliation</span><input type="checkbox" data-setting="ai.reconciliation" data-setting-type="boolean" ${aiConfig.reconciliation !== false ? 'checked' : ''}><i aria-hidden="true"></i></label>
+                <label class="nmv2-switch"><span>Fall back to rule-based extraction on AI failure</span><input type="checkbox" data-setting="ai.fallbackToRules" data-setting-type="boolean" ${aiConfig.fallbackToRules !== false ? 'checked' : ''}><i aria-hidden="true"></i></label>
             </div>
             <div class="nmv2-row">
                 <button type="button" class="nmv2-btn nmv2-btn-primary" data-action="test-ai-connection">Test AI Connection</button>
@@ -831,11 +822,6 @@ export function renderSettings(config, ai = {}) {
             <div class="nmv2-hint">Available Connection Manager profiles: ${profiles.length}. Provider, endpoint, credentials and provider-specific options are configured in SillyTavern, not duplicated here.</div>
         </details>`;
 
-    const sections = SETTINGS_SECTIONS.map(section => `
-        <details class="nmv2-section" open>
-            <summary>${escapeHtml(section.title)}</summary>
-            <div class="nmv2-grid">${section.fields.map(field => renderSettingField(config, field)).join('')}</div>
-        </details>`).join('');
     const extractionControls = [
         ['ingest-chat', 'Ingest Chat', 'primary'],
         ['run-wkw', 'Run WKW Extraction', 'primary'],
@@ -851,7 +837,26 @@ export function renderSettings(config, ai = {}) {
         ['cancel-pending-jobs', 'Cancel Pending Jobs', ''],
         ['clear-completed-jobs', 'Clear Completed Jobs', ''],
         ['recover-jobs', 'Recover Jobs', ''],
+        ['export-nif', 'Export NIF', ''],
+        ['export-json', 'Export JSON', ''],
+        ['import-json', 'Import JSON / NIF', ''],
+        ['migration-apply', 'Apply v1 Migration', ''],
+        ['migration-rollback', 'Rollback Migration', ''],
+        ['migration-recover', 'Recover Migration', ''],
     ].map(([action, label, variant]) => `<button type="button" class="nmv2-btn ${variant === 'primary' ? 'nmv2-btn-primary' : ''}" data-action="${escapeHtml(action)}">${escapeHtml(label)}</button>`).join('');
+    const groupDefinitions = [
+        { title: 'Automation & Extraction', names: ['General', 'SillyTavern integration', 'WKW extraction', 'Jobs'] },
+        { title: 'Lorebook & ICA', names: ['Lorebook & ICA'] },
+        { title: 'Import/Export & Maintenance', names: ['Storage', 'UI', 'Prompt placement', 'Retrieval and context budgets', 'Compatibility'] },
+    ];
+    const sections = groupDefinitions.map(group => {
+        const children = SETTINGS_SECTIONS.filter(section => group.names.includes(section.title));
+        return `<details class="nmv2-section nmv2-settings-group">
+            <summary><span>${escapeHtml(group.title)}</span><small>${children.length} areas</small></summary>
+            ${children.map(section => `<details class="nmv2-settings-subsection"><summary>${escapeHtml(section.title)}</summary><div class="nmv2-grid">${section.fields.map(field => renderSettingField(config, field)).join('')}</div></details>`).join('')}
+            ${group.title === 'Import/Export & Maintenance' ? `<div class="nmv2-quick-actions">${extractionControls}</div><input type="file" data-file="import-json" accept=".json,.nif,application/json" hidden>` : ''}
+        </details>`;
+    }).join('');
     return `
         <div class="nmv2-section">
             <div class="nmv2-section-title"><span>Settings</span><span class="nmv2-row"><button type="button" class="nmv2-btn nmv2-btn-primary" data-action="settings-save">Save Settings</button><button type="button" class="nmv2-btn" data-action="settings-reset">Reset to Defaults</button></span></div>
@@ -859,10 +864,7 @@ export function renderSettings(config, ai = {}) {
         </div>
         ${aiSection}
         ${sections}
-        <div class="nmv2-section">
-            <div class="nmv2-section-title"><span>Extraction and maintenance controls</span></div>
-            <div class="nmv2-row">${extractionControls}</div>
-        </div>`;
+`;
 }
 
 export function renderTools(ctx) {
@@ -970,6 +972,34 @@ export function renderModal(modal) {
         </div>`;
 }
 
+export function renderIca(ctx) {
+    const { v1Summary, icaSettings, icaScene, config } = ctx;
+    const icaJson = icaSettings ? safeJson(icaSettings) : '';
+    return `
+        <div class="nmv2-section nmv2-ica-view">
+            <div class="nmv2-section-title"><span>Lorebook & ICA</span><span class="nmv2-row">${badge(icaSettings?.enabled ? 'ICA enabled' : 'ICA disabled', icaSettings?.enabled ? 'ok' : 'warn')}</span></div>
+            <div class="nmv2-hint">Manage character-aware compatibility and lorebook synchronization without changing your existing v1 data.</div>
+            <div class="nmv2-grid">
+                ${renderSettingField(config, { path: 'integration.enableIca', label: 'Enable v2 ICA compatibility', type: 'boolean' })}
+                ${renderSettingField(config, { path: 'lorebook.enabled', label: 'Enable lorebook synchronization', type: 'boolean' })}
+                ${renderSettingField(config, { path: 'integration.autoLorebook', label: 'Automatically sync lorebook', type: 'boolean' })}
+            </div>
+            <div class="nmv2-row">
+                <button type="button" class="nmv2-action-pill nmv2-action-primary" data-action="sync-lorebook">Sync Lorebook</button>
+                <button type="button" class="nmv2-action-pill" data-action="refresh-ica">Refresh ICA</button>
+                <button type="button" class="nmv2-action-pill" data-action="nav" data-nav="tools">Open Maintenance Tools</button>
+            </div>
+            ${renderKv([
+                ['v1 lorebook target', v1Summary?.lorebookTarget || ''],
+                ['v1 lorebook enabled', v1Summary?.lorebookEnabled ? 'yes' : 'no'],
+                ['ICA enabled', icaSettings?.enabled ? 'yes' : 'no'],
+                ['ICA characters', icaSettings?.characters ? Object.keys(icaSettings.characters).length : 0],
+                ['ICA scene characters', icaScene?.activeCharNames ? [...icaScene.activeCharNames].join(', ') : ''],
+            ])}
+            ${icaJson ? `<details class="nmv2-settings-subsection"><summary>Legacy ICA settings (read-only)</summary><pre class="nmv2-pre">${escapeHtml(icaJson)}</pre></details>` : ''}
+        </div>`;
+}
+
 export function renderMain(state, ctx) {
     if (state.nav === 'dashboard') return renderDashboard(ctx);
     if (VIEW_LABELS[state.nav]) {
@@ -988,6 +1018,7 @@ export function renderMain(state, ctx) {
             <div data-region="wkw-list">${renderWkwList(ctx.wkwRecords, state)}</div>`;
     }
     if (state.nav === 'settings') return renderSettings(ctx.config, ctx.ai);
+    if (state.nav === 'ica') return renderIca(ctx);
     if (state.nav === 'tools') return renderTools(ctx);
     return renderDashboard(ctx);
 }

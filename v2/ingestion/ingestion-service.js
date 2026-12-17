@@ -549,6 +549,7 @@ export class MessageIngestionService {
             isUser: entry.isUser,
             isSystem: entry.isSystem,
             options,
+            signal: options?.signal || null,
         };
     }
 
