@@ -266,6 +266,7 @@ export async function createNexusMemoryNext({
         });
     };
 
+    let dashboard = null;
     const unsubs = [];
     const subscribe = (type, callback) => {
         if (!type) return;
@@ -283,7 +284,7 @@ export async function createNexusMemoryNext({
         subscribe(eventTypes[key], () => void renderIca().catch(error => log.warn('ICA render failed', error)));
     }
     subscribe(eventTypes.CHAT_CHANGED, () => {
-        void dashboard.refresh().catch(error => log.warn('Memory dashboard refresh failed', error));
+        void dashboard?.refresh().catch(error => log.warn('Memory dashboard refresh failed', error));
         void migrateLegacyIcaSettings({
             context: context(),
             settingsRepository,
@@ -395,7 +396,7 @@ export async function createNexusMemoryNext({
         onStatus: result => log.info('ICA photo import completed', result),
     });
     icaImportPanel.mount();
-    const dashboard = new MemoryDashboard({
+    dashboard = new MemoryDashboard({
         document,
         container: panel.root,
         store,
