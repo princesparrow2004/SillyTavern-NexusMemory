@@ -809,6 +809,11 @@ export class UiController {
         if (successText) successText.textContent = this.state.lastSuccess || '';
     }
 
+    _openModal({ title = '', body = '', actions = [] } = {}) {
+        this.state.modal = { title, body, actions };
+        this._renderModal();
+    }
+
     _renderModal() {
         const layer = this.root.querySelector('[data-nmv2-modal]');
         if (!layer) return;
@@ -1300,7 +1305,7 @@ export class UiController {
             return;
         }
         if (action === 'edit-record') {
-            await this._handleEditRecord(recordId);
+            await this._handleEditRecord(recordId, element);
             return;
         }
         if (action === 'cancel-edit') {
@@ -1514,7 +1519,7 @@ export class UiController {
         this._scrollTo('#nm-ed-title') || this._scrollTo('#nmv2-record-editor');
     }
 
-    async _handleEditRecord(recordId) {
+    async _handleEditRecord(recordId, triggerElement = null) {
         await this._loadDoc();
         const record = this._getRecord(recordId);
         if (!record) throw new NexusError(`Record "${recordId}" was not found`, { code: ErrorCodes.VALIDATION_ERROR });
@@ -1522,9 +1527,19 @@ export class UiController {
         this.state.selectedRecordId = recordId;
         this.state.editingRecordId = recordId;
         this.state.editingRecordType = record.type;
+        const anchor = triggerElement?.closest?.('.nmv2-card')
+            || [...(this.root.querySelectorAll?.('.nmv2-card[data-record-id], .nmv2-card[data-action="select-record"]') || [])]
+                .find(item => String(item.dataset?.recordId || '') === String(recordId));
         this._renderChrome();
-        this._renderMain();
-        this._scrollTo('#nm-ed-title') || this._scrollTo('#nmv2-record-editor');
+        this._renderRecordEditorRegion();
+        const region = this.root.querySelector('[data-region="record-editor"]');
+        if (anchor?.parentNode && region) {
+            anchor.parentNode.insertBefore(region, anchor.nextSibling);
+            anchor.classList.add('nmv2-editor');
+        } else {
+            this._renderMain();
+        }
+        // Keep the current scroll position; the editor is placed beside its entry.
     }
 
     async _handleSaveRecord() {
@@ -1887,23 +1902,55 @@ export class UiController {
     }
 
     async _handleRunWkw() {
-        const jobs = this._requireService('jobs.service');
+        const chat = typeof this.platform?.getChat === 'function' ? this.platform.getChat() : [];
+        const total = Array.isArray(chat) ? chat.length : 0;
+        if (!total) throw new NexusError('There are no chat messages available to extract.', { code: ErrorCodes.VALIDATION_ERROR });
+        const body = `
+            <div class="nmv2-hint">Choose which part of this conversation to extract. Enter any positive message count; there are no preset-only limits.</div>
+            <label class="nmv2-field"><span>Message range</span><select class="nmv2-select" data-modal-field="manual-range"><option value="last">Last N messages</option><option value="first">First N messages</option></select></label>
+            <label class="nmv2-field"><span>Number of messages (1–${total})</span><input class="nmv2-input" type="number" min="1" max="${total}" step="1" value="${total}" data-modal-field="manual-count" inputmode="numeric"></label>
+            <div class="nmv2-hint">Available messages: ${total}. Manual extraction processes the selected range in bounded batches.</div>`;
+        this._openModal({
+            title: 'Manual WKW extraction',
+            body,
+            actions: [{ label: 'Extract messages', action: 'run-manual-extraction', variant: 'primary' }, { label: 'Cancel', action: 'close' }],
+        });
+        return true;
+    }
+
+    async _handleManualWkwFromModal() {
+        const chat = typeof this.platform?.getChat === 'function' ? this.platform.getChat() : [];
+        const total = Array.isArray(chat) ? chat.length : 0;
+        const mode = this.root.querySelector('[data-modal-field="manual-range"]')?.value || 'last';
+        const rawCount = Number(this.root.querySelector('[data-modal-field="manual-count"]')?.value);
+        if (!Number.isSafeInteger(rawCount) || rawCount < 1) {
+            throw new NexusError('Enter a positive whole number of messages.', { code: ErrorCodes.VALIDATION_ERROR });
+        }
+        if (!total) throw new NexusError('There are no chat messages available to extract.', { code: ErrorCodes.VALIDATION_ERROR });
+        const count = Math.min(rawCount, total);
+        const start = mode === 'first' ? 0 : total - count;
+        const end = mode === 'first' ? count - 1 : total - 1;
         const chatId = this._currentChatId();
+        const jobs = this._requireService('jobs.service');
+        this._closeModal();
         const job = await jobs.enqueue('wkw.extract', {
             chatId,
             usePlatformChat: true,
             storyId: chatId,
             includeGlobal: false,
+            manual: true,
+            reprocessSelected: true,
+            messageRange: { start, end },
         }, {
-            dedupeKey: `ui:wkw:${chatId}`,
+            dedupeKey: `ui:wkw-manual:${chatId}:${start}:${end}:${this.clock()}`,
             orderingKey: `wkw:${chatId}`,
             scopeKey: chatId,
         });
-        this._lastAction = `WKW queued ${job.id}`;
+        this._lastAction = `Manual WKW extraction queued ${job.id} (${count} messages)`;
         await this._refreshAuxData();
         this._renderChrome();
         if (this.state.nav === 'dashboard' || this.state.nav === 'tools') this._renderMain();
-        this._showSuccess(`WKW extraction queued (${job.id}).`);
+        this._showSuccess(`Manual extraction queued for ${count} message(s) (${job.id}).`);
         return job;
     }
 
@@ -2612,6 +2659,10 @@ export class UiController {
         }
         if (action === 'apply-import') {
             await this._applyImportFromModal();
+            return;
+        }
+        if (action === 'run-manual-extraction') {
+            await this._handleManualWkwFromModal();
             return;
         }
         if (action === 'migration-apply') {
