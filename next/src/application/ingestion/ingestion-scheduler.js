@@ -68,13 +68,13 @@ export class IngestionScheduler {
             const delay = Math.max(100, Math.trunc(Number(settings.ingestion?.debounceMs) || 15000));
             this.timer = this.setTimer(() => {
                 this.timer = null;
-                void this.flush();
+                void this.flush().catch(() => {});
             }, delay);
             this.onStatus({ state: 'debouncing', pending: this.pendingCount, scopeId, delay });
             return;
         }
         const threshold = Math.max(1, Math.trunc(Number(settings.ingestion?.triggerEveryMessages) || 4));
-        if (this.pendingCount >= threshold) void this.flush();
+        if (this.pendingCount >= threshold) void this.flush().catch(() => {});
         else this.onStatus({ state: 'waiting-for-threshold', pending: this.pendingCount, threshold, scopeId });
     }
 
@@ -85,8 +85,10 @@ export class IngestionScheduler {
         const scopeId = this.activeScopeId;
         const requestedCount = this.pendingCount;
         this.onStatus({ state: 'running', pending: requestedCount, scopeId });
+        let succeeded = false;
         this.inFlight = this.service.ingest({ scopeId })
             .then(result => {
+                succeeded = true;
                 if (this.activeScopeId === scopeId) {
                     this.pendingCount = Math.max(0, this.pendingCount - requestedCount);
                 }
@@ -99,7 +101,7 @@ export class IngestionScheduler {
             })
             .finally(() => {
                 this.inFlight = null;
-                this._schedulePending();
+                if (succeeded) this._schedulePending();
             });
         return this.inFlight;
     }
@@ -113,6 +115,7 @@ export class IngestionScheduler {
     resume() {
         this.paused = false;
         this.onStatus({ state: 'resumed', pending: this.pendingCount, scopeId: this.activeScopeId });
+        this._schedulePending();
     }
 
     stop() {
@@ -140,7 +143,7 @@ export class IngestionScheduler {
             return;
         }
         const threshold = Math.max(1, Math.trunc(Number(settings.ingestion?.triggerEveryMessages) || 4));
-        if (this.pendingCount >= threshold) Promise.resolve().then(() => this.flush());
+        if (this.pendingCount >= threshold) Promise.resolve().then(() => this.flush().catch(() => {}));
     }
 
     _clearTimer() {
