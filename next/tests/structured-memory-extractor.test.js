@@ -170,3 +170,15 @@ test('invalid provider JSON is rejected with a stable error code', async () => {
         error => error.code === 'EXTRACTION_INVALID_JSON',
     );
 });
+
+
+test('provider generation stops waiting after the configured timeout', async () => {
+    const extractor = new StructuredMemoryExtractor({
+        providers: registryFor(() => new Promise(() => {})),
+        getSettings: () => settings({ timeoutMs: 1000 }),
+    });
+    await assert.rejects(
+        extractor.extract([{ id: 'm1', text: 'The gate is sealed.' }], { scopeId: 'story-a' }),
+        error => error.code === 'EXTRACTION_TIMEOUT',
+    );
+});
