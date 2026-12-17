@@ -189,11 +189,12 @@ test('hybrid persistence recovers from interrupted IndexedDB writes and corrupt 
     assert.equal(recovered.recovered, true);
     assert.equal(recovered.doc.records[0].statement, 'Version two');
     assert.equal(recovered.warnings.length >= 1, true);
-    assert.equal(recovered.doc.extensions.ingestion, undefined);
+    assert.equal(recovered.doc.extensions.ingestion.messages.m1.id, 'm1');
     await reloaded.store.save('chat-recover', recovered.doc, { now: NOW + 3000, snapshot: true });
     const healthy = await reloaded.store.loadWithRecovery('chat-recover', { now: NOW + 4000, useCache: false });
     assert.equal(healthy.recovered, false);
     assert.equal(healthy.source, 'hybrid');
+    assert.equal(healthy.doc.extensions.ingestion.messages.m1.id, 'm1');
 
     await adapter.write('hybridTest:canonical:chat-recover', {
         format: 'nexus-canonical-portable',
