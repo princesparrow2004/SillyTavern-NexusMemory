@@ -297,6 +297,13 @@ test('integration independently controls automatic Dynamic Wiki and Character St
     const job = jobs.listJobs({ type: 'ingestion.ingestMessage' })[0];
     assert.ok(job);
     assert.deepEqual(job.payload.options.recordTypes, ['knowledge_claim', 'state']);
+
+    integration.config.set('integration.autoDynamicWiki', true);
+    integration.config.set('integration.autoCharacterStates', false);
+    eventSource.emit(eventTypes.MESSAGE_UPDATED, 0);
+    await integration.waitForIdle({ timeoutMs: 2000 });
+    const updatedJobs = jobs.listJobs({ type: 'ingestion.ingestMessage' });
+    assert.deepEqual(updatedJobs.at(-1).payload.options.recordTypes, ['fact', 'event', 'relationship', 'rule']);
     await harness.app.shutdown();
 });
 
