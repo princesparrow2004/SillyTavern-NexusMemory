@@ -841,7 +841,7 @@ export function renderSettings(config, ai = {}) {
         ['recover-jobs', 'Recover Jobs', ''],
         ['export-nif', 'Export NIF', ''],
         ['export-json', 'Export JSON', ''],
-        ['import-json', 'Import JSON / NIF', ''],
+        ['import-json', 'Import JSON / NIF / ICA ZIP', ''],
         ['migration-apply', 'Apply v1 Migration', ''],
         ['migration-rollback', 'Rollback Migration', ''],
         ['migration-recover', 'Recover Migration', ''],
@@ -856,7 +856,7 @@ export function renderSettings(config, ai = {}) {
         return `<details class="nmv2-section nmv2-settings-group">
             <summary><span>${escapeHtml(group.title)}</span><small>${children.length} areas</small></summary>
             ${children.map(section => `<details class="nmv2-settings-subsection"><summary>${escapeHtml(section.title)}</summary><div class="nmv2-grid">${section.fields.map(field => renderSettingField(config, field)).join('')}</div></details>`).join('')}
-            ${group.title === 'Import/Export & Maintenance' ? `<div class="nmv2-quick-actions">${extractionControls}</div><input type="file" data-file="import-json" accept=".json,.nif,application/json" hidden>` : ''}
+            ${group.title === 'Import/Export & Maintenance' ? `<div class="nmv2-quick-actions">${extractionControls}</div><input type="file" data-file="import-json" accept=".json,.nif,.zip,application/json,application/zip" hidden>` : ''}
         </details>`;
     }).join('');
     return `
