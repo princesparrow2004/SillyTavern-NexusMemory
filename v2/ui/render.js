@@ -100,10 +100,27 @@ export const SETTINGS_SECTIONS = Object.freeze([
             { path: 'integration.autoIngest', label: 'Auto-ingest messages', type: 'boolean' },
             { path: 'integration.autoWkw', label: 'Auto WKW extraction', type: 'boolean' },
             { path: 'integration.autoContext', label: 'Auto context refresh', type: 'boolean' },
-            { path: 'integration.enableIca', label: 'Enable v2 ICA compatibility', type: 'boolean' },
+            { path: 'integration.autoLorebook', label: 'Auto lorebook sync', type: 'boolean' },
+            { path: 'integration.autoReconcile', label: 'Auto reconciliation', type: 'boolean' },
             { path: 'integration.contextRefreshDebounceMs', label: 'Context refresh debounce (ms)', type: 'number', min: 0, max: 60000 },
             { path: 'integration.maxSeenEvents', label: 'Max seen events', type: 'number', min: 10, max: 100000 },
             { path: 'integration.eventDedupeTtlMs', label: 'Event dedupe TTL (ms)', type: 'number', min: 0, max: 3600000 },
+        ],
+    },
+    {
+        title: 'Lorebook & ICA',
+        fields: [
+            { path: 'integration.enableIca', label: 'Enable v2 ICA compatibility', type: 'boolean' },
+            { path: 'lorebook.enabled', label: 'Enable lorebook synchronization', type: 'boolean' },
+            { path: 'lorebook.syncWiki', label: 'Sync dynamic wiki', type: 'boolean' },
+            { path: 'lorebook.syncIndexTimeline', label: 'Sync index and timeline', type: 'boolean' },
+            { path: 'lorebook.syncStates', label: 'Sync character states', type: 'boolean' },
+            { path: 'lorebook.syncChapters', label: 'Sync chapters', type: 'boolean' },
+            { path: 'lorebook.syncSecrets', label: 'Sync secrets', type: 'boolean' },
+            { path: 'lorebook.overwriteExisting', label: 'Update existing owned entries', type: 'boolean' },
+            { path: 'lorebook.scanDepth', label: 'Lorebook scan depth', type: 'number', min: 0, max: 1000 },
+            { path: 'lorebook.targetName', label: 'Lorebook name template', type: 'text' },
+            { path: 'lorebook.lorebookPerTierMapping', label: 'Use separate tier mapping', type: 'boolean' },
         ],
     },
     {
@@ -750,7 +767,7 @@ function renderSettingField(config, field) {
     const path = escapeHtml(field.path);
     const label = escapeHtml(field.label);
     if (field.type === 'boolean') {
-        return `<label class="nmv2-check"><input type="checkbox" data-setting="${path}" data-setting-type="boolean" ${value ? 'checked' : ''}><span>${label}</span></label>`;
+        return `<label class="nmv2-switch"><span>${label}</span><input type="checkbox" data-setting="${path}" data-setting-type="boolean" ${value ? 'checked' : ''}><i aria-hidden="true"></i></label>`;
     }
     if (field.type === 'select') {
         const options = (field.options || []).map(option => `<option value="${escapeHtml(option)}"${String(option) === String(value) ? ' selected' : ''}>${escapeHtml(option)}</option>`).join('');
@@ -782,11 +799,11 @@ export function renderSettings(config, ai = {}) {
     ].join('');
     const aiStatus = ai.status || {};
     const aiSection = `
-        <details class="nmv2-section" open>
-            <summary>AI provider and extraction</summary>
+        <details class="nmv2-section nmv2-settings-group">
+            <summary><span>AI & Connection Profile</span><small>${aiStatus.profile?.name ? escapeHtml(aiStatus.profile.name) : 'Profile not selected'}</small></summary>
             <div class="nmv2-hint">Nexus Memory uses SillyTavern's Connection Manager. Create and configure your provider/API credentials in SillyTavern first, then select its profile here. API keys remain managed by SillyTavern and are not copied into Nexus Memory.</div>
             <div class="nmv2-grid">
-                <label class="nmv2-check"><input type="checkbox" data-setting="ai.enabled" data-setting-type="boolean" ${aiConfig.enabled !== false ? 'checked' : ''}><span>Enable AI extraction</span></label>
+                <label class="nmv2-switch"><span>enabled" data-setting-type="boolean" ${aiConfig.enabled !== false ? 'checked' : ''}><span>Enable AI extraction</span></label>
                 <label class="nmv2-field"><span>Connection profile</span><select class="nmv2-select" data-setting="ai.connectionProfileId" data-setting-type="string">${profileOptions}</select></label>
                 <label class="nmv2-field"><span>Model override (optional)</span><input type="text" class="nmv2-input" data-setting="ai.model" data-setting-type="string" value="${escapeHtml(aiConfig.model || '')}" placeholder="Use profile default"></label>
                 <label class="nmv2-field"><span>Temperature</span><input type="number" class="nmv2-input" data-setting="ai.temperature" data-setting-type="number" min="0" max="2" step="0.05" value="${escapeHtml(aiConfig.temperature ?? 0.2)}"></label>
@@ -805,11 +822,18 @@ export function renderSettings(config, ai = {}) {
             <div class="nmv2-hint">Available Connection Manager profiles: ${profiles.length}. Provider, endpoint, credentials and provider-specific options are configured in SillyTavern, not duplicated here.</div>
         </details>`;
 
-    const sections = SETTINGS_SECTIONS.map(section => `
-        <details class="nmv2-section" open>
-            <summary>${escapeHtml(section.title)}</summary>
-            <div class="nmv2-grid">${section.fields.map(field => renderSettingField(config, field)).join('')}</div>
-        </details>`).join('');
+    const groupDefinitions = [
+        { title: 'Automation & Extraction', names: ['General', 'SillyTavern integration', 'WKW extraction', 'Jobs'] },
+        { title: 'Lorebook & ICA', names: ['Lorebook & ICA'] },
+        { title: 'Import/Export & Maintenance', names: ['Storage', 'UI', 'Prompt placement', 'Retrieval and context budgets', 'Compatibility'] },
+    ];
+    const sections = groupDefinitions.map(group => {
+        const children = SETTINGS_SECTIONS.filter(section => group.names.includes(section.title));
+        return `<details class="nmv2-section nmv2-settings-group">
+            <summary><span>${escapeHtml(group.title)}</span><small>${children.length} areas</small></summary>
+            ${children.map(section => `<details class="nmv2-settings-subsection"><summary>${escapeHtml(section.title)}</summary><div class="nmv2-grid">${section.fields.map(field => renderSettingField(config, field)).join('')}</div></details>`).join('')}
+        </details>`;
+    }).join('');
     const extractionControls = [
         ['ingest-chat', 'Ingest Chat', 'primary'],
         ['run-wkw', 'Run WKW Extraction', 'primary'],
