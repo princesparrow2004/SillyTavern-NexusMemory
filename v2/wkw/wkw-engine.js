@@ -606,6 +606,14 @@ export class WkwExtractionEngine {
             state.lastError = null;
             state.retryCount = 0;
             processedCycles++;
+            if (typeof options.onProgress === 'function') {
+                await options.onProgress({
+                    processedMessages: processedMessageIds.length,
+                    totalMessages: pending.length,
+                    cycle: processedCycles,
+                    totalCycles: batches.length,
+                });
+            }
         }
 
         workingDoc.extensions = { ...workingDoc.extensions, wkw: state };
