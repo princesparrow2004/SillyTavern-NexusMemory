@@ -53,6 +53,12 @@ const DEFAULT_SETTINGS = {
         incremental: true,
         preserveCharacterBoundaries: true,
     },
+    scene: {
+        enabled: true,
+        requireEvidence: true,
+        includeRemote: true,
+        maxTrackedStates: 500,
+    },
     retrieval: {
         enabled: true,
         maxTokens: 1800,
@@ -185,6 +191,10 @@ const RULES = {
     'wkw.maxTrackedMessages': { type: 'integer', min: 100, max: 100000 },
     'wkw.incremental': { type: 'boolean' },
     'wkw.preserveCharacterBoundaries': { type: 'boolean' },
+    'scene.enabled': { type: 'boolean' },
+    'scene.requireEvidence': { type: 'boolean' },
+    'scene.includeRemote': { type: 'boolean' },
+    'scene.maxTrackedStates': { type: 'integer', min: 1, max: 10000 },
     'retrieval.enabled': { type: 'boolean' },
     'retrieval.maxTokens': { type: 'integer', min: 64, max: 32768 },
     'retrieval.position': { type: 'integer', min: 0, max: 10 },
