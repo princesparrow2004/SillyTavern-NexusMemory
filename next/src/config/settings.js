@@ -1,0 +1,326 @@
+const DEFAULT_SETTINGS = {
+    schemaVersion: 1,
+    general: {
+        enabled: true,
+        debugLogging: false,
+        startupMode: 'automatic',
+        confirmDestructiveActions: true,
+    },
+    ingestion: {
+        automatic: true,
+        includeUserMessages: false,
+        processEdits: true,
+        processSwipes: true,
+        processDeletions: true,
+        triggerMode: 'message-count',
+        triggerEveryMessages: 4,
+        debounceMs: 15000,
+        batchSize: 20,
+        maxPendingMessages: 1000,
+        fullScanOnChatLoad: false,
+    },
+    extraction: {
+        enabled: true,
+        providerId: 'active-platform',
+        promptProfile: 'balanced',
+        temperature: 0.2,
+        maxOutputTokens: 2400,
+        timeoutMs: 90000,
+        maxRetries: 3,
+        categories: {
+            entities: true,
+            facts: true,
+            events: true,
+            relationships: true,
+            characterStates: true,
+            secrets: true,
+            rules: true,
+            chapters: true,
+            recaps: true,
+        },
+    },
+    wkw: {
+        enabled: true,
+        triggerEveryMessages: 4,
+        batchSize: 4,
+        maxContextMessages: 80,
+        maxFactsPerRun: 100,
+        incremental: true,
+        preserveCharacterBoundaries: true,
+    },
+    retrieval: {
+        enabled: true,
+        maxTokens: 1800,
+        staticTokens: 600,
+        dynamicTokens: 1200,
+        maxRecords: 50,
+        minConfidence: 0.2,
+        recentMessageWindow: 10,
+        includeGlobalMemory: false,
+        includeUncertain: true,
+        explainSelections: false,
+        ranking: {
+            relevance: 0.45,
+            recency: 0.2,
+            confidence: 0.2,
+            importance: 0.15,
+        },
+    },
+    reconciliation: {
+        automatic: true,
+        autoMergeEntities: false,
+        duplicateThreshold: 0.92,
+        requireConfirmationForConflicts: true,
+        preserveManualEdits: true,
+        protectPinnedCanon: true,
+    },
+    storage: {
+        maxSnapshots: 8,
+        autoSnapshotEvery: 5,
+        maxCacheEntries: 500,
+        maxAssetBytes: 33554432,
+        maxTotalAssetBytes: 268435456,
+    },
+    jobs: {
+        concurrency: 1,
+        maxRetries: 3,
+        retryDelayMs: 1000,
+        maxBackoffMs: 30000,
+        timeoutMs: 120000,
+        maxCompletedJobs: 200,
+        maxQueueLength: 500,
+    },
+    ica: {
+        enabled: true,
+        displayFrequency: 'every',
+        messageScope: 'both',
+        nameMatch: 'first-and-full',
+        caseSensitive: false,
+        exactWordMatch: true,
+        avatarSize: 36,
+        avatarShape: 'circle',
+        variantStrategy: 'default',
+        defaultImageSource: 'character-avatar',
+        showNameHighlight: false,
+        autoScanCharacterCards: false,
+        maxImageBytes: 12582912,
+    },
+    lorebook: {
+        enabled: false,
+        syncDirection: 'memory-to-lorebook',
+        requirePreview: true,
+        overwriteExisting: false,
+        syncCategories: ['entities', 'facts', 'rules', 'recaps'],
+    },
+    ui: {
+        defaultView: 'dynamic_wiki',
+        pageSize: 50,
+        compactMode: false,
+        showAdvancedSettings: false,
+        showJobDetails: true,
+    },
+    prompts: {
+        extraction: '',
+        recap: '',
+        chapterMerge: '',
+        retrieval: '',
+    },
+    extensions: {},
+};
+
+const RULES = {
+    'schemaVersion': { type: 'integer', min: 1, max: 1000 },
+    'general.enabled': { type: 'boolean' },
+    'general.debugLogging': { type: 'boolean' },
+    'general.startupMode': { type: 'enum', values: ['automatic', 'manual'] },
+    'general.confirmDestructiveActions': { type: 'boolean' },
+    'ingestion.automatic': { type: 'boolean' },
+    'ingestion.includeUserMessages': { type: 'boolean' },
+    'ingestion.processEdits': { type: 'boolean' },
+    'ingestion.processSwipes': { type: 'boolean' },
+    'ingestion.processDeletions': { type: 'boolean' },
+    'ingestion.triggerMode': { type: 'enum', values: ['message-count', 'debounce', 'manual'] },
+    'ingestion.triggerEveryMessages': { type: 'integer', min: 1, max: 500 },
+    'ingestion.debounceMs': { type: 'integer', min: 100, max: 3600000 },
+    'ingestion.batchSize': { type: 'integer', min: 1, max: 500 },
+    'ingestion.maxPendingMessages': { type: 'integer', min: 1, max: 100000 },
+    'ingestion.fullScanOnChatLoad': { type: 'boolean' },
+    'extraction.enabled': { type: 'boolean' },
+    'extraction.providerId': { type: 'string', maxLength: 200 },
+    'extraction.promptProfile': { type: 'string', maxLength: 100 },
+    'extraction.temperature': { type: 'number', min: 0, max: 2 },
+    'extraction.maxOutputTokens': { type: 'integer', min: 128, max: 65536 },
+    'extraction.timeoutMs': { type: 'integer', min: 1000, max: 600000 },
+    'extraction.maxRetries': { type: 'integer', min: 0, max: 20 },
+    'wkw.enabled': { type: 'boolean' },
+    'wkw.triggerEveryMessages': { type: 'integer', min: 1, max: 500 },
+    'wkw.batchSize': { type: 'integer', min: 1, max: 500 },
+    'wkw.maxContextMessages': { type: 'integer', min: 1, max: 10000 },
+    'wkw.maxFactsPerRun': { type: 'integer', min: 1, max: 10000 },
+    'wkw.incremental': { type: 'boolean' },
+    'wkw.preserveCharacterBoundaries': { type: 'boolean' },
+    'retrieval.enabled': { type: 'boolean' },
+    'retrieval.maxTokens': { type: 'integer', min: 64, max: 32768 },
+    'retrieval.staticTokens': { type: 'integer', min: 0, max: 32768 },
+    'retrieval.dynamicTokens': { type: 'integer', min: 0, max: 32768 },
+    'retrieval.maxRecords': { type: 'integer', min: 1, max: 1000 },
+    'retrieval.minConfidence': { type: 'number', min: 0, max: 1 },
+    'retrieval.recentMessageWindow': { type: 'integer', min: 0, max: 1000 },
+    'retrieval.includeGlobalMemory': { type: 'boolean' },
+    'retrieval.includeUncertain': { type: 'boolean' },
+    'retrieval.explainSelections': { type: 'boolean' },
+    'reconciliation.automatic': { type: 'boolean' },
+    'reconciliation.autoMergeEntities': { type: 'boolean' },
+    'reconciliation.duplicateThreshold': { type: 'number', min: 0, max: 1 },
+    'reconciliation.requireConfirmationForConflicts': { type: 'boolean' },
+    'reconciliation.preserveManualEdits': { type: 'boolean' },
+    'reconciliation.protectPinnedCanon': { type: 'boolean' },
+    'storage.maxSnapshots': { type: 'integer', min: 1, max: 100 },
+    'storage.autoSnapshotEvery': { type: 'integer', min: 1, max: 10000 },
+    'storage.maxCacheEntries': { type: 'integer', min: 0, max: 100000 },
+    'storage.maxAssetBytes': { type: 'integer', min: 1024, max: 134217728 },
+    'storage.maxTotalAssetBytes': { type: 'integer', min: 1048576, max: 2147483648 },
+    'jobs.concurrency': { type: 'integer', min: 1, max: 16 },
+    'jobs.maxRetries': { type: 'integer', min: 0, max: 20 },
+    'jobs.retryDelayMs': { type: 'integer', min: 100, max: 600000 },
+    'jobs.maxBackoffMs': { type: 'integer', min: 100, max: 3600000 },
+    'jobs.timeoutMs': { type: 'integer', min: 1000, max: 3600000 },
+    'jobs.maxCompletedJobs': { type: 'integer', min: 0, max: 10000 },
+    'jobs.maxQueueLength': { type: 'integer', min: 1, max: 100000 },
+    'ica.enabled': { type: 'boolean' },
+    'ica.displayFrequency': { type: 'enum', values: ['every', 'first', 'once-per-message', 'every-nth', 'active-scene'] },
+    'ica.messageScope': { type: 'enum', values: ['both', 'assistant', 'user'] },
+    'ica.nameMatch': { type: 'enum', values: ['first', 'full', 'last', 'first-and-full', 'first-and-last', 'all', 'aliases-only'] },
+    'ica.caseSensitive': { type: 'boolean' },
+    'ica.exactWordMatch': { type: 'boolean' },
+    'ica.avatarSize': { type: 'integer', min: 12, max: 256 },
+    'ica.avatarShape': { type: 'enum', values: ['circle', 'rounded', 'square'] },
+    'ica.variantStrategy': { type: 'enum', values: ['default', 'mapped', 'contextual'] },
+    'ica.defaultImageSource': { type: 'enum', values: ['character-avatar', 'imported-assets', 'manual-only'] },
+    'ica.showNameHighlight': { type: 'boolean' },
+    'ica.autoScanCharacterCards': { type: 'boolean' },
+    'ica.maxImageBytes': { type: 'integer', min: 1024, max: 67108864 },
+    'lorebook.enabled': { type: 'boolean' },
+    'lorebook.syncDirection': { type: 'enum', values: ['memory-to-lorebook', 'lorebook-to-memory', 'bidirectional'] },
+    'lorebook.requirePreview': { type: 'boolean' },
+    'lorebook.overwriteExisting': { type: 'boolean' },
+    'ui.defaultView': { type: 'string', maxLength: 80 },
+    'ui.pageSize': { type: 'integer', min: 5, max: 500 },
+    'ui.compactMode': { type: 'boolean' },
+    'ui.showAdvancedSettings': { type: 'boolean' },
+    'ui.showJobDetails': { type: 'boolean' },
+};
+
+function clone(value) {
+    return typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value));
+}
+
+function isObject(value) {
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function merge(base, incoming) {
+    const result = clone(base);
+    if (!isObject(incoming)) return result;
+    for (const [key, value] of Object.entries(incoming)) {
+        if (isObject(value) && isObject(result[key])) result[key] = merge(result[key], value);
+        else if (value !== undefined) result[key] = clone(value);
+    }
+    return result;
+}
+
+function getPath(object, path) {
+    return path.split('.').reduce((value, key) => value?.[key], object);
+}
+
+function setPath(object, path, value) {
+    const parts = path.split('.');
+    let target = object;
+    for (const part of parts.slice(0, -1)) {
+        if (!isObject(target[part])) target[part] = {};
+        target = target[part];
+    }
+    target[parts.at(-1)] = value;
+}
+
+function normalizeValue(value, fallback, rule) {
+    if (!rule) return value;
+    if (rule.type === 'boolean') return typeof value === 'boolean' ? value : fallback;
+    if (rule.type === 'string') return typeof value === 'string' ? value.slice(0, rule.maxLength) : fallback;
+    if (rule.type === 'enum') return rule.values.includes(value) ? value : fallback;
+    if (rule.type === 'integer' || rule.type === 'number') {
+        const numeric = Number(value);
+        if (!Number.isFinite(numeric)) return fallback;
+        const bounded = Math.min(rule.max, Math.max(rule.min, numeric));
+        return rule.type === 'integer' ? Math.round(bounded) : bounded;
+    }
+    return fallback;
+}
+
+export function normalizeSettings(input = {}) {
+    const result = merge(DEFAULT_SETTINGS, input);
+    for (const [path, rule] of Object.entries(RULES)) {
+        const fallback = getPath(DEFAULT_SETTINGS, path);
+        setPath(result, path, normalizeValue(getPath(result, path), fallback, rule));
+    }
+    if (!isObject(result.extensions)) result.extensions = {};
+    if (!isObject(result.extraction.categories)) result.extraction.categories = clone(DEFAULT_SETTINGS.extraction.categories);
+    for (const key of Object.keys(DEFAULT_SETTINGS.extraction.categories)) {
+        if (typeof result.extraction.categories[key] !== 'boolean') {
+            result.extraction.categories[key] = DEFAULT_SETTINGS.extraction.categories[key];
+        }
+    }
+    if (!Array.isArray(result.lorebook.syncCategories)) result.lorebook.syncCategories = [...DEFAULT_SETTINGS.lorebook.syncCategories];
+    if (result.retrieval.staticTokens + result.retrieval.dynamicTokens > result.retrieval.maxTokens) {
+        const total = result.retrieval.staticTokens + result.retrieval.dynamicTokens;
+        const scale = result.retrieval.maxTokens / total;
+        result.retrieval.staticTokens = Math.floor(result.retrieval.staticTokens * scale);
+        result.retrieval.dynamicTokens = result.retrieval.maxTokens - result.retrieval.staticTokens;
+    }
+    return result;
+}
+
+export class SettingsRepository {
+    constructor({ adapter, defaults = DEFAULT_SETTINGS } = {}) {
+        if (!adapter || typeof adapter.read !== 'function' || typeof adapter.write !== 'function') {
+            throw new TypeError('Settings adapter must provide read() and write(value)');
+        }
+        this.adapter = adapter;
+        this.defaults = defaults;
+        this.current = null;
+        this.listeners = new Set();
+        this.writeQueue = Promise.resolve();
+    }
+
+    async load() {
+        const stored = await this.adapter.read();
+        this.current = normalizeSettings(merge(this.defaults, stored));
+        return clone(this.current);
+    }
+
+    get(path = null) {
+        if (!this.current) throw new Error('SettingsRepository.load() must be called first');
+        return clone(path ? getPath(this.current, path) : this.current);
+    }
+
+    async update(patch) {
+        if (!this.current) throw new Error('SettingsRepository.load() must be called first');
+        this.current = normalizeSettings(merge(this.current, patch));
+        const snapshot = clone(this.current);
+        this.writeQueue = this.writeQueue.then(() => this.adapter.write(snapshot));
+        await this.writeQueue;
+        for (const listener of [...this.listeners]) {
+            try { listener(clone(snapshot)); } catch { /* isolate settings observers */ }
+        }
+        return snapshot;
+    }
+
+    subscribe(listener) {
+        if (typeof listener !== 'function') throw new TypeError('listener must be a function');
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+    }
+}
+
+export const settingsDefaults = Object.freeze(clone(DEFAULT_SETTINGS));
+export const settingsRules = Object.freeze(clone(RULES));
