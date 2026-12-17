@@ -124,7 +124,7 @@ export class IcaInlineRenderer {
 
     _assetUrl(asset) {
         if (!asset) return '';
-        if (typeof asset.url === 'string' && (/^(https?:|blob:|data:image\\/)/i.test(asset.url) || asset.url.startsWith('/'))) return asset.url;
+        if (typeof asset.url === 'string' && (asset.url.startsWith('/') || asset.url.startsWith('http://') || asset.url.startsWith('https://') || asset.url.startsWith('blob:') || asset.url.startsWith('data:image/'))) return asset.url;
         const assetKey = asset.key || asset.assetId;
         if (this.urls.has(assetKey)) return this.urls.get(assetKey);
         const bytes = bytesOf(asset.data);
