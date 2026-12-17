@@ -275,6 +275,7 @@ test('UI service mounts the v2 template, renders dashboard/navigation and cleans
             await controller._handleNav(nav);
             assert.equal(controller.state.nav, nav);
         }
+        await controller._handleNav('dashboard');
         const template = renderV2Template();
         assert.ok(template.includes('grid-template-columns: repeat(5, minmax(0, 1fr))'));
         assert.match(template, /max-width: 480px/);
