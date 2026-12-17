@@ -1035,6 +1035,7 @@ export function renderIca(ctx) {
             <div class="nmv2-row">
                 <button type="button" class="nmv2-action-pill nmv2-action-primary" data-action="sync-lorebook">Sync Lorebook</button>
                 <button type="button" class="nmv2-action-pill" data-action="refresh-ica">Refresh ICA</button>
+                <button type="button" class="nmv2-action-pill" data-action="nav" data-nav="tools">Open Maintenance Tools</button>
             </div>
             <div class="nmv2-section-title"><span>Per-character configuration</span></div>
             ${characterEditors || '<div class="nmv2-empty">Import an ICA package containing character avatar images to configure characters and their image mappings.</div>'}

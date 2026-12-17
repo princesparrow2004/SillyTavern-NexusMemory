@@ -10,7 +10,7 @@ const characters = [
 test('first-mention frequency is counted per character across chat history', () => {
     const chat = [
         { is_user: false, mes: 'Alice Smith arrives.' },
-        { is_user: true, mes: 'Bob Jones waves.' },
+        { is_user: true, mes: 'Someone waves.' },
         { is_user: false, mes: 'Alice Smith speaks; Bob Jones listens.' },
     ];
     const matches = getIcaDisplayMatches(chat, 2, characters, {
