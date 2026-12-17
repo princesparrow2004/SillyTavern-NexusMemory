@@ -5,8 +5,8 @@ Status values: **Not started**, **In progress**, **Blocked**, **Verified**.
 | Stage | Deliverable | Status |
 |---|---|---|
 | 0 | Branch isolation and durable project docs | Verified |
-| 1 | V1/V2 feature/behaviour audit, including ICA image flow | In progress |
-| 2 | Verify current SillyTavern APIs and compatibility constraints | Not started |
+| 1 | V1/V2 feature/behaviour audit, including ICA image flow | In progress (ICA path audited; remaining subsystems pending) |
+| 2 | Verify current SillyTavern APIs and compatibility constraints | In progress |
 | 3 | Finalize domain schema, storage contracts and threat/safety model | Not started |
 | 4 | Build read-only platform adapter and transcript safety tests | Not started |
 | 5 | Build persistence, snapshots, recovery and settings | Not started |
