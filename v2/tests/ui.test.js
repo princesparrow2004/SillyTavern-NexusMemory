@@ -276,7 +276,7 @@ test('UI service mounts the v2 template, renders dashboard/navigation and cleans
             assert.equal(controller.state.nav, nav);
         }
         const template = renderV2Template();
-        assert.match(template, /grid-template-columns: repeat\\(5, minmax\\(0, 1fr\\)\\)/);
+        assert.ok(template.includes('grid-template-columns: repeat(5, minmax(0, 1fr))'));
         assert.match(template, /max-width: 480px/);
         assert.match(template, /max-height: 85dvh/);
         assert.equal(controller.root.querySelector('[data-nmv2-modal]').parentElement.className, 'nmv2-root');
