@@ -44,7 +44,7 @@ function conciseMemoryTitle(value) {
     const sentence = source.split(/(?<=[.!?])\s+/)[0] || source;
     const stop = new Set(['the', 'a', 'an', 'has', 'have', 'had', 'is', 'are', 'was', 'were', 'been', 'being', 'to', 'of', 'in', 'on', 'at', 'and', 'that', 'which', 'who', 'with', 'by', 'for', 'from', 'their', 'them', 'they', 'it', 'its', 'as', 'after', 'before']);
     const words = sentence.replace(/[^\p{L}\p{N}'’-]+/gu, ' ').split(/\s+/).filter(word => word && !stop.has(word.toLocaleLowerCase()));
-    const compact = words.slice(0, 7).join(' ').replace(/[.!?;:,]+$/g, '');
+    const compact = words.slice(0, 7).map(word => word.charAt(0).toLocaleUpperCase() + word.slice(1)).join(' ').replace(/[.!?;:,]+$/g, '');
     if (!compact) return sentence.length > 64 ? sentence.slice(0, 61).trimEnd() + '…' : sentence;
     return compact.length > 64 ? compact.slice(0, 61).trimEnd() + '…' : compact;
 }
