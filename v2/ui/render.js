@@ -37,7 +37,7 @@ export const NAV_ITEMS = Object.freeze([
     { id: 'dashboard', label: 'Overview' },
     { id: 'records', label: 'Records' },
     { id: 'wkw', label: 'WKW' },
-    { id: 'tools', label: 'ICA' },
+    { id: 'ica', label: 'ICA' },
     { id: 'settings', label: 'Settings' },
 ]);
 
@@ -972,6 +972,34 @@ export function renderModal(modal) {
         </div>`;
 }
 
+export function renderIca(ctx) {
+    const { v1Summary, icaSettings, icaScene, config } = ctx;
+    const icaJson = icaSettings ? safeJson(icaSettings) : '';
+    return `
+        <div class="nmv2-section nmv2-ica-view">
+            <div class="nmv2-section-title"><span>Lorebook & ICA</span><span class="nmv2-row">${badge(icaSettings?.enabled ? 'ICA enabled' : 'ICA disabled', icaSettings?.enabled ? 'ok' : 'warn')}</span></div>
+            <div class="nmv2-hint">Manage character-aware compatibility and lorebook synchronization without changing your existing v1 data.</div>
+            <div class="nmv2-grid">
+                ${renderSettingField(config, { path: 'integration.enableIca', label: 'Enable v2 ICA compatibility', type: 'boolean' })}
+                ${renderSettingField(config, { path: 'lorebook.enabled', label: 'Enable lorebook synchronization', type: 'boolean' })}
+                ${renderSettingField(config, { path: 'integration.autoLorebook', label: 'Automatically sync lorebook', type: 'boolean' })}
+            </div>
+            <div class="nmv2-row">
+                <button type="button" class="nmv2-action-pill nmv2-action-primary" data-action="sync-lorebook">Sync Lorebook</button>
+                <button type="button" class="nmv2-action-pill" data-action="refresh-ica">Refresh ICA</button>
+                <button type="button" class="nmv2-action-pill" data-action="nav" data-nav="tools">Open Maintenance Tools</button>
+            </div>
+            ${renderKv([
+                ['v1 lorebook target', v1Summary?.lorebookTarget || ''],
+                ['v1 lorebook enabled', v1Summary?.lorebookEnabled ? 'yes' : 'no'],
+                ['ICA enabled', icaSettings?.enabled ? 'yes' : 'no'],
+                ['ICA characters', icaSettings?.characters ? Object.keys(icaSettings.characters).length : 0],
+                ['ICA scene characters', icaScene?.activeCharNames ? [...icaScene.activeCharNames].join(', ') : ''],
+            ])}
+            ${icaJson ? `<details class="nmv2-settings-subsection"><summary>Legacy ICA settings (read-only)</summary><pre class="nmv2-pre">${escapeHtml(icaJson)}</pre></details>` : ''}
+        </div>`;
+}
+
 export function renderMain(state, ctx) {
     if (state.nav === 'dashboard') return renderDashboard(ctx);
     if (VIEW_LABELS[state.nav]) {
@@ -990,6 +1018,7 @@ export function renderMain(state, ctx) {
             <div data-region="wkw-list">${renderWkwList(ctx.wkwRecords, state)}</div>`;
     }
     if (state.nav === 'settings') return renderSettings(ctx.config, ctx.ai);
+    if (state.nav === 'ica') return renderIca(ctx);
     if (state.nav === 'tools') return renderTools(ctx);
     return renderDashboard(ctx);
 }
