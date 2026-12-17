@@ -1,0 +1,108 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { indexedDB } from 'fake-indexeddb';
+import { IndexedDbMemoryStore } from '../src/persistence/indexeddb-memory-store.js';
+import { AvatarRegistry } from '../src/compatibility/ica/avatar-registry.js';
+import { IcaAssetPackageImporter } from '../src/compatibility/ica/asset-package-importer.js';
+
+let sequence = 0;
+function makeRegistry() {
+    sequence += 1;
+    const store = new IndexedDbMemoryStore({ indexedDB, dbName: 'nexus-ica-package-' + sequence });
+    return { store, registry: new AvatarRegistry({ assetStore: store }), importer: null };
+}
+function u32(value) {
+    return [value >>> 24 & 255, value >>> 16 & 255, value >>> 8 & 255, value & 255];
+}
+function pngChunk(type, data) {
+    const name = new TextEncoder().encode(type);
+    return new Uint8Array([...u32(data.length), ...name, ...data, 0, 0, 0, 0]);
+}
+function makePngCard(name) {
+    const signature = new Uint8Array([137,80,78,71,13,10,26,10]);
+    const ihdr = pngChunk('IHDR', new Uint8Array([0,0,0,1,0,0,0,1,8,6,0,0,0]));
+    const metadata = new TextEncoder().encode('chara\0' + btoa(unescape(encodeURIComponent(JSON.stringify({ name, description: 'test card' })))));
+    const text = pngChunk('tEXt', metadata);
+    const iend = pngChunk('IEND', new Uint8Array());
+    return new Uint8Array([...signature, ...ihdr, ...text, ...iend]);
+}
+function u16le(value) { return [value & 255, value >>> 8 & 255]; }
+function u32le(value) { return [value & 255, value >>> 8 & 255, value >>> 16 & 255, value >>> 24 & 255]; }
+function makeStoredZip(filename, payload) {
+    const name = new TextEncoder().encode(filename);
+    const local = new Uint8Array([
+        ...u32le(0x04034b50), ...u16le(20), ...u16le(0), ...u16le(0),
+        ...u16le(0), ...u16le(0), ...u32le(0), ...u32le(payload.length),
+        ...u32le(payload.length), ...u16le(name.length), ...u16le(0), ...name, ...payload,
+    ]);
+    const central = new Uint8Array([
+        ...u32le(0x02014b50), ...u16le(20), ...u16le(20), ...u16le(0),
+        ...u16le(0), ...u16le(0), ...u16le(0), ...u32le(0), ...u32le(payload.length),
+        ...u32le(payload.length), ...u16le(name.length), ...u16le(0), ...u16le(0),
+        ...u16le(0), ...u16le(0), ...u32le(0), ...u32le(0), ...name,
+    ]);
+    const end = new Uint8Array([
+        ...u32le(0x06054b50), ...u16le(0), ...u16le(0), ...u16le(1),
+        ...u16le(1), ...u32le(central.length), ...u32le(local.length), ...u16le(0),
+    ]);
+    return new Uint8Array([...local, ...central, ...end]);
+}
+const validPng = new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,0]);
+
+test('reads character name and card metadata from a PNG tEXt chunk', async () => {
+    const { store, registry } = makeRegistry();
+    const importer = new IcaAssetPackageImporter({ avatarRegistry: registry });
+    const card = await importer.inspectPngCard(makePngCard('Ari'));
+    assert.equal(card.name, 'Ari');
+    assert.equal(card.metadata.data.name, 'Ari');
+    await store.close();
+});
+
+test('imports PNG card art only after a unique character match', async () => {
+    const { store, registry } = makeRegistry();
+    const importer = new IcaAssetPackageImporter({ avatarRegistry: registry });
+    const result = await importer.importPngCard('story-a', makePngCard('Ari'), null, [{ id: 'ari', name: 'Ari' }]);
+    assert.equal(result.status, 'imported');
+    const assets = await store.listAssets('story-a');
+    assert.equal(assets.length, 1);
+    assert.equal(assets[0].characterId, 'ari');
+    await store.close();
+});
+
+test('ambiguous PNG card names require manual assignment', async () => {
+    const { store, registry } = makeRegistry();
+    const importer = new IcaAssetPackageImporter({ avatarRegistry: registry });
+    const result = await importer.importPngCard('story-a', makePngCard('Ari'), null, [
+        { id: 'ari-1', name: 'Ari' }, { id: 'ari-2', name: 'Ari' },
+    ]);
+    assert.equal(result.status, 'ambiguous');
+    assert.deepEqual(await store.listAssets('story-a'), []);
+    await store.close();
+});
+
+test('previews ZIP images and imports only explicitly or uniquely assigned characters', async () => {
+    const { store, registry } = makeRegistry();
+    const importer = new IcaAssetPackageImporter({ avatarRegistry: registry });
+    const zip = makeStoredZip('Ari.png', validPng);
+    const preview = await importer.previewZip(zip, [{ id: 'ari', name: 'Ari' }]);
+    assert.equal(preview[0].suggestedCharacterId, 'ari');
+    const result = await importer.importZip('story-a', zip, [], [{ id: 'ari', name: 'Ari' }]);
+    assert.equal(result.imported, 1);
+    assert.equal((await store.listAssets('story-a')).length, 1);
+    await store.close();
+});
+
+test('rejects traversal ZIP paths and oversized PNG cards', async () => {
+    const { store, registry } = makeRegistry();
+    const importer = new IcaAssetPackageImporter({ avatarRegistry: registry, limits: { maxArchiveBytes: 16 } });
+    await assert.rejects(importer.inspectPngCard(makePngCard('Ari')), /size limit/);
+    assert.equal((await importer.inspectZip(makeStoredZip('../Ari.png', validPng))).length, 0);
+    await store.close();
+});
+
+test('rejects PNG files without supported card metadata', async () => {
+    const { store, registry } = makeRegistry();
+    const importer = new IcaAssetPackageImporter({ avatarRegistry: registry });
+    await assert.rejects(importer.inspectPngCard(validPng), /metadata/);
+    await store.close();
+});
