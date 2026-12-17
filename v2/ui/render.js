@@ -1027,7 +1027,7 @@ export function renderIca(ctx) {
                 <div class="nmv2-grid">
                     ${renderSettingField(config, { path: 'ica.enabled', label: 'Enable inline character avatars', type: 'boolean' })}
                     ${renderSettingField(config, { path: 'ica.displayFrequency', label: 'Display frequency', type: 'select', options: ['every', 'first', 'once-per-message', 'every-nth', 'active_scene'], optionLabels: { every: 'Every mention', first: 'First mention per character', 'once-per-message': 'Once per message', 'every-nth': 'Every Nth mention', active_scene: 'Active scene characters only' } })}
-                    ${renderSettingField(config, { path: 'ica.everyNth', label: 'Every Nth mention', type: 'number', min: 2, max: 100 })}
+                    ${renderSettingField(config, { path: 'ica.everyNth', label: 'Every Nth mention', type: 'number', min: 1, max: 100 })}
                     ${renderSettingField(config, { path: 'ica.messageScope', label: 'Message source', type: 'select', options: ['both', 'assistant', 'user'], optionLabels: { both: 'AI and user messages', assistant: 'AI messages only', user: 'User messages only' } })}
                     ${renderSettingField(config, { path: 'ica.avatarSize', label: 'Default avatar size (px)', type: 'number', min: 8, max: 1024, step: 1 })}
                     ${renderSettingField(config, { path: 'ica.avatarShape', label: 'Avatar shape', type: 'select', options: ['circle', 'rounded', 'square'] })}
