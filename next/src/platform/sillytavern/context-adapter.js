@@ -1,0 +1,143 @@
+import { ReadOnlySillyTavernAdapter } from './read-only-adapter.js';
+
+const EVENT_KEYS = Object.freeze([
+    'messageReceived',
+    'messageSent',
+    'messageEdited',
+    'messageDeleted',
+    'messageSwiped',
+    'userMessageRendered',
+    'characterMessageRendered',
+    'chatChanged',
+    'chatLoaded',
+    'chatCreated',
+    'chatDeleted',
+    'characterEdited',
+    'worldInfoUpdated',
+    'settingsUpdated',
+]);
+
+function getEventTypes(context) {
+    const source = context.eventTypes || context.event_types || {};
+    return {
+        messageReceived: source.MESSAGE_RECEIVED,
+        messageSent: source.MESSAGE_SENT,
+        messageEdited: source.MESSAGE_EDITED,
+        messageDeleted: source.MESSAGE_DELETED,
+        messageSwiped: source.MESSAGE_SWIPED,
+        userMessageRendered: source.USER_MESSAGE_RENDERED,
+        characterMessageRendered: source.CHARACTER_MESSAGE_RENDERED,
+        chatChanged: source.CHAT_CHANGED,
+        chatLoaded: source.CHAT_LOADED,
+        chatCreated: source.CHAT_CREATED,
+        chatDeleted: source.CHAT_DELETED,
+        characterEdited: source.CHARACTER_EDITED,
+        worldInfoUpdated: source.WORLDINFO_UPDATED,
+        settingsUpdated: source.SETTINGS_UPDATED,
+    };
+}
+
+function activeCharacters(context) {
+    if (context.groupId) {
+        const group = Array.isArray(context.groups)
+            ? context.groups.find(item => String(item.id) === String(context.groupId))
+            : null;
+        const members = Array.isArray(group?.members) ? group.members : [];
+        return members.map(avatarId => Array.isArray(context.characters)
+            ? context.characters.find(character => String(character.avatar) === String(avatarId))
+            : null).filter(Boolean);
+    }
+    const index = context.characterId;
+    if (index === null || index === undefined) return [];
+    const character = context.characters?.[index];
+    return character ? [character] : [];
+}
+
+export function createSillyTavernPlatformAdapter({ sillyTavern = globalThis.SillyTavern } = {}) {
+    if (!sillyTavern || typeof sillyTavern.getContext !== 'function') {
+        throw new Error('SillyTavern context API is unavailable');
+    }
+    const readContext = () => sillyTavern.getContext();
+    const initialContext = readContext();
+    const eventTypes = getEventTypes(initialContext);
+    return new ReadOnlySillyTavernAdapter({
+        getChatId: () => {
+            const context = readContext();
+            const currentId = typeof context.getCurrentChatId === 'function'
+                ? context.getCurrentChatId()
+                : context.chatId;
+            return currentId === undefined || currentId === null ? '' : String(currentId);
+        },
+        getMessages: () => readContext().chat,
+        getCharacters: () => activeCharacters(readContext()).map(character => {
+            const context = readContext();
+            const avatar = character.avatar && character.avatar !== 'none'
+                ? (typeof context.getThumbnailUrl === 'function'
+                    ? context.getThumbnailUrl('avatar', character.avatar)
+                    : 'characters/' + character.avatar)
+                : '';
+            return {
+                id: String(character.avatar || character.name || ''),
+                name: String(character.name || ''),
+                avatar,
+                aliases: character.aliases || character.data?.extensions?.nexusMemoryNext?.aliases || [],
+            };
+        }),
+        eventSource: initialContext.eventSource,
+        eventTypes,
+        eventKeys: EVENT_KEYS,
+    });
+}
+
+export function createSillyTavernSettingsAdapter({
+    sillyTavern = globalThis.SillyTavern,
+    namespace = 'nexus_memory_next',
+} = {}) {
+    if (!sillyTavern || typeof sillyTavern.getContext !== 'function') {
+        throw new Error('SillyTavern context API is unavailable');
+    }
+    return {
+        async read() {
+            const context = sillyTavern.getContext();
+            const settings = context.extensionSettings?.[namespace];
+            return settings && typeof settings === 'object' ? structuredClone(settings) : {};
+        },
+        async write(value) {
+            const context = sillyTavern.getContext();
+            if (!context.extensionSettings || typeof context.extensionSettings !== 'object') {
+                throw new Error('SillyTavern extension settings are unavailable');
+            }
+            context.extensionSettings[namespace] = structuredClone(value);
+            if (typeof context.saveSettingsDebounced !== 'function') {
+                throw new Error('SillyTavern settings persistence API is unavailable');
+            }
+            context.saveSettingsDebounced();
+        },
+    };
+}
+
+export function createSillyTavernGenerationAdapter({ sillyTavern = globalThis.SillyTavern } = {}) {
+    if (!sillyTavern || typeof sillyTavern.getContext !== 'function') {
+        throw new Error('SillyTavern context API is unavailable');
+    }
+    return {
+        async generateRaw(args) {
+            const context = sillyTavern.getContext();
+            if (typeof context.generateRaw !== 'function') throw new Error('SillyTavern raw generation API is unavailable');
+            return context.generateRaw(args);
+        },
+        async countTokens(text) {
+            const context = sillyTavern.getContext();
+            if (typeof context.getTokenCountAsync !== 'function') return null;
+            return context.getTokenCountAsync(String(text ?? ''));
+        },
+        getCapabilities() {
+            const context = sillyTavern.getContext();
+            return {
+                rawGeneration: typeof context.generateRaw === 'function',
+                tokenCounting: typeof context.getTokenCountAsync === 'function',
+                structuredOutput: typeof context.generateRaw === 'function',
+            };
+        },
+    };
+}
