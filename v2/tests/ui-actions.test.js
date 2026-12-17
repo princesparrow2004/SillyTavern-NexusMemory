@@ -342,6 +342,8 @@ test('UI async actions cover refresh, extraction jobs, snapshots, validation, pr
         assert.match(controller.state.modal.body, /value="dynamic_wiki"/);
         assert.match(controller.state.modal.body, /value="character_states"/);
         assert.match(controller.state.modal.body, /value="wkw"/);
+        assert.match(controller.state.modal.body, /data-modal-field="manual-start"/);
+        assert.match(controller.state.modal.body, /data-modal-field="manual-end"/);
         controller.root.querySelector('[data-modal-field="manual-mode"]').value = 'all';
         controller.root.querySelector('[data-modal-field="manual-range"]').value = 'last';
         controller.root.querySelector('[data-modal-field="manual-count"]').value = '2';
