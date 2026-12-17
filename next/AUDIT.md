@@ -13,6 +13,26 @@
 - V2 compatibility contains separate ICA package, renderer, settings and orchestration modules.
 - The root directory currently exposes only a small set of active files plus `v2/`; the exact surviving V1 source location/history still needs investigation.
 
+## V1 ICA photo behaviour — source evidence found
+Reference commit: `0618b0a343fcf06cbdc9b2a1f7b6ee8105c016f0` (V1 source snapshot, 2026-12-15).
+
+V1 has a self-contained Inline Character Name Avatars module:
+- Settings namespace: `nexusMemoryInlineAvatars`; image assets are held under `uploadedAssets` and per-character settings.
+- Supports PNG-card scanning, ZIP asset-pack import and individual image uploads.
+- Supports default and alternate character portraits, aliases/custom name triggers, display frequency, message scope, variant switching, avatar sizing and shape.
+- Decorates rendered chat message DOM with inline images; the CSS uses `.nm-ica-avatar` and related classes.
+- V1 renderer stores/resolves image URLs from per-character `defaultAvatar.url` / `altAvatar.url`; the image data and matching configuration are part of the separate ICA settings object.
+
+## V2 ICA photo-display gap — high-confidence lead, not yet proven
+Evidence in current V2:
+- `v2/bootstrap.js` sets `ica: ICA_DEFAULTS`; `ICA_DEFAULTS.enabled` is `false`.
+- `IcaCompatibility.getSettings()` returns the configured `ica` object whenever it exists and only falls back to `readV1InlineAvatars()` if no configured object exists. Since defaults provide an object, legacy settings may be shadowed.
+- `IcaCompatibility.getAssets()` and `IcaInlineRenderer._assetsFor()` read images from the per-chat asset store (`kind: 'ica-image'`).
+- V1 stored uploaded images in `nexusMemoryInlineAvatars.uploadedAssets`. The inspected V2 bridge exposes the legacy settings snapshot, but the inspected ICA compatibility/renderer path does not show a conversion of V1 uploaded image bytes into V2 per-chat assets.
+- V2 package import explicitly writes package ICA image assets to the per-chat asset store and sets default avatar asset IDs. That covers package imports, not necessarily legacy V1 uploaded assets.
+
+**Likely failure modes to verify in tests:** (a) V1 ICA enabled/settings are shadowed by default V2 config; (b) V1 image bytes remain in the legacy settings object and are not resolvable by the V2 asset-store renderer. Clean-room implementation will use a unified avatar registry with migration adapters, explicit source priority, per-character asset resolution and fallback rendering. Do not copy either renderer.
+
 ## Initial behaviour inventory to verify
 | Area | Audit questions | Status |
 |---|---|---|
