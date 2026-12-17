@@ -150,7 +150,8 @@ test('canonical records recover from the durable IndexedDB mirror when chat meta
     await adapter.remove('testNs:canonical:chat-mirror');
     store._cache.clear();
     const recovered = await store.loadWithRecovery('chat-mirror', { now: NOW + 1000, useCache: false });
-    assert.equal(recovered.source, 'hybrid');
+    assert.equal(recovered.source, 'mirror');
+    assert.equal(recovered.recovered, true);
     assert.equal(recovered.doc.records[0].statement, 'A mirrored fact survives restart');
     assert.ok(await adapter.read('testNs:canonical:chat-mirror'));
     await kernel.dispose();
