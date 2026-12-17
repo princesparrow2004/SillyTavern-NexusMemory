@@ -49,6 +49,8 @@ test('solo context resolves the active character and read-only chat ID', () => {
         id: 'ari.png',
         name: 'Ari',
         avatar: '/thumbnail?type=avatar&file=ari.png',
+        avatarId: 'ari.png',
+        nativeAvatarUrl: '/thumbnail?type=avatar&file=ari.png',
     }]);
     assert.equal(adapter.getTranscriptSnapshot().messages[0].text, 'Hello');
 });
