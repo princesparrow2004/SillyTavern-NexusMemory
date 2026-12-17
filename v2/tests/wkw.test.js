@@ -434,7 +434,7 @@ test('manual WKW extraction honors a selected range and is not truncated by auto
             settings: { enabled: false, autoExtract: false, messageInterval: 100, batchSize: 1, maxCyclesPerRun: 1, maxMessagesPerRun: 1, maxRetries: 0 },
             extractor: async ({ batch }) => {
                 seen.push(batch[0].index);
-                return [{ fact: `Selected memory ${batch[0].index}`, knownBy: ['Alice'] }];
+                return [{ fact: `Selected memory ${batch[0].index}`, knownBy: ['Alice'], unknownTo: [], suspectedBy: [], falseBeliefs: [], hidingFrom: [] }];
             },
         });
         assert.deepEqual(seen, [3, 4, 5]);
