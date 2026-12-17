@@ -757,6 +757,20 @@ export function importNif(input, options = {}) {
         baseDocument.metadata = deepMerge(isPlainObject(baseDocument.metadata) ? baseDocument.metadata : {}, incomingDocument.metadata || {});
         baseDocument.extensions = deepMerge(isPlainObject(baseDocument.extensions) ? baseDocument.extensions : {}, incomingDocument.extensions || {});
     }
+    // Scenario packages carry source-chat canonical extensions. In an ICA import,
+    // ingestion history belongs to the destination chat and must never be imported
+    // or overwritten by the package.
+    if (options.preserveIngestionState === true) {
+        const destinationIngestion = existingDocument?.extensions?.ingestion;
+        if (isPlainObject(destinationIngestion)) {
+            baseDocument.extensions = {
+                ...(isPlainObject(baseDocument.extensions) ? baseDocument.extensions : {}),
+                ingestion: deepClone(destinationIngestion),
+            };
+        } else if (isPlainObject(baseDocument.extensions)) {
+            delete baseDocument.extensions.ingestion;
+        }
+    }
     if (Object.keys(nif.unknownFields || {}).length) {
         const existingNif = isPlainObject(baseDocument.extensions?.nif) ? baseDocument.extensions.nif : {};
         baseDocument.extensions = {
