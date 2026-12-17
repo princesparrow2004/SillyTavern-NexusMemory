@@ -83,3 +83,17 @@ test('character roster exposes only a detached minimal projection', () => {
     assert.deepEqual(roster, [{ id: 'ari.png', name: 'Ari', avatar: 'ari.png' }]);
     assert.equal('secret' in roster[0], false);
 });
+
+test('timestamp-backed message identity stays stable across edits while revision changes', () => {
+    let text = 'First wording';
+    const adapter = new ReadOnlySillyTavernAdapter({
+        getChatId: () => 'story-42',
+        getMessages: () => [{ name: 'Ari', mes: text, send_date: '2026-12-17T10:00:00Z' }],
+    });
+    const first = adapter.getTranscriptSnapshot().messages[0];
+    text = 'Edited wording';
+    const second = adapter.getTranscriptSnapshot().messages[0];
+    assert.equal(first.id, second.id);
+    assert.equal(first.identityQuality, 'timestamp');
+    assert.notEqual(first.revision, second.revision);
+});
