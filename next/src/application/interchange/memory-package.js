@@ -71,6 +71,7 @@ function validatePackage(pkg) {
 export function createMemoryPackage(document, {
     assets = [],
     includeAssets = false,
+    maxAssetBytes = 12 * 1024 * 1024,
     sourceLabel = '',
     includeCategories = null,
 } = {}) {
@@ -82,7 +83,7 @@ export function createMemoryPackage(document, {
         .map(portableRecord);
     const portableAssets = includeAssets
         ? (Array.isArray(assets) ? assets : []).filter(asset => asset && asset.kind === 'avatar'
-            && asset.data instanceof Uint8Array && asset.data.byteLength <= 12 * 1024 * 1024)
+            && asset.data instanceof Uint8Array && asset.data.byteLength <= Math.max(1024, Number(maxAssetBytes) || 12 * 1024 * 1024))
             .map(asset => ({
                 assetId: String(asset.assetId),
                 kind: 'avatar',
