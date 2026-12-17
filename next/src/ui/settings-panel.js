@@ -209,6 +209,8 @@ export class SettingsPanel {
             ['fullScan', 'Run full memory scan'],
             ['wkwNow', 'Run WKW extraction'],
             ['refreshAvatars', 'Refresh character portraits'],
+            ['exportMemory', 'Export memory package'],
+            ['importMemory', 'Import memory package'],
         ];
         for (const [key, label] of actions) {
             if (typeof this.actions[key] !== 'function') continue;
