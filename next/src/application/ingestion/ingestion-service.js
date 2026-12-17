@@ -36,7 +36,9 @@ export class IngestionPlanner {
                 skippedUserMessages.push({ message, previous: prior || null });
                 continue;
             }
-            if (fullScan || !prior) {
+            if (prior?.status === 'skipped-user-message' && includeUserMessages) {
+                added.push({ message, previous: prior, reason: 'user-message-enabled' });
+            } else if (fullScan || !prior) {
                 added.push({ message, previous: prior || null, reason: fullScan ? 'full-scan' : 'new-message' });
             } else if (prior.revision !== message.revision) {
                 const swipeChanged = String(prior.swipeId ?? '') !== String(message.swipeId ?? '');
@@ -133,6 +135,15 @@ export class IngestionService {
             structuralSignature: snapshot.structuralSignature || '',
             updatedAt: this.now(),
         };
+        for (const item of plan.skippedUserMessages) {
+            nextState.messages[item.message.id] = {
+                revision: item.message.revision,
+                swipeId: item.message.swipeId || '',
+                identityQuality: item.message.identityQuality,
+                status: 'skipped-user-message',
+                processedAt: this.now(),
+            };
+        }
         const stats = {
             scopeId,
             fullScan: plan.fullScan,
@@ -183,6 +194,7 @@ export class IngestionService {
                     });
                     nextState.messages[message.id] = {
                         revision: message.revision,
+                        swipeId: message.swipeId || '',
                         identityQuality: message.identityQuality,
                         status: 'processed',
                         processedAt: this.now(),
