@@ -2180,6 +2180,15 @@ export class UiController {
         return validation;
     }
 
+    _hashImportBytes(bytes) {
+        let hash = 0x811c9dc5;
+        for (const byte of bytes || []) {
+            hash ^= byte;
+            hash = Math.imul(hash, 0x01000193);
+        }
+        return (hash >>> 0).toString(36);
+    }
+
     _hashImportText(value) {
         let hash = 0x811c9dc5;
         const text = String(value || '');
@@ -2219,13 +2228,13 @@ export class UiController {
             const existingAssets = await indexedDB.listAssets(chatId);
             const existingKeys = new Set(existingAssets.map(asset => asset.key));
             const packageText = JSON.stringify(pending.package.packageManifest);
-            const packageId = 'ica_pkg_' + this._hashImportText(packageText);
+            const packageId = 'ica_pkg_' + this._hashImportText(packageText + pending.package.assets.map(asset => asset.id + ':' + this._hashImportBytes(asset.data)).join('|'));
             const encoder = new TextEncoder();
             const cardJsonBytes = encoder.encode(JSON.stringify(pending.package.cardJson));
             const worldInfoBytes = encoder.encode(JSON.stringify(pending.package.worldInfo));
             const packageAssets = [
                 ...pending.package.assets.map(asset => ({
-                    key: chatId + ':ica:' + asset.id, chatId, kind: 'ica-image', packageId,
+                    key: chatId + ':ica:' + packageId + ':' + asset.id, chatId, kind: 'ica-image', packageId,
                     assetId: asset.id, path: asset.path, label: asset.label || asset.id,
                     category: asset.category || '', assetType: asset.assetType || 'lore_image',
                     characterName: asset.characterName || '', mimeType: asset.mimeType,
