@@ -16,6 +16,7 @@ import { SettingsPanel } from './ui/settings-panel.js';
 import { IcaImportPanel } from './ui/ica-import-panel.js';
 import { migrateLegacyIcaSettings } from './migration/legacy-ica-migration.js';
 import { createMemoryDocument, validateMemoryDocument } from './domain/memory-document.js';
+import { createMemoryPackage, previewMemoryPackage, importMemoryPackage } from './application/interchange/memory-package.js';
 
 function logger(enabled) {
     return {
@@ -263,6 +264,75 @@ export async function createNexusMemoryNext({
     const chatElement = document.querySelector('#chat');
     if (observer && chatElement) observer.observe(chatElement, { childList: true, subtree: true });
 
+    const exportMemory = async () => {
+        const scope = platform.getActiveScope();
+        if (!scope?.id) throw new Error('Open a chat before exporting memory');
+        const memory = await loadOrCreateDocument(store, scope.id);
+        const assets = await store.listAssets(scope.id);
+        const pkg = createMemoryPackage(memory, {
+            assets,
+            includeAssets: getSettings().interchange?.includeAssets === true,
+            sourceLabel: 'Nexus Memory export',
+        });
+        const blob = new Blob([JSON.stringify(pkg)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = 'nexus-memory-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
+        anchor.click();
+        URL.revokeObjectURL(url);
+        return { records: pkg.payload.records.length, assets: pkg.payload.assets.length, warnings: pkg.warnings };
+    };
+
+    const importMemory = async () => {
+        const scope = platform.getActiveScope();
+        if (!scope?.id) throw new Error('Open a chat before importing memory');
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'application/json,.json';
+        const filePromise = new Promise((resolve, reject) => {
+            input.addEventListener('change', () => resolve(input.files?.[0] || null), { once: true });
+            input.addEventListener('cancel', () => resolve(null), { once: true });
+        });
+        input.click();
+        const file = await filePromise;
+        if (!file) return { cancelled: true };
+        const packageLimit = getSettings().interchange?.maxPackageBytes || 134217728;
+        if (file.size > packageLimit) throw new RangeError('Memory package exceeds the configured file size limit');
+        const pkg = JSON.parse(await file.text());
+        const destination = await loadOrCreateDocument(store, scope.id);
+        const configuredMode = getSettings().interchange?.defaultImportMode || 'merge';
+        const modeChoice = typeof globalThis.prompt === 'function'
+            ? globalThis.prompt('Choose import mode: merge or replace', configuredMode)
+            : configuredMode;
+        if (!modeChoice) return { cancelled: true };
+        const mode = String(modeChoice).trim().toLowerCase();
+        const preview = previewMemoryPackage(pkg, destination, { mode });
+        const summary = 'Import preview\\nMode: ' + mode
+            + '\\nRecords: ' + preview.sourceRecords
+            + '\\nNew records: ' + preview.newRecords
+            + '\\nID collisions: ' + preview.idConflicts.length
+            + '\\nAssets: ' + preview.assets
+            + '\\n\\nContinue?';
+        if (typeof globalThis.confirm !== 'function' || !globalThis.confirm(summary)) return { cancelled: true, preview };
+        const result = importMemoryPackage(pkg, destination, { mode });
+        await store.saveDocument(scope.id, result.document, { revision: result.document.revision, snapshot: true });
+        let assetsImported = 0;
+        for (const asset of result.assets) {
+            const character = roster().find(item => String(item.id) === String(asset.characterId)
+                || String(item.name).normalize('NFKC').toLocaleLowerCase() === String(asset.characterName).normalize('NFKC').toLocaleLowerCase());
+            if (!character || !(asset.data instanceof Uint8Array) || asset.data.byteLength > getSettings().ica.maxImageBytes) continue;
+            try {
+                await avatarRegistry.addImage(scope.id, character, asset.variant || 'default', asset.data, { filename: asset.filename || '' });
+                assetsImported += 1;
+            } catch (error) {
+                log.warn('Skipped an invalid imported avatar asset', error);
+            }
+        }
+        await contextInjector.refresh();
+        return { added: result.added.length, conflicts: result.conflicts.length, warnings: result.warnings, assetsImported };
+    };
+
     const panel = new SettingsPanel({
         document,
         repository: settingsRepository,
@@ -271,6 +341,8 @@ export async function createNexusMemoryNext({
             fullScan: () => ingestion.ingest({ forceFullScan: true }),
             wkwNow: () => wkw.run({ force: true }),
             refreshAvatars: () => renderIca(),
+            exportMemory,
+            importMemory,
         },
     });
     panel.mount();
