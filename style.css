@@ -492,3 +492,40 @@
     .nmv2-row-between { align-items: flex-start; }
     .nmv2-ai-status { align-items: flex-start; }
 }
+
+
+/* Nexus Memory V2 job progress */
+.nmv2-job-progress {
+    display: grid;
+    gap: 5px;
+    margin-top: 10px;
+}
+.nmv2-job-progress-label {
+    color: var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor));
+    font-size: 0.82em;
+    opacity: 0.85;
+}
+.nmv2-progress {
+    display: block;
+    width: 100%;
+    height: 8px;
+    overflow: hidden;
+    border: 0;
+    border-radius: 999px;
+    accent-color: var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor));
+}
+.nmv2-progress-indeterminate {
+    accent-color: var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor));
+}
+.nmv2-progress::-webkit-progress-bar {
+    background: var(--SmartThemeBorderColor, rgba(127, 127, 127, 0.25));
+    border-radius: 999px;
+}
+.nmv2-progress::-webkit-progress-value {
+    background: var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor));
+    border-radius: 999px;
+}
+.nmv2-progress::-moz-progress-bar {
+    background: var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor));
+    border-radius: 999px;
+}
