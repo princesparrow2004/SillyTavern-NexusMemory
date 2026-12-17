@@ -1533,7 +1533,7 @@ export class UiController {
         this._renderChrome();
         this._renderRecordEditorRegion();
         const region = this.root.querySelector('[data-region="record-editor"]');
-        if (anchor?.parentNode && region) {
+        if (anchor?.parentNode && typeof anchor.parentNode.insertBefore === 'function' && region) {
             anchor.parentNode.insertBefore(region, anchor.nextSibling);
             anchor.classList.add('nmv2-editor');
         } else {
