@@ -177,10 +177,6 @@ export class WkwExtractionEngine {
                     .find(([key, hash]) => /^msg_\d+$/.test(key) && !claimedLegacyIds.has(key) && hash === contentHash);
                 if (legacy) id = legacy[0];
             }
-            if (!id) {
-                const legacyAtIndex = `msg_${index}`;
-                if (state.processedHashes[legacyAtIndex] === contentHash && !claimedLegacyIds.has(legacyAtIndex)) id = legacyAtIndex;
-            }
             if (!id) id = `msg_${hashContent(signature)}`;
             claimedLegacyIds.add(id);
             state.messageSignatures[id] = signature;
