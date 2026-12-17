@@ -106,14 +106,20 @@ export function createJobHandlersModule() {
                     const platformChat = payload.usePlatformChat && typeof ctx.platform?.getChat === 'function' ? ctx.platform.getChat() : null;
                     const messages = Array.isArray(payload.messages) ? payload.messages : (platformChat || undefined);
                     const snapshot = payload.snapshot || (platformChat ? { chatId, messages: platformChat } : undefined);
-                    const result = await wkw.runExtraction(doc, {
+                    const extractionOptions = {
                         ...(payload.options || {}),
                         chatId,
                         messages,
                         snapshot,
                         signal,
                         now,
-                    });
+                        manual: payload.manual === true || payload.options?.manual === true,
+                        messageRange: payload.messageRange || payload.options?.messageRange,
+                        reprocessSelected: payload.reprocessSelected === true || payload.options?.reprocessSelected === true,
+                    };
+                    const result = extractionOptions.manual
+                        ? await wkw.extractManual(doc, extractionOptions)
+                        : await wkw.runExtraction(doc, extractionOptions);
                     if (isStale?.()) return { stale: true };
                     await store.save(chatId, result.doc, { now });
                     await updateCheckpoint?.({ processedMessageIds: result.report.processedMessageIds, cycles: result.report.cycles });
