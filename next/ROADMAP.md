@@ -5,11 +5,11 @@ Status values: **Not started**, **In progress**, **Blocked**, **Verified**.
 | Stage | Deliverable | Status |
 |---|---|---|
 | 0 | Branch isolation and durable project docs | Verified |
-| 1 | V1/V2 feature/behaviour audit, including ICA image flow | In progress (ICA path audited; remaining subsystems pending) |
-| 2 | Verify current SillyTavern APIs and compatibility constraints | In progress |
-| 3 | Finalize domain schema, storage contracts and threat/safety model | Not started |
-| 4 | Build read-only platform adapter and transcript safety tests | Not started |
-| 5 | Build persistence, snapshots, recovery and settings | Not started |
+| 1 | V1/V2 feature/behaviour audit, including ICA image flow | In progress (ICA detailed; remaining subsystems pending) |
+| 2 | Verify current SillyTavern APIs and compatibility constraints | In progress (official extension API docs reviewed; runtime matrix pending) |
+| 3 | Finalize domain schema, storage contracts and threat/safety model | In progress (initial record/scope contracts and safety invariants committed) |
+| 4 | Build read-only platform adapter and transcript safety tests | In progress (observer adapter and static transcript-write guard tested) |
+| 5 | Build persistence, snapshots, recovery and settings | In progress (IndexedDB documents/assets/snapshots and settings validation tested) |
 | 6 | Build ingestion, extraction, jobs and reconciliation | Not started |
 | 7 | Build structured memory, character knowledge, scene and temporal engines | Not started |
 | 8 | Build retrieval and generation integration | Not started |
@@ -17,6 +17,12 @@ Status values: **Not started**, **In progress**, **Blocked**, **Verified**.
 | 10 | Build UI, mobile behaviour, diagnostics and settings | Not started |
 | 11 | Build import/export and explicit legacy migration | Not started |
 | 12 | Full acceptance, security/performance review and release docs | Not started |
+
+## Latest verified CI
+- Workflow: [Nexus Memory Next](https://github.com/princesparrow2004/SillyTavern-NexusMemory/actions/runs/50066725585)
+- Result: **16 tests passed, 0 failed**.
+- Coverage at this checkpoint: read-only scope/snapshot adapter, event sanitization and cleanup, transcript-write static guard, IndexedDB scope isolation/snapshots/recovery/assets, settings validation/persistence, and canonical memory scope/record validation.
+- This is foundation coverage only. It is not an installable or feature-complete extension.
 
 ## Working rules
 - Update this file after each meaningful milestone.
