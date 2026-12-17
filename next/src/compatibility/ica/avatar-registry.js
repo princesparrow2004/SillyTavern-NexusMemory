@@ -24,15 +24,38 @@ function sniffImageType(value) {
     return '';
 }
 
-function safeImageUrl(value, { allowRemoteUrls = false } = {}) {
+function decodeBase64Image(value, maxImageBytes) {
+    const match = String(value || '').match(/^data:(image\\/(?:png|jpeg|webp|gif));base64,([a-z0-9+/=\\r\\n]+)$/i);
+    if (!match) return null;
+    const encoded = match[2].replace(/\\s+/g, '');
+    if (!encoded || Math.ceil(encoded.length * 3 / 4) > maxImageBytes + 2) return null;
+    if (typeof atob !== 'function') return null;
+    try {
+        const binary = atob(encoded);
+        if (binary.length > maxImageBytes) return null;
+        const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+        const detected = sniffImageType(bytes);
+        if (detected !== match[1].toLowerCase()) return null;
+        return { url: 'data:' + detected + ';base64,' + encoded, mimeType: detected, bytes };
+    } catch {
+        return null;
+    }
+}
+
+function safeImageUrl(value, { allowRemoteUrls = false, maxImageBytes = 12 * 1024 * 1024 } = {}) {
     if (typeof value !== 'string') return '';
     const url = value.trim();
-    if (!url || url.length > 2_000_000) return '';
-    if (/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=\r\n]+$/i.test(url)) return url;
-    if (url.startsWith('/') && !url.startsWith('//') && !url.includes('\\')) return url;
-    if (!/^[a-z][a-z0-9+.-]*:/i.test(url) && !url.startsWith('//')
-        && !url.includes('\\') && !url.split('/').includes('..')) return url;
-    if (allowRemoteUrls && /^https:\/\//i.test(url)) return url;
+    if (!url || url.length > 2_000_000 || /[\\u0000-\\u001f\\u007f]/.test(url)) return '';
+    if (url.startsWith('data:')) return decodeBase64Image(url, maxImageBytes)?.url || '';
+    if (allowRemoteUrls && /^https:\\/\\//i.test(url)) return url;
+    if (url.startsWith('//') || url.includes('\\\\')) return '';
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) {
+        const path = url.split(/[?#]/, 1)[0];
+        try {
+            if (path.split('/').some(segment => decodeURIComponent(segment) === '..')) return '';
+        } catch { return ''; }
+        return url;
+    }
     return '';
 }
 
@@ -46,7 +69,9 @@ function variantKey(value) {
 function legacyImageSource(source, allowRemoteUrls, maxImageBytes) {
     if (typeof source === 'string') {
         const url = safeImageUrl(source, { allowRemoteUrls });
-        return url ? { url, mimeType: url.startsWith('data:') ? url.slice(5, url.indexOf(';')) : '' } : null;
+        if (!url) return null;
+        const data = url.startsWith('data:') ? decodeBase64Image(url, maxImageBytes) : null;
+        return data ? { url: data.url, mimeType: data.mimeType } : { url, mimeType: '' };
     }
     if (!source || typeof source !== 'object') return null;
     const bytes = bytesOf(source.data ?? source.bytes);
@@ -62,7 +87,7 @@ function legacyImageSource(source, allowRemoteUrls, maxImageBytes) {
     if (!url && typeof source.base64 === 'string' && IMAGE_TYPES.has(mimeType)) {
         url = 'data:' + mimeType + ';base64,' + source.base64.replace(/\s+/g, '');
     }
-    const safeUrl = safeImageUrl(url, { allowRemoteUrls });
+    const safeUrl = safeImageUrl(url, { allowRemoteUrls, maxImageBytes });
     return safeUrl ? { url: safeUrl, mimeType: safeUrl.startsWith('data:') ? safeUrl.slice(5, safeUrl.indexOf(';')) : mimeType } : null;
 }
 
@@ -214,7 +239,7 @@ export class AvatarRegistry {
             || sort(matches.filter(asset => asset.variant === 'default' || !asset.variant))[0]
             || null;
         if (selected) return { ...selected };
-        const legacyUrl = safeImageUrl(settings.defaultAvatar?.url, { allowRemoteUrls: this.allowRemoteUrls });
+        const legacyUrl = safeImageUrl(settings.defaultAvatar?.url, { allowRemoteUrls: this.allowRemoteUrls, maxImageBytes: this.maxImageBytes });
         if (legacyUrl) return {
             kind: 'legacy-avatar',
             assetType: 'character_avatar',
@@ -223,7 +248,7 @@ export class AvatarRegistry {
             variant: 'default',
             url: legacyUrl,
         };
-        const nativeUrl = safeImageUrl(this.resolveNativeAvatar(character), { allowRemoteUrls: this.allowRemoteUrls });
+        const nativeUrl = safeImageUrl(this.resolveNativeAvatar(character), { allowRemoteUrls: this.allowRemoteUrls, maxImageBytes: this.maxImageBytes });
         return nativeUrl ? {
             kind: 'native-avatar',
             characterId: String(character?.id ?? character?.characterId ?? ''),
