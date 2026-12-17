@@ -14,23 +14,24 @@ export function getIcaDisplayMatches(chat, index, characters, settings) {
     const source = Array.isArray(chat) ? chat : [];
     const current = source[index];
     const normalized = normalizeIcaSettings(settings);
-    if (!messageAllowed(current, normalized.messageScope)) return [];
-    const counts = new Map();
-    const priorByMessage = new Map();
-    for (let i = 0; i < index; i++) {
-        const message = source[i];
-        if (!messageAllowed(message, normalized.messageScope)) continue;
-        const matches = findIcaNameMatches(messageText(message), characters, normalized).filter(match => !match.ambiguous);
-        priorByMessage.set(i, matches);
-        for (const match of matches) counts.set(match.characterId, (counts.get(match.characterId) || 0) + 1);
-    }
+    if (!current) return [];
     const matches = findIcaNameMatches(messageText(current), characters, normalized).filter(match => !match.ambiguous);
+    const counts = new Map();
     const inMessage = new Set();
     const result = [];
     for (const match of matches) {
         const character = characters.find(item => String(item.id) === String(match.characterId)) || { id: match.characterId, name: match.characterName };
         const local = resolveIcaCharacterSettings(normalized, character);
-        const previous = counts.get(match.characterId) || 0;
+        if (!messageAllowed(current, local.messageScope)) continue;
+        let previous = counts.get(match.characterId);
+        if (previous === undefined) {
+            previous = 0;
+            for (let i = 0; i < index; i++) {
+                if (!messageAllowed(source[i], local.messageScope)) continue;
+                const prior = findIcaNameMatches(messageText(source[i]), [character], normalized);
+                previous += prior.filter(item => !item.ambiguous).length;
+            }
+        }
         const occurrence = previous + 1;
         let display = true;
         if (local.displayFrequency === 'first') display = previous === 0;
