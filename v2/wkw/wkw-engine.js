@@ -130,6 +130,7 @@ export class WkwExtractionEngine {
                 chatId,
                 processedHashes: {},
                 processedRevisions: {},
+                messageSignatures: {},
                 lastProcessedIndex: -1,
                 lastProcessedMessageId: null,
                 cycles: 0,
@@ -142,12 +143,16 @@ export class WkwExtractionEngine {
         const state = deepClone(existing);
         if (!isPlainObject(state.processedHashes)) state.processedHashes = {};
         if (!isPlainObject(state.processedRevisions)) state.processedRevisions = {};
+        if (!isPlainObject(state.messageSignatures)) state.messageSignatures = {};
         if (!Number.isInteger(state.lastProcessedIndex)) state.lastProcessedIndex = -1;
         if (!Number.isInteger(state.cycles)) state.cycles = 0;
         return state;
     }
 
     _buildDescriptors(messages, chatId, state) {
+        const signatureCounts = new Map();
+        const claimedLegacyIds = new Set();
+        const knownSignatures = new Map(Object.entries(state.messageSignatures || {}));
         return messages.map((rawMessage, index) => {
             const message = isPlainObject(rawMessage) ? rawMessage : { mes: String(rawMessage ?? '') };
             const text = getMessageText(message);
@@ -155,7 +160,29 @@ export class WkwExtractionEngine {
             const speaker = getSpeakerAttribution(message);
             const timestamp = extractGenuineTimestamp(message);
             const explicitId = getExplicitMessageId(message);
-            const id = explicitId || `msg_${index}`;
+            const swipeId = message.swipe_id ?? message.swipeId ?? null;
+            const identitySeed = timestamp
+                ? `${chatId}|time:${timestamp}|speaker:${speaker.name}|user:${Boolean(speaker.isUser)}|system:${Boolean(speaker.isSystem)}`
+                : `${chatId}|content:${contentHash}|speaker:${speaker.name}|user:${Boolean(speaker.isUser)}|system:${Boolean(speaker.isSystem)}`;
+            const occurrence = signatureCounts.get(identitySeed) || 0;
+            signatureCounts.set(identitySeed, occurrence + 1);
+            const signature = `${identitySeed}|duplicate:${occurrence}`;
+            let id = explicitId;
+            if (!id) {
+                const known = [...knownSignatures.entries()].find(([, value]) => value === signature);
+                if (known) id = known[0];
+            }
+            if (!id && !timestamp) {
+                const legacy = Object.entries(state.processedHashes || {})
+                    .find(([key, hash]) => /^msg_\\d+$/.test(key) && !claimedLegacyIds.has(key) && hash === contentHash);
+                if (legacy) id = legacy[0];
+            }
+            if (!id && !timestamp) {
+                const legacyAtIndex = `msg_${index}`;
+                if (state.processedHashes[legacyAtIndex] === contentHash && !claimedLegacyIds.has(legacyAtIndex)) id = legacyAtIndex;
+            }
+            if (!id) id = `msg_${hashContent(signature)}`;
+            claimedLegacyIds.add(id);
             let revision;
             if (Number.isInteger(message.revision)) revision = message.revision;
             else if (state.processedHashes[id] === undefined) revision = 1;
@@ -163,6 +190,7 @@ export class WkwExtractionEngine {
             else revision = (state.processedRevisions[id] || 1) + 1;
             return {
                 id,
+                signature,
                 index,
                 message,
                 text,
@@ -170,7 +198,7 @@ export class WkwExtractionEngine {
                 speaker,
                 timestamp,
                 revision,
-                swipeId: message.swipe_id ?? message.swipeId ?? null,
+                swipeId,
                 isUser: speaker.isUser,
                 isSystem: speaker.isSystem,
             };
@@ -545,6 +573,7 @@ export class WkwExtractionEngine {
             for (const descriptor of batch) {
                 state.processedHashes[descriptor.id] = descriptor.contentHash;
                 state.processedRevisions[descriptor.id] = descriptor.revision;
+                state.messageSignatures[descriptor.id] = descriptor.signature;
                 state.lastProcessedIndex = Math.max(state.lastProcessedIndex, descriptor.index);
                 state.lastProcessedMessageId = descriptor.id;
                 processedMessageIds.push(descriptor.id);
