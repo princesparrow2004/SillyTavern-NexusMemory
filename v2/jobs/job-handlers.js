@@ -123,6 +123,12 @@ export function createJobHandlersModule() {
                     const changedRecordIds = new Set();
                     const ingestionReports = [];
                     const engineErrors = [];
+                    await updateCheckpoint?.({
+                        stage: recordTypes.length ? 'canonical' : 'wkw',
+                        processed: 0,
+                        total: selectedMessages.length,
+                        categories,
+                    });
                     if (recordTypes.length) {
                         try {
                             for (let offset = 0; offset < selectedMessages.length; offset++) {
@@ -143,6 +149,7 @@ export function createJobHandlersModule() {
                                 ingestionReports.push(result.report);
                                 for (const id of result.report.recordIds || []) changedRecordIds.add(id);
                                 await updateCheckpoint?.({
+                                    stage: 'canonical',
                                     processed: offset + 1,
                                     total: selectedMessages.length,
                                     categories,
@@ -158,9 +165,23 @@ export function createJobHandlersModule() {
                     let wkwReport = null;
                     if (categories.includes('wkw')) {
                         try {
+                            await updateCheckpoint?.({
+                                stage: 'wkw',
+                                processed: 0,
+                                total: selectedMessages.length,
+                                categories,
+                            });
                             const result = await wkw.extractManual(doc, {
                                 chatId, messages, now, signal, manual: true,
                                 reprocessSelected: true, messageRange: { start, end },
+                                onProgress: async progress => updateCheckpoint?.({
+                                    stage: 'wkw',
+                                    processed: progress.processedMessages,
+                                    total: selectedMessages.length,
+                                    categories,
+                                    cycle: progress.cycle,
+                                    totalCycles: progress.totalCycles,
+                                }),
                             });
                             doc = result.doc;
                             wkwReport = result.report;
@@ -172,6 +193,12 @@ export function createJobHandlersModule() {
                         }
                     }
                     if (isStale?.()) return { stale: true };
+                    await updateCheckpoint?.({
+                        stage: 'saving',
+                        processed: selectedMessages.length,
+                        total: selectedMessages.length,
+                        categories,
+                    });
                     await store.save(chatId, doc, { now });
                     await updateViews(doc, {
                         storyId: payload.storyId || chatId,
