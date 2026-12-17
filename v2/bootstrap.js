@@ -31,6 +31,7 @@ import { createSillyTavernIntegrationModule } from './compatibility/sillytavern-
 import { createV1MigrationModule } from './migration/v1-migration.js';
 import { createSlashCommandsModule } from './compatibility/slash-commands.js';
 import { LOREBOOK_DEFAULTS, LOREBOOK_CONFIG_SCHEMA } from './compatibility/lorebook.js';
+import { ICA_DEFAULTS, ICA_CONFIG_SCHEMA } from './compatibility/ica-settings.js';
 
 export const V2_DEFAULTS = Object.freeze({
     version: 2,
@@ -76,6 +77,7 @@ export const V2_DEFAULTS = Object.freeze({
     },
     ai: AI_DEFAULTS,
     lorebook: LOREBOOK_DEFAULTS,
+    ica: ICA_DEFAULTS,
     wkw: WKW_DEFAULTS,
     jobs: {
         wkwDebounceMs: 15000,
@@ -154,6 +156,7 @@ export const V2_CONFIG_SCHEMA = Object.freeze({
         },
         ai: AI_CONFIG_SCHEMA,
         lorebook: LOREBOOK_CONFIG_SCHEMA,
+        ica: ICA_CONFIG_SCHEMA,
         wkw: WKW_SETTINGS_SCHEMA,
         jobs: {
             type: 'object',
@@ -169,7 +172,7 @@ export const V2_CONFIG_SCHEMA = Object.freeze({
             required: ['wkwDebounceMs', 'concurrency', 'maxRetries', 'retryDelayMs', 'maxBackoffMs', 'jobTimeoutMs', 'maxCompletedJobs'],
         },
     },
-    required: ['version', 'enabled', 'debugLogging', 'storage', 'ui', 'prompt', 'retrieval', 'integration', 'compatibility', 'ai', 'lorebook', 'wkw', 'jobs'],
+    required: ['version', 'enabled', 'debugLogging', 'storage', 'ui', 'prompt', 'retrieval', 'integration', 'compatibility', 'ai', 'lorebook', 'ica', 'wkw', 'jobs'],
 });
 
 export function createNexusV2(options = {}) {
@@ -184,7 +187,7 @@ export function createNexusV2(options = {}) {
     const chatAdapter = options.chatAdapter || platform?.chatStorage || new MemoryStorageAdapter();
     const canonicalAdapter = options.canonicalAdapter || platform?.canonicalStorage || new MemoryStorageAdapter();
     const indexedDBAdapter = options.indexedDB || platform?.indexedDB || null;
-    const jobAdapter = options.jobAdapter || platform?.jobStorage || indexedDBAdapter || new MemoryStorageAdapter();
+    const jobAdapter = options.jobAdapter || indexedDBAdapter || new MemoryStorageAdapter();
     const config = options.config || new ConfigStore({
         defaults,
         schema: V2_CONFIG_SCHEMA,

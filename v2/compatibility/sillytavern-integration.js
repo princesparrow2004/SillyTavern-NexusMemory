@@ -6,6 +6,7 @@ import { deepClone, isPlainObject } from '../core/validation.js';
 import { hashContent } from '../ingestion/evidence.js';
 import { GenerationConfigGuard } from './generation-config.js';
 import { IcaCompatibility } from './ica.js';
+import { IcaInlineRenderer } from './ica-renderer.js';
 import { LorebookSyncService } from './lorebook.js';
 import { applyV1SettingsToConfig } from '../migration/v1-settings.js';
 
@@ -93,7 +94,12 @@ export class SillyTavernIntegration {
         this._started = false;
         this._activeChatId = null;
         this._generationGuard = new GenerationConfigGuard(platform);
-        this._ica = new IcaCompatibility({ compatibility, identity, epistemic, assetStore: store?.indexedDB || null, decorator: icaDecorator, logger });
+        this._icaRenderer = new IcaInlineRenderer({ platform, assetStore: store?.indexedDB || null, logger });
+        this._ica = new IcaCompatibility({
+            compatibility, identity, epistemic, assetStore: store?.indexedDB || null, config,
+            decorator: typeof icaDecorator === 'function' ? icaDecorator : args => this._renderIcaMessage(args),
+            logger,
+        });
         this._lorebook = new LorebookSyncService({ platform, compatibility, views, worldInfo, config, logger });
     }
 
@@ -421,6 +427,7 @@ export class SillyTavernIntegration {
             this._lastContexts.delete(chatId);
         }
         if (oldChatId && oldChatId !== newChatId) {
+            this._icaRenderer?.cleanupChat(oldChatId);
             this.jobs?.clearDebounceTimers?.(oldChatId);
             if (this.jobs?.handleChatChange) this._track(this.jobs.handleChatChange(oldChatId));
         }
@@ -476,15 +483,31 @@ export class SillyTavernIntegration {
 
     _onSettingsUpdated(payload) {
         const chatId = this._getChatId(payload);
+        if (!this._ica.isEnabled()) this._icaRenderer?.cleanupChat(chatId);
         if (this.autoContext) this._scheduleContextRefresh(chatId);
     }
 
+    async _renderIcaMessage({ chatId, payload, settings } = {}) {
+        const chat = this._getChat();
+        const resolved = this._getMessageAt(payload, chat);
+        if (!resolved.message || !Number.isInteger(resolved.index)) return false;
+        return this._icaRenderer.render({
+            chatId,
+            payload,
+            message: resolved.message,
+            index: resolved.index,
+            chat,
+            settings,
+            characters: this._getActiveCharacters(),
+        });
+    }
+
     _onMessageRendered(payload) {
-        if (!this.enableIca && !this._ica.decorator) return;
+        if (!this._ica.isEnabled() && !this._ica.decorator) return;
         const chatId = this._getChatId(payload);
         const epoch = this._getEpoch(chatId);
-        const key = `render|${this._eventKey('render', payload, chatId)}`;
-        if (this._isDuplicateEvent(key)) return;
+        // Render events may fire again after SillyTavern replaces a message node.
+        // The DOM decorator is idempotent, so do not suppress legitimate re-renders.
         void this._enqueue(chatId, async () => {
             if (!this._isCurrent(chatId, epoch)) return;
             const doc = await this._loadDoc(chatId);
@@ -670,6 +693,7 @@ export class SillyTavernIntegration {
         if (!this._started) return { stopped: false };
         this._started = false;
         this._unregisterListeners();
+        this._icaRenderer?.cleanup();
         for (const unsubscribe of this._busUnsubscribers.splice(0)) {
             try { unsubscribe(); } catch { /* ignore */ }
         }
