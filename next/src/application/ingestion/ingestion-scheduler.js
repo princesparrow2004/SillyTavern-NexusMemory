@@ -97,7 +97,10 @@ export class IngestionScheduler {
                 this.onStatus({ state: 'failed', error: String(error?.message || error), scopeId });
                 throw error;
             })
-            .finally(() => { this.inFlight = null; });
+            .finally(() => {
+                this.inFlight = null;
+                this._schedulePending();
+            });
         return this.inFlight;
     }
 
@@ -119,6 +122,25 @@ export class IngestionScheduler {
         this.pendingCount = 0;
         this.activeScopeId = null;
         this.inFlight = null;
+    }
+
+    _schedulePending() {
+        if (this.paused || !this.activeScopeId || this.pendingCount <= 0 || this.inFlight) return;
+        const settings = this.getSettings();
+        const mode = settings.ingestion?.triggerMode || 'message-count';
+        if (mode === 'manual') return;
+        if (mode === 'debounce') {
+            if (this.timer === null) {
+                const delay = Math.max(100, Math.trunc(Number(settings.ingestion?.debounceMs) || 15000));
+                this.timer = this.setTimer(() => {
+                    this.timer = null;
+                    void this.flush();
+                }, delay);
+            }
+            return;
+        }
+        const threshold = Math.max(1, Math.trunc(Number(settings.ingestion?.triggerEveryMessages) || 4));
+        if (this.pendingCount >= threshold) Promise.resolve().then(() => this.flush());
     }
 
     _clearTimer() {
