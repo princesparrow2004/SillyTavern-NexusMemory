@@ -1,4 +1,5 @@
 import { validateMemoryDocument, validateMemoryRecord } from '../../domain/memory-document.js';
+import { TemporalReconciler, normalizeTemporalValidity } from './temporal-reconciler.js';
 
 function clone(value) {
     return typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value));
@@ -70,8 +71,9 @@ function canUpdateField(existing, field, settings) {
 }
 
 export class RecordReconciler {
-    constructor({ now = () => Date.now() } = {}) {
+    constructor({ now = () => Date.now(), temporalReconciler = new TemporalReconciler() } = {}) {
         this.now = now;
+        this.temporalReconciler = temporalReconciler;
     }
 
     reconcile(document, candidates, settings = {}) {
@@ -84,8 +86,11 @@ export class RecordReconciler {
             return { document: result, stats, conflicts, pending: clone(candidates || []) };
         }
 
-        for (const candidate of Array.isArray(candidates) ? candidates : []) {
+        for (const rawCandidate of Array.isArray(candidates) ? candidates : []) {
+            let candidate;
             try {
+                candidate = clone(rawCandidate);
+                candidate.temporalValidity = normalizeTemporalValidity(candidate.temporalValidity);
                 validateMemoryRecord(candidate, result.scope);
             } catch {
                 stats.rejected += 1;
@@ -133,6 +138,30 @@ export class RecordReconciler {
                     && sameKnowledgeBoundary(record, candidate) && record.lifecycle === 'active')
                 : null;
             if (conflicting) {
+                let temporalDecision;
+                try {
+                    temporalDecision = this.temporalReconciler.compare(conflicting, candidate, config);
+                } catch {
+                    stats.rejected += 1;
+                    continue;
+                }
+                if (temporalDecision.action === 'coexist') {
+                    result.records.push(candidate);
+                    stats.created += 1;
+                    continue;
+                }
+                if (temporalDecision.action === 'close-existing') {
+                    conflicting.temporalValidity = {
+                        ...(conflicting.temporalValidity || {}),
+                        validTo: temporalDecision.validTo,
+                    };
+                    conflicting.updatedAt = this.now();
+                    conflicting.revision += 1;
+                    stats.merged += 1;
+                    result.records.push(candidate);
+                    stats.created += 1;
+                    continue;
+                }
                 this._addConflict(result, conflicts, conflicting, candidate, 'claim-value-conflict', stats);
                 if (config.requireConfirmationForConflicts !== false) continue;
                 if (!canUpdateField(conflicting, 'content', config)) continue;
