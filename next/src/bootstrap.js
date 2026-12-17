@@ -246,6 +246,7 @@ export async function createNexusMemoryNext({
     const avatarRegistry = new AvatarRegistry({
         assetStore: store,
         maxImageBytes: settings.ica.maxImageBytes,
+        allowRemoteUrls: settings.ica.allowRemoteImages === true,
         resolveNativeAvatar: character => {
             const context = sillyTavern.getContext();
             if (character?.nativeAvatarUrl) return character.nativeAvatarUrl;
@@ -258,7 +259,13 @@ export async function createNexusMemoryNext({
     });
     const icaImporter = new IcaAssetPackageImporter({
         avatarRegistry,
-        limits: { maxEntryBytes: settings.ica.maxImageBytes },
+        limits: {
+            maxArchiveBytes: settings.ica.maxArchiveBytes,
+            maxEntryBytes: settings.ica.maxImageBytes,
+            maxEntries: settings.ica.maxZipEntries,
+            maxTotalUncompressedBytes: settings.ica.maxTotalUncompressedBytes,
+            maxMetadataBytes: settings.ica.maxMetadataBytes,
+        },
         logger: log,
     });
     const renderer = new InlineAvatarRenderer({ document, avatarRegistry, logger: log });
@@ -334,6 +341,7 @@ export async function createNexusMemoryNext({
         const pkg = createMemoryPackage(memory, {
             assets,
             includeAssets: getSettings().interchange?.includeAssets === true,
+            maxAssetBytes: getSettings().ica?.maxImageBytes,
             sourceLabel: 'Nexus Memory export',
         });
         const serialized = JSON.stringify(pkg);
