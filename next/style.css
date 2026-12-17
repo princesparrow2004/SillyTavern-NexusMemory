@@ -167,3 +167,25 @@
     .nm-next-dashboard-actions button { flex: 1 1 calc(50% - .5em); }
     .nm-next-dashboard-pagination button { flex: 1 1 35%; }
 }
+
+
+.nm-next-dashboard-identity-matches,
+.nm-next-dashboard-identity-history {
+    display: flex;
+    flex-direction: column;
+    gap: .4em;
+    padding: .6em;
+    border: 1px dashed var(--SmartThemeBorderColor, rgba(255,255,255,.25));
+    border-radius: 6px;
+}
+.nm-next-dashboard-identity-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5em;
+}
+.nm-next-dashboard-identity-row button { min-height: 34px; }
+@media (max-width: 600px) {
+    .nm-next-dashboard-identity-row { align-items: stretch; flex-direction: column; }
+}
