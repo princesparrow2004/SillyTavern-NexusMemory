@@ -3,6 +3,11 @@ function positiveInteger(value, fallback, max) {
     return Number.isFinite(number) && number > 0 ? Math.min(max, number) : fallback;
 }
 
+function nonNegativeInteger(value, fallback, max) {
+    const number = Math.trunc(Number(value));
+    return Number.isFinite(number) && number >= 0 ? Math.min(max, number) : fallback;
+}
+
 function withTimeout(promise, timeoutMs, type, signal = null) {
     let timer;
     let abortHandler;
@@ -63,7 +68,7 @@ export class DurableJobRunner {
         const job = await this.store.enqueueJob(scopeId, {
             type,
             payload,
-            maxRetries: positiveInteger(settings.maxRetries, 3, 20),
+            maxRetries: nonNegativeInteger(settings.maxRetries, 3, 20),
         }, {
             maxQueueLength: positiveInteger(settings.maxQueueLength, 500, 100000),
         });
@@ -100,7 +105,7 @@ export class DurableJobRunner {
                 value: result ?? null,
                 completedAt: this.now(),
             });
-            await this.store.pruneCompletedJobs(scopeId, positiveInteger(settings.maxCompletedJobs, 200, 10000));
+            await this.store.pruneCompletedJobs(scopeId, nonNegativeInteger(settings.maxCompletedJobs, 200, 10000));
             this.onStatus({ state: 'completed', job: completed, result });
             return { job: completed, result };
         } catch (error) {
@@ -159,4 +164,4 @@ export class DurableJobRunner {
     }
 }
 
-export const durableJobRunnerInternals = Object.freeze({ withTimeout, positiveInteger });
+export const durableJobRunnerInternals = Object.freeze({ withTimeout, positiveInteger, nonNegativeInteger });
