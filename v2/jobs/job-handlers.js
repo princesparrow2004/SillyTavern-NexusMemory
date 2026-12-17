@@ -99,6 +99,86 @@ export function createJobHandlersModule() {
                     logger.debug('Incremental ingestion job completed', { chatId, eventType: result.report.eventType, added: result.report.added, edited: result.report.edited, deleted: result.report.deleted });
                     return { report: result.report };
                 }),
+                jobs.registerHandler('memory.manualExtract', async ({ payload, signal, logger, isStale, updateCheckpoint }) => {
+                    const chatId = requireChatId(payload);
+                    const now = Number.isFinite(payload.now) ? payload.now : ctx.clock();
+                    const platformChat = payload.usePlatformChat && typeof ctx.platform?.getChat === 'function' ? ctx.platform.getChat() : null;
+                    const messages = Array.isArray(payload.messages) ? payload.messages : (platformChat || []);
+                    const range = isPlainObject(payload.messageRange) ? payload.messageRange : {};
+                    const start = Number.isInteger(range.start) ? range.start : 0;
+                    const end = Number.isInteger(range.end) ? range.end : messages.length - 1;
+                    if (!messages.length || start < 0 || end < start || end >= messages.length) {
+                        throw new NexusError('Manual extraction requires a valid, non-empty message range', { code: ErrorCodes.VALIDATION_ERROR });
+                    }
+                    const allowedCategories = new Set(['dynamic_wiki', 'character_states', 'wkw']);
+                    const categories = [...new Set(Array.isArray(payload.categories) ? payload.categories : [])];
+                    if (!categories.length || categories.some(category => !allowedCategories.has(category))) {
+                        throw new NexusError('Manual extraction requires at least one valid memory category', { code: ErrorCodes.VALIDATION_ERROR });
+                    }
+                    const selectedMessages = messages.slice(start, end + 1);
+                    const recordTypes = [];
+                    if (categories.includes('dynamic_wiki')) recordTypes.push('fact', 'event', 'relationship', 'rule');
+                    if (categories.includes('character_states')) recordTypes.push('state', 'knowledge_claim');
+                    let doc = await loadDoc(chatId, now);
+                    const changedRecordIds = new Set();
+                    const ingestionReports = [];
+                    if (recordTypes.length) {
+                        for (let offset = 0; offset < selectedMessages.length; offset++) {
+                            if (signal?.aborted) throw signal.reason || new Error('Manual extraction cancelled');
+                            if (isStale?.()) return { stale: true };
+                            const message = selectedMessages[offset];
+                            const absoluteIndex = start + offset;
+                            const messageId = message?.id ?? message?.messageId ?? message?.extra?.id;
+                            const result = await ingestion.ingestMessageEvent(doc, {
+                                type: 'received',
+                                index: absoluteIndex,
+                                ...(messageId !== undefined && messageId !== null ? { messageId: String(messageId) } : {}),
+                                message,
+                            }, {
+                                now, signal, useProvidedDoc: true, forceReprocess: true, recordTypes,
+                            });
+                            doc = result.doc;
+                            ingestionReports.push(result.report);
+                            for (const id of result.report.recordIds || []) changedRecordIds.add(id);
+                            await updateCheckpoint?.({
+                                processed: offset + 1,
+                                total: selectedMessages.length,
+                                categories,
+                                processedMessageIds: ingestionReports.flatMap(item => item.processedMessageIds || []),
+                            });
+                        }
+                    }
+                    let wkwReport = null;
+                    if (categories.includes('wkw')) {
+                        const result = await wkw.extractManual(doc, {
+                            chatId, messages, now, signal, manual: true,
+                            reprocessSelected: true, messageRange: { start, end },
+                        });
+                        doc = result.doc;
+                        wkwReport = result.report;
+                        for (const id of result.report.recordIds || []) changedRecordIds.add(id);
+                    }
+                    if (isStale?.()) return { stale: true };
+                    await store.save(chatId, doc, { now });
+                    await updateViews(doc, {
+                        storyId: payload.storyId || chatId,
+                        changedRecordIds: [...changedRecordIds],
+                        includeGlobal: Boolean(payload.includeGlobal),
+                        now,
+                    });
+                    logger.debug('Manual memory extraction completed', { chatId, categories, start, end, wkwCycles: wkwReport?.cycles || 0 });
+                    return {
+                        categories,
+                        messageRange: { start, end },
+                        messageCount: selectedMessages.length,
+                        ingestion: {
+                            processedMessages: ingestionReports.reduce((sum, item) => sum + (item.processedMessageIds || []).length, 0),
+                            recordIds: [...changedRecordIds],
+                            reports: ingestionReports,
+                        },
+                        wkw: wkwReport,
+                    };
+                }),
                 jobs.registerHandler('wkw.extract', async ({ payload, signal, logger, isStale, updateCheckpoint }) => {
                     const chatId = requireChatId(payload);
                     const now = Number.isFinite(payload.now) ? payload.now : ctx.clock();
