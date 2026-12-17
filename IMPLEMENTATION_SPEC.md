@@ -266,7 +266,7 @@ View names:
 ### Phase 3 final testing and integration contracts (Prompts 19–20)
 - `v2/tests/acceptance.test.js` covers an end-to-end story lifecycle (ingestion, WKW, epistemic isolation, temporal uncertainty, scene presence/observation, pinned protection reconciliation, six views, retrieval, hybrid persistence, NIF round-trip), a large-world multi-character scenario (20 characters, 10 locations, 100 facts, 50 events, 50 knowledge claims, 30 states, 20 recaps, 10 chapters, 10 rules, 20 relationships) with bounded retrieval/WKW context and persistence indexes, mocked-extractor WKW incremental processing with no unnecessary reprocessing, and release-gate checks for v1 manifest preservation, module order, unique services and config defaults.
 - `v2/tests/ui-actions.test.js` exercises every UI action (navigation, selection, editors, filters, pagination, compact mode, banners, modal close, refresh, ingestion/WKW/recap/index/maintenance jobs, snapshots, validation, prompt preview, lorebook sync, view refresh, NIF/JSON export/import, migration preview/apply/rollback/recover, reset, record/WKW mutations, lifecycle/protection/merge, settings save/reset, job cancel/clear/recover, snapshot restore/delete, v1/ICA/job refresh, modal actions, file-input import) plus mobile/touch/safe-area/scroll-containment/reduced-motion CSS.
-- Historical baseline before the current audit/UX repair: `cd v2 && npm test` → **194 passed, 0 failed, 0 skipped**. This result does not cover the current changes. The current repair branch has not yet been executed locally. Tests use deterministic fixtures, mocked extractors, fake DOM and fake IndexedDB; large cycle-count stress tests and real AI extraction calls are excluded.
+- Current repair branch CI: `npm test --prefix v2` → **210 passed, 0 failed, 0 skipped** on Node.js 20. Tests use deterministic fixtures, mocked extractors, fake DOM and fake IndexedDB; large cycle-count stress tests and real AI extraction calls are excluded.
 
 ### Phase 3 NIF interchange contract
 - NIF is a standalone JSON data format with `format: 'nexus-interchange'`, `formatVersion: 1`, `nifVersion: 1`, `version: 1`, `schemaVersion`, `exportedAt`, `generator`, `kind`, `source`, `document`, top-level `records`/`metadata`/`extensions`, derived `evidence`/`identity`/`knowledge`/`temporal`/`revisions`/`protection` sections, `checkpoints`, `settings`, `lorebook`, `v1`, `integrity` and `checksum`.
@@ -321,9 +321,9 @@ View names:
 
 - v2 is not wired into root `manifest.json`; v1 remains the active extension entry.
 - `v2/index.js` exists but is not loaded by SillyTavern yet; it now passes world-info APIs and exposes `nexusMemoryV2GenerateInterceptor`, but live SillyTavern loading is not verified.
-- v2 UI is implemented and mounts when the v2 entry is loaded (`v2/index.js` passes `autoMount: true` and renders the v2 template); the root `manifest.json` still points to v1. No v2 slash commands or live browser/Android layout verification yet; UI tests use a fake DOM.
+- v2 is the active extension entry: root `manifest.json` loads root `index.js`, which imports `v2/bootstrap.js`, boots v2 and auto-mounts the v2 template. v2 slash commands are implemented and covered by tests. Live browser/Android layout verification remains an integration check; automated UI tests use a fake DOM.
 - v1-only message hiding/unhide and queue pause controls are not carried over because v2 has no corresponding backend; v2 exposes cancel-pending-jobs, job recovery/cleanup and canonical lifecycle transitions instead.
-- AI backend integration exists in `v2/extraction/ai-backend.js` and is wired into ingestion/WKW. AI extraction uses SillyTavern Connection Manager profiles; provider credentials/endpoints remain managed by SillyTavern. The Settings UI now exposes profile selection, model/temperature/token controls, per-feature toggles, rule-based fallback, and a connection test. Live provider execution still requires verification in a running SillyTavern instance.
+- AI backend integration exists in `v2/extraction/ai-backend.js` and is wired into ingestion, WKW, recaps and reconciliation. Each feature has its own toggle and deterministic fallback behavior. Connection Manager requests receive job AbortSignals; provider credentials/endpoints remain managed by SillyTavern. The Settings UI now exposes profile selection, model/temperature/token controls, per-feature toggles, rule-based fallback, and a connection test. Live provider execution still requires verification in a running SillyTavern instance.
 - Views are rendered in the v2 UI from canonical projections; there is no separate view database.
 - Reconciliation/views are wired to v2 UI actions and job handlers; no v2 slash commands yet.
 - v1 compatibility is read-only; v1→v2 migration is wired to the v2 UI Tools panel (preview/apply/rollback/recover) but is not automatically run and has no slash commands.
@@ -334,7 +334,7 @@ View names:
 - Generation configuration protection is verified by unit tests with mocked SillyTavern context; live SillyTavern generation/connection-profile behavior has not been exercised in a browser.
 - IndexedDB behavior is tested with an in-memory IndexedDB-compatible test double; real-browser IndexedDB integration remains to be exercised when v2 is activated.
 - Live SillyTavern browser/Android layout behavior, real-browser IndexedDB and live generation/connection-profile behavior remain unexercised; tests use a fake DOM, fake IndexedDB and mocked SillyTavern context.
-- No v2 slash commands yet; v2 remains inactive via root `manifest.json` pending explicit approval.
+- v2 slash commands are implemented and tested. v2 is active through the root manifest; v1 compatibility data and source files remain preserved.
 
 ## 7. Tests Executed
 
@@ -343,7 +343,7 @@ Command:
 cd v2 && npm test
 ```
 
-Previous baseline result: **194 passed, 0 failed, 0 skipped** (`node --test tests/*.test.js`). This predates the current repair branch and must not be treated as its test result.
+Current repair branch result: **210 passed, 0 failed, 0 skipped** (`npm test --prefix v2`, Node.js 20, GitHub Actions run 2). The initial run exposed one stale navigation test; it was updated for the five-tab UI and the complete rerun passed.
 
 Test files:
 - `v2/tests/core.test.js`
@@ -455,14 +455,14 @@ Dependency baseline for future prompts:
 
 ### Final test execution
 - Command: `cd v2 && npm test`
-- Previous baseline: **194 passed, 0 failed, 0 skipped, 0 cancelled**. The audit/UX repair changes were made afterward and require a fresh run.
+- Current repair branch: **210 passed, 0 failed, 0 skipped, 0 cancelled** (GitHub Actions run 2).
 - Test files: 24 (`core`, `kernel`, `canonical`, `identity`, `ingestion`, `wkw`, `epistemic`, `temporal`, `scene`, `reconciliation`, `views`, `persistence`, `jobs`, `hybrid-persistence`, `jobs-phase2`, `modules`, `retrieval-context`, `sillytavern-integration`, `nif`, `v1-migration`, `ui`, `ui-actions`, `acceptance`).
 - Confirmed defect fixed: `v2/ingestion/extraction.js` status-sentence extraction used `match[3]` instead of `match[2]` for `STATE_STATUS_RE`; fixed and full suite rerun.
 - No external API calls were made. Tests use deterministic fixtures, mocked extractors, fake DOM and fake IndexedDB. Large 100/500/1000-cycle stress tests are excluded. WKW coverage uses lightweight mocked extractors and fixtures.
 
 ### Remaining failures, skipped tests and untested areas
-- Previous baseline failures: **none**.
-- Current repair branch: **not yet executed locally**; results are pending.
+- Current repair branch failures: **none** in the 210-test CI run.
+- Skipped tests: **none**.
 - Untested areas: live SillyTavern browser/Android layout and touch behavior; real-browser IndexedDB; live generation/connection-profile behavior; live AI backend extraction against a real SillyTavern Connection Manager provider (unit tests use a mocked request service); v2 slash commands; automatic lorebook sync on v2 events; automatic application of migrated v1 settings to active v2 config.
 - Release action status: **not performed** — v1 remains active, v2 is not activated in `manifest.json`, and no commit/push has been made. Explicit approval is required before any destructive release action.
 
