@@ -207,7 +207,16 @@ export class IcaInlineRenderer {
             }
         }
         const list = [...characterMap.values()];
-        const display = getIcaDisplayMatches(chat || [], Number.isInteger(index) ? index : -1, list, normalized, sceneContext);
+        const nodes = textNodes(root, doc);
+        // Match against the exact rendered text-node stream. SillyTavern/Markdown may
+        // split or transform source text, so raw message offsets can otherwise miss
+        // names in speaker tags, brackets, or formatted narration.
+        const renderedText = nodes.map(node => String(node.data || '')).join('');
+        const renderChat = Array.isArray(chat) ? chat.slice() : [];
+        if (Number.isInteger(index) && index >= 0 && renderChat[index]) {
+            renderChat[index] = { ...renderChat[index], mes: renderedText };
+        }
+        const display = getIcaDisplayMatches(renderChat, Number.isInteger(index) ? index : -1, list, normalized, sceneContext);
         if (!display.length) return false;
         const assetsByCharacter = new Map();
         for (const match of display) {
@@ -218,16 +227,6 @@ export class IcaInlineRenderer {
             const asset = this._selectAsset(allAssets, { name: match.characterName }, { ...match.settings, preferAlt });
             if (asset) assetsByCharacter.set(match.characterId, asset);
         }
-        const nodes = textNodes(root, doc);
-        // Match against the exact rendered text-node stream. SillyTavern/Markdown may
-        // split or transform source text, so raw message offsets can otherwise miss
-        // names in speaker tags, brackets, or formatted narration.
-        const renderedText = nodes.map(node => String(node.data || '')).join('');
-        const renderChat = Array.isArray(chat) ? chat.slice() : [];
-        if (Number.isInteger(index) && index >= 0 && renderChat[index]) {
-            renderChat[index] = { ...renderChat[index], mes: renderedText };
-        }
-        const displayMatches = getIcaDisplayMatches(renderChat, Number.isInteger(index) ? index : -1, list, normalized, sceneContext);
         let inserted = 0;
         let textOffset = 0;
         for (const node of nodes) {
@@ -235,7 +234,7 @@ export class IcaInlineRenderer {
             const nodeStart = textOffset;
             const nodeEnd = nodeStart + source.length;
             textOffset = nodeEnd;
-            const localMatches = displayMatches.filter(match => match.start >= nodeStart && match.end <= nodeEnd
+            const localMatches = display.filter(match => match.start >= nodeStart && match.end <= nodeEnd
                 && source.slice(match.start - nodeStart, match.end - nodeStart).toLocaleLowerCase() === match.matchedText.toLocaleLowerCase());
             for (const match of localMatches.sort((a, b) => b.start - a.start)) {
                 const localStart = match.start - nodeStart;
