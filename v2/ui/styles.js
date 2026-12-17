@@ -315,6 +315,19 @@ export const UI_STYLES = `
 }
 .nmv2-card-clickable:focus-visible { outline: 2px solid var(--nmv2-accent); outline-offset: 2px; }
 .nmv2-card-title { font-weight: 600; color: var(--nmv2-text); overflow-wrap: anywhere; }
+.nmv2-editor, [data-region="record-editor"], [data-region="wkw-editor"] {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+}
+.nmv2-editor input, .nmv2-editor select, .nmv2-editor textarea,
+[data-region="record-editor"] input, [data-region="record-editor"] select, [data-region="record-editor"] textarea,
+[data-region="wkw-editor"] input, [data-region="wkw-editor"] select, [data-region="wkw-editor"] textarea {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+}
 .nmv2-card-text { color: var(--nmv2-text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .nmv2-list { display: flex; flex-direction: column; gap: 8px; }
 .nmv2-empty { color: var(--nmv2-muted); padding: 10px; text-align: center; }
