@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+import { indexedDB } from 'fake-indexeddb';
+import { createNexusMemoryNext } from '../src/bootstrap.js';
+
+function eventBus() {
+    const listeners = new Map();
+    return {
+        on(type, callback) {
+            if (!listeners.has(type)) listeners.set(type, new Set());
+            listeners.get(type).add(callback);
+        },
+        off(type, callback) { listeners.get(type)?.delete(callback); },
+        emit(type, ...args) { for (const callback of listeners.get(type) || []) callback(...args); },
+        count() { return [...listeners.values()].reduce((sum, set) => sum + set.size, 0); },
+    };
+}
+
+test('boots the root runtime with read-only chat access and cleans up all resources', async () => {
+    const dom = new JSDOM('<!doctype html><body><div id="extensions_settings"></div><div id="chat"></div></body>');
+    const bus = eventBus();
+    const chat = Object.freeze([
+        Object.freeze({ mes: 'Ari entered the archive.', name: 'Ari', is_user: false, send_date: 1 }),
+    ]);
+    const transcriptBefore = JSON.stringify(chat);
+    const promptCalls = [];
+    let settingsSaves = 0;
+    const context = {
+        chat,
+        characters: [{ avatar: 'ari.png', name: 'Ari' }],
+        groups: [],
+        characterId: 0,
+        groupId: null,
+        chatId: 'story-a',
+        extensionSettings: {},
+        eventSource: bus,
+        eventTypes: {
+            MESSAGE_RECEIVED: 'MESSAGE_RECEIVED',
+            MESSAGE_SENT: 'MESSAGE_SENT',
+            MESSAGE_EDITED: 'MESSAGE_EDITED',
+            MESSAGE_DELETED: 'MESSAGE_DELETED',
+            MESSAGE_SWIPED: 'MESSAGE_SWIPED',
+            USER_MESSAGE_RENDERED: 'USER_MESSAGE_RENDERED',
+            CHARACTER_MESSAGE_RENDERED: 'CHARACTER_MESSAGE_RENDERED',
+            CHAT_CHANGED: 'CHAT_CHANGED',
+            CHAT_LOADED: 'CHAT_LOADED',
+            CHAT_CREATED: 'CHAT_CREATED',
+            CHAT_DELETED: 'CHAT_DELETED',
+            CHARACTER_EDITED: 'CHARACTER_EDITED',
+            WORLDINFO_UPDATED: 'WORLDINFO_UPDATED',
+            SETTINGS_UPDATED: 'SETTINGS_UPDATED',
+        },
+        getCurrentChatId: () => 'story-a',
+        getThumbnailUrl: (_type, avatar) => '/thumbnail/' + avatar,
+        saveSettingsDebounced: () => { settingsSaves += 1; },
+        async generateRaw() { return '{"records":[]}'; },
+        async getTokenCountAsync(value) { return String(value).length; },
+        setExtensionPrompt(...args) { promptCalls.push(args); },
+        async loadWorldInfo() { return null; },
+        async saveWorldInfo() {},
+    };
+    const app = await createNexusMemoryNext({
+        sillyTavern: { getContext: () => context },
+        document: dom.window.document,
+        indexedDB,
+    });
+    assert.ok(app.platform);
+    assert.ok(app.jobRunner);
+    assert.ok(app.dashboard);
+    assert.ok(app.icaImportPanel);
+    assert.equal(app.platform.getActiveScope().id, 'story-a');
+    assert.equal(app.platform.getActiveCharacterId(), 'ari.png');
+    assert.equal(app.dashboard.root.isConnected, true);
+    assert.equal(app.icaImportPanel.root.isConnected, true);
+    assert.equal(JSON.stringify(chat), transcriptBefore);
+    assert.equal(promptCalls.length > 0, true);
+    assert.equal(bus.count() > 0, true);
+    await app.destroy();
+    assert.equal(bus.count(), 0);
+    assert.equal(JSON.stringify(chat), transcriptBefore);
+    assert.equal(dom.window.document.querySelector('#nexus-memory-next-settings'), null);
+    assert.equal(settingsSaves, 0);
+});
