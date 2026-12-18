@@ -176,19 +176,26 @@ function inferFilenameIdentity(path) {
 }
 
 
-function collectManifestImagePaths(value, key = '', output = new Set()) {
+function collectManifestImagePaths(value, key = '', output = new Set(), inheritedCharacterContext = false) {
+    const keySignalsCharacter = /(?:character|portrait|avatar)/i.test(key);
     if (typeof value === 'string') {
-        if (/\.(?:png|jpe?g|webp|gif)$/i.test(value) && /(?:image|asset|character|portrait|file|entry|path)/i.test(key)) {
+        if (/\.(?:png|jpe?g|webp|gif)$/i.test(value) && (inheritedCharacterContext || keySignalsCharacter)) {
             output.add(value.replace(/\\/g, '/').replace(/^\.?\//, ''));
         }
         return output;
     }
     if (Array.isArray(value)) {
-        for (const item of value) collectManifestImagePaths(item, key, output);
+        for (const item of value) collectManifestImagePaths(item, key, output, inheritedCharacterContext || keySignalsCharacter);
         return output;
     }
     if (value && typeof value === 'object') {
-        for (const [childKey, child] of Object.entries(value)) collectManifestImagePaths(child, childKey, output);
+        const typeHint = [value.type, value.kind, value.category, value.assetType].filter(Boolean).join(' ');
+        const objectSignalsCharacter = /(?:character|portrait|avatar)/i.test(typeHint)
+            || Boolean(value.characterId || value.characterName || value.portrait || value.avatar);
+        const context = inheritedCharacterContext || keySignalsCharacter || objectSignalsCharacter;
+        for (const [childKey, child] of Object.entries(value)) {
+            collectManifestImagePaths(child, childKey, output, context);
+        }
     }
     return output;
 }
