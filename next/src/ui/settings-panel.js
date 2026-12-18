@@ -222,7 +222,7 @@ export class SettingsPanel {
         const drawer = this.document.createElement('div');
         drawer.className = 'inline-drawer nm-next-inline-drawer';
         const drawerHeader = this.document.createElement('div');
-        drawerHeader.className = 'inline-drawer-toggle inline-drawer-header nm-next-drawer-header';
+        drawerHeader.className = 'inline-drawer-header nm-next-drawer-header';
         drawerHeader.setAttribute('role', 'button');
         drawerHeader.setAttribute('tabindex', '0');
         drawerHeader.setAttribute('aria-controls', 'nexus-memory-next-drawer-content');
