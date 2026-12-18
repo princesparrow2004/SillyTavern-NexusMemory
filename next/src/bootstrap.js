@@ -495,9 +495,18 @@ export async function createNexusMemoryNext({
         if (preview.disabled) throw new Error('Lorebook synchronization is disabled in settings');
         if (preview.unsupported) throw new Error(preview.warnings?.join(' ') || 'This lorebook sync mode is not supported');
         if (automatic && getSettings().lorebook?.autoSync !== true) return { skipped: true, reason: 'Automatic Lorebook sync is disabled' };
-        const summary = 'Lorebook: ' + preview.bookName + '\nChanges: ' + preview.actions.length + '\nUnchanged: ' + preview.unchanged + '\n\nApply these changes?';
+        const summary = 'Lorebook: ' + preview.bookName
+            + '\nChanges: ' + preview.actions.length
+            + '\nDeletions: ' + Number(preview.deletions || 0)
+            + '\nConflicts requiring direction choice: ' + (preview.conflicts?.length || 0)
+            + '\nUnchanged: ' + preview.unchanged + '\n\nApply safe changes?';
         if (!automatic && (typeof globalThis.confirm !== 'function' || !globalThis.confirm(summary))) return { cancelled: true, preview };
-        return lorebook.apply(preview, { confirmed: true });
+        const result = await lorebook.apply(preview, { confirmed: true });
+        return {
+            ...result,
+            summary: 'Lorebook sync completed: ' + result.written + ' written, '
+                + result.deleted + ' deleted, ' + result.conflicts + ' conflicts left unresolved.',
+        };
     };
 
     const exportMemory = async () => {
