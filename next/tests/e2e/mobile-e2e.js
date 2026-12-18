@@ -83,7 +83,10 @@ const v1 = {
         secrets: [{ id: 'v1-secret-1', content: 'The vault is sealed.', knownBy: ['Ari'] }],
         pinned: [{ id: 'v1-pin-1', title: 'No entry', content: 'The vault is sealed.' }],
         recaps: [{ id: 'v1-recap-1', title: 'Arrival', summary: 'Ari arrives.' }],
-        chapters: [{ id: 'v1-chapter-1', title: 'Chapter one', content: 'Ari arrives.' }],
+        chapters: [
+            { id: 'v1-chapter-1', title: 'Chapter one', content: 'Ari arrives.', sequence: 1 },
+            { id: 'v1-chapter-2', title: 'Chapter two', content: 'Ari enters the archive.', sequence: 2 },
+        ],
     }, checkpoints: [] },
     wkwData: { items: [{ id: 'v1-wkw-1', fact: 'Ari knows the vault is sealed.', knownBy: ['Ari'], unknownTo: ['Mira'] }] },
     settings: { enabled: true },
@@ -176,7 +179,69 @@ try {
 
     const [v1Chooser] = await Promise.all([page.waitForEvent('filechooser'), importButton.click()]);
     await v1Chooser.setFiles({ name: 'legacy-v1.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(v1)) });
-    await page.locator('.nm-next-settings-status').filter({ hasText: 'Imported 7 memory records' }).waitFor({ timeout: 15000 });
+    await page.locator('.nm-next-settings-status').filter({ hasText: 'Imported 8 memory records' }).waitFor({ timeout: 15000 });
+
+    // Exercise durable recap generation and chapter merging against the imported V1 fixture.
+    await page.locator('#nm-next-tab-button-overview').click();
+    await page.getByRole('button', { name: 'Generate recap' }).click();
+    await page.locator('.nm-next-settings-status').filter({ hasText: 'Generate recap completed' }).waitFor({ timeout: 15000 });
+    const chapterIds = await page.evaluate(async () => {
+        const doc = await window.__nmApp.store.loadDocument('mobile-e2e-chat');
+        return doc.records.filter(record => record.type === 'chapter' && record.lifecycle === 'active').map(record => record.id);
+    });
+    assert.equal(chapterIds.length, 2, 'V1 fixture should import two active chapters');
+    await page.evaluate(ids => { window.prompt = () => ids.join(','); }, chapterIds);
+    await page.getByRole('button', { name: 'Merge chapters by record ID' }).click();
+    await page.locator('.nm-next-settings-status').filter({ hasText: 'Merge chapters by record ID completed' }).waitFor({ timeout: 15000 });
+    const mergedChapters = await page.evaluate(async () => {
+        const doc = await window.__nmApp.store.loadDocument('mobile-e2e-chat');
+        return {
+            active: doc.records.filter(record => record.type === 'chapter' && record.lifecycle === 'active').length,
+            archived: doc.records.filter(record => record.type === 'chapter' && record.lifecycle === 'archived').length,
+            mergedContent: doc.records.find(record => record.type === 'chapter' && record.lifecycle === 'active')?.content || '',
+        };
+    });
+    assert.equal(mergedChapters.active, 1);
+    assert.equal(mergedChapters.archived, 1);
+    assert.match(mergedChapters.mergedContent, /Ari arrives/);
+    assert.match(mergedChapters.mergedContent, /Ari enters the archive/);
+
+    // Bidirectional Lorebook preview/apply writes memory records to World Info and imports a reverse entry.
+    await page.evaluate(async () => {
+        const context = window.__nmContext;
+        context.__worldInfo['E2E World'] = { entries: {
+            99: { uid: 99, key: ['Lorebook-only'], comment: 'Lorebook-only note', content: 'A reverse-synced note.', enabled: true },
+        } };
+        await window.__nmApp.settingsRepository.update({ lorebook: {
+            enabled: true, syncDirection: 'bidirectional', syncCategories: ['facts','recaps','chapters'],
+            overwriteExisting: true, autoSync: false,
+        } });
+        const doc = await window.__nmApp.store.loadDocument('mobile-e2e-chat');
+        const preview = await window.__nmApp.lorebook.preview(doc, { scopeId: 'mobile-e2e-chat' });
+        const result = await window.__nmApp.lorebook.apply(preview, { confirmed: true });
+        if (!result.written) throw new Error('Bidirectional Lorebook sync wrote no changes');
+    });
+    const reverseLorebook = await page.evaluate(async () => {
+        const doc = await window.__nmApp.store.loadDocument('mobile-e2e-chat');
+        return {
+            imported: doc.records.some(record => record.title === 'Lorebook-only note' && record.content === 'A reverse-synced note.'),
+            worldInfoEntries: Object.keys(window.__nmContext.__worldInfo['E2E World'].entries).length,
+        };
+    });
+    assert.equal(reverseLorebook.imported, true);
+    assert.ok(reverseLorebook.worldInfoEntries > 1);
+
+    // Invalid portrait bytes must be rejected cleanly rather than persisted as an asset.
+    const invalidPortraitRejected = await page.evaluate(async () => {
+        try {
+            await window.__nmApp.icaImporter.importStandaloneImage(
+                'mobile-e2e-chat', new Uint8Array([1,2,3]), 'ari.png',
+                [{ id: 'ari.png', name: 'Ari' }], 'default', 'invalid.png',
+            );
+            return false;
+        } catch { return true; }
+    });
+    assert.equal(invalidPortraitRejected, true, 'invalid portrait bytes should be rejected');
 
     await page.locator('#nm-next-tab-button-memories').click();
     const projection = page.getByLabel('Memory projection view');
