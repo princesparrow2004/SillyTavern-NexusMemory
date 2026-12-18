@@ -5,13 +5,15 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "test:guard": "node --test tests/transcript-safety.test.js"
+    "test:guard": "node --test tests/transcript-safety.test.js",
+    "test:e2e": "node tests/e2e/mobile-e2e.js"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
     "fake-indexeddb": "^6.2.4",
-    "jsdom": "^26.1.0"
+    "jsdom": "^26.1.0",
+    "playwright": "^1.57.0"
   }
 }
