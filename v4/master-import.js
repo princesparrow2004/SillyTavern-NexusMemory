@@ -339,28 +339,77 @@ export function normalizeImportedSecretTitle(record, content = normalizeImported
     if (firstSentence && !isRawImportedId(firstSentence)) return firstSentence.slice(0, 120);
     return 'Undisclosed Secret';
 }
+function splitStructuredSections(content) {
+    const text = String(content || '').replace(/\r\n?/g, '\n');
+    const matches = [...text.matchAll(/^\s*『\s*([^』]+?)\s*』\s*$/gmu)];
+    if (!matches.length) return { main: text.trim(), sections: new Map() };
+    const sections = new Map();
+    let main = text.slice(0, matches[0].index).trim();
+    for (let i = 0; i < matches.length; i++) {
+        const name = matches[i][1].trim().toUpperCase();
+        const from = matches[i].index + matches[i][0].length;
+        const to = i + 1 < matches.length ? matches[i + 1].index : text.length;
+        const value = text.slice(from, to).trim();
+        if (value) sections.set(name, (sections.get(name) ? sections.get(name) + '\n\n' : '') + value);
+    }
+    return { main, sections };
+}
+function sectionValue(sections, names) {
+    for (const name of names) {
+        const value = sections.get(name);
+        if (value) return value.trim();
+    }
+    return '';
+}
+function recordPrimaryText(record) {
+    return [record?.name, record?.title, record?.label, record?.category,
+        record?.entityType, record?.attributes?.sourceCategory].filter(Boolean).join(' ').toLowerCase();
+}
+function isCharacterProfile(record, content = normalizeImportedText(record)) {
+    const primary = recordPrimaryText(record);
+    const headings = String(content || '').toUpperCase();
+    return /character|npc|person|creature|protagonist|antagonist/.test(primary)
+        || /『\s*(PROFILE|APPEARANCE)\s*』/u.test(headings)
+        || /(?:^|\n)\s*(?:Name|Age|Appearance|Personality|Biography|History|Skills|Affinity|Focus|Hall)\s*:/im.test(content);
+}
 export function classifyImportedWikiCategory(record) {
     const type = String(record?.type || record?.recordType || '').toLowerCase();
+    const primary = recordPrimaryText(record);
+    const title = String(record?.name || record?.title || record?.label || '').toLowerCase();
     const category = String(record?.category || record?.entityType || record?.attributes?.sourceCategory || '').toLowerCase();
-    const detail = [
-        record?.name, record?.title, record?.label, record?.summary, record?.statement,
-        record?.content, record?.description, record?.text, record?.fact,
-        ...(Array.isArray(record?.keywords) ? record.keywords : []),
-        ...(Array.isArray(record?.keys) ? record.keys : []),
-    ].filter(Boolean).join(' ').toLowerCase();
-    const raw = category + ' ' + detail;
-    if (type === 'event' || /\b(event|timeline|historical event|incident|battle|founding|treaty)\b/.test(category)) return 'Event';
-    if (type === 'rule' || /\b(rule|law|policy|protocol|doctrine|regulation|restriction)\b/.test(category)) return 'Rule';
-    if (type === 'relationship' || /\b(relationship|relationship map|kinship|family ties|marriage|friendship|rivalry|romance)\b/.test(category)
-        || /\b(relationship between|is married to|married to|siblings?|parent of|child of|friends? with|rivals? with|is related to|aunt|uncle|cousin|niece|nephew|mother|father|daughter|son|brother|sister|rival|enemy|ally|mentor|protégé)\b/.test(detail)) return 'Relationship';
-    if (/\b(schedule|timetable|time table|routine|daily routine|weekly routine|operating hours|opening hours|class schedule|bell schedule|curfew|daily timetable)\b/.test(raw)) return 'Schedule & Routine';
-    if (/\b(culture|custom|customs|tradition|traditions|ritual|rituals|ceremony|ceremonies|festival|festivals|etiquette|holiday|celebration)\b/.test(raw)) return 'Culture & Customs';
-    if (/\b(faction|guild|organization|organisation|clan|house|order|alliance|coalition|syndicate)\b/.test(category)) return 'Faction';
-    if (/\b(location|place|region|city|town|country|building|landmark|geography|district|continent|kingdom|empire)\b/.test(category)) return 'Location';
-    if (/\b(item|artifact|artefact|weapon|relic|equipment|object|tool)\b/.test(category)) return 'Item & Artifact';
-    if (/\b(worldbuilding|world building|lore|setting|magic system|power system|cosmology|history|geopolitics|economy|world fact|general fact)\b/.test(category)
+    const content = normalizeImportedText(record);
+    const upper = content.toUpperCase();
+    // Primary structure and explicit source metadata always outrank body keywords.
+    if (isCharacterProfile(record, content)) return 'Entity';
+    if (/scenario|opening|intro|introduction|warning|start option/.test(primary)
+        || /⚠️|choose your start|scenario introduction|content warning|opening scene/.test(title)
+        || /『\s*(SCENARIO|OPENING|INTRODUCTION|WARNING)\s*』/u.test(upper)) return 'Scenario & Opening';
+    if (type === 'event' || /event|timeline|incident|battle|treaty/.test(category)
+        || /what happened|news|chronicle/.test(title)
+        || /\b(?:19|18|17|20)\d{2}\b/.test(title) && /may|june|july|august|september|october|november|december|january|february|march|april/.test(title)) return 'Event';
+    if (/history|historical|era|age|alternate history|chronology/.test(primary)
+        || /『\s*(HISTORY|THE STARFALL|HISTORICAL LORE|ERAS?)\s*』/u.test(upper)
+        || /alternate history|from the \d{3,4}.*to.*\d{3,4}|starfall/.test(title)) return 'History';
+    if (/location|place|region|city|town|country|building|landmark|district|continent|academy|hall|church|temple|school/.test(category)
+        || /^(?:the )?(?:crescent hall|lighthouse church)\b/.test(title)
+        || /^(?:the )?(?:.+ )?(?:hall|church|academy|temple|castle|tower|library|school|inn|station)$/i.test(String(record?.name || record?.title || ''))) return 'Location';
+    if (/faction|guild|organization|organisation|clan|house|religion|faith|order|alliance|coalition|syndicate/.test(category)
+        || /^house\s|faith$|religion$/.test(title)) return 'Faction';
+    if (type === 'rule' || /rule|law|policy|protocol|doctrine|regulation|restriction/.test(category)) return 'Rule';
+    if (/item|artifact|artefact|weapon|relic|equipment|object|tool/.test(category)) return 'Item & Artifact';
+    const sectioned = splitStructuredSections(content);
+    if (sectionValue(sectioned.sections, ['RELATIONSHIPS', 'CONNECTIONS'])) return 'Relationship';
+    if (/schedule|timetable|time table|routine|operating hours|opening hours|class schedule|bell schedule|curfew/.test(primary)) return 'Schedule & Routine';
+    if (/culture|custom|tradition|ritual|ceremony|festival|etiquette|holiday|celebration/.test(primary)) return 'Culture & Customs';
+    if (type === 'relationship' || /relationship|kinship|family ties|marriage|friendship|rivalry|romance/.test(category)) return 'Relationship';
+    if (/\b(schedule|timetable|time table|routine|daily routine|weekly routine|operating hours|opening hours|class schedule|bell schedule|curfew|daily timetable)\b/i.test(primary)) return 'Schedule & Routine';
+    if (/\b(culture|custom|tradition|ritual|ceremony|festival|etiquette|holiday|celebration)\b/i.test(primary)) return 'Culture & Customs';
+    if (/faction|guild|organization|organisation|clan|house|order|alliance|coalition|syndicate/.test(category)) return 'Faction';
+    if (/location|place|region|city|town|country|building|landmark|geography|district|continent|kingdom|empire/.test(category)) return 'Location';
+    if (/item|artifact|artefact|weapon|relic|equipment|object|tool/.test(category)) return 'Item & Artifact';
+    if (/worldbuilding|world building|lore|setting|magic system|power system|cosmology|history|geopolitics|economy|world fact|general fact/.test(category)
         || type === 'fact') return 'Worldbuilding';
-    if (type === 'entity' || /\b(character|person|people|npc|creature|species|entity|individual|protagonist|antagonist|cast)\b/.test(category)) return 'Entity';
+    if (type === 'entity' || /character|person|people|npc|creature|species|entity|individual|protagonist|antagonist|cast/.test(category)) return 'Entity';
     return 'Worldbuilding';
 }
 function conciseImportedTitle(value, maxLength = 64) {
@@ -410,147 +459,217 @@ export function projectImportedRecords(memory, records) {
     }
     const entityNames = new Map();
     for (const record of records || []) {
-        if (String(record?.type || '').toLowerCase() === 'entity' && record?.id && record?.name) {
-            entityNames.set(String(record.id), String(record.name));
-        }
+        if (String(record?.type || '').toLowerCase() === 'entity' && record?.id && record?.name) entityNames.set(String(record.id), String(record.name));
     }
     const recordsByKey = new Map((records || []).filter(plainObject).map(record => [normalizeImportedKey(record), record]));
+    const sourceFor = entry => entry?.importedRecordKey ? recordsByKey.get(String(entry.importedRecordKey)) : null;
+    const makeDerived = (entry, suffix, fields) => ({
+        ...structuredClone(entry), ...fields,
+        id: String(entry.id || 'nif_entry') + '_' + suffix,
+        importedRecordKey: String(entry.importedRecordKey || entry.sourceRecordId || entry.id || 'legacy') + ':' + suffix,
+        sourceRecordKeys: [...new Set([...(entry.sourceRecordKeys || []), ...(entry.importedRecordKey ? [entry.importedRecordKey] : [])])],
+        manualEdited: false,
+    });
     let movedEvents = 0, healedSecrets = 0, healedWikiTitles = 0, reclassifiedWiki = 0;
-    // Repair imported and extracted Wiki projections on every chat load. Preserve
-    // explicit manual edits, but never keep an auto-generated raw ID as a title.
-    for (const entry of next.tiers.wiki) {
+    let splitRelationships = 0, splitSecrets = 0, consolidatedStates = 0, removedStateBio = 0;
+    // Split legacy character cards into independently-owned sections. The base Wiki
+    // entry keeps biography only; derived entries receive stable section-specific keys.
+    const relationshipKeys = new Set(next.tiers.wiki.filter(e => String(e?.category || '') === 'Relationship')
+        .map(e => String(e.importedRecordKey || '')));
+    const secretKeys = new Set(next.tiers.secrets.map(e => String(e?.importedRecordKey || '')));
+    for (const entry of [...next.tiers.wiki]) {
         if (!plainObject(entry)) continue;
-        const source = entry.importedRecordKey ? recordsByKey.get(String(entry.importedRecordKey)) : null;
-        const sourceContent = source ? normalizeImportedText(source) : '';
-        const content = sourceContent || normalizeImportedText(entry) || entry.content || '';
-        if (isRawImportedId(entry.name || entry.title)) {
-            const repaired = normalizeImportedTitle(source || entry, content);
-            if (repaired && !isRawImportedId(repaired)) {
-                entry.name = repaired;
-                healedWikiTitles++;
+        const source = sourceFor(entry);
+        const original = normalizeImportedText(source || entry) || String(entry.content || '');
+        const { main, sections } = splitStructuredSections(original);
+        const relationships = sectionValue(sections, ['RELATIONSHIPS', 'CONNECTIONS']);
+        const secretText = sectionValue(sections, ['SECRETS']);
+        const character = isCharacterProfile(source || entry, original);
+        if (character) {
+            const cleanBiography = main || original.replace(/^\s*『\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\s*』[\s\S]*$/gimu, '').trim();
+            if (cleanBiography && entry.content !== cleanBiography) entry.content = cleanBiography;
+            if (entry.category !== 'Entity' && !entry.manualEdited) { entry.category = 'Entity'; reclassifiedWiki++; }
+            if (relationships) {
+                const derivedKey = String(entry.importedRecordKey || entry.id) + ':relationships';
+                if (!relationshipKeys.has(derivedKey)) {
+                    next.tiers.wiki.push(makeDerived(entry, 'relationships', {
+                        name: String(source?.name || entry.name || 'Character') + ' — Relationships',
+                        category: 'Relationship', content: relationships, aliases: [], keywords: [],
+                    }));
+                    relationshipKeys.add(derivedKey); splitRelationships++;
+                }
+            }
+            if (secretText) {
+                const derivedKey = String(entry.importedRecordKey || entry.id) + ':secrets';
+                if (!secretKeys.has(derivedKey)) {
+                    next.tiers.secrets.push(makeDerived(entry, 'secrets', {
+                        title: normalizeImportedSecretTitle({ name: source?.name || entry.name }, secretText),
+                        secret: secretText, content: undefined,
+                        knownBy: Array.isArray(source?.knownBy) ? structuredClone(source.knownBy) : [],
+                        unknownTo: Array.isArray(source?.unknownTo) ? structuredClone(source.unknownTo) : [],
+                        severity: source?.severity || 'medium',
+                    }));
+                    secretKeys.add(derivedKey); splitSecrets++;
+                }
             }
         }
-        if (!entry.manualEdited) {
+        if (isRawImportedId(entry.name || entry.title)) {
+            const repaired = normalizeImportedTitle(source || entry, entry.content || original);
+            if (repaired && !isRawImportedId(repaired)) { entry.name = repaired; healedWikiTitles++; }
+        }
+        if (!entry.manualEdited && !character) {
             const category = classifyImportedWikiCategory(source
-                ? { ...source, name: source.name || entry.name, content: content || entry.content }
-                : { ...entry, content });
-            if (entry.category !== category) {
-                entry.category = category;
-                reclassifiedWiki++;
-            }
+                ? { ...source, name: source.name || entry.name, content: entry.content || original }
+                : { ...entry, content: entry.content || original });
+            if (entry.category !== category) { entry.category = category; reclassifiedWiki++; }
+        }
+        // Relationship entries must contain only their relationship slice.
+        if (entry.category === 'Relationship' && !character) {
+            const rel = relationships || (sectionValue(splitStructuredSections(entry.content).sections, ['RELATIONSHIPS', 'CONNECTIONS']));
+            if (rel && entry.content !== rel) entry.content = rel;
         }
     }
-    // Repair entries created by earlier Stage 4 builds without touching transcript-derived recaps.
+    // Existing imported event recaps are moved to Wiki; transcript recaps are untouched.
     next.tiers.recaps = next.tiers.recaps.filter(entry => {
         if (!entry?.importedRecordKey || String(entry.type || '').toLowerCase() !== 'event') return true;
-        const source = recordsByKey.get(String(entry.importedRecordKey)) || entry;
+        const source = sourceFor(entry) || entry;
         const content = normalizeImportedText(source) || entry.content || '';
-        const title = normalizeImportedTitle(source, content);
-        next.tiers.wiki.push({
-            ...entry, name: title, category: 'Event', content,
-            date: source.date ?? source.eventDate ?? source.metadata?.date ?? entry.date,
-        });
-        movedEvents++;
-        return false;
+        next.tiers.wiki.push({ ...entry, name: normalizeImportedTitle(source, content), category: 'Event', content,
+            date: source.date ?? source.eventDate ?? source.metadata?.date ?? entry.date });
+        movedEvents++; return false;
     });
+    // Repair standalone secret titles and enforce secret-only payloads.
     for (const secret of next.tiers.secrets) {
         if (!secret || !isRawImportedId(secret.title)) continue;
-        const source = secret.importedRecordKey
-            ? recordsByKey.get(String(secret.importedRecordKey)) : null;
-        const titleSource = source ? {
-            ...source,
-            keys: Array.isArray(source.keys) && source.keys.length ? source.keys : [],
-        } : {
-            keys: secret.keys,
-            summary: secret.summary,
-        };
-        secret.title = normalizeImportedSecretTitle(titleSource, secret.secret || normalizeImportedText(source || {}));
+        const source = sourceFor(secret);
+        secret.title = normalizeImportedSecretTitle(source || { keys: secret.keys, summary: secret.summary }, secret.secret || normalizeImportedText(source || {}));
         healedSecrets++;
     }
-    const projected = new Set();
-    for (const list of Object.values(next.tiers)) {
-        for (const entry of Array.isArray(list) ? list : []) {
-            if (entry?.importedRecordKey) projected.add(String(entry.importedRecordKey));
+    // Character States: remove static character-profile cards and merge fragmented
+    // imported state rows into one row per character, combining only mutable fields.
+    const stateByCharacter = new Map();
+    const retainedStates = [];
+    const stateFieldNames = ['rank', 'status', 'money', 'resources', 'location', 'currentLocation', 'physicalCondition', 'condition', 'mood', 'inventory', 'goals'];
+    const stateLabel = value => String(value || '').normalize('NFKC').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    for (const state of next.tiers.states) {
+        if (!plainObject(state)) continue;
+        const source = sourceFor(state);
+        const raw = normalizeImportedText(source || state) || String(state.content || '');
+        if (isCharacterProfile(source || state, raw) || /『\s*(?:PROFILE|APPEARANCE|BIOGRAPHY)\s*』/u.test(raw.toUpperCase())) {
+            // The corresponding static profile belongs in Dynamic Wiki, never Character States.
+            removedStateBio++;
+            continue;
         }
+        const character = String(state.character || source?.subjectName || source?.characterName
+            || source?.attributes?.character || source?.name || 'Unknown Character').trim();
+        const key = stateLabel(character);
+        if (!key) continue;
+        let target = stateByCharacter.get(key);
+        if (!target) {
+            target = { ...state, character, content: '', sourceRecordKeys: [] };
+            stateByCharacter.set(key, target); retainedStates.push(target);
+        }
+        for (const field of stateFieldNames) {
+            const value = state[field] ?? source?.[field] ?? source?.attributes?.[field];
+            if (value !== undefined && value !== null && value !== '') {
+                const targetField = field === 'currentLocation' ? 'location' : field === 'physicalCondition' || field === 'condition' ? 'physicalCondition' : field;
+                if (targetField === 'money' || targetField === 'resources') target[targetField] = String(value);
+                else target[targetField] = value;
+            }
+        }
+        const fragments = [raw].filter(Boolean).filter(value => !/^\s*(?:Name|Age|Appearance|Personality|History|Skills|Affinity|Focus|Hall)\s*:/im.test(value));
+        const current = String(target.content || '').trim();
+        const nextFragment = fragments.join('\n').trim();
+        if (nextFragment && !current.includes(nextFragment)) target.content = [current, nextFragment].filter(Boolean).join('\n\n');
+        const keys = [...(state.sourceRecordKeys || []), ...(state.importedRecordKey ? [state.importedRecordKey] : [])];
+        target.sourceRecordKeys = [...new Set([...(target.sourceRecordKeys || []), ...keys])];
+        if (!target.importedRecordKey && state.importedRecordKey) target.importedRecordKey = state.importedRecordKey;
+        consolidatedStates++;
+    }
+    next.tiers.states = retainedStates;
+    const projected = new Set();
+    for (const list of Object.values(next.tiers)) for (const entry of Array.isArray(list) ? list : []) {
+        if (entry?.importedRecordKey) projected.add(String(entry.importedRecordKey));
+        for (const key of entry?.sourceRecordKeys || []) projected.add(String(key));
     }
     let imported = 0, alreadyProjected = 0, skipped = 0;
     const now = Date.now();
     for (const record of records || []) {
         if (!plainObject(record)) { skipped++; continue; }
         const tier = importedRecordTier(record);
-        const content = normalizeImportedText(record);
-        if (!tier || (!content && tier !== 'states')) { skipped++; continue; }
+        const originalContent = normalizeImportedText(record);
+        const { main, sections } = splitStructuredSections(originalContent);
+        const character = isCharacterProfile(record, originalContent);
+        const relationships = character ? sectionValue(sections, ['RELATIONSHIPS', 'CONNECTIONS']) : '';
+        const secretText = character ? sectionValue(sections, ['SECRETS']) : '';
+        const content = character ? (main || originalContent) : originalContent;
+        if (!tier || (!originalContent && tier !== 'states')) { skipped++; continue; }
         const key = normalizeImportedKey(record);
         if (projected.has(key)) { alreadyProjected++; continue; }
         const title = normalizeImportedTitle(record, content);
         const originalId = record.id === undefined || record.id === null ? '' : String(record.id);
-        const common = {
-            ...structuredClone(record),
-            id: 'nif_' + stableImportHash(key),
-            importedRecordKey: key,
-            sourceRecordId: originalId,
-            source_key: record.source_key ?? record.sourceKey ?? record.metadata?.source_key ?? record.metadata?.sourceEntryId ?? record.metadata?.sourceEntryName ?? null,
-            scope: record.scope ?? null,
-            evidence: record.evidence ?? record.sourceEvidence ?? null,
+        const common = { ...structuredClone(record), id: 'nif_' + stableImportHash(key), importedRecordKey: key,
+            sourceRecordId: originalId, source_key: record.source_key ?? record.sourceKey ?? record.metadata?.source_key ?? record.metadata?.sourceEntryId ?? record.metadata?.sourceEntryName ?? null,
+            scope: record.scope ?? null, evidence: record.evidence ?? record.sourceEvidence ?? null,
             provenance: record.provenance ?? record.metadata?.provenance ?? record.extensions?.scenarioImporter?.sourceEntry ?? record.metadata ?? null,
-            msgIndex: 0,
-            timestamp: now,
-            manualEdited: false,
-            status: 'active',
-        };
-        if (tier === 'wiki') {
-            next.tiers.wiki.push({
-                ...common, name: title, category: classifyImportedWikiCategory(record),
+            msgIndex: 0, timestamp: now, manualEdited: false, status: 'active' };
+        if (character && tier === 'wiki') {
+            next.tiers.wiki.push({ ...common, name: title, category: 'Entity', content, aliases: Array.isArray(record.aliases) ? structuredClone(record.aliases) : [],
+                keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [], knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [], pinned: false });
+            if (relationships) next.tiers.wiki.push({ ...common, id: common.id + '_relationships', importedRecordKey: key + ':relationships',
+                name: String(record.name || title) + ' — Relationships', category: 'Relationship', content: relationships, aliases: [], keywords: [], pinned: false });
+            if (secretText) next.tiers.secrets.push({ ...common, id: common.id + '_secrets', importedRecordKey: key + ':secrets',
+                title: normalizeImportedSecretTitle({ name: record.name }, secretText), secret: secretText, content: undefined,
+                knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [], unknownTo: Array.isArray(record.unknownTo) ? structuredClone(record.unknownTo) : [],
+                severity: record.severity || 'medium', suspectedBy: [], falseBeliefs: [], hidingFrom: [] });
+            imported++;
+        } else if (tier === 'wiki') {
+            next.tiers.wiki.push({ ...common, name: title, category: classifyImportedWikiCategory(record), content,
                 aliases: Array.isArray(record.aliases) ? structuredClone(record.aliases) : [],
-                keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords)
-                    : Array.isArray(record.metadata?.sourceKeys) ? structuredClone(record.metadata.sourceKeys)
-                        : Array.isArray(record.attributes?.sourceKeys) ? structuredClone(record.attributes.sourceKeys) : [],
-                content, knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [],
-                pinned: false,
-            });
+                keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [], knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [], pinned: false });
+            imported++;
         } else if (tier === 'pinned') {
-            next.tiers.pinned.push({
-                ...common, title, content, category: classifyImportedWikiCategory(record) === 'Entity' ? (record.category || 'Canon') : classifyImportedWikiCategory(record),
-                pinned: true,
-            });
+            next.tiers.pinned.push({ ...common, title, content, category: classifyImportedWikiCategory(record) === 'Entity' ? (record.category || 'Canon') : classifyImportedWikiCategory(record), pinned: true });
+            imported++;
         } else if (tier === 'recaps') {
-            // Imported scenario events are reference/timeline knowledge, never transcript recaps.
-            const actors = Array.isArray(record.actors) ? structuredClone(record.actors)
-                : Array.isArray(record.participants) ? structuredClone(record.participants) : [];
-            next.tiers.wiki.push({ ...common, name: title, category: 'Event', content,
-                aliases: Array.isArray(record.aliases) ? structuredClone(record.aliases) : [],
-                keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [],
-                actors, pinned: false });
+            const actors = Array.isArray(record.actors) ? structuredClone(record.actors) : Array.isArray(record.participants) ? structuredClone(record.participants) : [];
+            next.tiers.wiki.push({ ...common, name: title, category: 'Event', content, aliases: [], keywords: [], actors, pinned: false });
+            imported++;
         } else if (tier === 'states') {
             const attrs = plainObject(record.attributes) ? record.attributes : {};
-            const subject = record.subjectName || record.characterName || entityNames.get(String(record.subjectId || ''))
-                || attrs.character || attrs.name || record.subject || title;
+            const subject = record.subjectName || record.characterName || entityNames.get(String(record.subjectId || '')) || attrs.character || attrs.name || record.subject || title;
             const stateType = String(record.stateType || record.metadata?.stateType || '').toLowerCase();
             const stateValue = String(record.value ?? content ?? '');
-            const stateFieldValue = field => record[field] ?? attrs[field] ?? (stateType === field ? stateValue : '');
-            next.tiers.states.push({
-                ...common, character: String(subject), location: stateFieldValue('location'),
-                mood: stateFieldValue('mood'), status: record.state ?? stateFieldValue('status'),
-                inventory: stateFieldValue('inventory'), relationships: stateFieldValue('relationships'),
-                goals: stateFieldValue('goals'), content,
-            });
+            const stateFieldValue = field => record[field] ?? attrs[field] ?? (stateType === field.toLowerCase() ? stateValue : '');
+            const stateKey = stateLabel(subject);
+            let stateEntry = next.tiers.states.find(item => stateLabel(item.character) === stateKey);
+            if (!stateEntry) {
+                stateEntry = { ...common, character: String(subject), content: '', sourceRecordKeys: [] };
+                next.tiers.states.push(stateEntry);
+            }
+            const fieldMap = { rank: 'rank', status: 'status', money: 'money', resources: 'resources', location: 'location',
+                currentLocation: 'location', physicalCondition: 'physicalCondition', condition: 'physicalCondition',
+                mood: 'mood', inventory: 'inventory', goals: 'goals' };
+            for (const [field, targetField] of Object.entries(fieldMap)) {
+                const value = stateFieldValue(field);
+                if (value !== undefined && value !== null && value !== '') stateEntry[targetField] = value;
+            }
+            stateEntry.sourceRecordKeys = [...new Set([...(stateEntry.sourceRecordKeys || []), key])];
+            if (!stateEntry.importedRecordKey) stateEntry.importedRecordKey = key;
+            imported++;
         } else if (tier === 'secrets') {
-            next.tiers.secrets.push({
-                ...common, title, secret: content,
-                knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [],
-                unknownTo: Array.isArray(record.unknownTo) ? structuredClone(record.unknownTo) : [],
-                severity: record.severity || 'medium', keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [],
-                suspectedBy: [], falseBeliefs: [], hidingFrom: [],
-            });
+            next.tiers.secrets.push({ ...common, title, secret: content, knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [],
+                unknownTo: Array.isArray(record.unknownTo) ? structuredClone(record.unknownTo) : [], severity: record.severity || 'medium',
+                keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [], suspectedBy: [], falseBeliefs: [], hidingFrom: [] });
+            imported++;
         }
         projected.add(key);
-        imported++;
     }
-    return { memory: next, imported, alreadyProjected, skipped, movedEvents, healedSecrets,
-        healedWikiTitles, reclassifiedWiki,
-        changed: imported > 0 || movedEvents > 0 || healedSecrets > 0 || healedWikiTitles > 0 || reclassifiedWiki > 0 };
+    return { memory: next, imported, alreadyProjected, skipped, movedEvents, healedSecrets, healedWikiTitles, reclassifiedWiki,
+        splitRelationships, splitSecrets, consolidatedStates, removedStateBio,
+        changed: imported > 0 || movedEvents > 0 || healedSecrets > 0 || healedWikiTitles > 0 || reclassifiedWiki > 0
+            || splitRelationships > 0 || splitSecrets > 0 || consolidatedStates > 0 || removedStateBio > 0 };
 }
-
 function normalizeIcaName(value) {
     return String(value || '').normalize('NFKC').toLocaleLowerCase()
         .replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
