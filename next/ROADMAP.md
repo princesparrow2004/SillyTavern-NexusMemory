@@ -19,9 +19,9 @@ Status values: **Not started**, **In progress**, **Blocked**, **Verified**.
 | 12 | Full acceptance, security/performance review and release docs | Blocked — feature parity gaps in FEATURE_PARITY.md plus live SillyTavern runtime testing remain |
 
 ## Latest verified CI
-- Workflow: [Nexus Memory Next](https://github.com/princesparrow2004/SillyTavern-NexusMemory/actions/runs/50078187320)
-- Result: **149 tests passed, 0 failed** at commit `85c6c7bb0b`.
-- The suite covers domain/storage, transcript-write guards, full mocked runtime boot, ingestion/WKW, provider validation and timeout, durable jobs/retries/cancellation, character knowledge and scene presence, interval-aware temporal reconciliation, entity identity suggestions/merge/undo, retrieval/prompt injection, ICA matching/rendering/migration/PNG/ZIP/photo source priority, lorebook adapters/sync, settings, dashboard actions and package import/export.
+- Workflow: [Nexus Memory Next](https://github.com/princesparrow2004/SillyTavern-NexusMemory/actions/runs/50191089214)
+- Result: **151 tests passed, 0 failed** at commit `734f88952a4d307f02cee6ee55551d38e5c2c840`.
+- The suite covers domain/storage and asset quotas, transcript-write guards, full mocked runtime boot, ingestion/WKW, provider validation and timeout, durable jobs/retries/cancellation, character knowledge and scene presence, interval-aware temporal reconciliation, entity identity suggestions/merge/undo, retrieval/prompt injection, ICA matching/rendering/migration/PNG/ZIP/photo source priority, lorebook adapters/sync UI, settings controls and package import/export.
 - A green unit-test run does not prove compatibility with a live SillyTavern instance. The branch remains development-only.
 
 ## Current release blockers
