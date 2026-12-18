@@ -95,6 +95,7 @@ test('previews ZIP images and imports only explicitly or uniquely assigned chara
     const zip = makeStoredZip('ica/assets/characters/Ari.png', validPng);
     const preview = await importer.previewZip(zip, [{ id: 'ari', name: 'Ari' }]);
     assert.equal(preview[0].suggestedCharacterId, 'ari');
+    assert.equal(preview[0].defaultIncluded, true);
     const result = await importer.importZip('story-a', zip, [], [{ id: 'ari', name: 'Ari' }]);
     assert.equal(result.imported, 1);
     assert.equal((await store.listAssets('story-a')).length, 1);
