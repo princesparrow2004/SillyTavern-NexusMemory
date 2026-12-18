@@ -682,7 +682,7 @@ test('settings UI mounting refreshes token and ICA displays without opening the 
     assert.ok(indexSource.includes('function refreshMountedSettingsUI()'));
     assert.ok(indexSource.includes('function observeSettingsMount()'));
     assert.ok(indexSource.includes('new MutationObserver(() =>'));
-    assert.ok(indexSource.includes('renderInlineAvatarManagerUI();\n    renderIcaZipTrayUI();\n    refreshWkwEntryList();\n    updateTokenBarUI();'));
+    assert.ok(indexSource.includes('renderInlineAvatarManagerUI();\n    renderIcaZipTrayUI();\n    refreshWkwEntryList();\n    // Rebuild the prompt/token measurements after the settings DOM exists.\n    // updateTokenBarUI() only paints cached stats; it cannot calculate them.\n    // This is safe here: buildInjectionPrompts does not call this mount refresh,\n    // and countCacheTurn remains false so mounting the UI never consumes a cache turn.\n    buildInjectionPrompts();\n    updateTokenBarUI();'));
     assert.ok(indexSource.includes('observeSettingsMount();\n    refreshMountedSettingsUI();'));
 });
 
@@ -715,4 +715,13 @@ test('settings mount recalculates token statistics instead of only repainting st
     const refresh = indexSource.slice(refreshStart, refreshEnd);
     assert.ok(refresh.indexOf('registerSettingsUI();') < refresh.indexOf('buildInjectionPrompts();'));
     assert.match(refresh, /buildInjectionPrompts\(\);[\s\S]*?updateTokenBarUI\(\);/);
+});
+
+
+test('master import uses batched Heavy semantic classification with timeout, progress, and guaranteed button cleanup', () => {
+    assert.ok(indexSource.includes('const batchSize = 20;'));
+    assert.ok(indexSource.includes("invokeBackendWithTimeout('heavy', messages, { jsonMode: true }, 120000)"));
+    assert.ok(indexSource.includes("status: 'request'"));
+    assert.ok(indexSource.includes('onProgress: ({ batch, totalBatches, completed, total, status })'));
+    assert.ok(indexSource.includes('} finally {\n            if (confirmBtn.isConnected) {\n                confirmBtn.disabled = false;'));
 });
