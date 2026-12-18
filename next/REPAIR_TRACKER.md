@@ -243,3 +243,9 @@ Reference comparison:
 - Failed run: 50221321279 (head b1fe0aeb8b842d93c3c62eb12d680eee41d0c506).
 - Fix commit: ce88e031ddce532e67c586d199215993ff18bfaa.
 - Do not mark A17 CI Verified until the Actions run for this commit or a later head passes.
+
+
+### A17 CI verification
+- Status: **CI Verified**
+- Corrected repository-wide guard passed GitHub Actions run 50221389997 for commit ce88e031ddce532e67c586d199215993ff18bfaa.
+- The guard now scans all JavaScript modules below next/src and checks parsed static/dynamic import specifier path segments without regex parsing ambiguity.
