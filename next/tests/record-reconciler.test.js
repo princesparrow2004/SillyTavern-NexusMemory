@@ -84,7 +84,7 @@ test('pinned canon cannot be overwritten even when conflict auto-resolution is e
     assert.equal(result.document.records[0].content, 'Open');
 });
 
-test('entity auto-merge is opt-in and respects the configured similarity threshold', () => {
+test('first-name and full-name aliases reconcile automatically independent of fuzzy auto-merge settings', () => {
     const existing = makeRecord('entity-1', 'entity', { kind: 'person' }, {
         title: 'Ari',
         metadata: { aliases: ['Ari Voss'] },
@@ -95,7 +95,8 @@ test('entity auto-merge is opt-in and respects the configured similarity thresho
     });
     const reconciler = new RecordReconciler();
     const disabled = reconciler.reconcile(makeDocument([existing]), [incoming]);
-    assert.equal(disabled.document.records.length, 2);
+    assert.equal(disabled.document.records.length, 1);
+    assert.equal(disabled.stats.merged, 1);
     const enabled = reconciler.reconcile(makeDocument([existing]), [incoming], {
         reconciliation: { autoMergeEntities: true, duplicateThreshold: 0.5 },
     });
