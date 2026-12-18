@@ -19,6 +19,7 @@ const EXT_FOLDER = detectExtFolder();
 const LS_BACKUP_KEY = 'nm_settings_backup';
 
 const WKW_MODULE_NAME = 'whoKnowsWhat';
+let scopedStorageReady = Promise.resolve();
 
 // Debounce delay (ms) for automatic WKW extraction. The timer restarts on every
 // qualifying message event so extraction only starts after the conversation has
@@ -1173,6 +1174,7 @@ function getWkwChatData() {
 }
 
 async function saveWkwChatData() {
+    await scopedStorageReady;
     const data = getWkwChatData();
     await persistScopedMemoryPatch({ wkw: data });
     return true;
@@ -2533,6 +2535,7 @@ function getChatMemory() {
 }
 
 async function saveChatMemory() {
+    await scopedStorageReady;
     const memory = getChatMemory();
     try {
         await persistScopedMemoryPatch({ memory });
@@ -7273,12 +7276,15 @@ function registerEvents() {
         const diffModal = document.getElementById('nm-diff-modal');
         if (diffModal) diffModal.style.display = 'none';
         clearErrorBanner();
+        scopedStorageReady = hydrateScopedStoryFromIndexedDB();
         try {
-            await hydrateScopedStoryFromIndexedDB();
+            await scopedStorageReady;
         } catch (err) {
             showErrorBanner('Scoped memory load failed: ' + (err?.message || err), { toast: true });
         }
         buildInjectionPrompts();
+        injectWkwPrompt();
+        refreshWkwEntryList();
         updateStatusPill();
         updateTokenBarUI();
         if (document.getElementById('nm-inspector-modal')?.style.display === 'flex') {
@@ -7401,8 +7407,9 @@ function registerWkwEvents() {
             wkwRuntime.activeAbortController = null;
             clearWkwInjectedPrompt();
             setWkwStatus('Idle');
-            injectWkwPrompt();
-            refreshWkwEntryList();
+            // The primary CHAT_CHANGED handler hydrates this chat's IndexedDB row,
+            // then rebuilds WKW injection and the entry list after the async read.
+
         }]);
     }
 
@@ -8907,8 +8914,9 @@ async function bootExtension() {
     hydrateSettings();
     hydrateWkwSettings();
     hydrateInlineAvatarSettings();
+    scopedStorageReady = hydrateScopedStoryFromIndexedDB();
     try {
-        await hydrateScopedStoryFromIndexedDB();
+        await scopedStorageReady;
     } catch (err) {
         console.error('[NexusMemory] Scoped IndexedDB initialization failed:', err);
         showErrorBanner('Scoped storage unavailable: ' + (err?.message || err), { toast: true });
