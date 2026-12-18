@@ -10,7 +10,7 @@ function slug(value) {
 }
 
 export class IcaImportPanel {
-    constructor({ document = globalThis.document, container, importer, getScope, getCharacters, settingsRepository = null, onStatus = () => {}, onMasterImport = null } = {}) {
+    constructor({ document = globalThis.document, container, importer, getScope, getCharacters, settingsRepository = null, onStatus = () => {}, onProgress = () => {}, onMasterImport = null } = {}) {
         if (!document || !container) throw new TypeError('ICA import panel requires a document and container');
         if (!importer || typeof importer.inspectZip !== 'function' || typeof importer.inspectPngCard !== 'function'
             || typeof importer.importStandaloneImage !== 'function') throw new TypeError('ICA import panel requires an asset package importer');
@@ -21,6 +21,7 @@ export class IcaImportPanel {
         this.getCharacters = getCharacters;
         this.settingsRepository = settingsRepository;
         this.onStatus = onStatus;
+        this.onProgress = onProgress;
         this.onMasterImport = onMasterImport;
         this.listeners = [];
         this.savedListeners = [];
@@ -364,42 +365,58 @@ export class IcaImportPanel {
         if (!pending) return;
         const scope = this.getScope?.();
         if (!scope || scope !== pending.scopeId) throw new Error('Active chat changed; no images were imported');
-        const characters = this.getCharacters?.() || [];
-        let result;
-        if (pending.kind === 'zip') {
-            const assignments = pending.rows.map(row => ({
-                entryName: row.entryName,
-                characterId: row.name.value.trim().toLocaleLowerCase() === String(row.suggestedCharacterName || '').trim().toLocaleLowerCase() ? (row.suggestedCharacterId || '') : '',
-                characterName: row.name.value.trim(),
-                variant: row.variant.value.trim() || 'default',
-            })).filter((item, index) => pending.rows[index]?.selected && item.characterName);
-            if (typeof pending.masterImport === 'function') {
-                result = await pending.masterImport(assignments);
-                this._status(result.summary || 'Package import completed.');
+        this.onProgress({
+            state: 'running', operation: 'ICA portrait import', completed: 0, attempted: 0,
+            total: 1, unit: 'steps', detail: 'Importing portrait assets…',
+        });
+        try {
+            const characters = this.getCharacters?.() || [];
+            let result;
+            if (pending.kind === 'zip') {
+                const assignments = pending.rows.map(row => ({
+                    entryName: row.entryName,
+                    characterId: row.name.value.trim().toLocaleLowerCase() === String(row.suggestedCharacterName || '').trim().toLocaleLowerCase() ? (row.suggestedCharacterId || '') : '',
+                    characterName: row.name.value.trim(),
+                    variant: row.variant.value.trim() || 'default',
+                })).filter((item, index) => pending.rows[index]?.selected && item.characterName);
+                if (typeof pending.masterImport === 'function') {
+                    result = await pending.masterImport(assignments);
+                    this._status(result.summary || 'Package import completed.');
+                } else {
+                    result = await this.importer.importZip(scope, pending.bytes, assignments, characters);
+                    this._status('Imported ' + result.imported + ' photo(s); ' + result.results.filter(item => item.status !== 'imported').length + ' skipped or rejected.');
+                }
+            } else if (pending.kind === 'png') {
+                const character = pending.name.value.trim();
+                if (!character) throw new Error('Enter a character name for this card');
+                result = await this.importer.importPngCard(scope, pending.bytes, null, characters, character);
+                if (result.status !== 'imported') throw new Error('Could not import PNG card: ' + result.status);
+                this._status('Imported portrait for ' + character + '.');
             } else {
-                result = await this.importer.importZip(scope, pending.bytes, assignments, characters);
-                this._status('Imported ' + result.imported + ' photo(s); ' + result.results.filter(item => item.status !== 'imported').length + ' skipped or rejected.');
+                const character = pending.name.value.trim();
+                if (!character) throw new Error('Enter a character name for this image');
+                result = await this.importer.importStandaloneImage(scope, pending.bytes, null, characters, pending.variant.value || 'default', pending.filename, character);
+                this._status('Imported portrait for ' + character + '.');
             }
-        } else if (pending.kind === 'png') {
-            const character = pending.name.value.trim();
-            if (!character) throw new Error('Enter a character name for this card');
-            result = await this.importer.importPngCard(scope, pending.bytes, null, characters, character);
-            if (result.status !== 'imported') throw new Error('Could not import PNG card: ' + result.status);
-            this._status('Imported portrait for ' + character + '.');
-        } else {
-            const character = pending.name.value.trim();
-            if (!character) throw new Error('Enter a character name for this image');
-            result = await this.importer.importStandaloneImage(scope, pending.bytes, null, characters, pending.variant.value || 'default', pending.filename, character);
-            this._status('Imported portrait for ' + character + '.');
+            this.onStatus(result);
+            this.importButton.disabled = true;
+            this.importButton.hidden = true;
+            if (this.packageImportButton) this.packageImportButton.disabled = true;
+            this.importButton.textContent = 'Import selected photos';
+            this.pending = null;
+            await this.refreshSavedPortraits();
+            this.onProgress({
+                state: 'completed', operation: 'ICA portrait import', completed: 1, attempted: 1,
+                total: 1, unit: 'steps', detail: 'Portrait import completed.',
+            });
+            return result;
+        } catch (error) {
+            this.onProgress({
+                state: 'failed', operation: 'ICA portrait import', completed: 0, attempted: 1,
+                total: 1, failed: 1, unit: 'steps', detail: 'Portrait import failed: ' + String(error?.message || error),
+            });
+            throw error;
         }
-        this.onStatus(result);
-        this.importButton.disabled = true;
-        this.importButton.hidden = true;
-        if (this.packageImportButton) this.packageImportButton.disabled = true;
-        this.importButton.textContent = 'Import selected photos';
-        this.pending = null;
-        await this.refreshSavedPortraits();
-        return result;
     }
 
     _clearPreview() {
