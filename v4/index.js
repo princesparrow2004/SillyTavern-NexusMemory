@@ -25,11 +25,6 @@ let scopedStorageReady = Promise.resolve();
 let pendingMasterImportPreview = null;
 let settingsMountObserver = null;
 
-// Debounce delay (ms) for automatic WKW extraction. The timer restarts on every
-// qualifying message event so extraction only starts after the conversation has
-// been quiet for the full interval. Manual scans are intentionally unaffected.
-const WKW_AUTO_DEBOUNCE_MS = 15000;
-
 let __nmBooted = false;
 let __nmActive = false;
 let __nmEventsRegistered = false;
@@ -8202,6 +8197,9 @@ function registerWkwEvents() {
     const evTypes = getEventTypes();
     if (!evSource || !evTypes) return;
 
+    // Match Nexus Memory's automatic scan cadence: react to the same message
+    // events immediately, while runWkwExtraction applies the shared
+    // shortTermKeptMsgs cutoff before selecting messages to process.
     const triggerAutoScan = async () => {
         const s = getWkwSettings();
         if (!s.autoExtractOnAi && !s.autoExtractOnUser) return;
@@ -8209,22 +8207,7 @@ function registerWkwEvents() {
             wkwRuntime.pendingScan = true;
             return;
         }
-        // Debounce: cancel any existing timer so only one 15s countdown exists at a time.
-        if (wkwRuntime.scanTimer) {
-            clearTimeout(wkwRuntime.scanTimer);
-            wkwRuntime.scanTimer = null;
-        }
-        const epoch = wkwRuntime.chatEpoch;
-        wkwRuntime.scanTimer = setTimeout(async () => {
-            wkwRuntime.scanTimer = null;
-            // Abort if the chat changed while waiting for the debounce window.
-            if (epoch !== wkwRuntime.chatEpoch) return;
-            if (wkwRuntime.busy) {
-                wkwRuntime.pendingScan = true;
-                return;
-            }
-            await runWkwExtraction({ manual: false }).catch(err => setWkwStatus(`Auto scan error: ${err?.message || err}`, true));
-        }, WKW_AUTO_DEBOUNCE_MS);
+        await runWkwExtraction({ manual: false }).catch(err => setWkwStatus(`Auto scan error: ${err?.message || err}`, true));
     };
 
     wkwHandlers = [];
