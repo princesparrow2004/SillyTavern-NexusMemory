@@ -205,6 +205,8 @@ try {
     assert.equal(mergedChapters.archived, 1);
     assert.match(mergedChapters.mergedContent, /Ari arrives/);
     assert.match(mergedChapters.mergedContent, /Ari enters the archive/);
+    await page.getByRole('button', { name: 'Inspect background jobs' }).click();
+    await page.locator('.nm-next-settings-status').filter({ hasText: /recap: completed/ }).waitFor({ timeout: 15000 });
 
     // Bidirectional Lorebook preview/apply writes memory records to World Info and imports a reverse entry.
     await page.evaluate(async () => {
