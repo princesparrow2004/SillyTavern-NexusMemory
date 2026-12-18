@@ -344,14 +344,15 @@ export class IcaAssetPackageImporter {
         });
     }
 
-    async importZip(scopeId, input, assignments = [], characters = []) {
+    async importZip(scopeId, input, assignments = [], characters = [], { selectedOnly = false } = {}) {
         const preview = await this.previewZip(input, characters);
         const roster = new Map((Array.isArray(characters) ? characters : []).map(character => [String(character.id), character]));
         const assignmentMap = new Map((Array.isArray(assignments) ? assignments : [])
             .filter(item => item && item.entryName && (item.characterId || item.characterName))
             .map(item => [String(item.entryName), item]));
         const results = [];
-        for (const entry of preview) {
+        const entriesToImport = selectedOnly ? preview.filter(entry => assignmentMap.has(String(entry.name))) : preview;
+        for (const entry of entriesToImport) {
             const assignment = assignmentMap.get(entry.name);
             const assignedName = normalizeCharacterName(assignment?.characterName || '');
             let character = assignedName
