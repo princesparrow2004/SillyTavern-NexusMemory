@@ -48,7 +48,7 @@ test('all stored NIF record types project idempotently into the V1 visible memor
     records[10].sourceEvidence = [{ kind: 'scenario_export', excerpt: 'Preserved NIF evidence.' }];
 
     const first = projectImportedRecords({ tiers: {} }, records);
-    assert.equal(first.imported, 226, '55 state records are consolidated into two character state entries; all other records retain their own projection');
+    assert.equal(first.imported, 279, 'every source record is projected, even when multiple state records consolidate into one character entry');
     assert.equal(first.alreadyProjected, 0);
     assert.equal(first.memory.tiers.wiki.length + first.memory.tiers.pinned.length
         + first.memory.tiers.recaps.length + first.memory.tiers.states.length
