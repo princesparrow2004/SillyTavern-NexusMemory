@@ -3760,12 +3760,8 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                     unknownTo = sep.unknownTo;
 
                     // Prevent duplicate facts (Jaccard >= 0.8) against staged + existing.
-                    const isDup = [...stagedItems, ...mem.items].some(existing => {
-                        if (Boolean(existing.manualEdited)) return false;
-                        return jaccardSim(fact, existing.fact || '') >= 0.8;
-                    });
-                    if (isDup) continue;
-
+                    // Keep duplicate observations staged as well: the commit layer
+                    // merges their source references into the existing knowledge item.
                     stagedItems.push({
                         id: uid('wkw_item'),
                         fact,
@@ -4022,7 +4018,10 @@ async function reconcileWkwOnMessageChange() {
     }
     const oldCursor = Number(mem.lastProcessedMsgIdx);
     let nextCursor = Math.min(Number.isFinite(oldCursor) ? oldCursor : -1, activeChat.length - 1);
+    const historyChanged = oldCursor >= 0
+        && computeWkwTailHash(Math.min(oldCursor, activeChat.length - 1)) !== mem.lastProcessedMsgHash;
     if (Number.isFinite(earliestStaleIdx)) nextCursor = Math.min(nextCursor, earliestStaleIdx - 1);
+    else if (historyChanged) nextCursor = -1; // No trustworthy source-level diff: reprocess from the beginning.
     const nextHash = nextCursor >= 0 ? computeWkwTailHash(nextCursor) : 'empty';
     if (nextCursor !== mem.lastProcessedMsgIdx || nextHash !== mem.lastProcessedMsgHash || nextItems.length !== mem.items.length) changed = true;
     if (changed) {
