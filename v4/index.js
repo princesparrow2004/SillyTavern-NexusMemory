@@ -501,7 +501,7 @@ async function hydrateImportedIcaAssets(assets, importedRecords = []) {
     return { assigned, failed, skipped: plan.skipped.length };
 }
 
-const SEMANTIC_CLASSIFICATION_VERSION = 2;
+const SEMANTIC_CLASSIFICATION_VERSION = 3;
 const SEMANTIC_WIKI_CATEGORIES = [
     'Entity', 'Location', 'Event', 'Faction', 'Rule', 'Schedule & Routine',
     'Culture & Customs', 'Relationship', 'Item & Artifact', 'History',
@@ -536,19 +536,24 @@ async function invokeBackendWithTimeout(roleKey, messages, opts = {}, timeoutMs 
     }
 }
 
-async function classifyImportedRecordsSemantically(records, { retryUnclassified = false, onProgress = null } = {}) {
+async function classifyImportedRecordsSemantically(records, { retryUnclassified = false, onProgress = null, storyContext = null } = {}) {
     const source = Array.isArray(records) ? records : [];
     const result = source.map(record => record && typeof record === 'object' ? deepClone(record) : record);
     const pending = [];
     for (let i = 0; i < result.length; i++) {
         const record = result[i];
-        if (!record || typeof record !== 'object' || !['fact', 'entity'].includes(String(record.type || record.recordType || '').toLowerCase())) continue;
+        // Every imported record with usable text is classified, regardless of its
+        // source schema type (fact/entity/event/rule/state). Type still controls
+        // projection into Wiki, States or Secrets; it is not a category decision.
+        if (!record || typeof record !== 'object') continue;
         if (Number(record.semanticClassificationVersion || 0) >= SEMANTIC_CLASSIFICATION_VERSION) continue;
         if (!retryUnclassified && record.semanticClassificationStatus === 'unavailable'
             && Number(record.semanticClassificationAttemptVersion || 0) >= SEMANTIC_CLASSIFICATION_VERSION) continue;
         const content = semanticRecordText(record);
         if (!content) continue;
-        pending.push({ index: i, record, content, id: String(record.id || record.source_key || ('record-' + i)) });
+        const sourceId = String(record.id || record.source_key || ('record-' + i));
+        // Request IDs remain unique even if a source package repeats a record ID.
+        pending.push({ index: i, record, content, id: sourceId, requestId: sourceId + '::' + i });
     }
     if (!pending.length) return { records: result, classified: 0, failed: 0 };
 
@@ -566,24 +571,43 @@ async function classifyImportedRecordsSemantically(records, { retryUnclassified 
         const batchNumber = Math.floor(offset / batchSize) + 1;
         reportProgress({ batch: batchNumber, totalBatches, completed: offset, total: pending.length, status: 'request' });
         const payload = batch.map(item => ({
-            id: item.id,
+            id: item.requestId,
+            sourceId: item.id,
             sourceType: String(item.record.type || item.record.recordType || ''),
             title: String(item.record.name || item.record.title || item.record.label || ''),
             fullContent: item.content,
         }));
+        const context = storyContext && typeof storyContext === 'object' ? storyContext : {};
         const messages = [
-            { role: 'system', content: 'You are a careful semantic memory curator. Read every supplied memory from beginning to end. Classify by the complete meaning and primary purpose, never by isolated words, title keywords, or incidental mentions. Do not use keyword or alias metadata; none is supplied.' },
+            { role: 'system', content: 'You are a high-precision semantic archivist. Read each complete record and use the supplied story context to understand its role in this specific narrative. Classify by the record’s central subject and purpose, never by isolated words, title wording, incidental mentions, source type, source category, aliases, or keyword lists. Source type is ingestion provenance only and must never dictate the Wiki category.' },
             { role: 'user', content: [
                 'Return valid JSON only with this exact shape:',
                 '{"records":[{"id":"...","category":"...","title":"...","segments":null}]}',
                 'Allowed categories: ' + SEMANTIC_WIKI_CATEGORIES.join(', ') + '.',
-                'For each record, read the ENTIRE fullContent, including every paragraph and structured section. Decide what the memory is fundamentally about, not which words happen to occur in it. A passing mention of a topic must never control classification.',
+                'CATEGORY DECISION GUIDE — choose the category that best describes what the entry is fundamentally documenting:',
+                'Entity: a person, character, creature, species or other identifiable subject.',
+                'Location: a specific physical place, region, building or geographic feature.',
+                'Event: a discrete occurrence, incident, turning point or happening in the story timeline. A date or old-fashioned setting does not make an event History.',
+                'History: retrospective account of the past, historical background, chronology or prior developments presented as background. Do not use History merely because an entry contains dates, past-tense wording, a war, or a person’s biography; use Event for a particular story occurrence.',
+                'Faction: an organized group, institution, order, guild or political/social organization as an entity.',
+                'Rule: a specific binding law, prohibition, requirement, procedure or formal regulation. A description of how a society or group lives, is treated, or is organized under a legal system is generally Worldbuilding or Culture & Customs unless the entry itself primarily states the rule.',
+                'Schedule & Routine: recurring timetable, duty cycle, regular activity or established routine.',
+                'Culture & Customs: traditions, rituals, social norms, shared practices, etiquette or customary behavior.',
+                'Relationship: a specific connection, bond, rivalry, family tie or interpersonal dynamic.',
+                'Item & Artifact: a distinct object, possession, tool, relic or artifact.',
+                'Magic & Tech: the mechanics or operation of a magical ability, spell system, technology, device or technical process.',
+                'Worldbuilding: setting-level explanation of how the world works, including social structures, living conditions, institutions in practice, geography, climate, economy, and broad systems that are not themselves a specific law or technical mechanism.',
+                'Use the story context to interpret chronology and narrative relevance. Distinguish background about events before the story from events occurring within the story’s own timeline, including events after its opening. Do not assume that every dated entry is historical.',
+                'For each record, read the ENTIRE fullContent, including every paragraph and structured section. Identify its main subject, what the entry is explaining or recording, and its role in the setting/story. A passing mention must not control classification.',
+                'The character card establishes character identities, setting, premise and world rules. The opening message establishes the initial narrative situation and chronology. Use both as context, not as a replacement for the record itself. If either is absent, do not invent it.',
                 'Write a concise descriptive title of at most 56 characters. Never copy the full content or a long sentence into the title.',
                 'Use segments=null for one coherent memory. Split only when the entry contains multiple independently useful subjects that genuinely belong in different categories. If splitting, segments must be ordered exact verbatim portions of fullContent; concatenating every segment content must reproduce fullContent character-for-character, with no omissions, rewriting, overlap, or added text. Give every segment its own concise title and category. If exact partitioning is not possible, use segments=null.',
                 'Do not split a character profile merely because its fields cover different aspects of the same character; existing profile slicing handles its explicit relationship and secret sections.',
+                'Shared story context:',
+                JSON.stringify({ characterCard: context.characterCard || '', openingMessage: context.openingMessage || '' }),
                 'Input records:',
                 JSON.stringify(payload),
-            ].join('\n\n') },
+            ].join('\\n\\n') },
         ];
         try {
             const raw = await invokeBackendWithTimeout('heavy', messages, { jsonMode: true }, 120000);
@@ -591,7 +615,7 @@ async function classifyImportedRecordsSemantically(records, { retryUnclassified 
             if (!Array.isArray(parsed?.records)) throw new Error('Semantic classifier returned no records array.');
             const byId = new Map(parsed.records.filter(item => item && typeof item.id === 'string').map(item => [item.id, item]));
             for (const item of batch) {
-                const decision = byId.get(item.id);
+                const decision = byId.get(item.requestId);
                 if (!decision || !SEMANTIC_WIKI_CATEGORIES.includes(decision.category)) {
                     delete item.record.semanticCategory;
                     delete item.record.semanticTitle;
@@ -683,7 +707,9 @@ async function hydrateScopedStoryFromIndexedDB() {
             statement: String(entry.content || ''),
             ...(entry.category ? { category: entry.category } : {}),
         })).filter(entry => entry.statement.trim());
-    const semantic = await classifyImportedRecordsSemantically([...storedImportedRecords, ...legacyWikiForClassification]);
+    const semantic = await classifyImportedRecordsSemantically([...storedImportedRecords, ...legacyWikiForClassification], {
+        storyContext: buildSemanticStoryContext(),
+    });
     const importedRecords = semantic.records.slice(0, importedCount);
     for (const classified of semantic.records.slice(importedCount)) {
         const target = memoryBeforeClassification.tiers.wiki.find(entry => String(entry?.id || '') === classified.semanticMemoryEntryId);
@@ -950,6 +976,40 @@ function readCardField(card, key) {
     if (!card) return '';
     const val = card[key] ?? card.data?.[key];
     return typeof val === 'string' ? val : '';
+}
+
+function buildSemanticStoryContext(importedCard = null) {
+    const trim = (value, limit) => String(value || '').trim().slice(0, limit);
+    const card = isPlainObj(importedCard) ? importedCard : null;
+    let characterCard = '';
+    if (typeof importedCard === 'string') {
+        characterCard = trim(importedCard, 12000);
+    } else if (card) {
+        const fields = [
+            ['Name', readCardField(card, 'name')],
+            ['Description', readCardField(card, 'description')],
+            ['Personality', readCardField(card, 'personality')],
+            ['Scenario', readCardField(card, 'scenario')],
+            ['First Message', readCardField(card, 'first_mes') || readCardField(card, 'firstMessage')],
+        ].filter(([, value]) => String(value || '').trim());
+        characterCard = trim(fields.map(([label, value]) => label + ':\\n' + value).join('\\n\\n'), 12000);
+        if (!characterCard) characterCard = trim(JSON.stringify(card), 12000);
+    } else {
+        const active = extractActiveCardCanon();
+        const fields = [
+            ['Name', active.name],
+            ['Description', active.description],
+            ['Personality', active.personality],
+            ['Scenario', active.scenario],
+        ].filter(([, value]) => String(value || '').trim());
+        characterCard = trim(fields.map(([label, value]) => label + ':\\n' + value).join('\\n\\n'), 12000);
+    }
+    const first = getActiveChat().find(message => message
+        && typeof (message.mes ?? message.content ?? message.text) === 'string'
+        && String(message.mes ?? message.content ?? message.text).trim());
+    const openingText = first ? String(first.mes ?? first.content ?? first.text).trim() : '';
+    const openingMessage = trim((first?.name ? String(first.name) + ':\\n' : '') + openingText, 8000);
+    return { characterCard, openingMessage };
 }
 
 function extractActiveCardCanon() {
@@ -6077,7 +6137,9 @@ function classifyExporterTier(item) {
 async function importExporterJsonData(data) {
     await scopedStorageReady;
     const rawIncoming = scenarioExporterRecordsFromData(data);
-    const semanticImport = await classifyImportedRecordsSemantically(rawIncoming);
+    const semanticImport = await classifyImportedRecordsSemantically(rawIncoming, {
+        storyContext: buildSemanticStoryContext(),
+    });
     const incoming = semanticImport.records;
     const incomingPortraits = scenarioExporterPortraitsFromData(data);
     if (!incoming.length && !incomingPortraits.length) throw new Error('Invalid Scenario Exporter JSON: no lore records or character portraits found.');
@@ -7203,6 +7265,7 @@ async function commitMasterImportPreview() {
     const currentRecord = await loadStoryData(scopeKey) || {};
     const confirmButton = document.getElementById('nm-master-import-confirm');
     const semanticImport = await classifyImportedRecordsSemantically(preview.records, {
+        storyContext: buildSemanticStoryContext(preview.nifPackage?.scenarioImporter?.characterCard || null),
         onProgress: ({ batch, totalBatches, completed, total, status }) => {
             if (!confirmButton?.isConnected) return;
             confirmButton.textContent = status === 'request'

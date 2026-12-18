@@ -856,7 +856,7 @@ export function projectImportedRecords(memory, records) {
             provenance: record.provenance ?? record.metadata?.provenance ?? record.extensions?.scenarioImporter?.sourceEntry ?? record.metadata ?? null,
             msgIndex: 0, timestamp: now, manualEdited: false, status: 'active' };
         if (character && tier === 'wiki') {
-            next.tiers.wiki.push({ ...common, name: title, category: 'Entity', content, aliases: Array.isArray(record.aliases) ? structuredClone(record.aliases) : [],
+            next.tiers.wiki.push({ ...common, name: title, category: classifyImportedWikiCategory(record) || 'Entity', content, aliases: Array.isArray(record.aliases) ? structuredClone(record.aliases) : [],
                 keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [], knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [], pinned: false });
             if (relationships) next.tiers.wiki.push({ ...common, id: common.id + '_relationships', importedRecordKey: key + ':relationships',
                 name: String(record.name || title) + ' — Relationships', category: 'Relationship', entityType: undefined, content: relationships, aliases: [], keywords: [], pinned: false });

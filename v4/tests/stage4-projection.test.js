@@ -10,6 +10,7 @@ import {
 } from '../master-import.js';
 
 const indexSource = await readFile(new URL('../index.js', import.meta.url), 'utf8');
+const masterSource = await readFile(new URL('../master-import.js', import.meta.url), 'utf8');
 const cssSource = await readFile(new URL('../style.css', import.meta.url), 'utf8');
 
 function jsonEntry(name, value) {
@@ -169,7 +170,7 @@ test('chat hydration heals existing IndexedDB NIF records and rebinds existing I
     assert.match(indexSource, /const validSegments = Array\.isArray\(w\.segments\)/);
     assert.match(indexSource, /w\.segments\.map\(part => part\.content\)\.join\(''\) === fullContent/);
     assert.match(indexSource, /const parts = validSegments \? w\.segments : \[w\]/);
-    assert.ok(indexSource.includes('const SEMANTIC_CLASSIFICATION_VERSION = 2;'));
+    assert.ok(indexSource.includes('const SEMANTIC_CLASSIFICATION_VERSION = 3;'));
     assert.ok(indexSource.includes('if (Number(record.semanticClassificationVersion || 0) >= SEMANTIC_CLASSIFICATION_VERSION) continue;'));
     assert.ok(indexSource.includes('if (classified.semanticClassificationVersion === SEMANTIC_CLASSIFICATION_VERSION)'));
     assert.ok(indexSource.includes('semanticClassificationAttemptVersion = SEMANTIC_CLASSIFICATION_VERSION'));
@@ -717,6 +718,21 @@ test('settings mount recalculates token statistics instead of only repainting st
     assert.match(refresh, /buildInjectionPrompts\(\);[\s\S]*?updateTokenBarUI\(\);/);
 });
 
+
+test('semantic import sends every supported imported record type and supplies shared story context', () => {
+    assert.match(indexSource, /if \(!record \|\| typeof record !== 'object'\) continue;/);
+    assert.doesNotMatch(indexSource, /!\['fact', 'entity'\]\.includes\(String\(record\.type/);
+    assert.match(indexSource, /sourceType: String\(item\.record\.type \|\| item\.record\.recordType \|\| ''\)/);
+    assert.match(indexSource, /type is ingestion provenance only and must never dictate the Wiki category/);
+    assert.match(indexSource, /CATEGORY DECISION GUIDE/);
+    assert.match(indexSource, /A date or old-fashioned setting does not make an event History/);
+    assert.match(indexSource, /is generally Worldbuilding or Culture & Customs unless the entry itself primarily states the rule/);
+    assert.match(indexSource, /buildSemanticStoryContext\(preview\.nifPackage\?\.scenarioImporter\?\.characterCard \|\| null\)/);
+    assert.match(indexSource, /openingMessage: context\.openingMessage \|\| ''/);
+    assert.match(indexSource, /const decision = byId\.get\(item\.requestId\)/);
+    assert.match(indexSource, /requestId: sourceId \+ '::' \+ i/);
+    assert.match(masterSource, /category: classifyImportedWikiCategory\(record\) \|\| 'Entity'/);
+});
 
 test('master import uses batched Heavy semantic classification with timeout, progress, and guaranteed button cleanup', () => {
     assert.ok(indexSource.includes('const batchSize = 20;'));
