@@ -148,7 +148,10 @@ export class SettingsPanel {
             details.appendChild(summary);
             const body = this.document.createElement('div');
             body.className = 'nm-next-settings-fields';
-            for (const [path, rule] of fields) body.appendChild(this._makeField(path, rule));
+            for (const [path, rule] of fields) {
+                if (path === 'extraction.providerId') continue;
+                body.appendChild(this._makeField(path, rule));
+            }
             details.appendChild(body);
             settingsPanel.appendChild(details);
         }
@@ -294,6 +297,10 @@ export class SettingsPanel {
         const value = this.repository.get(path);
         const wrapper = this.document.createElement('label');
         wrapper.className = 'nm-next-setting';
+        wrapper.dataset.settingPath = path;
+        const modeAtRender = String(this.repository.get('extraction.connectionMode') || 'active-platform');
+        if (path === 'extraction.connectionProfileId') wrapper.hidden = modeAtRender !== 'connection-manager';
+        if (['extraction.endpointUrl','extraction.model','extraction.apiKey'].includes(path)) wrapper.hidden = !['openai-compatible','gemini-rest'].includes(modeAtRender);
         const caption = this.document.createElement('span');
         caption.className = 'nm-next-setting-label';
         caption.textContent = path === 'extraction.connectionMode' ? 'AI Connection Mode'
@@ -410,6 +417,24 @@ export class SettingsPanel {
             help.textContent = 'OpenAI-compatible: enter the full chat-completions URL or API base URL. Gemini: enter the generativelanguage.googleapis.com/v1beta base URL, or leave the default and use a Gemini model.';
             wrapper.appendChild(help);
         }
+        const updateConnectionVisibility = mode => {
+            const selected = String(mode || this.repository.get('extraction.connectionMode') || 'active-platform');
+            const fields = {
+                'extraction.connectionProfileId': selected === 'connection-manager',
+                'extraction.endpointUrl': ['openai-compatible','gemini-rest'].includes(selected),
+                'extraction.model': ['openai-compatible','gemini-rest'].includes(selected),
+                'extraction.apiKey': ['openai-compatible','gemini-rest'].includes(selected),
+            };
+            for (const [path, show] of Object.entries(fields)) {
+                const field = this.tabContainers?.settings?.querySelector('[data-setting-path="' + path + '"]');
+                if (field) field.hidden = !show;
+            }
+        };
+        if (path === 'extraction.connectionMode') {
+            const visibilityHandler = () => updateConnectionVisibility(input.value);
+            input.addEventListener('change', visibilityHandler);
+            this.listeners.push(() => input.removeEventListener('change', visibilityHandler));
+        }
         const handler = () => {
             let next;
             if (rule.type === 'boolean') next = input.checked;
@@ -417,7 +442,10 @@ export class SettingsPanel {
             else if (rule.type === 'number') next = Number(input.value);
             else next = input.value;
             void this.repository.update(patchForPath(path, next))
-                .then(() => this.setStatus('Saved ' + titleFor(path)))
+                .then(() => {
+                    if (path === 'extraction.connectionMode') updateConnectionVisibility(next);
+                    this.setStatus('Saved ' + titleFor(path));
+                })
                 .catch(error => this.setStatus('Could not save ' + titleFor(path) + ': ' + String(error?.message || error)));
         };
         input.addEventListener('change', handler);

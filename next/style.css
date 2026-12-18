@@ -2243,3 +2243,16 @@
         z-index: auto !important;
     }
 }
+
+
+/* Mobile repairs: allow Library action rows to wrap and center dialogs in WebView. */
+#nexus-memory-next-settings .nm-next-dashboard-actions { display:flex !important; flex-wrap:wrap !important; align-items:stretch; width:100%; min-width:0; overflow:visible !important; }
+#nexus-memory-next-settings .nm-next-dashboard-actions button { flex:1 1 auto !important; min-width:0 !important; max-width:100%; white-space:normal !important; }
+#nexus-memory-next-settings .nm-next-manual-extraction-dialog:not([hidden]) {
+ position:fixed !important; top:50% !important; left:50% !important; right:auto !important; bottom:auto !important;
+ transform:translate(-50%,-50%) !important; max-height:calc(100dvh - 32px) !important; overflow-y:auto !important; overscroll-behavior:contain;
+}
+@media(max-width:600px){
+ #nexus-memory-next-settings .nm-next-manual-extraction-dialog:not([hidden]){width:calc(100vw - 24px)!important;max-width:calc(100vw - 24px)!important;max-height:calc(100dvh - 32px)!important;padding:12px!important;}
+ #nexus-memory-next-settings .nm-next-dashboard-actions{flex-wrap:wrap!important;overflow:visible!important;}
+}

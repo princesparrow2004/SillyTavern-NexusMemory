@@ -75,7 +75,7 @@ export class MemoryDashboard {
         }
         const view = this.document.createElement('select');
         view.setAttribute('aria-label', 'Memory projection view');
-        const allViews = textNode(this.document, 'option', 'All memories');
+        const allViews = textNode(this.document, 'option', 'All views');
         allViews.value = 'all';
         view.appendChild(allViews);
         const viewLabels = {

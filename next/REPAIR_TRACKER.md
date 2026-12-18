@@ -660,3 +660,19 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - Repository branch verification: `main` and `archive-v1-v2` both remain at `95a1a9bae3b09ed49faea61fa133b3f44a0a91dd`; `greenfield-next` contains the repairs.
 - Scenario Importer source and `SCENARIO_IMPORTER_V2_FORMAT.md` were inspected read-only. A binary copy of the user's original ZIP was not present in the current conversation or the searchable Library, so byte-for-byte validation of that exact archive and live import acceptance remain outstanding.
 - No claim is made that CI substitutes for live SillyTavern acceptance. The original ZIP must still be retested in the actual host, including reload and dashboard counts.
+
+
+## 2026-12-18 — Canonical entity grounding, connection mode and mobile action layout
+
+### A11 — Extraction-time canonical entity grounding
+- Status: Pending CI
+- Active entity records from the current chat workspace are now injected into ingestion, WKW, recap and clip extraction context with canonical names, source keys, summaries and aliases. Unique single-token entity output is normalized to the canonical full name before record creation.
+- Reconciliation consumes imported source_key fields and accepts a single-token match against any full-name token only when the active story/knowledge scope yields exactly one candidate. The NIF-shaped Celeste fixture uses aliases=[], source_key=celeste, empty entity_references/participants and scope Lunmere Magic Academy; Rothwell remains ambiguous with Celeste Rothwell and Seraphine Rothwell.
+
+### A12 — AI Connection Mode field visibility
+- Status: Pending CI
+- Removed the redundant Provider Id selector from visible settings. Connection Manager profile is visible only in Connection Manager mode; direct endpoint/model/API key only in direct REST modes; Active Platform hides both. Added persistence/visibility unit coverage. Connection Manager requests remain routed through the selected SillyTavern profile adapter.
+
+### A13 — Mobile Library and action dialog UX
+- Status: Pending CI
+- Changed the projection filter label to “All views” to remove the duplicate “All memories” label. Added high-specificity wrapping overrides for Library toolbars and viewport-centered Manual Memory Extraction sizing at 390x844.

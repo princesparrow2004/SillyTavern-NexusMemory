@@ -406,3 +406,19 @@ test('workspace actions show contextual running and completed operation progress
     panel.unmount();
     dom.window.close();
 });
+
+
+test('AI connection mode persists and shows only relevant settings',async()=>{
+ const dom=new JSDOM('<div id="extensions_settings"></div>'); const repository=makeRepository();
+ const panel=new SettingsPanel({document:dom.window.document,repository,getConnectionProfiles:()=>[{id:'profile-a',name:'Managed',model:'managed-model'}]});
+ const root=panel.mount(); assert.equal(root.querySelector('[data-setting-path="extraction.providerId"]'),null);
+ const mode=root.querySelector('[data-setting-path="extraction.connectionMode"]'); const field=p=>root.querySelector('[data-setting-path="'+p+'"]').closest('label');
+ mode.value='connection-manager'; mode.dispatchEvent(new dom.window.Event('change')); await new Promise(r=>setImmediate(r));
+ assert.equal(repository.current().extraction.connectionMode,'connection-manager'); assert.equal(field('extraction.connectionProfileId').hidden,false);
+ for(const p of ['extraction.endpointUrl','extraction.model','extraction.apiKey'])assert.equal(field(p).hidden,true);
+ mode.value='active-platform';mode.dispatchEvent(new dom.window.Event('change'));await new Promise(r=>setImmediate(r));
+ assert.equal(field('extraction.connectionProfileId').hidden,true);
+ mode.value='openai-compatible';mode.dispatchEvent(new dom.window.Event('change'));await new Promise(r=>setImmediate(r));
+ for(const p of ['extraction.endpointUrl','extraction.model','extraction.apiKey'])assert.equal(field(p).hidden,false);
+ panel.unmount();dom.window.close();
+});

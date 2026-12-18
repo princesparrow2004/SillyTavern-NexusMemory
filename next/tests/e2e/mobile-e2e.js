@@ -390,6 +390,7 @@ try {
     assert.equal(invalidPortraitRejected, true, 'invalid portrait bytes should be rejected');
 
     await page.locator('#nm-next-tab-button-memories').click();
+    assert.equal(await page.getByLabel('Memory projection view').locator('option').first().innerText(), 'All views');
     const projection = page.getByLabel('Memory projection view');
     for (const view of ['rolling_recaps','chapter_archives','dynamic_wiki','character_states','secrets','pinned_canon']) {
         await projection.selectOption(view);
@@ -430,6 +431,10 @@ try {
     'WKW editor must fit the 390px mobile viewport width');
     const mobileWidth = await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth }));
     assert.ok(mobileWidth.document <= mobileWidth.viewport, 'WKW editor must not introduce horizontal overflow');
+    const toolbar = await wkwCard.locator('.nm-next-dashboard-actions').boundingBox();
+    const inspect = await wkwCard.getByRole('button', { name: 'Inspect JSON' }).boundingBox();
+    assert.ok(toolbar && inspect && inspect.x >= toolbar.x && inspect.x + inspect.width <= toolbar.x + toolbar.width,
+        'Inspect JSON must fit inside the wrapped mobile toolbar');
     await wkwEditor.getByRole('button', { name: 'Save WKW knowledge' }).click();
     await page.waitForFunction(async () => {
         const doc = await window.__nmApp.store.loadDocument('mobile-e2e-chat');
@@ -488,7 +493,8 @@ try {
     assert.ok(manualDialogBox, 'manual extraction dialog must be visible after tap');
     assert.ok(manualDialogBox.x >= 0 && manualDialogBox.y >= 0
         && manualDialogBox.x + manualDialogBox.width <= 390
-        && manualDialogBox.y + manualDialogBox.height <= 844,
+        && manualDialogBox.y + manualDialogBox.height <= 844
+        && Math.abs(manualDialogBox.y - (844 - manualDialogBox.height) / 2) <= 16,
     'manual extraction dialog must fit inside the 390x844 mobile viewport');
     await page.getByRole('button', { name: 'Start Extraction' }).click();
     await page.locator('.nm-next-extraction-progress-bar').waitFor();

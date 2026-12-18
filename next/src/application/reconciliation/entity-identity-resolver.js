@@ -25,6 +25,8 @@ function aliases(record) {
         ...(Array.isArray(record.metadata?.aliases) ? record.metadata.aliases : []),
         ...(Array.isArray(imported.aliases) ? imported.aliases : []),
         ...(Array.isArray(imported.metadata?.aliases) ? imported.metadata.aliases : []),
+        ...(Array.isArray(record.metadata?.sourceKeys) ? record.metadata.sourceKeys : []),
+        record.metadata?.source_key, record.metadata?.sourceKey, imported.source_key, imported.sourceKey,
     ].map(normalize).filter(Boolean))];
 }
 
@@ -42,9 +44,11 @@ function hasIdentityEvidence(shortEntity, fullEntity, shortName, fullName) {
     const shortAliases = aliases(shortEntity);
     const fullAliases = aliases(fullEntity);
     if (shortAliases.includes(fullName) || fullAliases.includes(shortName)) return true;
-    // A first-name match alone is not identity evidence. Require the short-name
-    // extraction's own source evidence to contain the candidate's full name.
-    return evidenceMentions(shortEntity, fullName);
+    const imported = fullEntity.extensions?.scenarioImporter?.originalNifRecord || {};
+    const keys = [...(Array.isArray(fullEntity.metadata?.sourceKeys) ? fullEntity.metadata.sourceKeys : []),
+        fullEntity.metadata?.source_key, fullEntity.metadata?.sourceKey, imported.source_key, imported.sourceKey]
+        .map(normalize).filter(Boolean);
+    return keys.includes(normalize(shortName)) || evidenceMentions(shortEntity, fullName);
 }
 
 function displayAliases(record) {
@@ -119,16 +123,11 @@ export class EntityIdentityResolver {
             const candidates = entities.filter(other => other.id !== shortEntity.id
                 && boundaryKey(other) === boundaryKey(shortEntity)
                 && aliases(other).some(name => name.split(' ').length > 1
-                    && shortNames.some(shortName => name.split(' ')[0] === shortName)));
+                    && shortNames.some(shortName => name.split(' ').includes(shortName))));
             if (candidates.length !== 1) continue;
             const fullEntity = candidates[0];
-            const allMatches = entities.filter(other => other.id !== shortEntity.id
-                && boundaryKey(other) === boundaryKey(shortEntity)
-                && aliases(other).some(name => name.split(' ').length > 1
-                    && shortNames.some(shortName => name.split(' ')[0] === shortName)));
-            if (allMatches.length !== 1) continue;
             const identityPairs = aliases(fullEntity).filter(name => name.split(' ').length > 1
-                && shortNames.some(shortName => name.split(' ')[0] === shortName))
+                && shortNames.some(shortName => name.split(' ').includes(shortName)))
                 .filter(fullName => shortNames.some(shortName =>
                     hasIdentityEvidence(shortEntity, fullEntity, shortName, fullName)));
             if (!identityPairs.length) continue;

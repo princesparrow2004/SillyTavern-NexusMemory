@@ -89,6 +89,23 @@ function generateWithTimeout(provider, args, timeoutMs) {
         .finally(() => clearTimeout(timer));
 }
 
+function normalizeEntityName(value) {
+ return String(value??'').normalize('NFKC').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+}
+function canonicalEntityIndex(records=[]) {
+ return (Array.isArray(records)?records:[]).filter(r=>r?.type==='entity'&&r.lifecycle==='active').map(r=>{
+  const original=r.extensions?.scenarioImporter?.originalNifRecord||{};
+  const keys=[...(Array.isArray(r.metadata?.sourceKeys)?r.metadata.sourceKeys:[]),r.metadata?.source_key,r.metadata?.sourceKey,original.source_key,original.sourceKey].map(x=>String(x??'').trim()).filter(Boolean);
+  const content=typeof r.content==='string'?r.content:JSON.stringify(r.content??{});
+  return {id:String(r.id),title:String(r.title||''),sourceKey:keys[0]||'',aliases:[...(r.metadata?.aliases||[]),...keys],summary:String(r.summary||r.metadata?.summary||content||'').slice(0,500)};
+ }).filter(r=>r.title);
+}
+function matchCanonicalEntity(raw,index) {
+ if(String(raw?.type||'').toLowerCase()!=='entity')return null;
+ const token=normalizeEntityName(raw.title||raw.name); if(!token||token.includes(' '))return null;
+ const matches=index.filter(r=>[r.title,...r.aliases].some(v=>{const n=normalizeEntityName(v);return n===token||n.split(' ').includes(token);}));
+ return matches.length===1?matches[0]:null;
+}
 function messagePrompt(messages) {
     return messages.map(message => ({
         id: String(message.id),
@@ -98,11 +115,12 @@ function messagePrompt(messages) {
     }));
 }
 
-function buildInputPayload({ scopeId, selectedIds, characterRoster, categories, typeRegistry, messages }) {
+function buildInputPayload({ scopeId, selectedIds, characterRoster, canonicalEntities, categories, typeRegistry, messages }) {
     return JSON.stringify({
         scopeId,
         selectedMessageIds: [...selectedIds],
         characterRoster: characterRoster.map(character => ({ id: String(character.id), name: String(character.name) })),
+        canonicalEntities: canonicalEntities.map(entity => ({ id: entity.id, name: entity.title, source_key: entity.sourceKey, summary: entity.summary, aliases: entity.aliases })),
         enabledCategories: categories,
         allowedRecordTypes: typeRegistry?.list?.() || [],
         allowedEvidenceKinds: ['direct_statement', 'observed_event', 'inference', 'speculation', 'rumour', 'user_confirmed_canon'],
@@ -165,6 +183,7 @@ export class StructuredMemoryExtractor {
         maxRecords = null,
         maxFactsPerRun = null,
         enabledCategories = null,
+        canonicalEntities: existingCanonicalEntities = [],
     } = {}) {
         const scope = String(scopeId ?? '').trim();
         if (!scope) throw new TypeError('Extraction requires an explicit chat scope');
@@ -181,6 +200,7 @@ export class StructuredMemoryExtractor {
                 : Array.isArray(characterContext?.characters) ? characterContext.characters
                     : Array.isArray(characterContext?.roster) ? characterContext.roster : [];
         }
+        const canonicalEntities = canonicalEntityIndex(existingCanonicalEntities);
         const requestedSelectedIds = new Set(selectedMessageIds.map(String));
         const inputIds = new Set(input.map(message => String(message.id)));
         const missingSelected = [...requestedSelectedIds].filter(id => !inputIds.has(id));
@@ -201,6 +221,7 @@ export class StructuredMemoryExtractor {
             scopeId: scope,
             selectedIds: requestedSelectedIds,
             characterRoster,
+            canonicalEntities,
             categories,
             typeRegistry: this.typeRegistry,
             messages: bounded,
@@ -218,6 +239,7 @@ export class StructuredMemoryExtractor {
                 scopeId: scope,
                 selectedIds: requestedSelectedIds,
                 characterRoster,
+                canonicalEntities,
                 categories,
                 typeRegistry: this.typeRegistry,
                 messages: bounded,
@@ -302,8 +324,14 @@ export class StructuredMemoryExtractor {
                     }
                     raw.scene.activeCharacterIds = [...new Set(raw.scene.activeCharacterIds.map(String))];
                 }
+                const canonicalMatch = matchCanonicalEntity(raw, canonicalEntities);
                 const normalized = {
                     ...raw,
+                    ...(canonicalMatch ? { title: canonicalMatch.title, metadata: {
+                        ...(raw.metadata || {}),
+                        aliases: [...new Set([...(Array.isArray(raw.metadata?.aliases) ? raw.metadata.aliases : []), String(raw.title || raw.name || '')].map(x=>String(x).trim()).filter(Boolean))],
+                        canonicalEntityId: canonicalMatch.id,
+                    } } : {}),
                     knowledge: {
                         ...knowledge,
                         knownBy: Array.isArray(knowledge.knownBy) ? [...new Set(knowledge.knownBy.map(String))] : [],

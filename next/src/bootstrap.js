@@ -180,6 +180,10 @@ export async function createNexusMemoryNext({
     });
     const applyCandidates = reconcileIntoStore({ store, reconciler, getSettings, logger: log });
     const roster = () => platform.getCharacterRoster();
+    const canonicalEntitiesForScope = async scopeId => {
+        const document = await store.loadDocument(String(scopeId || ''));
+        return (document?.records || []).filter(record => record.type === 'entity' && record.lifecycle === 'active');
+    };
     let dashboard = null;
 
     let currentManualEngine = null;
@@ -189,6 +193,7 @@ export async function createNexusMemoryNext({
         getSettings,
         extractMessage: async (message, context) => extractor.extract([message], {
             scopeId: context.scopeId,
+            canonicalEntities: await canonicalEntitiesForScope(context.scopeId),
             selectedMessageIds: [message.id],
             enabledCategories: context.enabledCategories,
             characterRoster: roster(),
@@ -246,8 +251,9 @@ export async function createNexusMemoryNext({
         platform,
         store,
         getSettings,
-        extract: (messages, context) => extractor.extract(messages, {
+        extract: async (messages, context) => extractor.extract(messages, {
             scopeId: context.scopeId,
+            canonicalEntities: await canonicalEntitiesForScope(context.scopeId),
             selectedMessageIds: context.selectedMessageIds,
             enabledCategories: ['secrets'],
             characterRoster: roster(),
@@ -281,6 +287,7 @@ export async function createNexusMemoryNext({
         if (!ids.length) throw new Error('There are no chat messages to summarize');
         const extraction = await extractor.extract(snapshot.messages, {
             scopeId: context.scopeId,
+            canonicalEntities: await canonicalEntitiesForScope(context.scopeId),
             selectedMessageIds: ids,
             enabledCategories: ['recaps'],
             characterRoster: roster(),
@@ -1143,6 +1150,7 @@ export async function createNexusMemoryNext({
                     isUser: false,
                 }], {
                     scopeId: scope.id,
+                    canonicalEntities: await canonicalEntitiesForScope(scope.id),
                     selectedMessageIds: [messageId],
                     characterRoster: roster(),
                 });
