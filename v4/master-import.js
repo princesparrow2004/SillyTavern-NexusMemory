@@ -845,13 +845,11 @@ export function projectImportedRecords(memory, records) {
                         pinned: false,
                     });
                     projected.add(segmentKey);
-                    imported++;
                 });
             } else {
                 next.tiers.wiki.push({ ...common, name: title, category: classifyImportedWikiCategory(record), content,
                     aliases: Array.isArray(record.aliases) ? structuredClone(record.aliases) : [],
                     keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [], knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [], pinned: false });
-                imported++;
             }
         } else if (tier === 'pinned') {
             next.tiers.pinned.push({ ...common, title, content, category: classifyImportedWikiCategory(record) === 'Entity' ? (record.category || 'Canon') : classifyImportedWikiCategory(record), pinned: true });
