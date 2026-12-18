@@ -1,4 +1,4 @@
-import { eventSource, event_types, chat, chat_metadata, saveChatConditional, saveSettingsDebounced, setExtensionPrompt, extension_prompt_types } from '../../../../../script.js';
+import { eventSource, event_types, chat, chat_metadata, saveSettingsDebounced, setExtensionPrompt, extension_prompt_types } from '../../../../../script.js';
 import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../../../extensions.js';
 import { loadWorldInfo, saveWorldInfo, createNewWorldInfo, world_names } from '../../../../world-info.js';
 import { buildStoryScopeKey, loadStoryData, migrateLegacyStory, saveStoryData } from './scoped-storage.js';
@@ -459,15 +459,6 @@ async function persistScopedMemoryPatch(patch) {
 function getActiveExtensionSettings() {
     const ctx = getActiveContext();
     return isPlainObj(ctx.extensionSettings) ? ctx.extensionSettings : extension_settings;
-}
-
-async function saveActiveChatMetadata() {
-    const ctx = getActiveContext();
-    if (typeof ctx.saveMetadata === 'function') {
-        return await ctx.saveMetadata();
-    } else {
-        return await saveChatConditional();
-    }
 }
 
 function saveActiveSettings() {
@@ -1002,10 +993,10 @@ async function persistSettings(forceAll = false) {
     saveActiveSettings();
     if (forceAll) {
         try {
-            getChatMemory();
-            await saveActiveChatMetadata();
+            await persistScopedMemoryPatch({ memory: getChatMemory() });
         } catch (err) {
-            debugLog('saveActiveChatMetadata warning:', err?.message);
+            debugLog('Scoped memory save warning:', err?.message);
+            throw err;
         }
         showSuccessBanner('Settings Saved!');
     }
