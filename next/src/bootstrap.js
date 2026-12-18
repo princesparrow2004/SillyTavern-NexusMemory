@@ -336,6 +336,10 @@ export async function createNexusMemoryNext({
         });
     };
 
+    const unsubscribeIcaSettings = settingsRepository.subscribe(() => {
+        void renderIca().catch(error => log.warn('ICA settings refresh failed', error));
+    });
+
     const unsubs = [];
     const subscribe = (type, callback) => {
         if (!type) return;
@@ -533,6 +537,7 @@ export async function createNexusMemoryNext({
             if (stopped) return;
             stopped = true;
             unsubscribeSettings();
+            unsubscribeIcaSettings();
             scheduler.stop();
             for (const unsubscribe of unsubs.splice(0)) {
                 try { unsubscribe(); } catch { /* cleanup */ }
