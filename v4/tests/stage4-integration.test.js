@@ -20,6 +20,8 @@ test('preview confirms one scoped import and preserves destination ingestion cur
     assert.match(source, /lastProcessedMsgIdx', 'lastProcessedMsgHash', 'lastContentHash', 'cacheLock'/);
     assert.match(source, /importedRecords: merged\.records/);
     assert.match(source, /icaAssets: nextAssets/);
+    assert.match(source, /importedPackages,/);
+    assert.match(source, /importedLorebooks,/);
     assert.doesNotMatch(source, /activeChat\.(?:push|splice|pop|shift)\s*\(/);
     assert.doesNotMatch(source, /saveChatConditional/);
 });

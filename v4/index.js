@@ -6785,6 +6785,8 @@ function openMasterImportPreview(preview) {
         'Portraits skipped or unmapped: ' + preview.counts.skippedPortraits,
         'Backup settings keys: ' + preview.counts.settingsKeys,
         'V1 chat memory included: ' + (preview.counts.hasMemoryBackup ? 'Yes' : 'No'),
+        'Destination conflicts (duplicate record IDs / portrait paths): ' + (preview.conflicts?.recordIds || 0) + ' / ' + (preview.conflicts?.portraitPaths || 0),
+        'NIF World Info entries preserved: ' + (preview.nifPackage?.lorebook?.entries ? Object.keys(preview.nifPackage.lorebook.entries).length : 0),
     ];
     for (const line of lines) {
         const row = document.createElement('p');
@@ -6877,8 +6879,14 @@ async function commitMasterImportPreview() {
     if (preview.backupMemory) {
         importedMemory = mergeBackupMemoryPreservingCursor(getChatMemory(), preview.backupMemory);
     }
+    const importedPackages = Array.isArray(currentRecord.importedPackages) ? [...currentRecord.importedPackages] : [];
+    if (preview.nifPackage) importedPackages.push(deepClone(preview.nifPackage));
+    const importedLorebooks = Array.isArray(currentRecord.importedLorebooks) ? [...currentRecord.importedLorebooks] : [];
+    if (preview.nifPackage?.lorebook && Object.keys(preview.nifPackage.lorebook).length) importedLorebooks.push(deepClone(preview.nifPackage.lorebook));
     const patch = {
         importedRecords: merged.records,
+        importedPackages,
+        importedLorebooks,
         icaAssets: nextAssets,
         masterImport: {
             lastImportedAt: new Date().toISOString(),
@@ -6920,6 +6928,14 @@ async function inspectSelectedMasterImport(file) {
         ? await readZipArchiveEntries(bytes)
         : [{ name: file.name, data: bytes }];
     const preview = inspectMasterImport(entries, file.name);
+    const scopeKey = getScopedStoryKey();
+    const destination = await loadStoryData(scopeKey) || {};
+    const existingIds = new Set((destination.importedRecords || []).map(record => String(record?.id || '')).filter(Boolean));
+    const existingAssetKeys = new Set((destination.icaAssets || []).map(asset => String(asset?.characterKey || '') + '|' + String(asset?.path || '')));
+    preview.conflicts = {
+        recordIds: preview.records.filter(record => record.id && existingIds.has(String(record.id))).length,
+        portraitPaths: preview.portraits.filter(asset => existingAssetKeys.has(String(asset.characterKey || '') + '|' + String(asset.path || ''))).length
+    };
     openMasterImportPreview(preview);
 }
 

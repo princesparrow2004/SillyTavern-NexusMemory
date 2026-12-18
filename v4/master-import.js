@@ -122,6 +122,20 @@ export function inspectMasterImport(entries, fileName = 'package.zip') {
     const nifResult = nif ? recordsFromNif(nif) : { accepted: [], skipped: [] };
     const characters = nifResult.accepted.filter(record => record.type === 'entity' && record.entityType === 'character');
     const ica = collectIcaAssets(normalized, icaManifest, characters);
+    const importerExtension = nif?.document?.extensions?.scenarioImporter || nif?.extensions?.scenarioImporter || {};
+    const nifPackage = nif ? {
+        source: structuredClone(nif.source || {}), metadata: structuredClone(nif.document?.metadata || nif.metadata || {}),
+        generator: structuredClone(nif.generator || {}), checkpoints: structuredClone(Array.isArray(nif.checkpoints) ? nif.checkpoints : []),
+        settings: plainObject(nif.settings) ? structuredClone(nif.settings) : {},
+        lorebook: plainObject(nif.lorebook) ? structuredClone(nif.lorebook) : {},
+        integrity: structuredClone(nif.integrity || {}),
+        scenarioImporter: {
+            packageVersion: importerExtension.packageVersion || null,
+            sourceExportMeta: structuredClone(importerExtension.sourceExportMeta || {}),
+            characterCard: structuredClone(importerExtension.characterCard || null),
+            sourceEntryCount: importerExtension.sourceEntryCount ?? null
+        }
+    } : null;
     const backupSettings = backup && plainObject(backup.settings) ? backup.settings : null;
     const backupMemory = backup && plainObject(backup.chatMemory) ? backup.chatMemory : null;
     const settings = backupSettings;
@@ -133,7 +147,7 @@ export function inspectMasterImport(entries, fileName = 'package.zip') {
     if (!detected.length) throw new Error('Unrecognized package. Select a Scenario Importer ZIP, NIF JSON, V1 backup JSON, or ICA portrait ZIP.');
     return {
         fileName, detected, rootManifest, icaManifest, nif, nifFileName: nifEntry?.name || null,
-        records: nifResult.accepted, skippedRecords: nifResult.skipped,
+        records: nifResult.accepted, skippedRecords: nifResult.skipped, nifPackage,
         backup, backupFileName: backupEntry?.name || null, backupMemory, settings,
         inlineAvatars: backup && plainObject(backup.inlineAvatars) ? backup.inlineAvatars : null,
         portraits: ica.mapped, skippedPortraits: ica.skipped,
