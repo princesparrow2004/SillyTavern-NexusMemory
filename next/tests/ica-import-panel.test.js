@@ -99,6 +99,8 @@ test('ZIP preview rows can be unchecked or removed before import', async () => {
     assert.deepEqual(checkboxes.map(input => input.checked), [true, true, true]);
     bulkButtons[1].click();
     assert.deepEqual(checkboxes.map(input => input.checked), [false, false, false]);
+    checkboxes[1].checked = true;
+    checkboxes[1].dispatchEvent(new dom.window.Event('change'));
     checkboxes[0].checked = false;
     checkboxes[0].dispatchEvent(new dom.window.Event('change'));
     assert.equal(panel.pending.rows[0].selected, false);
