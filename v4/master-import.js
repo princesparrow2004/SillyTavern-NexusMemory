@@ -45,17 +45,16 @@ function findManifestEntry(entries, path) {
 function assetOwner(asset, path, candidates) {
     const explicit = asset?.characterName ?? asset?.ownerCharacter ?? asset?.character ?? asset?.owner
         ?? asset?.metadata?.characterName ?? asset?.metadata?.ownerCharacter;
-    const cleanExplicit = stripIcaOwnerPrefix(explicit);
-    const target = normalizeName(cleanExplicit);
+    const target = normalizeName(explicit);
     if (target) {
         const exact = candidates.filter(item => item.keys.includes(target));
         if (exact.length === 1) return { name: exact[0].name, key: exact[0].key, reason: 'manifest-owner' };
         if (exact.length > 1) return { name: null, key: null, reason: 'ambiguous-manifest-owner' };
-        return { name: displayName(cleanExplicit), key: target, reason: 'manifest-owner-unmatched' };
+        return { name: displayName(explicit), key: target, reason: 'manifest-owner-unmatched' };
     }
     let stem = normalizePath(path).split('/').pop() || '';
     stem = stem.replace(/\.[^.]+$/, '');
-    stem = stripIcaOwnerPrefix(stem);
+    stem = stem.replace(/^(?:intimacy|portrait|avatar|character)[_-]+/i, '');
     const normalized = normalizeName(stem);
     const exact = candidates.filter(item => item.keys.includes(normalized));
     if (exact.length === 1) return { name: exact[0].name, key: exact[0].key, reason: 'filename-exact' };
@@ -71,11 +70,7 @@ function collectIcaAssets(entries, icaManifest, records) {
     const descriptors = assets.length ? assets : entries
         .filter(entry => /\.(png|webp|jpe?g|gif|avif)$/i.test(entry.name)
             && /(^|\/)ica\/assets\/characters\//i.test(normalizePath(entry.name)))
-        .map(entry => {
-            const base = normalizePath(entry.name).split('/').pop() || '';
-            const secondary = /^(?:intimacy|intimate|alt|secondary)[_-]/i.test(base);
-            return { path: entry.name, assetType: secondary ? 'intimacy_portrait' : 'character_avatar' };
-        });
+        .map(entry => ({ path: entry.name, assetType: 'character_avatar' }));
     const mapped = [], skipped = [];
     for (const descriptor of descriptors) {
         if (!plainObject(descriptor)) { skipped.push({ reason: 'invalid-asset-descriptor' }); continue; }
@@ -86,12 +81,9 @@ function collectIcaAssets(entries, icaManifest, records) {
         if (!entry) { skipped.push({ path, reason: 'asset-file-missing' }); continue; }
         const owner = assetOwner(descriptor, path, entityCandidates);
         if (!owner.name) { skipped.push({ path, reason: owner.reason }); continue; }
-        const filename = path.split('/').pop() || '';
-        const secondary = /^(?:intimacy|intimate|alt|secondary)[_-]/i.test(filename)
-            || /intimacy|intimate|alt|secondary/i.test(String(descriptor.assetType || descriptor.category || ''));
         mapped.push({
             path, characterName: owner.name, characterKey: owner.key,
-            assetType: secondary ? 'intimacy_portrait' : (descriptor.assetType || descriptor.category || 'character_avatar'),
+            assetType: descriptor.assetType || descriptor.category || 'character_avatar',
             category: descriptor.category || 'character',
             mimeType: descriptor.mimeType || descriptor.mime || 'application/octet-stream',
             label: descriptor.label || owner.name, sourceUrl: descriptor.sourceUrl || '',
@@ -332,39 +324,6 @@ function isRawImportedId(value) {
     return !text || /^(?:fact|entity|event|rule|state|secret|nif)[_-][a-z0-9_-]+$/i.test(text)
         || /^(?:fact|entity|event|rule|state|secret)[_-]?[a-z0-9]{5,}$/i.test(text);
 }
-export function inferImportedSecretKnownBy(record, secretText = '', ownerCharacter = '') {
-    const names = [];
-    const add = value => {
-        const values = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,;\n]|\s+and\s+/i) : [];
-        for (const item of values) {
-            const clean = String(item || '').replace(/^\s*(?:and|or)\s+/i, '').trim().replace(/[.;]+$/, '');
-            if (clean && clean.length <= 100 && !/^(?:none|unknown|nobody|everyone|the reader|the narrator)$/i.test(clean)) names.push(clean);
-        }
-    };
-    add(ownerCharacter || record?.ownerCharacter || record?.characterName || record?.subjectName
-        || record?.subject || record?.owner || record?.character);
-    add(record?.knownBy);
-    const text = String(secretText || '');
-    const patterns = [
-        /\bknown\s+by\s*[:—-]?\s*([^\n.;]+)/gi,
-        /\bknown\s+to\s*[:—-]?\s*([^\n.;]+)/gi,
-        /\b(?:revealed|disclosed|confided)\s+to\s+([^\n.;]+)/gi,
-        /\b(?:told|informed)\s+([^\n.;]+?)\s+(?:about|that|of)\b/gi,
-        /\b(?:witnessed|overheard)\s+by\s+([^\n.;]+)/gi,
-    ];
-    for (const pattern of patterns) {
-        let match;
-        while ((match = pattern.exec(text))) add(match[1].replace(/\s+(?:who|but|although)\b.*$/i, ''));
-    }
-    const seen = new Set();
-    return names.filter(name => {
-        const key = normalizeName(name);
-        if (!key || seen.has(key)) return false;
-        seen.add(key);
-        return true;
-    });
-}
-
 export function normalizeImportedSecretTitle(record, content = normalizeImportedText(record)) {
     const candidates = [
         record?.title, record?.name, record?.displayName, record?.label, record?.attributes?.name,
@@ -437,33 +396,16 @@ export function isNonLoreCardMetadata(record, content = normalizeImportedText(re
     if (titleSignals && /(?:recommended model|model recommendation|OOC|out of character|prompt tips|usage tips|blank character sheet)/i.test(opening)) return true;
     return false;
 }
-function characterProfileOwner(record, content = normalizeImportedText(record)) {
-    const title = String(record?.name || record?.title || record?.label || '').trim();
-    const titleOfProfile = title.match(/^.+?\s+profile\s+of\s+(.+)$/i);
-    if (titleOfProfile?.[1]) return titleOfProfile[1].trim();
-    const possessiveProfile = title.match(/^(.+?)['’]s\s+.+?\s+profile$/i);
-    if (possessiveProfile?.[1]) return possessiveProfile[1].trim();
-    const nameLine = String(content || '').match(/^\s*Name\s*:\s*([^\n]+)/im);
-    if (nameLine && (/『\s*(?:PROFILE|APPEARANCE|BIOGRAPHY)\s*』/iu.test(content)
-        || /\b(?:appearance|personality|preferences?|physical details?)\s*:/i.test(content))) return nameLine[1].trim();
-    return '';
-}
 function isCharacterProfile(record, content = normalizeImportedText(record)) {
     const sourceCategory = recordSourceCategory(record);
-    const title = String(record?.name || record?.title || record?.label || '').trim();
     const headings = String(content || '').toUpperCase();
-    const profileFields = [...String(content || '').matchAll(/(?:^|\n)\s*(?:Name|Age|Appearance|Personality|Biography|History|Skills|Affinity|Focus|Hall|Preferences?|Physical Details?)\s*:\s*(.+?)\s*$/gim)];
-    const explicitProfile = /『\s*(PROFILE|APPEARANCE|BIOGRAPHY)\s*』/u.test(headings)
-        || profileFields.length >= 2
-        || Boolean(characterProfileOwner(record, content));
-    const leadLine = String(content || '').split(/\n|(?<=[.!?])\s+/u).map(line => line.trim()).find(Boolean) || '';
-    const personalLead = /^(?:[A-Z][\p{L}'’-]+(?:\s+[A-Z][\p{L}'’-]+){0,3}|she|he|they)\s+(?:is|has|prefers?|likes?|dislikes?|enjoys?|stands?|appears?)\b/iu.test(leadLine)
-        && /\b(?:reserved|outgoing|quiet|shy|confident|patient|curious|kind|stern|tall|short|slim|broad|dark hair|light hair|blue eyes|green eyes|favors?|prefers?|likes?|dislikes?|enjoys?)\b/i.test(leadLine);
+    const profileFields = [...String(content || '').matchAll(/(?:^|\n)\s*(?:Name|Age|Appearance|Personality|Biography|History|Skills|Affinity|Focus|Hall)\s*:\s*(.+?)\s*$/gim)];
+    const explicitProfile = /『\s*(PROFILE|APPEARANCE)\s*』/u.test(headings) || profileFields.length >= 2;
     const relationshipSlice = /relationship/.test(String(record?.category || '').toLowerCase())
-        || /—\s*relationships$/i.test(title);
+        || /—\s*relationships$/i.test(String(record?.name || record?.title || ''));
     if (relationshipSlice && !explicitProfile) return false;
     return /^(?:character|characters|npc|npcs|person|people|individual|protagonist|antagonist)$/.test(sourceCategory)
-        || explicitProfile || personalLead;
+        || explicitProfile;
 }
 export function classifyImportedWikiCategory(record) {
     const type = String(record?.type || record?.recordType || '').toLowerCase();
@@ -483,19 +425,10 @@ export function classifyImportedWikiCategory(record) {
     const magicSystemCue = /\b(?:magic (?:rules?|systems?|ranks?|licen[cs]ing|licen[cs]es?)|licen[cs]ing ranks?|spell(?:s|casting)?|mana|arcane|enchantments?|alchemy|technology|technologies|tech(?:nology)? systems?|creature biology|creature treatment|biology|physiology|anatomy|treatment|healing system|power system|supernatural system)\b/i.test(subject);
     const magicGeneralCue = /\bmagic\b/i.test(subject);
 
-    // Explicit rule framing identifies the primary subject; incidental body
-    // words such as physics or anatomy must not override it.
-    const titleText = String(record?.name || record?.title || record?.label || '').trim();
-    const leadText = String(sectioned.main || content).split(/\n|(?<=[.!?])\s+/u).map(line => line.trim()).find(Boolean) || '';
-    const explicitRuleFrame = /^(?:(?:general|system|world)\s+)?rule\s*:/i.test(titleText)
-        || /^(?:(?:general|system|world)\s+)?rule\s*:/i.test(leadText);
-    if (explicitRuleFrame || type === 'rule'
-        || categoryIs('rule|rules|law|laws|policy|protocol|doctrine|regulation|restriction')) return 'Rule';
-
     if (type === 'event' || categoryIs('event|timeline|incident|battle|treaty|chronicle')
         || /\b(?:event|timeline|incident|battle|treaty|chronicle)\b/i.test(title)) return 'Event';
 
-    // Magic/system classification follows verified primary-subject framing.
+    // Domain-specific magic/system content outranks generic "rule" labels.
     if (categoryIs('magic|technology|tech|spell|spells|alchemy|power system|biology|physiology|anatomy|treatment')
         || magicSystemCue) return 'Magic & Tech';
     if (categoryIs('history|historical|chronology|past events|historical lore')
@@ -608,8 +541,6 @@ export function projectImportedRecords(memory, records) {
         const secretText = sectionValue(sections, ['SECRETS']);
         const character = isCharacterProfile(source || entry, original);
         if (character) {
-            const profileOwner = characterProfileOwner(source || entry, original);
-            if (profileOwner && entry.name !== profileOwner) entry.name = profileOwner;
             const profileSection = sectionValue(sections, ['PROFILE', 'APPEARANCE', 'BIOGRAPHY']);
             const cleanBiography = original.split(/『\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\s*』/u)[0].trim() || (profileSection ? '『PROFILE』\n' + profileSection : main);
             if (cleanBiography && entry.content !== cleanBiography) entry.content = cleanBiography;
@@ -634,8 +565,7 @@ export function projectImportedRecords(memory, records) {
                     next.tiers.secrets.push(makeDerived(entry, 'secrets', {
                         title: normalizeImportedSecretTitle({ name: source?.name || entry.name }, secretText),
                         secret: secretText, content: undefined,
-                        ownerCharacter: String(source?.name || entry.name || ''),
-                        knownBy: inferImportedSecretKnownBy(source || entry, secretText, source?.name || entry.name || ''),
+                        knownBy: Array.isArray(source?.knownBy) ? structuredClone(source.knownBy) : [],
                         unknownTo: Array.isArray(source?.unknownTo) ? structuredClone(source.unknownTo) : [],
                         severity: source?.severity || 'medium',
                     }));
@@ -670,22 +600,10 @@ export function projectImportedRecords(memory, records) {
             date: source.date ?? source.eventDate ?? source.metadata?.date ?? entry.date });
         movedEvents++; return false;
     });
-    // Repair standalone secret titles and backfill legacy knowledge ownership.
-    let healedSecretKnowledge = 0;
+    // Repair standalone secret titles and enforce secret-only payloads.
     for (const secret of next.tiers.secrets) {
-        if (!plainObject(secret)) continue;
-        const source = sourceFor(secret);
-        const secretText = String(secret.secret || secret.content || normalizeImportedText(source || {}) || '');
-        const owner = secret.ownerCharacter || source?.ownerCharacter || source?.characterName || source?.subjectName
-            || source?.subject || source?.owner || source?.character
-            || (source && isCharacterProfile(source, secretText) ? source.name : '')
-            || (/:secrets$/i.test(String(secret.importedRecordKey || '')) ? secret.name : '');
-        const inferred = inferImportedSecretKnownBy(source || secret, secretText, owner);
-        const prior = Array.isArray(secret.knownBy) ? secret.knownBy : [];
-        const mergedKnownBy = [...new Map([...prior, ...inferred].map(name => [normalizeName(name), name])).values()];
-        if (JSON.stringify(prior) !== JSON.stringify(mergedKnownBy)) { secret.knownBy = mergedKnownBy; healedSecretKnowledge++; }
-        if (owner && !secret.ownerCharacter) { secret.ownerCharacter = String(owner); healedSecretKnowledge++; }
         if (!secret || !isRawImportedId(secret.title)) continue;
+        const source = sourceFor(secret);
         secret.title = normalizeImportedSecretTitle(source || { keys: secret.keys, summary: secret.summary }, secret.secret || normalizeImportedText(source || {}));
         healedSecrets++;
     }
@@ -742,8 +660,7 @@ export function projectImportedRecords(memory, records) {
                 next.tiers.secrets.push({
                     ...structuredClone(state), id: String(state.id || 'state-bio') + '_secrets',
                     title: normalizeImportedSecretTitle({ name: characterName }, secretText), secret: secretText,
-                    content: undefined, ownerCharacter: characterName, knownBy: inferImportedSecretKnownBy(source || state, secretText, characterName),
-                    importedRecordKey: baseKey + ':secrets', manualEdited: false,
+                    content: undefined, importedRecordKey: baseKey + ':secrets', manualEdited: false,
                 });
             }
             removedStateBio++;
@@ -800,9 +717,7 @@ export function projectImportedRecords(memory, records) {
         if (tier === 'wiki' && classifyImportedWikiCategory(record) === null) { skipped++; continue; }
         const key = normalizeImportedKey(record);
         if (projected.has(key)) { alreadyProjected++; continue; }
-        const classifiedCategory = classifyImportedWikiCategory(record);
-        const profileOwner = classifiedCategory === 'Entity' ? characterProfileOwner(record, content) : '';
-        const title = profileOwner || normalizeImportedTitle(record, content);
+        const title = normalizeImportedTitle(record, content);
         const originalId = record.id === undefined || record.id === null ? '' : String(record.id);
         const common = { ...structuredClone(record), id: 'nif_' + stableImportHash(key), importedRecordKey: key,
             sourceRecordId: originalId, source_key: record.source_key ?? record.sourceKey ?? record.metadata?.source_key ?? record.metadata?.sourceEntryId ?? record.metadata?.sourceEntryName ?? null,
@@ -816,12 +731,10 @@ export function projectImportedRecords(memory, records) {
                 name: String(record.name || title) + ' — Relationships', category: 'Relationship', entityType: undefined, content: relationships, aliases: [], keywords: [], pinned: false });
             if (secretText) next.tiers.secrets.push({ ...common, id: common.id + '_secrets', importedRecordKey: key + ':secrets',
                 title: normalizeImportedSecretTitle({ name: record.name }, secretText), secret: secretText, content: undefined,
-                ownerCharacter: String(record.name || title),
-                knownBy: inferImportedSecretKnownBy(record, secretText, record.name || title),
-                unknownTo: Array.isArray(record.unknownTo) ? structuredClone(record.unknownTo) : [],
+                knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [], unknownTo: Array.isArray(record.unknownTo) ? structuredClone(record.unknownTo) : [],
                 severity: record.severity || 'medium', suspectedBy: [], falseBeliefs: [], hidingFrom: [] });
         } else if (tier === 'wiki') {
-            next.tiers.wiki.push({ ...common, name: title, category: classifiedCategory, content,
+            next.tiers.wiki.push({ ...common, name: title, category: classifyImportedWikiCategory(record), content,
                 aliases: Array.isArray(record.aliases) ? structuredClone(record.aliases) : [],
                 keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [], knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [], pinned: false });
         } else if (tier === 'pinned') {
@@ -860,9 +773,7 @@ export function projectImportedRecords(memory, records) {
             stateEntry.sourceRecordKeys = [...new Set([...(stateEntry.sourceRecordKeys || []), key])];
             if (!stateEntry.importedRecordKey) stateEntry.importedRecordKey = key;
         } else if (tier === 'secrets') {
-            next.tiers.secrets.push({ ...common, title, secret: content,
-                ownerCharacter: String(record.ownerCharacter || record.characterName || record.subjectName || record.subject || record.owner || record.character || ''),
-                knownBy: inferImportedSecretKnownBy(record, content),
+            next.tiers.secrets.push({ ...common, title, secret: content, knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [],
                 unknownTo: Array.isArray(record.unknownTo) ? structuredClone(record.unknownTo) : [], severity: record.severity || 'medium',
                 keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [], suspectedBy: [], falseBeliefs: [], hidingFrom: [] });
         }
@@ -872,13 +783,10 @@ export function projectImportedRecords(memory, records) {
     const entityDedupe = dedupeImportedEntityBiographies(next.tiers.wiki);
     next.tiers.wiki = entityDedupe.entries;
     dedupedEntityBiographies = entityDedupe.deduped;
-    const wikiDedupe = dedupeImportedWikiEntries(next.tiers.wiki);
-    next.tiers.wiki = wikiDedupe.entries;
-    const dedupedDynamicWikiEntries = wikiDedupe.deduped;
-    return { memory: next, imported, alreadyProjected, skipped, movedEvents, healedSecrets, healedSecretKnowledge, healedWikiTitles, reclassifiedWiki,
-        splitRelationships, splitSecrets, consolidatedStates, removedStateBio, dedupedSecrets, dedupedEntityBiographies, dedupedDynamicWikiEntries, removedNonLore,
-        changed: imported > 0 || movedEvents > 0 || healedSecrets > 0 || healedSecretKnowledge > 0 || healedWikiTitles > 0 || reclassifiedWiki > 0
-            || splitRelationships > 0 || splitSecrets > 0 || consolidatedStates > 0 || removedStateBio > 0 || dedupedSecrets > 0 || dedupedEntityBiographies > 0 || dedupedDynamicWikiEntries > 0 || removedNonLore > 0 };
+    return { memory: next, imported, alreadyProjected, skipped, movedEvents, healedSecrets, healedWikiTitles, reclassifiedWiki,
+        splitRelationships, splitSecrets, consolidatedStates, removedStateBio, dedupedSecrets, dedupedEntityBiographies, removedNonLore,
+        changed: imported > 0 || movedEvents > 0 || healedSecrets > 0 || healedWikiTitles > 0 || reclassifiedWiki > 0
+            || splitRelationships > 0 || splitSecrets > 0 || consolidatedStates > 0 || removedStateBio > 0 || dedupedSecrets > 0 || dedupedEntityBiographies > 0 || removedNonLore > 0 };
 }
 
 function dedupeImportedEntityBiographies(entries) {
@@ -939,144 +847,10 @@ function dedupeImportedEntityBiographies(entries) {
     return { entries: output, deduped };
 }
 
-function stripIcaOwnerPrefix(value) {
-    return String(value || '').normalize('NFKC').trim()
-        .replace(/^(?:(?:intimacy|alternate|secondary|alt|character|portrait|avatar)[ _-]+)+/i, '')
-        .replace(/\s+/g, ' ').trim();
-}
-function dedupeImportedWikiEntries(entries) {
-    const output = [];
-    const candidates = [];
-    let deduped = 0;
-    const arrayFields = ['aliases', 'keywords', 'knownBy', 'sourceRecordKeys', 'sourceRecordIds', 'sourceKeys'];
-    const addUnique = (left, right) => {
-        const values = Array.isArray(left) ? [...left] : [];
-        const seen = new Set(values.map(value => normalizeName(value)));
-        for (const value of Array.isArray(right) ? right : []) {
-            const key = normalizeName(value);
-            if (key && !seen.has(key)) { values.push(value); seen.add(key); }
-        }
-        return values;
-    };
-    const contentKey = entry => normalizeName(entry?.content || '');
-    const titleKey = entry => normalizeName(entry?.name || entry?.title || '');
-    const tokens = value => new Set(normalizeName(value).split(' ').filter(token => token.length > 2));
-    const similarity = (left, right) => {
-        const a = tokens(left), b = tokens(right);
-        if (a.size < 8 || b.size < 8) return 0;
-        let overlap = 0;
-        for (const token of a) if (b.has(token)) overlap++;
-        return overlap / (a.size + b.size - overlap);
-    };
-    const imported = entry => !entry?.manualEdited && Boolean(entry?.importedRecordKey || entry?.sourceRecordId
-        || entry?.source_key || /^nif_/i.test(String(entry?.id || '')));
-    const sourceKeys = entry => new Set([
-        entry?.importedRecordKey, entry?.sourceRecordId, entry?.source_key,
-        ...(Array.isArray(entry?.sourceRecordKeys) ? entry.sourceRecordKeys : []),
-        ...(Array.isArray(entry?.sourceRecordIds) ? entry.sourceRecordIds : []),
-        ...(Array.isArray(entry?.sourceKeys) ? entry.sourceKeys : []),
-    ].filter(value => value !== undefined && value !== null && String(value).trim()).map(String));
-    const mergeInto = (keep, duplicate) => {
-        const oldContent = String(keep.content || '').trim();
-        const newContent = String(duplicate.content || '').trim();
-        if (newContent.length > oldContent.length && !oldContent.includes(newContent)) {
-            keep.content = [oldContent, newContent].filter(Boolean).join('\n\n');
-        } else if (newContent && !oldContent.includes(newContent)) {
-            keep.content = [oldContent, newContent].filter(Boolean).join('\n\n');
-        }
-        if (String(duplicate.name || '').length > String(keep.name || '').length && !keep.name) keep.name = duplicate.name;
-        for (const field of arrayFields) keep[field] = addUnique(keep[field], duplicate[field]);
-        keep.sourceRecordKeys = addUnique(keep.sourceRecordKeys, [duplicate.importedRecordKey].filter(Boolean));
-        keep.sourceRecordIds = addUnique(keep.sourceRecordIds, [duplicate.sourceRecordId].filter(Boolean));
-        keep.sourceKeys = addUnique(keep.sourceKeys, [duplicate.source_key].filter(Boolean));
-        if ((!keep.evidence || (Array.isArray(keep.evidence) && !keep.evidence.length)) && duplicate.evidence) keep.evidence = structuredClone(duplicate.evidence);
-        else if (duplicate.evidence && JSON.stringify(keep.evidence) !== JSON.stringify(duplicate.evidence)) {
-            keep.evidenceSources = addUnique(keep.evidenceSources, [JSON.stringify(duplicate.evidence)]);
-        }
-        if (!keep.provenance && duplicate.provenance) keep.provenance = structuredClone(duplicate.provenance);
-        else if (duplicate.provenance && JSON.stringify(keep.provenance) !== JSON.stringify(duplicate.provenance)) {
-            keep.provenanceSources = addUnique(keep.provenanceSources, [JSON.stringify(duplicate.provenance)]);
-        }
-        if (!keep.scope && duplicate.scope) keep.scope = structuredClone(duplicate.scope);
-        if (!keep.sourceRecordId && duplicate.sourceRecordId) keep.sourceRecordId = duplicate.sourceRecordId;
-        if (!keep.source_key && duplicate.source_key) keep.source_key = duplicate.source_key;
-        const generic = new Set(['Worldbuilding', 'Lore', 'General']);
-        if (generic.has(String(keep.category || '')) && duplicate.category && !generic.has(String(duplicate.category))) keep.category = duplicate.category;
-        keep.pinned = Boolean(keep.pinned || duplicate.pinned);
-        keep.status = keep.status || duplicate.status;
-    };
-    for (const entry of entries || []) {
-        if (!plainObject(entry) || !imported(entry)) {
-            output.push(entry);
-            continue;
-        }
-        const title = titleKey(entry), body = contentKey(entry), keys = sourceKeys(entry);
-        let match = null;
-        for (const candidate of candidates) {
-            const sameSource = candidate.entry.category === entry.category && [...keys].some(key => candidate.keys.has(key));
-            const sameTitle = title.length >= 5 && title === candidate.title;
-            const sameContent = body.length >= 20 && body === candidate.body;
-            const nearContent = body.length >= 60 && candidate.body.length >= 60 && similarity(entry.content, candidate.entry.content) >= 0.88;
-            if (sameSource || sameTitle || sameContent || nearContent) { match = candidate; break; }
-        }
-        if (!match) {
-            const copy = structuredClone(entry);
-            copy.sourceRecordKeys = addUnique(copy.sourceRecordKeys, [copy.importedRecordKey].filter(Boolean));
-            copy.sourceRecordIds = addUnique(copy.sourceRecordIds, [copy.sourceRecordId].filter(Boolean));
-            copy.sourceKeys = addUnique(copy.sourceKeys, [copy.source_key].filter(Boolean));
-            output.push(copy);
-            candidates.push({ entry: copy, title, body, keys });
-            continue;
-        }
-        mergeInto(match.entry, entry);
-        for (const key of keys) match.keys.add(key);
-        match.title = titleKey(match.entry);
-        match.body = contentKey(match.entry);
-        deduped++;
-    }
-    return { entries: output, deduped };
-}
-
 function normalizeIcaName(value) {
-    return stripIcaOwnerPrefix(value).toLocaleLowerCase()
+    return String(value || '').normalize('NFKC').toLocaleLowerCase()
         .replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
-export function pruneIcaSecondaryCharacterEntries(characters) {
-    if (!plainObject(characters)) return 0;
-    let pruned = 0;
-    const stripSecondaryPrefix = value => String(value || '').normalize('NFKC').trim()
-        .replace(/^(?:(?:intimacy|alternate|secondary|alt)[ _-]+)+/i, '')
-        .replace(/\s+/g, ' ').trim();
-    const safeAliases = values => [...new Set((Array.isArray(values) ? values : String(values || '').split(/[,;]/))
-        .map(value => String(value || '').trim())
-        .filter(value => value && !/^(?:(?:intimacy|intimate|alternate|secondary|alt)(?:[ _-]+|$))/i.test(value)))];
-    for (const [duplicateId, duplicate] of Object.entries({ ...characters })) {
-        if (!plainObject(duplicate)) continue;
-        const cleanName = stripSecondaryPrefix(duplicate.name);
-        if (!cleanName || cleanName === String(duplicate.name || '').trim()) continue;
-        const target = Object.entries(characters).find(([id, entry]) => id !== duplicateId
-            && normalizeIcaName(entry?.name) === normalizeIcaName(cleanName));
-        if (target) {
-            const base = target[1];
-            const secondary = duplicate.altAvatar?.url ? duplicate.altAvatar : duplicate.defaultAvatar?.url ? duplicate.defaultAvatar : null;
-            if (secondary && !base.altAvatar?.url) base.altAvatar = structuredClone(secondary);
-            base.aliases = safeAliases([...(Array.isArray(base.aliases) ? base.aliases : String(base.aliases || '').split(/[,;]/)),
-                ...(Array.isArray(duplicate.aliases) ? duplicate.aliases : String(duplicate.aliases || '').split(/[,;]/))])
-                .filter(value => normalizeIcaName(value) !== normalizeIcaName(duplicate.name));
-            delete characters[duplicateId];
-        } else {
-            duplicate.name = cleanName;
-            duplicate.aliases = safeAliases(duplicate.aliases);
-            if (duplicate.defaultAvatar?.url && !duplicate.altAvatar?.url) {
-                duplicate.altAvatar = structuredClone(duplicate.defaultAvatar);
-                duplicate.defaultAvatar = null;
-            }
-        }
-        pruned++;
-    }
-    return pruned;
-}
-
 export function planImportedIcaAssignments(existingCharacters, assets) {
     const characters = plainObject(existingCharacters) ? existingCharacters : {};
     const occupied = new Set();
