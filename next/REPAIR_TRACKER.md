@@ -249,3 +249,12 @@ Reference comparison:
 - Status: **CI Verified**
 - Corrected repository-wide guard passed GitHub Actions run 50221389997 for commit ce88e031ddce532e67c586d199215993ff18bfaa.
 - The guard now scans all JavaScript modules below next/src and checks parsed static/dynamic import specifier path segments without regex parsing ambiguity.
+
+
+### A18 — Conservative V1 backup detection
+- Status: **Fixed; CI verification pending**
+- Audit finding: the first V1 normalizer accepted any JSON object with a non-empty generic settings property as a V1 backup, which could misclassify unrelated settings exports.
+- Fix: require a recognized V1 envelope signal (chatMemory, WKW data, explicit V1 settings namespace, WKW settings namespace or inline-avatar namespace) before conversion. Generic settings-only JSON now falls through to the ordinary unsupported/generic import path.
+- Regression: next/tests/v1-backup-migration.test.js verifies an unrelated {settings:{theme:'dark'}} payload is not treated as a V1 backup.
+- Exact locations: next/src/migration/v1-backup-migration.js — normalizeV1BackupSnapshot(); next/tests/v1-backup-migration.test.js — conservative detection test.
+- Commits: c66aeac (detector correction), 703265a (regression test).
