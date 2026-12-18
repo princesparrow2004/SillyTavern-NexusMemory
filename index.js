@@ -6847,7 +6847,8 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
 
     let staticText = '';
     if (s.cacheLockMode) {
-        const sigMatch = !mem.cacheLock?.settingsSig || mem.cacheLock.settingsSig === settingsSig;
+        // A missing signature is not proof that the cached snapshot matches current settings.
+        const sigMatch = mem.cacheLock?.settingsSig === settingsSig;
         if (!forceRefreshStatic && sigMatch && mem.cacheLock?.snapshotText && mem.cacheLock.turnsRemaining > 0) {
             staticText = mem.cacheLock.snapshotText;
             mem.cacheLock.settingsSig = settingsSig;
