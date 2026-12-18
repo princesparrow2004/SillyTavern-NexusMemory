@@ -48,16 +48,17 @@ test('all stored NIF record types project idempotently into the V1 visible memor
     records[10].sourceEvidence = [{ kind: 'scenario_export', excerpt: 'Preserved NIF evidence.' }];
 
     const first = projectImportedRecords({ tiers: {} }, records);
-    assert.equal(first.imported, 279, JSON.stringify({ skipped: first.skipped, alreadyProjected: first.alreadyProjected }));
+    assert.equal(first.imported, 226, '55 state records are consolidated into two character state entries; all other records retain their own projection');
     assert.equal(first.alreadyProjected, 0);
     assert.equal(first.memory.tiers.wiki.length + first.memory.tiers.pinned.length
         + first.memory.tiers.recaps.length + first.memory.tiers.states.length
-        + first.memory.tiers.secrets.length, 279);
+        + first.memory.tiers.secrets.length, 226);
     assert.ok(first.memory.tiers.wiki.length > 0, 'entities and ordinary facts/rules appear in Dynamic Wiki');
     assert.ok(first.memory.tiers.pinned.length > 0, 'explicit canon records appear in Pinned Canon');
     assert.equal(first.memory.tiers.recaps.length, 0, 'imported scenario events never enter transcript-only Rolling Recaps');
     assert.ok(first.memory.tiers.wiki.some(item => item.category === 'Event'), 'scenario events appear in Dynamic Wiki as Event entries');
-    assert.ok(first.memory.tiers.states.length > 0, 'states appear in Character States');
+    assert.equal(first.memory.tiers.states.length, 2, 'fragmented state records consolidate into one entry per character');
+    assert.equal(first.memory.tiers.states.reduce((sum, item) => sum + (item.sourceRecordKeys || []).length, 0), 55, 'all source state records remain linked to their consolidated character entry');
     assert.ok(first.memory.tiers.secrets.length > 0, 'explicitly secret records remain in Secrets');
     const visible = first.memory.tiers.wiki.find(item => item.sourceRecordId === 'nif-record-0');
     assert.equal(visible.source_key, 'source-0');
