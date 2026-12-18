@@ -4161,10 +4161,13 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
             const kb = normalizeStringArray(w.knownBy);
             const distinctIdentity = (entry) => isEntity && hasConflictingCanonicalIdentity(
                 { sourceRecordKeys: sourceKeys, icaCharacterKeys: icaKeys }, entry);
-            const status = (identityAmbiguous || (isEntity && sourceKeys.length + icaKeys.length > 0))
-                ? checkProtectedOrDup('wiki', name, content,
-                    e => !distinctIdentity(e) && e.name?.toLowerCase() === name.toLowerCase(),
-                    { disableNearDuplicate: identityAmbiguous || Boolean(sourceKeys.length || icaKeys.length) })
+            const status = identityAmbiguous
+                ? { action: 'add', existingId: null, protectedSkip: false }
+                : ((isEntity && (sourceKeys.length || icaKeys.length))
+                    ? checkProtectedOrDup('wiki', name, content,
+                        e => !distinctIdentity(e) && e.name?.toLowerCase() === name.toLowerCase(),
+                        { disableNearDuplicate: Boolean(sourceKeys.length || icaKeys.length) })
+                    : checkProtectedOrDup('wiki', name, content, e => e.name?.toLowerCase() === name.toLowerCase()));
                 : checkProtectedOrDup('wiki', name, content, e => e.name?.toLowerCase() === name.toLowerCase());
             items.push({
                 id: uid('diff'),
@@ -4221,14 +4224,16 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
             st.goals ? `Goals: ${st.goals}` : '',
             st.content || '',
         ].filter(Boolean).join(' | ');
-        const status = checkProtectedOrDup(
-            'states',
-            stateName,
-            summary,
-            e => !hasConflictingCanonicalIdentity({ sourceRecordKeys: sourceKeys, icaCharacterKeys: icaKeys }, e)
-                && e.character?.toLowerCase() === stateName.toLowerCase(),
-            { exactStateCompare: true, disableNearDuplicate: identityAmbiguous || Boolean(sourceKeys.length || icaKeys.length) },
-        );
+        const status = identityAmbiguous
+            ? { action: 'add', existingId: null, protectedSkip: false }
+            : checkProtectedOrDup(
+                'states',
+                stateName,
+                summary,
+                e => !hasConflictingCanonicalIdentity({ sourceRecordKeys: sourceKeys, icaCharacterKeys: icaKeys }, e)
+                    && e.character?.toLowerCase() === stateName.toLowerCase(),
+                { exactStateCompare: true, disableNearDuplicate: Boolean(sourceKeys.length || icaKeys.length) },
+            );
         items.push({
             id: uid('diff'),
             tier: 'states',
