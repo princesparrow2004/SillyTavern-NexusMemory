@@ -490,7 +490,7 @@ export function projectImportedRecords(memory, records) {
         const character = isCharacterProfile(source || entry, original);
         if (character) {
             const profileSection = sectionValue(sections, ['PROFILE', 'APPEARANCE', 'BIOGRAPHY']);
-            const cleanBiography = main || (profileSection ? '『PROFILE』\n' + profileSection : original.replace(/^\s*『\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\s*』[\s\S]*$/gimu, '').trim());
+            const cleanBiography = original.split(/『\\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\\s*』/u)[0].trim() || (profileSection ? '『PROFILE』\n' + profileSection : main);
             if (cleanBiography && entry.content !== cleanBiography) entry.content = cleanBiography;
             if (entry.category !== 'Entity' && !entry.manualEdited) { entry.category = 'Entity'; reclassifiedWiki++; }
             if (relationships) {
@@ -563,7 +563,7 @@ export function projectImportedRecords(memory, records) {
             // Move legacy full biographies out of Character States and into their proper Wiki slice.
             const { main, sections } = splitStructuredSections(raw);
             const profileSection = sectionValue(sections, ['PROFILE', 'APPEARANCE', 'BIOGRAPHY']);
-            const biography = main || (profileSection ? '『PROFILE』\n' + profileSection : raw.replace(/^\s*『\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\s*』[\s\S]*$/gimu, '').trim());
+            const biography = raw.split(/『\\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\\s*』/u)[0].trim() || (profileSection ? '『PROFILE』\n' + profileSection : main);
             const baseKey = String(state.importedRecordKey || state.id || 'legacy-state-bio');
             const characterName = String(source?.name || state.character || state.name || 'Character');
             if (biography && !next.tiers.wiki.some(item => item.importedRecordKey === baseKey || item.sourceRecordId === state.sourceRecordId)) {
