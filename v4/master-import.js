@@ -1004,6 +1004,39 @@ function normalizeIcaName(value) {
     return stripIcaOwnerPrefix(value).toLocaleLowerCase()
         .replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
+export function pruneIcaSecondaryCharacterEntries(characters) {
+    if (!plainObject(characters)) return 0;
+    let pruned = 0;
+    const stripSecondaryPrefix = value => String(value || '').normalize('NFKC').trim()
+        .replace(/^(?:(?:intimacy|alternate|secondary|alt)[ _-]+)+/i, '')
+        .replace(/\s+/g, ' ').trim();
+    for (const [duplicateId, duplicate] of Object.entries({ ...characters })) {
+        if (!plainObject(duplicate)) continue;
+        const cleanName = stripSecondaryPrefix(duplicate.name);
+        if (!cleanName || cleanName === String(duplicate.name || '').trim()) continue;
+        const target = Object.entries(characters).find(([id, entry]) => id !== duplicateId
+            && normalizeIcaName(entry?.name) === normalizeIcaName(cleanName));
+        if (target) {
+            const base = target[1];
+            const secondary = duplicate.altAvatar?.url ? duplicate.altAvatar : duplicate.defaultAvatar?.url ? duplicate.defaultAvatar : null;
+            if (secondary && !base.altAvatar?.url) base.altAvatar = structuredClone(secondary);
+            base.aliases = [...new Set([
+                ...(Array.isArray(base.aliases) ? base.aliases : String(base.aliases || '').split(/[,;]/)),
+                ...(Array.isArray(duplicate.aliases) ? duplicate.aliases : String(duplicate.aliases || '').split(/[,;]/)),
+            ].map(value => String(value || '').trim()).filter(value => value && normalizeIcaName(value) !== normalizeIcaName(duplicate.name)))];
+            delete characters[duplicateId];
+        } else {
+            duplicate.name = cleanName;
+            if (duplicate.defaultAvatar?.url && !duplicate.altAvatar?.url) {
+                duplicate.altAvatar = structuredClone(duplicate.defaultAvatar);
+                duplicate.defaultAvatar = null;
+            }
+        }
+        pruned++;
+    }
+    return pruned;
+}
+
 export function planImportedIcaAssignments(existingCharacters, assets) {
     const characters = plainObject(existingCharacters) ? existingCharacters : {};
     const occupied = new Set();
