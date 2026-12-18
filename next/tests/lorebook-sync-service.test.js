@@ -227,3 +227,72 @@ test('bidirectional sync protects edited Lorebook entries when their memory reco
     assert.equal(result.conflicts, 1);
     assert.equal(deleted, false);
 });
+
+
+test('bidirectional sync propagates a one-sided memory edit without importing stale Lorebook content', async () => {
+    const document = makeDocument();
+    const baseHash = lorebookSyncInternals.stableHash({
+        title: 'The gate is sealed', content: 'The gate was sealed last week.',
+    });
+    const writes = [];
+    const imported = [];
+    const existing = {
+        uid: 21, key: ['The gate is sealed'], comment: 'The gate is sealed',
+        content: 'The gate was sealed last week.', enabled: true,
+        extensions: { nexusMemoryNext: {
+            recordId: 'fact-1', scopeId: 'story-a', managed: true, syncHash: baseHash,
+        } },
+    };
+    const service = new LorebookSyncService({
+        adapter: {
+            listEntries: async () => [existing],
+            upsertEntry: async entry => writes.push(entry),
+            getActiveScopeId: () => 'story-a',
+        },
+        onImport: async value => imported.push(value),
+        getSettings: () => ({ lorebook: { enabled: true, syncDirection: 'bidirectional', syncCategories: ['facts'] } }),
+    });
+    const preview = await service.preview(document);
+    assert.ok(preview.actions.some(item => item.direction === 'memory-to-lorebook'));
+    assert.equal(preview.actions.some(item => item.direction === 'lorebook-to-memory'), false);
+    const result = await service.apply(preview, { confirmed: true });
+    assert.equal(result.written, 1);
+    assert.equal(writes[0].content, 'The northern gate is sealed.');
+    assert.equal(imported.length, 0);
+});
+
+test('bidirectional sync propagates a one-sided Lorebook edit and advances the shared sync hash', async () => {
+    const document = makeDocument();
+    const baseHash = lorebookSyncInternals.stableHash({
+        title: 'The gate is sealed', content: 'The gate was sealed last week.',
+    });
+    const writes = [];
+    const imported = [];
+    const existing = {
+        uid: 22, key: ['The gate is sealed'], comment: 'The gate is sealed',
+        content: 'The northern gate is now open.', enabled: true,
+        extensions: { nexusMemoryNext: {
+            recordId: 'fact-1', scopeId: 'story-a', managed: true, syncHash: baseHash,
+        } },
+    };
+    const service = new LorebookSyncService({
+        adapter: {
+            listEntries: async () => [existing],
+            upsertEntry: async entry => writes.push(entry),
+            getActiveScopeId: () => 'story-a',
+        },
+        onImport: async value => imported.push(value),
+        getSettings: () => ({ lorebook: { enabled: true, syncDirection: 'bidirectional', syncCategories: ['facts'] } }),
+    });
+    const preview = await service.preview(document);
+    assert.equal(preview.actions.some(item => item.direction === 'memory-to-lorebook'), false);
+    assert.ok(preview.actions.some(item => item.direction === 'lorebook-to-memory'));
+    const result = await service.apply(preview, { confirmed: true });
+    assert.equal(result.written, 1);
+    assert.equal(imported[0].records.find(record => record.id === 'fact-1').content, 'The northern gate is now open.');
+    assert.equal(writes.length, 1, 'metadata-only upsert records the new shared sync hash');
+    assert.equal(writes[0].content, 'The northern gate is now open.');
+    assert.equal(writes[0].extensions.nexusMemoryNext.syncHash, lorebookSyncInternals.stableHash({
+        title: 'The gate is sealed', content: 'The northern gate is now open.',
+    }));
+});
