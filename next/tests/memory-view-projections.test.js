@@ -13,7 +13,7 @@ test('all six projections are story-scoped and classify their canonical record t
     add('chapter', 'chapter');
     add('fact', 'fact');
     add('state', 'state');
-    add('secret', 'knowledge_claim', { protection: { level: 'secret' } });
+    add('secret', 'knowledge_claim', { extensions: { secret: true } });
     add('pinned', 'fact', { protection: { pinned: true } });
     const views = projectMemoryViews(doc, 'story-a');
     assert.deepEqual(Object.keys(views), [...MEMORY_VIEW_NAMES]);
