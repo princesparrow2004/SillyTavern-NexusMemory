@@ -308,7 +308,7 @@ test('bidirectional sync protects an edited Lorebook entry when its memory recor
         uid: 31, key: ['The gate is sealed'], comment: 'The gate is sealed',
         content: 'A Lorebook-only edit after the memory record was deleted.',
         extensions: { nexusMemoryNext: {
-            recordId: 'fact-1', scopeId: 'story-a', managed: true, syncHash: baseHash,
+            recordId: 'fact-1', scopeId: 'story-a', managed: true,
         } },
     };
     let deleted = false;
