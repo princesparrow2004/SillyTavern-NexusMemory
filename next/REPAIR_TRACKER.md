@@ -312,3 +312,12 @@ Reference comparison:
 - Run: 50222505689 (all 213 unit tests passed; browser test reached preview and failed only on selector ambiguity).
 - Exact location: next/tests/e2e/mobile-e2e.js — Select all button click.
 - Commit: da5e3b2.
+
+
+### A21 third CI finding — top-level import button locator used an ID instead of its class
+- Status: **Fixed; CI verification pending**
+- The preview was now rendering the actual top-level Import selected package button, but the E2E locator expected an ID. IcaImportPanel._element(tag, text, className) assigns the third argument to className, so the implementation intentionally exposes this button as the CSS class .nm-next-ica-import-selected-package.
+- Fix: changed the Playwright locator to the actual class selector. No application code change was needed.
+- Run: 50222623321 (213 unit tests passed; browser E2E confirmed the 279-record preview and portrait row, then failed only because the test used the wrong selector type).
+- Exact location: next/tests/e2e/mobile-e2e.js — top-level import button locator.
+- Commit: fd13051.
