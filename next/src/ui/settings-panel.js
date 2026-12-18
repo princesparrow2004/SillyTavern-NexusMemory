@@ -522,6 +522,8 @@ export class SettingsPanel {
         }
         const progressWrap = this.document.createElement('section');
         progressWrap.className = 'nm-next-extraction-progress';
+        progressWrap.hidden = true;
+        progressWrap.setAttribute('aria-live', 'polite');
         const progressLabel = this.document.createElement('div');
         progressLabel.className = 'nm-next-extraction-progress-label';
         progressLabel.textContent = 'Extraction progress: idle';
@@ -549,12 +551,15 @@ export class SettingsPanel {
     _openManualExtractionDialog(container) {
         if (this.manualExtractionDialog) {
             this.manualExtractionDialog.hidden = false;
+            this.manualExtractionDialog.focus();
             return this.manualExtractionDialog;
         }
         const dialog = this.document.createElement('section');
         dialog.className = 'nm-next-manual-extraction-dialog';
         dialog.setAttribute('role', 'dialog');
         dialog.setAttribute('aria-modal', 'true');
+        dialog.setAttribute('aria-label', 'Manual Memory Extraction');
+        dialog.tabIndex = -1;
         dialog.hidden = true;
         const title = this.document.createElement('h3');
         title.textContent = 'Manual Memory Extraction';
@@ -633,11 +638,16 @@ export class SettingsPanel {
         engine.addEventListener('change',onEngine); rangeMode.addEventListener('change',onRange);
         submit.addEventListener('click',onSubmit); cancel.addEventListener('click',onCancel);
         this.listeners.push(()=>engine.removeEventListener('change',onEngine),()=>rangeMode.removeEventListener('change',onRange),()=>submit.removeEventListener('click',onSubmit),()=>cancel.removeEventListener('click',onCancel));
-        updateVisibility(); dialog.hidden = false; return dialog;
+        updateVisibility();
+        dialog.hidden = false;
+        dialog.focus();
+        return dialog;
     }
 
     setExtractionProgress(progress = {}) {
         if (!this.extractionProgressElement) return;
+        const state = String(progress.state || 'idle');
+        this.extractionProgressWrap.hidden = state === 'idle' || state === 'pending' || Number(progress.total) <= 0;
         const completed = Math.max(0, Number(progress.completed) || 0);
         const attempted = Math.max(0, Number(progress.attempted) || 0);
         const total = Math.max(0, Number(progress.total) || 0);
@@ -647,7 +657,7 @@ export class SettingsPanel {
         this.extractionProgressElement.value = percentage;
         this.extractionProgressLabel.textContent = 'Extraction progress'
             + (progress.engine ? ' · ' + String(progress.engine) : '')
-            + ': ' + String(progress.state || 'idle');
+            + ': ' + state;
         this.extractionProgressDetail.textContent = completed + ' / ' + total + ' extracted'
             + (failed ? ' · ' + failed + ' failed' : '')
             + (skipped ? ' · ' + skipped + ' skipped' : '')
