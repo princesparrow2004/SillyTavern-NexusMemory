@@ -162,11 +162,12 @@ function findEocd(bytes) {
 }
 
 function normalizeCharacterName(value) {
-    return String(value || '').normalize('NFKC').trim().replace(/[_-]+/g, ' ').replace(/\\s+/g, ' ');
+    return String(value || '').normalize('NFKC').trim().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ')
+        .replace(/\b\p{L}/gu, letter => letter.toLocaleUpperCase());
 }
 
 function inferFilenameIdentity(path) {
-    let stem = String(path || '').split('/').pop().replace(/\\.[^.]+$/, '');
+    let stem = String(path || '').split('/').pop().replace(/\.[^.]+$/, '');
     let variant = 'default';
     for (const [pattern, value] of [[/^(?:intimacy|intimate)[_-]+/i, 'intimacy'], [/^(?:alternate|alternative|alt)[_-]+/i, 'alternate'], [/^(?:default|normal|portrait)[_-]+/i, 'default']]) {
         if (pattern.test(stem)) { stem = stem.replace(pattern, ''); variant = value; break; }
@@ -248,13 +249,15 @@ export class IcaAssetPackageImporter {
         const entries = await this.inspectZip(input);
         const roster = Array.isArray(characters) ? characters : [];
         return entries.map(entry => {
-            const basename = entry.name.split('/').pop().replace(/\.[^.]+$/, '');
-            const matches = roster.filter(character => String(character.name || '').normalize('NFKC').toLocaleLowerCase()
-                === basename.normalize('NFKC').toLocaleLowerCase());
+            const inferred = inferFilenameIdentity(entry.name);
+            const matches = roster.filter(character => normalizeCharacterName(character.name).toLocaleLowerCase()
+                === inferred.characterName.toLocaleLowerCase());
             return {
                 ...entry,
+                inferredCharacterName: inferred.characterName,
+                suggestedVariant: inferred.variant,
                 suggestedCharacterId: matches.length === 1 ? String(matches[0].id) : null,
-                suggestedCharacterName: matches.length === 1 ? String(matches[0].name) : '',
+                suggestedCharacterName: matches.length === 1 ? String(matches[0].name) : inferred.characterName,
                 ambiguous: matches.length > 1,
                 unmatched: matches.length === 0,
             };
@@ -308,7 +311,7 @@ export class IcaAssetPackageImporter {
             ? roster.filter(character => String(character.id) === String(characterId))
             : roster.filter(character => String(character.name || '').normalize('NFKC').toLocaleLowerCase()
                 === card.name.normalize('NFKC').toLocaleLowerCase());
-        const cleanName = normalizeCharacterName(characterName || card.name);
+        const cleanName = normalizeCharacterName(characterName);
         const character = matches.length === 1 ? matches[0]
             : (cleanName ? { id: 'story:' + cleanName.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, '-'), name: cleanName } : null);
         if (!character) return { status: matches.length ? 'ambiguous' : 'unmatched', cardName: card.name, candidates: matches.map(item => ({ id: item.id, name: item.name })) };
