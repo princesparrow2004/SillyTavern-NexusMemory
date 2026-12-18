@@ -201,3 +201,30 @@ test('rejects scene and knowledge boundaries that name characters outside or on 
     assert.equal(result.records.length, 0);
     assert.equal(result.warnings.length, 2);
 });
+
+
+test('normalizes SillyTavern content blocks and OpenAI choice response envelopes', async () => {
+    for (const response of [
+        { content: [{ type: 'text', text: JSON.stringify({ records: [validFact('m1')] }) }] },
+        { choices: [{ message: { content: [{ type: 'text', text: JSON.stringify({ records: [validFact('m1')] }) }] } }] },
+        { candidates: [{ content: { parts: [{ text: JSON.stringify({ records: [validFact('m1')] }) }] } }] },
+    ]) {
+        const extractor = new StructuredMemoryExtractor({
+            providers: registryFor(response),
+            getSettings: () => settings(),
+        });
+        const result = await extractor.extract([{ id: 'm1', text: 'The gate is sealed.' }], { scopeId: 'story-a' });
+        assert.equal(result.records.length, 1);
+    }
+});
+
+test('empty generation payload reports a specific empty-response failure', async () => {
+    const extractor = new StructuredMemoryExtractor({
+        providers: registryFor({ content: [] }),
+        getSettings: () => settings(),
+    });
+    await assert.rejects(
+        extractor.extract([{ id: 'm1', text: 'hello' }], { scopeId: 'story-a' }),
+        error => error.code === 'EXTRACTION_EMPTY_RESPONSE' && /empty response payload/.test(error.message),
+    );
+});
