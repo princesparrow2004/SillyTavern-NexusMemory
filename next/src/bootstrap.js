@@ -369,7 +369,7 @@ export async function createNexusMemoryNext({
         const preview = await lorebook.preview(doc, { scopeId: scope.id });
         if (preview.disabled) throw new Error('Lorebook synchronization is disabled in settings');
         if (preview.unsupported) throw new Error(preview.warnings?.join(' ') || 'This lorebook sync mode is not supported');
-        const summary = 'Lorebook: ' + preview.bookName + '\\nChanges: ' + preview.actions.length + '\\nUnchanged: ' + preview.unchanged + '\\n\\nApply these changes?';
+        const summary = 'Lorebook: ' + preview.bookName + '\nChanges: ' + preview.actions.length + '\nUnchanged: ' + preview.unchanged + '\n\nApply these changes?';
         if (typeof globalThis.confirm !== 'function' || !globalThis.confirm(summary)) return { cancelled: true, preview };
         return lorebook.apply(preview, { confirmed: true });
     };
@@ -422,12 +422,12 @@ export async function createNexusMemoryNext({
         if (!modeChoice) return { cancelled: true };
         const mode = String(modeChoice).trim().toLowerCase();
         const preview = previewMemoryPackage(pkg, destination, { mode });
-        const summary = 'Import preview\\nMode: ' + mode
-            + '\\nRecords: ' + preview.sourceRecords
-            + '\\nNew records: ' + preview.newRecords
-            + '\\nID collisions: ' + preview.idConflicts.length
-            + '\\nAssets: ' + preview.assets
-            + '\\n\\nContinue?';
+        const summary = 'Import preview\nMode: ' + mode
+            + '\nRecords: ' + preview.sourceRecords
+            + '\nNew records: ' + preview.newRecords
+            + '\nID collisions: ' + preview.idConflicts.length
+            + '\nAssets: ' + preview.assets
+            + '\n\nContinue?';
         if (typeof globalThis.confirm !== 'function' || !globalThis.confirm(summary)) return { cancelled: true, preview };
         const result = importMemoryPackage(pkg, destination, { mode });
         await store.saveDocument(scope.id, result.document, { revision: result.document.revision, snapshot: true });
