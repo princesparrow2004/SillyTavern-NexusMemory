@@ -3,6 +3,7 @@ import {
     createMemoryRecord,
     validateMemoryDocument,
 } from '../../domain/memory-document.js';
+import { computeNifChecksum } from '../../../../v2/interchange/nif.js';
 
 const PACKAGE_FORMAT = 'nexus-memory-package';
 const PACKAGE_VERSION = 1;
@@ -105,6 +106,109 @@ export function createMemoryPackage(document, {
     }, warnings);
     const unsigned = { format: PACKAGE_FORMAT, version: PACKAGE_VERSION, payload };
     return { ...unsigned, checksum: checksum(unsigned), warnings };
+}
+
+
+export function createMemoryPackageFromScenarioNif(nif, {
+    sourceLabel = 'Scenario Importer v2',
+} = {}) {
+    if (!nif || typeof nif !== 'object' || Array.isArray(nif)
+        || nif.format !== 'nexus-interchange' || nif.formatVersion !== 1
+        || !nif.document || !Array.isArray(nif.document.records)) {
+        throw new TypeError('Unsupported Scenario Importer NIF format');
+    }
+    const integrity = nif.integrity;
+    if (!integrity || integrity.algorithm !== 'fnv1a' || typeof integrity.checksum !== 'string'
+        || computeNifChecksum(nif) !== integrity.checksum
+        || (nif.checksum && nif.checksum !== integrity.checksum)) {
+        const error = new Error('Scenario Importer NIF integrity checksum validation failed');
+        error.code = 'NIF_CHECKSUM_FAILURE';
+        throw error;
+    }
+    if (nif.document.records.length > 100000) throw new RangeError('NIF contains too many memory records');
+    const sourceScope = nif.document.metadata?.scenarioName || nif.source?.scenarioName || sourceLabel;
+    const temporary = createMemoryDocument({ kind: 'story', id: 'scenario-import-staging' });
+    const warnings = [];
+    for (const raw of nif.document.records) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)
+            || typeof raw.id !== 'string' || !raw.id.trim()
+            || typeof raw.type !== 'string') {
+            warnings.push('Skipped a malformed NIF record');
+            continue;
+        }
+        try {
+            const title = String(raw.title || raw.name || raw.metadata?.sourceEntryName || raw.id).slice(0, 500);
+            const content = raw.content !== undefined ? raw.content
+                : (raw.description ?? raw.statement ?? raw.value ?? raw.claim ?? '');
+            const originalEvidence = Array.isArray(raw.sourceEvidence) ? raw.sourceEvidence : [];
+            const sourceEvidence = originalEvidence.map(item => ({
+                kind: ['direct_statement','observed_event','inference','speculation','rumour','user_confirmed_canon'].includes(item?.kind)
+                    ? item.kind : 'direct_statement',
+                excerpt: String(item?.excerpt || ''),
+                custom: true,
+                metadata: { sourceKind: String(item?.kind || 'unknown'), ...(item?.metadata || {}) },
+            }));
+            if (!sourceEvidence.length && String(content).trim()) {
+                sourceEvidence.push({ kind: 'direct_statement', excerpt: String(content).slice(0, 2000), metadata: { source: 'Scenario Importer NIF' } });
+            }
+            const status = raw.lifecycle?.status || raw.lifecycle;
+            const lifecycle = ['active','superseded','disproved','expired','archived','quarantined'].includes(status) ? status : 'active';
+            const createdAt = Date.parse(raw.revision?.createdAt || raw.createdAt || '') || Date.now();
+            const updatedAt = Date.parse(raw.revision?.updatedAt || raw.updatedAt || '') || createdAt;
+            const knownBy = Array.isArray(raw.knowledge?.knownBy) ? raw.knowledge.knownBy
+                : (Array.isArray(raw.knownBy) ? raw.knownBy : []);
+            const notKnownBy = Array.isArray(raw.knowledge?.notKnownBy) ? raw.knowledge.notKnownBy
+                : (Array.isArray(raw.notKnownBy) ? raw.notKnownBy : []);
+            const visibility = raw.knowledge?.visibility === 'public' ? 'public'
+                : (knownBy.length ? 'character-specific' : 'unknown');
+            const record = createMemoryRecord({
+                id: raw.id,
+                type: raw.type,
+                title,
+                content,
+                sourceEvidence,
+                confidence: raw.confidence ?? 1,
+                temporalValidity: raw.temporalValidity || {},
+                lifecycle,
+                knowledge: { visibility, knownBy, notKnownBy, evidenceIds: raw.knowledge?.evidenceIds || [] },
+                protection: {
+                    pinned: raw.protection?.pinned === true || raw.protection?.locked === true,
+                    manual: raw.protection?.manual === true,
+                    lockedFields: Array.isArray(raw.protection?.lockedFields) ? raw.protection.lockedFields : [],
+                },
+                revision: Number(raw.revision?.number || raw.revision) || 1,
+                createdAt,
+                updatedAt,
+                metadata: { ...(raw.metadata || {}), importedFrom: 'Scenario Importer v2', sourceScope },
+                extensions: {
+                    ...(raw.extensions || {}),
+                    scenarioImporter: { ...(raw.extensions?.scenarioImporter || {}), originalNifRecord: clone(raw) },
+                },
+            }, temporary.scope);
+            temporary.records.push(record);
+        } catch (error) {
+            warnings.push('Skipped NIF record ' + String(raw.id) + ': ' + String(error?.message || error));
+        }
+    }
+    if (!temporary.records.length && nif.document.records.length) {
+        throw new TypeError('Scenario Importer NIF contained no records compatible with Nexus Memory');
+    }
+    temporary.metadata = {
+        scenarioImporter: {
+            scenarioName: String(nif.source?.scenarioName || nif.document.metadata?.scenarioName || sourceLabel),
+            source: clone(nif.source || {}),
+            metadata: clone(nif.document.metadata || {}),
+            extensions: clone(nif.document.extensions || {}),
+            lorebook: clone(nif.lorebook || { entries: {} }),
+            generator: clone(nif.generator || {}),
+            importedAt: Date.now(),
+        },
+    };
+    const pkg = createMemoryPackage(temporary, { sourceLabel });
+    pkg.warnings = [...pkg.warnings, ...warnings];
+    const { checksum: ignored, ...unsigned } = pkg;
+    pkg.checksum = checksum(unsigned);
+    return pkg;
 }
 
 export function previewMemoryPackage(pkg, destinationDocument, {
