@@ -13,6 +13,20 @@ function stableContent(record) {
     return normalize(typeof record.content === 'string' ? record.content : JSON.stringify(record.content ?? {}));
 }
 
+function identityNames(record) {
+    return [...new Set([record.title, ...(Array.isArray(record.metadata?.aliases) ? record.metadata.aliases : [])]
+        .map(value => normalize(value).replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim()).filter(Boolean))];
+}
+
+function sharesUnambiguousNamePart(left, right) {
+    const a = normalize(left).replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim().split(/\\s+/).filter(Boolean);
+    const b = normalize(right).replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim().split(/\\s+/).filter(Boolean);
+    if (!a.length || !b.length) return false;
+    if (a.join(' ') === b.join(' ')) return true;
+    return (a.length === 1 && b.length > 1 && a[0] === b[0])
+        || (b.length === 1 && a.length > 1 && b[0] === a[0]);
+}
+
 function sameKnowledgeBoundary(a, b) {
     const left = a.knowledge || {};
     const right = b.knowledge || {};
@@ -168,6 +182,55 @@ export class RecordReconciler {
                 conflicting.lifecycle = 'superseded';
                 conflicting.updatedAt = this.now();
                 conflicting.revision += 1;
+            }
+
+            if (candidate.type === 'entity') {
+                const matches = result.records.filter(record => record.type === 'entity'
+                    && record.lifecycle === 'active'
+                    && sameKnowledgeBoundary(record, candidate)
+                    && identityNames(record).some(left => identityNames(candidate).some(right => sharesUnambiguousNamePart(left, right))));
+                if (matches.length > 1) {
+                    const fingerprint = ['ambiguous-entity-identity', candidate.id, ...matches.map(item => item.id).sort()].join('|');
+                    const conflictId = 'conflict:' + stableHash(fingerprint);
+                    const conflict = {
+                        id: conflictId,
+                        reason: 'ambiguous-entity-identity',
+                        existingRecordId: matches[0].id,
+                        incomingRecordId: candidate.id,
+                        existingValue: clone(matches.map(item => ({ id: item.id, title: item.title }))),
+                        incomingValue: clone(candidate.content),
+                        candidateEntity: clone(candidate),
+                        possibleEntityIds: matches.map(item => item.id),
+                        createdAt: this.now(),
+                        status: 'pending-review',
+                    };
+                    if (!(result.metadata.conflicts || []).some(item => item.id === conflictId)
+                        && !conflicts.some(item => item.id === conflictId)) {
+                        conflicts.push(conflict);
+                        stats.conflicts += 1;
+                    } else stats.unchanged += 1;
+                    continue;
+                }
+                if (matches.length === 1 && canUpdateField(matches[0], 'metadata.aliases', config)) {
+                    const canonical = matches[0];
+                    const names = [...identityNames(canonical), ...identityNames(candidate)];
+                    const evidence = mergeEvidence(canonical.sourceEvidence, candidate.sourceEvidence);
+                    const preferredTitle = String(candidate.title || '').trim().split(/\\s+/).length
+                        > String(canonical.title || '').trim().split(/\\s+/).length ? candidate.title : canonical.title;
+                    const aliases = [...new Set(names.filter(name => normalize(name) !== normalize(preferredTitle)))];
+                    const changed = evidence.length !== canonical.sourceEvidence.length
+                        || JSON.stringify(aliases) !== JSON.stringify(canonical.metadata?.aliases || [])
+                        || preferredTitle !== canonical.title;
+                    if (changed) {
+                        canonical.title = preferredTitle;
+                        canonical.sourceEvidence = evidence;
+                        canonical.metadata = { ...(canonical.metadata || {}), aliases };
+                        canonical.updatedAt = this.now();
+                        canonical.revision += 1;
+                        stats.merged += 1;
+                    } else stats.unchanged += 1;
+                    continue;
+                }
             }
 
             if (candidate.type === 'entity' && config.autoMergeEntities === true) {
