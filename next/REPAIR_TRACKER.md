@@ -264,3 +264,33 @@ Reference comparison:
 - Status: **CI Verified**
 - Conservative V1 backup detection and its generic-settings false-positive regression passed GitHub Actions run 50221489818 for commit 703265a4efde630a04df53efafe1f733d5487af1.
 - All clean-room tests passed at that code head, including V1 tier/WKW migration and NIF round-trip.
+
+
+## 2026-12-18 — Slash commands, generation safeguards and mobile browser suite
+
+### A19 — Restore SillyTavern slash commands (Next-owned implementation)
+- Status: **CI Verified**
+- Archive reference: archive-v1-v2 at 95a1a9b, v2/compatibility/slash-commands.js (SlashCommandService, parser registration, /nm and /nm-clip).
+- Next implementation: next/src/compatibility/slash-commands.js — NextSlashCommands. It registers /nm and /nm-clip through the current SillyTavern SlashCommandParser API (with legacy registerSlashCommand fallback), handles lifecycle unregister, and dispatches only workflows that exist in Next: help, status, ingest/scan, WKW/extract, recap, Lorebook sync, context refresh/preview and clip extraction. Destructive reset is intentionally not exposed as a slash command; the Settings action remains confirmation-gated. Missing capabilities return explicit errors rather than queueing nonexistent V2 job types.
+- Bootstrap: next/src/bootstrap.js — creates/registers the service, wires only Next-owned ingestion/WKW/recap/Lorebook/retrieval/extraction functions, exposes slashCommands on the app object and unregisters on destroy.
+- Tests: next/tests/slash-commands.test.js — parser registration, command callbacks, status, clip dispatch, action routing, unsupported-action feedback and teardown.
+- CI: run 50222062395 passed after correcting the generation-config changed-key assertion. The run includes the slash-command tests.
+- Exact paths: next/src/compatibility/slash-commands.js; next/src/bootstrap.js; next/tests/slash-commands.test.js.
+
+### A20 — Restore generation-config protection
+- Status: **CI Verified**
+- Archive reference: archive-v1-v2 at 95a1a9b, v2/compatibility/generation-config.js — captureGenerationConfig(), GenerationConfigGuard.capture()/verify()/assertUnchanged().
+- Next implementation: next/src/compatibility/generation-config-guard.js — captureGenerationConfig(), verifyGenerationConfigUnchanged(), runWithGenerationConfigGuard(). It snapshots the generation-related SillyTavern context and extension settings keys from the archive contract, deep-clones values, detects nested changes, and rejects the generation result with code GENERATION_CONFIG_CHANGED plus changed key paths. It deliberately detects rather than silently restoring host settings.
+- Adapter wiring: next/src/platform/sillytavern/context-adapter.js — createSillyTavernGenerationAdapter().generateRaw() wraps the current host generateRaw call with the Next-owned guard.
+- Tests: next/tests/sillytavern-context-adapter.test.js — unchanged config succeeds; mutation to generation_settings.temperature is rejected; existing generation adapter tests still pass.
+- CI finding: run 50221950858 initially failed because the test expected the path without its parent snapshot namespace. The actual changed path is context.generation_settings.temperature. Test corrected in commit 8b91044; run 50222062395 passed.
+- Exact paths: next/src/compatibility/generation-config-guard.js; next/src/platform/sillytavern/context-adapter.js; next/tests/sillytavern-context-adapter.test.js.
+
+### A21 — Playwright 390x844 mobile E2E suite
+- Status: **Implemented; CI verification pending**
+- Harness: next/tests/e2e/harness.html mounts createNexusMemoryNext() inside a simulated SillyTavern #extensions_settings host, with a chat transcript, generation API, extension settings persistence, event source and slash-command parser.
+- Runner: next/tests/e2e/mobile-e2e.js starts a local static server and Chromium at 390x844. It creates in-memory ZIP, NIF and V1 JSON fixtures; ZIP is assembled with stored entries and CRC validation, includes a 279-record NIF plus a portrait asset.
+- Intended click-through: all four tabs, package preview and Import selected package, standalone .nif.json import, V1 backup import, Library reconciliation, Manual Extraction and progress, Settings persistence, /nm status and /nm-clip, IndexedDB reload persistence, browser console errors and horizontal overflow.
+- Package: next/package.json adds Playwright and test:e2e script. Workflow: .github/workflows/nexus-next.yml installs Chromium and runs npm run test:e2e after unit tests.
+- Exact paths: next/tests/e2e/harness.html; next/tests/e2e/mobile-e2e.js; next/package.json; .github/workflows/nexus-next.yml.
+- Acceptance still pending until Actions runs the browser suite successfully. The harness is a simulated host; final live SillyTavern/mobile device acceptance remains a separate release check.
