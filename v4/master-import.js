@@ -623,19 +623,15 @@ export function projectImportedRecords(memory, records) {
                 title: normalizeImportedSecretTitle({ name: record.name }, secretText), secret: secretText, content: undefined,
                 knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [], unknownTo: Array.isArray(record.unknownTo) ? structuredClone(record.unknownTo) : [],
                 severity: record.severity || 'medium', suspectedBy: [], falseBeliefs: [], hidingFrom: [] });
-            imported++;
         } else if (tier === 'wiki') {
             next.tiers.wiki.push({ ...common, name: title, category: classifyImportedWikiCategory(record), content,
                 aliases: Array.isArray(record.aliases) ? structuredClone(record.aliases) : [],
                 keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [], knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [], pinned: false });
-            imported++;
         } else if (tier === 'pinned') {
             next.tiers.pinned.push({ ...common, title, content, category: classifyImportedWikiCategory(record) === 'Entity' ? (record.category || 'Canon') : classifyImportedWikiCategory(record), pinned: true });
-            imported++;
         } else if (tier === 'recaps') {
             const actors = Array.isArray(record.actors) ? structuredClone(record.actors) : Array.isArray(record.participants) ? structuredClone(record.participants) : [];
             next.tiers.wiki.push({ ...common, name: title, category: 'Event', content, aliases: [], keywords: [], actors, pinned: false });
-            imported++;
         } else if (tier === 'states') {
             const attrs = plainObject(record.attributes) ? record.attributes : {};
             const subject = record.subjectName || record.characterName || entityNames.get(String(record.subjectId || '')) || attrs.character || attrs.name || record.subject || title;
@@ -657,14 +653,13 @@ export function projectImportedRecords(memory, records) {
             }
             stateEntry.sourceRecordKeys = [...new Set([...(stateEntry.sourceRecordKeys || []), key])];
             if (!stateEntry.importedRecordKey) stateEntry.importedRecordKey = key;
-            imported++;
         } else if (tier === 'secrets') {
             next.tiers.secrets.push({ ...common, title, secret: content, knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [],
                 unknownTo: Array.isArray(record.unknownTo) ? structuredClone(record.unknownTo) : [], severity: record.severity || 'medium',
                 keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [], suspectedBy: [], falseBeliefs: [], hidingFrom: [] });
-            imported++;
         }
         projected.add(key);
+        imported++;
     }
     return { memory: next, imported, alreadyProjected, skipped, movedEvents, healedSecrets, healedWikiTitles, reclassifiedWiki,
         splitRelationships, splitSecrets, consolidatedStates, removedStateBio,
