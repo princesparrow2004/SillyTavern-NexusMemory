@@ -187,7 +187,7 @@ export async function createNexusMemoryNext({
             characterRoster: roster(),
         }),
         applyExtraction: async (extraction, message, context) => applyCandidates(context.scopeId, extraction.records),
-        onProgress: progress => panel?.setExtractionProgress({ ...progress, engine: currentManualEngine }),
+        onProgress: progress => panel?.setExtractionProgress({ ...progress, engine: currentManualEngine || 'Memory scan' }),
         retractMessage: async (messageId, context) => {
             const document = await store.loadDocument(context.scopeId);
             if (!document) return;
@@ -997,7 +997,15 @@ export async function createNexusMemoryNext({
         getSettings,
         identityResolver,
         runReconciliation: () => runDurableJob('reconciliation'),
-        onStatus: status => log.debug('Memory dashboard action', status),
+        onStatus: status => {
+            log.debug('Memory dashboard action', status);
+            panel?.setOperationProgress({
+                state: status.error ? 'failed' : status.state || 'completed',
+                operation: 'Reconciliation', completed: status.error ? 0 : 1,
+                attempted: 1, total: 1, failed: status.error ? 1 : 0, unit: 'steps',
+                detail: status.error ? String(status.error) : 'Reconciliation completed.',
+            });
+        },
         onStats: stats => panel.setOverviewStats(stats),
     });
     dashboard.mount();
