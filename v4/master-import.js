@@ -413,7 +413,6 @@ export function classifyImportedWikiCategory(record) {
     const title = String(record?.name || record?.title || record?.label || '').toLowerCase();
     const category = recordSourceCategory(record);
     const content = normalizeImportedText(record);
-    const upper = content.toUpperCase();
     if (isNonLoreCardMetadata(record, content)) return null;
     if (isCharacterProfile(record, content)) return 'Entity';
 
@@ -421,38 +420,42 @@ export function classifyImportedWikiCategory(record) {
     const sectioned = splitStructuredSections(content);
     const sectionHeadings = [...sectioned.sections.keys()].join(' ').toLowerCase();
     const subject = primary + ' ' + sectionHeadings;
+    const physicalTitle = /^(?:the )?.+\b(?:hall|church|academy|temple|castle|tower|library|school|inn|station|fortress|palace|city|town|village|region|island|forest|mountain|river|lake|continent|district|quarter|kingdom|empire|estate|manor|campus|harbor|harbour|port|valley|province)$/i.test(String(record?.name || record?.title || '').trim());
+    const magicSystemCue = /\b(?:magic (?:rules?|systems?|ranks?|licen[cs]ing|licen[cs]es?)|licen[cs]ing ranks?|spell(?:s|casting)?|mana|arcane|enchantments?|alchemy|technology|technologies|tech(?:nology)? systems?|creature biology|creature treatment|biology|physiology|anatomy|treatment|healing system|power system|supernatural system)\b/i.test(subject);
+    const magicGeneralCue = /\bmagic\b/i.test(subject);
 
     if (type === 'event' || categoryIs('event|timeline|incident|battle|treaty|chronicle')
         || /\b(?:event|timeline|incident|battle|treaty|chronicle)\b/i.test(title)) return 'Event';
+
+    // Domain-specific magic/system content outranks generic "rule" labels.
+    if (categoryIs('magic|technology|tech|spell|spells|alchemy|power system|biology|physiology|anatomy|treatment')
+        || magicSystemCue) return 'Magic & Tech';
+    if (categoryIs('history|historical|chronology|past events|historical lore')
+        || /\b(?:history|historical|chronology|chronicle|historical lore|alternate history|the starfall|starfall|founding|past era|ancient era|former age)\b/i.test(title + ' ' + sectionHeadings)
+        || /\b(?:historically|in the distant past|centuries ago|formerly ruled|the founding of|the fall of)\b/i.test(String(sectioned.main || '').slice(0, 900))) return 'History';
+    if (magicGeneralCue && !physicalTitle) return 'Magic & Tech';
+
     if (type === 'rule' || categoryIs('rule|rules|law|laws|policy|protocol|doctrine|regulation|restriction')
         || /\b(?:rules?|laws?|policies|protocols|regulations|restrictions)\b/i.test(title + ' ' + String(sectioned.main || '').slice(0, 260))) return 'Rule';
     if (categoryIs('faction|guild|organization|organisation|clan|house|religion|faith|order|alliance|coalition|syndicate')
         || /\b(?:house|faith|religion|guild|faction|clan|alliance|syndicate)\b/i.test(title)) return 'Faction';
     if (categoryIs('item|artifact|artefact|weapon|relic|equipment|object|tool')) return 'Item & Artifact';
+
+    // Explicit physical-place metadata and place-like titles outrank incidental
+    // schedule/relationship/culture words in a building's description.
+    if (categoryIs('location|place|region|city|town|country|building|landmark|district|continent|geography|physical place')
+        || physicalTitle) return 'Location';
+
     if (categoryIs('relationship|relationships|kinship|family|marriage|friendship|rivalry|romance')
         || sectioned.sections.has('RELATIONSHIPS') || sectioned.sections.has('CONNECTIONS')
         || /\b(?:relationship between|is married to|married to|siblings?|parent of|child of|friends? with|rivals? with|is related to|aunt|uncle|cousin|niece|nephew|mother|father|daughter|son|brother|sister|rival|enemy|ally|mentor|protégé)\b/i.test(subject)) return 'Relationship';
     if (/\b(?:schedule|timetable|time table|routine|operating hours|opening hours|class schedule|bell schedule|curfew|daily timetable)\b/i.test(subject)) return 'Schedule & Routine';
     if (/\b(?:culture|customs?|traditions?|rituals?|ceremonies|festivals|etiquette|holidays|celebrations)\b/i.test(subject)) return 'Culture & Customs';
 
-    const physicalTitle = /^(?:the )?.+\b(?:hall|church|academy|temple|castle|tower|library|school|inn|station|fortress|palace|city|town|village|region|island|forest|mountain|river|lake|continent|district|quarter|kingdom|empire|estate|manor|campus|harbor|harbour|port|valley|province)$/i.test(String(record?.name || record?.title || '').trim());
-    const magicSystemCue = /\b(?:magic (?:rules?|systems?|ranks?|licen[cs]ing|licen[cs]es?)|licen[cs]ing ranks?|spell(?:s|casting)?|mana|arcane|enchantments?|alchemy|technology|technologies|tech(?:nology)? systems?|creature biology|creature treatment|biology|physiology|anatomy|treatment|healing system|power system|supernatural system)\b/i.test(subject);
-    const magicGeneralCue = /\bmagic\b/i.test(subject);
-    if (categoryIs('magic|technology|tech|spell|spells|alchemy|power system|biology|physiology|anatomy|treatment')) return 'Magic & Tech';
-    if (magicSystemCue || (magicGeneralCue && !physicalTitle)) return 'Magic & Tech';
-
-    if (categoryIs('history|historical|chronology|past events|historical lore')
-        || /\b(?:history|historical|chronology|chronicle|historical lore|alternate history|the starfall|starfall|founding|past era|ancient era|former age)\b/i.test(title + ' ' + sectionHeadings)
-        || /\b(?:historically|in the distant past|centuries ago|formerly ruled|the founding of|the fall of)\b/i.test(String(sectioned.main || '').slice(0, 900))) return 'History';
-
-    if (categoryIs('location|place|region|city|town|country|building|landmark|district|continent|geography|physical place')
-        || physicalTitle) return 'Location';
-
     if (type === 'entity' && (categoryIs('entity|character|characters|npc|npcs|person|people|creature|creatures|species|individual|protagonist|antagonist|cast')
         || /\b(?:character|npc|person|individual|protagonist|antagonist)\b/i.test(title))) return 'Entity';
     return 'Worldbuilding';
 }
-
 function conciseImportedTitle(value, maxLength = 64) {
     let title = String(value || '').replace(/^\s*(?:fact|lore|entry|information|details?)\s*[:—-]\s*/i, '').replace(/\s+/g, ' ').trim();
     title = title.replace(/[.!?]+$/u, '').trim();
@@ -821,7 +824,7 @@ function dedupeImportedEntityBiographies(entries) {
         if (!identity) { output.push(entry); continue; }
         const existing = byIdentity.get(identity);
         if (!existing) {
-            const copy = { ...entry, name: rawName };
+            const copy = { ...entry, name: rawName, sourceRecordKeys: mergeArray(entry.sourceRecordKeys, [entry.importedRecordKey].filter(Boolean)) };
             byIdentity.set(identity, copy);
             output.push(copy);
             continue;

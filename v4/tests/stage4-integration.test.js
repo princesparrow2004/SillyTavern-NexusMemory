@@ -43,7 +43,7 @@ test('Stage 4 Dynamic Wiki category pills expose the expanded canonical category
     assert.match(source, /inspectorWikiCategory/);
     assert.match(source, /classifyImportedWikiCategory\(item\)/);
     assert.match(source, /wikiCategoryBtn/);
-    for (const category of ['Schedule & Routine', 'Culture & Customs', 'Relationship', 'Item & Artifact', 'History', 'Scenario & Opening', 'Worldbuilding']) {
+    for (const category of ['Schedule & Routine', 'Culture & Customs', 'Relationship', 'Item & Artifact', 'History', 'Worldbuilding', 'Magic & Tech']) {
         assert.ok(source.includes(category), 'filter/editor exposes ' + category);
     }
     assert.match(source, /normalizeImportedSecretTitle/);
@@ -62,6 +62,9 @@ test('Stage 4 strict tier separation and structured section projection are wired
     assert.ok(masterSource.includes("sectionValue(sections, ['SECRETS'])"));
     assert.ok(masterSource.includes('sourceRecordKeys'));
     assert.ok(masterSource.includes('stateByCharacter'));
-    assert.match(source, /Scenario & Opening/);
+    assert.doesNotMatch(source, /Scenario & Opening/);
     assert.match(source, /History/);
+    assert.match(source, /Magic & Tech/);
+    assert.match(masterSource, /isNonLoreCardMetadata/);
+    assert.match(masterSource, /dedupeImportedEntityBiographies/);
 });
