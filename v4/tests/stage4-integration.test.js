@@ -29,7 +29,7 @@ test('preview confirms one scoped import and preserves destination ingestion cur
 test('NIF record metadata and per-character portrait bytes are stored in scoped story data', () => {
     assert.match(source, /sourceFileName: preview\.fileName/);
     assert.match(source, /characterKey \|\| ''\).*path/);
-    assert.match(source, /nextAssets\.push\(\{ \.\.\.asset, data: new Uint8Array\(asset\.data\) \}\)/);
+    assert.match(source, /nextAssets\.push\(\{ \.\.\.asset, \.\.\.\(asset\.data \? \{ data: new Uint8Array\(asset\.data\) \} : \{\}\) \}\)/);
     assert.match(storage, /store\.put\(next\)/);
 });
 
