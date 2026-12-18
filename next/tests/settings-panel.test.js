@@ -304,12 +304,18 @@ test('global extraction progress remains in the workspace header across every ta
     const header = root.querySelector('.nm-next-app-header');
     assert.ok(progress);
     assert.equal(progress.parentElement, header);
+    assert.equal(progress.hidden, true, 'idle progress must not occupy header space');
+    panel.setExtractionProgress({ state: 'running', completed: 0, attempted: 0, total: 2 });
     for (const tab of ['overview','memories','settings','portraits']) {
         panel.activateTab(tab);
         assert.equal(progress.isConnected, true);
         assert.equal(progress.hidden, false);
         assert.equal(progress.parentElement, header);
     }
+    panel.setExtractionProgress({ state: 'completed', completed: 2, attempted: 2, total: 2 });
+    assert.equal(progress.hidden, false, 'terminal progress remains visible for review');
+    panel.setExtractionProgress({ state: 'idle', completed: 0, attempted: 0, total: 0 });
+    assert.equal(progress.hidden, true, 'reset idle progress is hidden');
     panel.unmount();
     dom.window.close();
 });
