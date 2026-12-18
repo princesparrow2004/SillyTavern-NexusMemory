@@ -47,6 +47,26 @@ test('dashboard renders scoped memory and supports search and category filters',
     h.dashboard.unmount();
 });
 
+test('dashboard refresh reloads records saved by an external package import', async () => {
+    const h = setup();
+    h.dashboard.mount();
+    await h.dashboard.refresh();
+    const imported = createMemoryRecord({
+        id: 'imported-fact',
+        type: 'fact',
+        title: 'Imported memory',
+        content: 'This record came from a package.',
+        confidence: 1,
+        sourceEvidence: [{ kind: 'direct_statement', excerpt: 'Package fixture', custom: true }],
+        knowledge: { visibility: 'public' },
+    }, h.document.scope);
+    h.document.records.push(imported);
+    await h.dashboard.refresh();
+    assert.match(h.dashboard.healthElement.textContent, /2 records/);
+    assert.match(h.dashboard.listElement.textContent, /Imported memory/);
+    h.dashboard.unmount();
+});
+
 test('dashboard pin and archive actions persist only to the scoped memory document', async () => {
     const h = setup();
     h.dashboard.mount();
