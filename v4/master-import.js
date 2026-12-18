@@ -651,7 +651,6 @@ export function projectImportedRecords(memory, records) {
         if (JSON.stringify(prior) !== JSON.stringify(mergedKnownBy)) { secret.knownBy = mergedKnownBy; healedSecretKnowledge++; }
         if (owner && !secret.ownerCharacter) { secret.ownerCharacter = String(owner); healedSecretKnowledge++; }
         if (!secret || !isRawImportedId(secret.title)) continue;
-        const source = sourceFor(secret);
         secret.title = normalizeImportedSecretTitle(source || { keys: secret.keys, summary: secret.summary }, secret.secret || normalizeImportedText(source || {}));
         healedSecrets++;
     }
