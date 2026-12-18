@@ -44,7 +44,7 @@ Do not change a box to checked until the acceptance criteria for that item are m
 - [x] Confirm the archived V1/V2 branch is `archive-v1-v2` at `95a1a9bae3b09ed49faea61fa133b3f44a0a91dd`.
 - [x] Confirm the archived root entry point boots `createNexusV2()`; it is not a clean V1 checkout.
 - [x] Inspect V2's modular architecture and representative canonical, config, reconciliation and prompt services.
-- [x] Inspect V3's `greenfield-next` branch, `next/` runtime, roadmap, repair tracker, feature-parity audit, settings audit, acceptance gates and key implementation modules.
+- [x] Inspect V3's `greenfield-next` branch, `v3/` runtime, roadmap, repair tracker, feature-parity audit, settings audit, acceptance gates and key implementation modules.
 - [x] Read V3's documented remaining parity blockers and distinguish implemented, partial and missing features.
 - [ ] Reconcile the V1 source-snapshot references: the V1 core inspected above is at `52a09bb...`, while V3's AUDIT.md identifies a separate V1 ICA reference at `0618b0a343fcf06cbdc9b2a1f7b6ee8105c016f0`. Confirm the exact V1 release snapshot and whether these are different V1 revisions.
 - [ ] Inspect the full V1 settings UI and CSS alongside every source-level control; map each visible control to its runtime consumer.
@@ -794,7 +794,7 @@ These are source-level findings from the V1 snapshot, not all live-reproduced. K
 - [x] Confirm V3's extension-owned IndexedDB storage, snapshots, assets and durable jobs.
 - [x] Confirm V3's bounded ingestion/WKW configuration and validated settings.
 - [x] Confirm V3's memory package, V1 backup migration, NIF support and ICA importer/rendering work are documented.
-- [x] Confirm V3's feature-parity and release blockers are documented in `next/FEATURE_PARITY.md`, `next/ROADMAP.md` and `next/ACCEPTANCE.md`.
+- [x] Confirm V3's feature-parity and release blockers are documented in `v3/FEATURE_PARITY.md`, `v3/ROADMAP.md` and `v3/ACCEPTANCE.md`.
 - [ ] Verify the latest V3 code and CI state before porting each component.
 - [ ] Retain V3's transcript safety and data isolation invariants in V4.
 - [ ] Reuse V3 modules only after code review, dependency review and V4-specific tests.

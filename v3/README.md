@@ -27,4 +27,4 @@ See ROADMAP.md for verified progress, FEATURE_PARITY.md for the V1/V2 feature co
 4. Character knowledge and physical presence require explicit evidence.
 5. Destructive or cross-system writes require preview and confirmation.
 6. Operational limits and feature behaviour use validated settings rather than story/provider/site hardcoding.
-7. V1/V2 remain untouched on main; replacement work stays on greenfield-next until independently validated.
+7. V1/V2 remain untouched on protected historical branches; V3 development remains on greenfield-next until independently validated.

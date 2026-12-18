@@ -1,15 +1,15 @@
-name: Nexus Memory Next
+name: Nexus Memory V3
 on:
   push:
     branches: [greenfield-next]
     paths:
-      - "next/**"
-      - ".github/workflows/nexus-next.yml"
+      - "v3/**"
+      - ".github/workflows/nexus-v3.yml"
   pull_request:
     branches: [greenfield-next]
     paths:
-      - "next/**"
-      - ".github/workflows/nexus-next.yml"
+      - "v3/**"
+      - ".github/workflows/nexus-v3.yml"
   workflow_dispatch:
 jobs:
   test:
@@ -20,14 +20,14 @@ jobs:
         with:
           node-version: 20
       - name: Install test dependencies
-        working-directory: next
+        working-directory: v3
         run: npm install --no-audit --no-fund
       - name: Install Playwright Chromium
-        working-directory: next
+        working-directory: v3
         run: npx playwright install --with-deps chromium
       - name: Run clean-room tests
-        working-directory: next
+        working-directory: v3
         run: npm test
       - name: Run 390x844 mobile browser E2E
-        working-directory: next
+        working-directory: v3
         run: npm run test:e2e

@@ -1,23 +1,36 @@
-# Nexus Memory V3
+# Nexus Memory — Project Index
 
-Nexus Memory V3 is a clean-room implementation of the Nexus Memory extension for SillyTavern.
+This repository contains multiple generations of Nexus Memory. Use this index as the canonical starting point; do not assume that the repository root is the current development generation.
 
-## Development status
+## Generation map
 
-This branch is an active development build and is NOT release-ready. The original implementation remains on the main branch; development of the replacement is isolated to greenfield-next.
+| Generation | Location | Purpose | Status |
+|---|---|---|---|
+| V1 | Repository root runtime files | Original, battle-tested implementation and behavioural baseline | Preserved; do not modify during V3/V4 work |
+| V2 | `v2/` | Modular implementation with canonical domain model and expanded memory semantics | Archived/reference generation |
+| V3 | `v3/` | Clean-room successor with read-only transcript integration, scoped persistence and current stability/CI work | Active development; not release-ready |
+| V4 | `v4/` | V1-led redesign with selectively recovered V2 semantics and V3 safety/engineering | Planning only; implementation has not started |
 
-The V3 runtime is composed from next/src/bootstrap.js. It is designed to:
-- observe chat transcripts without changing or saving them;
-- store memory, snapshots, jobs and avatar assets in extension-owned IndexedDB;
-- perform bounded incremental extraction and retrieval;
-- enforce story and character knowledge boundaries;
-- display inline character photos and import PNG cards / ZIP image packs;
-- provide validated memory package import/export with preview and confirmation.
+## Start here
 
-## Safety boundary
+- **V3 implementation and documentation:** [v3/README.md](v3/README.md)
+- **V3 architecture:** [v3/ARCHITECTURE.md](v3/ARCHITECTURE.md)
+- **V3 repair/stability tracker:** [v3/REPAIR_TRACKER.md](v3/REPAIR_TRACKER.md)
+- **V3 feature parity audit:** [v3/FEATURE_PARITY.md](v3/FEATURE_PARITY.md)
+- **V3 release acceptance gates:** [v3/ACCEPTANCE.md](v3/ACCEPTANCE.md)
+- **V3 CI workflow:** [.github/workflows/nexus-v3.yml](.github/workflows/nexus-v3.yml)
+- **V2 persistent implementation record:** [IMPLEMENTATION_SPEC.md](IMPLEMENTATION_SPEC.md)
+- **V4 master checklist:** [v4/IMPLEMENTATION_CHECKLIST.md](v4/IMPLEMENTATION_CHECKLIST.md)
 
-Nexus Memory Next must never mutate, replace, reorder, truncate or save SillyTavern transcript messages. Story memory is stored separately from the chat file. Imported memory packages are not transcript backups.
+## Working rules
 
-## Validation
+1. When referring to a generation, use only V1, V2, V3 or V4—not the temporary folder name `next`.
+2. V3 source and documentation live under `v3/`; V4 planning and implementation live under `v4/`.
+3. Keep `main` and `archive-v1-v2` read-only unless the user explicitly authorizes otherwise.
+4. Keep V3's existing stability and CI coverage intact while V4 is planned or developed.
+5. Never mark work complete without evidence. Distinguish code written, CI-verified and live SillyTavern-verified.
+6. Update this index when canonical project locations or status change.
 
-See next/ROADMAP.md for implementation progress, next/FEATURE_PARITY.md for the V1/V2 comparison, next/SETTINGS_AUDIT.md for settings wiring, and next/ACCEPTANCE.md for release-blocking gates. A passing unit-test workflow alone does not mean the extension is ready for everyday use.
+## Branch note
+
+The current V3/V4 working branch is `greenfield-next` for historical continuity. The branch name is not the generation name: its V3 code is under `v3/`, and V4 planning is under `v4/`.
