@@ -388,3 +388,29 @@ Reference comparison:
 - The complete clean-room + Playwright workflow passed GitHub Actions run 50223411211 for commit 7ea9f2df97e4d8dd381c8429a6d49252d53740a3.
 - This run includes the full slash command expansion (migrate/reset/reconcile), generation configuration guard, all 213 unit tests, and the full 390x844 mobile E2E sequence.
 - Browser result: ZIP package preview and top-level import commit persisted 279 records plus selected portrait; standalone NIF and V1 backup import worked; Library reconciliation, Manual Extraction/progress, Settings persistence, slash command execution, IndexedDB reload persistence, no console errors and no horizontal overflow all passed.
+
+
+## 2026-12-18 — Continuous live-generation and A11 parity repair plan
+
+Baseline:
+- Branch: `greenfield-next`; user-confirmed starting HEAD: `6facb55`.
+- Archive reference: `archive-v1-v2` at `95a1a9b` (read-only).
+- Scope: all implementation, tests and workflow changes remain under `/next/` except the existing GitHub Actions workflow file needed to run Next tests. No V1/V2 runtime imports or archive mutations.
+- Live SillyTavern observation to reproduce: on a two-message chat with All engines enabled, manual extraction reported Dynamic Wiki 0 processed / 2 failed; Character States 1 processed / 1 failed; WKW failed with “No message generated”.
+
+### Stages 1–5 — explicit continuous execution checklist
+
+| Stage | Scope | Required acceptance | Status |
+|---|---|---|---|
+| 1 | Live generation compatibility | Support SillyTavern `generateRaw` positional and object signatures; explicitly set `quietToLoud: false`; port V2 response normalization semantics into Next-owned code; preserve exact per-engine error causes; use bounded timeout/retry defaults and test abort/timeout behaviour. | Pending |
+| 2 | Global extraction progress | Move Extraction progress from the bottom of Overview into the global workspace header below the status banner/tab bar; keep visible on every tab while running and after terminal completion/failure. | Pending |
+| 3 | Automatic raw-message safety lag | Add configurable lag (default 4 raw turns) to automatic extraction only; exclude newest N raw messages before engine eligibility/planning; manual extraction and explicit scans remain unrestricted; expose setting in Settings. | Pending |
+| 4 | Remaining A11 parity | Implement recap generation and chapter merging; all six V2 memory projection views; complete durable job lifecycle; bidirectional and automatic Lorebook sync; portrait edge-case parity. All implementations remain Next-owned. | Pending |
+| 5 | Regression and CI | Unit coverage plus 390x844 Playwright E2E for both generateRaw signatures on a multi-turn scenario, progress on all tabs, per-engine failure details, lag-vs-manual behavior, all Stage 4 views/workflows, and portrait cases; run GitHub Actions and record exact run/commit evidence. | Pending |
+
+Execution rule: proceed through Stages 1–5 without treating a partial implementation, local-only test, or simulated-host result as live SillyTavern verification. Update this tracker with root cause, changed paths, regression evidence, commit SHA and CI run for each completed stage. If live SillyTavern access is unavailable to the implementation environment, record that as an external acceptance item rather than claiming it passed.
+
+### Stage 1 — live generation compatibility (initial investigation)
+- Initial finding: archive `v2/extraction/ai-backend.js` supports legacy positional `generateRaw(userPrompt, null, false, false, systemPrompt, maxTokens)` when the host function declares two or more parameters, and object-style invocation otherwise. The Next generation adapter must preserve both forms.
+- Archive response normalization accepts strings, `content` strings/blocks, OpenAI `choices[0].message.content`, `text`, `response`, and candidate content parts. Next must provide equivalent normalization without importing archive code.
+- Initial hypothesis only: the live “No message generated” symptom may arise from a signature/return-shape mismatch. Confirm with deterministic tests for both signatures and capture the actual empty/throw/timeout cause; do not label this as the proven live root cause until reproduced.
