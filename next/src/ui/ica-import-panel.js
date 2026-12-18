@@ -1,12 +1,12 @@
 function humanizeFilename(value) {
-    return String(value || '').split('/').pop().replace(/\\.[^.]+$/, '')
+    return String(value || '').split('/').pop().replace(/\.[^.]+$/, '')
         .replace(/^(?:intimacy|intimate|alternate|alternative|alt|default|normal|portrait)[_-]+/i, '')
-        .replace(/[_-]+/g, ' ').replace(/\\s+/g, ' ').trim()
-        .replace(/\\b\\p{L}/gu, letter => letter.toLocaleUpperCase());
+        .replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()
+        .replace(/\b\p{L}/gu, letter => letter.toLocaleUpperCase());
 }
 
 function slug(value) {
-    return String(value || '').normalize('NFKC').trim().toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+    return String(value || '').normalize('NFKC').trim().toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 }
 
 export class IcaImportPanel {
@@ -136,7 +136,7 @@ export class IcaImportPanel {
         if (!cleanName) { this._status('Enter a character name first.'); return; }
         const key = slug(cleanName);
         const current = this.settingsRepository?.get('ica.characters') || {};
-        const customNames = String(aliases || '').split(/[,;\\n]/).map(item => item.trim()).filter(Boolean);
+        const customNames = String(aliases || '').split(/[,;\n]/).map(item => item.trim()).filter(Boolean);
         const next = {
             ...current,
             [key]: { ...(current[key] || {}), id: 'story:' + key, name: cleanName, enabled: enabled !== false,
@@ -155,7 +155,7 @@ export class IcaImportPanel {
         if (!scope) throw new Error('Open a chat before importing character photos');
         const bytes = new Uint8Array(await file.arrayBuffer());
         const characters = this.getCharacters?.() || [];
-        if (/\\.zip$/i.test(file.name) || file.type === 'application/zip') {
+        if (/\.zip$/i.test(file.name) || file.type === 'application/zip') {
             const entries = await this.importer.previewZip(bytes, characters);
             this.pending = { kind: 'zip', bytes, entries, scopeId: scope };
             this._renderZipPreview(entries, characters);
@@ -163,7 +163,7 @@ export class IcaImportPanel {
             this._status('Found ' + entries.length + ' image(s). Character names and variants were inferred where possible; review before importing.');
             return;
         }
-        if (/\\.png$/i.test(file.name) || file.type === 'image/png') {
+        if (/\.png$/i.test(file.name) || file.type === 'image/png') {
             try {
                 const card = await this.importer.inspectPngCard(bytes);
                 this.pending = { kind: 'png', bytes, card, scopeId: scope, filename: file.name };
