@@ -81,3 +81,55 @@ test('asset storage enforces per-asset and per-chat quotas, including replacemen
     assert.equal((await store.listAssets('story-a')).length, 2);
     await store.close();
 });
+
+
+test('current-chat workspace reset removes only that scope across every data store', async () => {
+    const store = makeStore();
+    await store.saveDocument('story-a', { records: [{ id: 'a' }] }, { revision: 1, snapshot: true });
+    await store.saveDocument('story-b', { records: [{ id: 'b' }] }, { revision: 1, snapshot: true });
+    await store.putAsset('story-a', 'portrait-a', { kind: 'avatar', data: new Uint8Array([1, 2]) });
+    await store.putAsset('story-b', 'portrait-b', { kind: 'avatar', data: new Uint8Array([3, 4]) });
+    const database = await store.open();
+    const tx = database.transaction(['jobs', 'metadata'], 'readwrite');
+    tx.objectStore('jobs').put({ id: 'job-a', scopeId: 'story-a', status: 'queued' }, 'story-a:job-a');
+    tx.objectStore('jobs').put({ id: 'job-b', scopeId: 'story-b', status: 'queued' }, 'story-b:job-b');
+    tx.objectStore('metadata').put({ scopeId: 'story-a', kind: 'engine-state' }, 'story-a:engine:scene');
+    tx.objectStore('metadata').put({ scopeId: 'story-b', kind: 'engine-state' }, 'story-b:engine:scene');
+    await new Promise((resolve, reject) => {
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+    });
+    const result = await store.clearWorkspaceData({ scopeId: 'story-a' });
+    assert.equal(result.counts.documents, 1);
+    assert.equal(result.counts.snapshots, 1);
+    assert.equal(result.counts.assets, 1);
+    assert.equal(result.counts.jobs, 1);
+    assert.equal(result.counts.metadata, 1);
+    assert.equal(await store.loadDocument('story-a'), null);
+    assert.deepEqual(await store.listAssets('story-a'), []);
+    assert.deepEqual(await store.loadDocument('story-b'), { records: [{ id: 'b' }] });
+    assert.equal((await store.listAssets('story-b')).length, 1);
+    assert.equal((await store.listSnapshots('story-b')).length, 1);
+    assert.equal((await store.listJobs('story-b')).length, 1);
+    await store.close();
+});
+
+test('all-stories workspace reset removes all chat data but leaves the database usable', async () => {
+    const store = makeStore();
+    await store.saveDocument('story-a', { records: [{ id: 'a' }] }, { revision: 1, snapshot: true });
+    await store.saveDocument('story-b', { records: [{ id: 'b' }] }, { revision: 1, snapshot: true });
+    await store.putAsset('story-a', 'portrait-a', { kind: 'avatar', data: new Uint8Array([1]) });
+    const result = await store.clearWorkspaceData();
+    assert.equal(result.scopeCount, 2);
+    assert.equal(result.counts.documents, 2);
+    assert.equal(result.counts.snapshots, 2);
+    assert.equal(result.counts.assets, 1);
+    assert.equal(result.total, 5);
+    assert.equal(await store.loadDocument('story-a'), null);
+    assert.equal(await store.loadDocument('story-b'), null);
+    assert.deepEqual(await store.listAssets('story-a'), []);
+    await store.saveDocument('story-c', { records: [] });
+    assert.deepEqual(await store.loadDocument('story-c'), { records: [] });
+    await store.close();
+});
