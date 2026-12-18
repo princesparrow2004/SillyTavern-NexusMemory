@@ -51,6 +51,9 @@ export class MemoryDashboard {
         const header = textNode(this.document, 'h3', 'Memory Library', 'nm-next-dashboard-title');
         const summary = textNode(this.document, 'p', 'Browse and protect story memory without touching the chat transcript.', 'nm-next-dashboard-intro');
         const health = textNode(this.document, 'div', 'Loading memory…', 'nm-next-dashboard-health');
+        const actionStatus = textNode(this.document, 'p', '', 'nm-next-dashboard-action-status');
+        actionStatus.setAttribute('role', 'status');
+        actionStatus.setAttribute('aria-live', 'polite');
         const controls = this.document.createElement('div');
         controls.className = 'nm-next-dashboard-controls';
         const search = this.document.createElement('input');
@@ -78,15 +81,31 @@ export class MemoryDashboard {
         const reconcileDuplicates = textNode(this.document, 'button', 'Reconcile duplicate entities');
         reconcileDuplicates.type = 'button';
         reconcileDuplicates.className = 'nm-next-dashboard-reconcile';
-        root.append(header, summary, health, reconcileDuplicates, controls, list, pagination);
+        root.append(header, summary, health, reconcileDuplicates, actionStatus, controls, list, pagination);
         this.container.appendChild(root);
         this.root = root;
         this.healthElement = health;
+        this.actionStatusElement = actionStatus;
+        this.reconcileButton = reconcileDuplicates;
         this.listElement = list;
         this.pageLabel = pageLabel;
         this.previousButton = previous;
         this.nextButton = next;
-        const onReconcileDuplicates = () => void this._reconcileDuplicateEntities();
+        const onReconcileDuplicates = async () => {
+            reconcileDuplicates.disabled = true;
+            actionStatus.textContent = 'Reconciling duplicate entities…';
+            try {
+                const result = await this._reconcileDuplicateEntities();
+                actionStatus.textContent = result?.merged
+                    ? 'Reconciliation completed: ' + result.merged + ' duplicate entities merged.'
+                    : 'Reconciliation completed: no safe, unambiguous duplicates were found.';
+            } catch (error) {
+                actionStatus.textContent = 'Reconciliation failed: ' + String(error?.message || error);
+                this.onStatus({ action: 'entity-deduplication', error: String(error?.message || error) });
+            } finally {
+                reconcileDuplicates.disabled = false;
+            }
+        };
         reconcileDuplicates.addEventListener('click', onReconcileDuplicates);
         this.listeners.push(() => reconcileDuplicates.removeEventListener('click', onReconcileDuplicates));
         const onSearch = () => { this.filter = search.value; this.page = 0; this.render(); };
@@ -307,13 +326,14 @@ export class MemoryDashboard {
         const result = this.identityResolver?.reconcileDuplicates(latest);
         if (!result?.merged?.length) {
             this.onStatus({ action: 'entity-deduplication', merged: 0 });
-            return;
+            return { merged: 0, document: latest };
         }
         result.document.revision += 1;
         result.document.updatedAt = Date.now();
         await this.store.saveDocument(scopeId, result.document, { revision: result.document.revision, snapshot: true });
         this.onStatus({ action: 'entity-deduplication', merged: result.merged.length });
         await this.refresh();
+        return { merged: result.merged.length, document: result.document };
     }
 
     async _resolveEntityConflict(conflictId, canonicalId) {
