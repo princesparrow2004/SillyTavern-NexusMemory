@@ -34,5 +34,8 @@ V1 files have been restored into V4 and initial Stage 1 targeted fixes have been
 ## Stage status (2026-12-18)
 
 - **Stage 1: Complete and live-verified.** User confirmed V4 loaded cleanly in SillyTavern at `127.0.0.1:8000`; both `Scan / Update` batches completed (`Done:9 Skip:3`); `Inspector & Wiki` modal was centered on mobile without clipping; and `Celeste Rothwell` with alias `Celeste` extracted correctly. Evidence: commit `12b1ae6`, CI Run `50254450550` (passed).
-- **Stage 2: In progress.** V4 now has a scoped IndexedDB adapter and integration for chat memory/WKW, a non-destructive V1 `chat_metadata` migration path, backup-import persistence, and transcript-object immutability changes. Automated edge-case tests and live storage/migration verification are still required.
+- **Stage 2: Ready for live SillyTavern testing; not yet marked complete.** V4 has chat/group-scoped IndexedDB persistence for main memory and WKW, non-destructive V1 `chat_metadata` migration with partial-section recovery/read-back verification, V1 JSON/WKW backup import persistence, and transcript immutability guards. CI Run `50257818651` on commit `30628af` passed JavaScript syntax and 20/20 tests. Live verification of real SillyTavern chat IDs, V1 migration, backup imports, reload persistence, cross-chat isolation and transcript immutability remains outstanding.
 - **Stage 4 requirement (planned):** The main Tools/Overview panel must include a prominent **Master Import Package (ZIP / NIF / Backup)** button. It will detect two-manifest Scenario Importer ZIPs, NIF packages, V1 backups and ICA portrait packs, provide one unified preview, and import records plus portraits in one confirmed action.
+
+
+**Stage 2 CI:** [Run 50257818651](https://github.com/princesparrow2004/SillyTavern-NexusMemory/actions/runs/50257818651) — passed on `greenfield-next`, commit `30628af52ad3a4e318ecb20a72e6a79069976af1`; syntax check passed and all 20 tests passed.
