@@ -3943,6 +3943,16 @@ function abortWkwRequest() {
     }
 }
 
+function invalidateWkwScanForChatMutation() {
+    if (wkwRuntime.scanTimer) { clearTimeout(wkwRuntime.scanTimer); wkwRuntime.scanTimer = null; }
+    abortWkwRequest();
+    wkwRuntime.chatEpoch++;
+    wkwRuntime.scanRunId++;
+    wkwRuntime.busy = false;
+    wkwRuntime.pendingScan = false;
+    wkwRuntime.activeAbortController = null;
+}
+
 function applyWkwExtensionPrompt(text, depth, role) {
     const ctx = getActiveContext();
     const fn = typeof ctx.setExtensionPrompt === 'function' ? ctx.setExtensionPrompt : setExtensionPrompt;
@@ -9781,25 +9791,25 @@ function registerWkwEvents() {
     }
     if (evTypes.MESSAGE_DELETED) {
         wkwHandlers.push([evTypes.MESSAGE_DELETED, async () => {
-            if (wkwRuntime.scanTimer) { clearTimeout(wkwRuntime.scanTimer); wkwRuntime.scanTimer = null; }
+            invalidateWkwScanForChatMutation();
             try { await reconcileWkwOnMessageChange(); } catch (err) { setWkwStatus(`Delete reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
     if (evTypes.MESSAGE_SWIPED) {
         wkwHandlers.push([evTypes.MESSAGE_SWIPED, async () => {
-            if (wkwRuntime.scanTimer) { clearTimeout(wkwRuntime.scanTimer); wkwRuntime.scanTimer = null; }
+            invalidateWkwScanForChatMutation();
             try { await reconcileWkwOnSwipe(); } catch (err) { setWkwStatus(`Swipe reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
     if (evTypes.MESSAGE_SWIPE_DELETED) {
         wkwHandlers.push([evTypes.MESSAGE_SWIPE_DELETED, async () => {
-            if (wkwRuntime.scanTimer) { clearTimeout(wkwRuntime.scanTimer); wkwRuntime.scanTimer = null; }
+            invalidateWkwScanForChatMutation();
             try { await reconcileWkwOnMessageChange(); } catch (err) { setWkwStatus(`Swipe-delete reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
     if (evTypes.MESSAGE_UPDATED) {
         wkwHandlers.push([evTypes.MESSAGE_UPDATED, async () => {
-            if (wkwRuntime.scanTimer) { clearTimeout(wkwRuntime.scanTimer); wkwRuntime.scanTimer = null; }
+            invalidateWkwScanForChatMutation();
             try { await reconcileWkwOnMessageChange(); } catch (err) { setWkwStatus(`Update reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
