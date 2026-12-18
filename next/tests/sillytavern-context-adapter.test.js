@@ -335,3 +335,31 @@ test('configured direct connection test sends a plain-text ping and returns prov
     assert.equal(result.model, 'test-model');
     assert.equal(result.response, 'PONG');
 });
+
+
+test('Connection Manager connection test reports the selected profile model, never the direct API default', async () => {
+    const { context } = makeContext({
+        connectionProfiles: [{ id: 'managed-profile', name: 'Managed Profile', api: 'openai', model: 'profile-owned-model' }],
+        ConnectionManagerRequestService: {
+            async sendRequest(profileId, messages, responseLength, options, overrides) {
+                assert.equal(profileId, 'managed-profile');
+                assert.equal(overrides.model, 'profile-owned-model');
+                assert.equal(options.stream, false);
+                return { content: 'PONG' };
+            },
+        },
+    });
+    const adapter = createSillyTavernGenerationAdapter({
+        sillyTavern: { getContext: () => context },
+        fetchImpl: async () => { throw new Error('Direct fetch must not be used for Connection Manager mode'); },
+    });
+    const result = await adapter.testConfiguredConnection({
+        connectionMode: 'connection-manager',
+        connectionProfileId: 'managed-profile',
+        model: 'gpt-4o-mini',
+        endpointUrl: 'https://api.openai.com/v1/chat/completions',
+    });
+    assert.equal(result.profile, 'Managed Profile');
+    assert.equal(result.model, 'profile-owned-model');
+    assert.equal(result.response, 'PONG');
+});

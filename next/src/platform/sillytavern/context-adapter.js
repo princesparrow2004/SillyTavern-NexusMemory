@@ -311,7 +311,9 @@ export function createSillyTavernGenerationAdapter({ sillyTavern = globalThis.Si
                 profile: mode === 'connection-manager'
                     ? (this.getConnectionProfiles().find(profile => profile.id === String(config.connectionProfileId))?.name || String(config.connectionProfileId))
                     : mode,
-                model: String(config.model || ''),
+                model: mode === 'connection-manager'
+                    ? (this.getConnectionProfiles().find(profile => profile.id === String(config.connectionProfileId))?.model || '')
+                    : String(config.model || ''),
                 response: text.slice(0, 80),
             };
         },

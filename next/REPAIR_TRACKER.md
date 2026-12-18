@@ -687,3 +687,5 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - Final fixture correction: close the nested Scenario Importer object and parse the canonical JSON payload by its runtime newline delimiter.
 
 - Canonical prompt unit test now asserts the serialized extraction payload directly, avoiding brittle JSON segment splitting while still checking canonical name/source_key injection.
+
+- Connection Manager test status now reports the selected profile's own model identifier (or blank if the profile does not declare one), never the hidden direct-API default. Added a regression proving the selected profile handles the test request and its model is displayed.
