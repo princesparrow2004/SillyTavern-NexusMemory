@@ -1,4 +1,4 @@
-# Architecture — Nexus Memory Next
+# Architecture — Nexus Memory V3
 
 **Status:** Working architecture with core modules implemented; refine after the remaining V1/V2 audit and live SillyTavern compatibility testing.
 

@@ -1,4 +1,4 @@
-# Settings Wiring Audit — Nexus Memory Next
+# Settings Wiring Audit — Nexus Memory V3
 
 **Audit date:** 2026-12-18  
 **Target branch:** `greenfield-next`  
@@ -39,7 +39,7 @@
 - Lorebook sync always requires preview and explicit confirmation.
 - Destructive entity merge/undo and memory import retain explicit confirmation.
 - Only the active SillyTavern generation provider is registered.
-- Transcript writes and chat-save APIs remain forbidden to the Next runtime.
+- Transcript writes and chat-save APIs remain forbidden to the V3 runtime.
 
 ## Removed from the visible settings surface because they were not wired
 
@@ -49,13 +49,13 @@
 - `ica.autoScanCharacterCards`: the importer exposes explicit card inspection/import; a separate automatic scanner is not implemented.
 - `interchange.includeCategories`: category-filtered package export is not implemented.
 - `ui.defaultView`, `ui.compactMode`, `ui.showAdvancedSettings`, `ui.showJobDetails`: no corresponding view selector, compact layout mode, advanced-settings filter or job-detail surface is implemented.
-- Per-workflow prompt overrides for recap, chapter merge and retrieval are not exposed. The Next-native recap, chapter-merge and retrieval workflows exist, but use their built-in prompts/configuration rather than user-editable prompt fields.
+- Per-workflow prompt overrides for recap, chapter merge and retrieval are not exposed. The V3-native recap, chapter-merge and retrieval workflows exist, but use their built-in prompts/configuration rather than user-editable prompt fields.
 - Lorebook direction and preview toggles: fixed safety/implementation policies, not configurable switches.
 
 ## Important remaining configuration boundaries
 
 - Per-character ICA overrides are consumed by the renderer and can be preserved by legacy migration, but a full per-character settings editor is not yet exposed. The ICA import panel handles photo-to-character asset assignment; it does not edit every per-character recognition/display override.
-- Recap/chapter actions, six memory projections, NIF interchange and `/nm` slash commands are implemented in Next and exposed through their respective actions or controls. Advanced epistemic/timeline authoring controls and full per-character ICA override editing remain incomplete, so no placeholder settings are exposed for them.
+- Recap/chapter actions, six memory projections, NIF interchange and `/nm` slash commands are implemented in V3 and exposed through their respective actions or controls. Advanced epistemic/timeline authoring controls and full per-character ICA override editing remain incomplete, so no placeholder settings are exposed for them.
 - The settings panel is schema-driven. A new setting must not be added to `settingsRules` until its runtime consumer and tests are added in the same change.
 - Settings changes affecting long-lived services must be propagated by the settings subscription or explicitly marked restart-required. Current storage snapshot/asset limits, ICA registry/import limits, and scene evidence policy are propagated live.
 

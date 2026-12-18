@@ -1,4 +1,4 @@
-# Nexus Memory Next — Audit Summary
+# Nexus Memory V3 — Audit Summary
 
 **Audit date:** 2026-12-18  
 **Development branch:** `greenfield-next`  
@@ -26,7 +26,7 @@ This does not establish the root cause of the earlier chat transcript loss. Memo
 
 ## ICA photo requirement
 
-Next includes a unified avatar registry, inline renderer, PNG-card metadata parsing, ZIP image-pack parsing, standalone image import, V1 ICA settings/assets migration and configurable source priority. Automated tests cover import/registry/rendering paths. Real SillyTavern photo display, group chats, message re-rendering, mobile layout and migration from real V1 assets have not yet been verified in a live instance.
+V3 includes a unified avatar registry, inline renderer, PNG-card metadata parsing, ZIP image-pack parsing, standalone image import, V1 ICA settings/assets migration and configurable source priority. Automated tests cover import/registry/rendering paths. Real SillyTavern photo display, group chats, message re-rendering, mobile layout and migration from real V1 assets have not yet been verified in a live instance.
 
 ## Current verification
 

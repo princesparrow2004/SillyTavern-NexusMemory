@@ -6,7 +6,7 @@
 - A downloadable UI extension has a `manifest.json` with a JavaScript entry point and optional CSS entry point.
 - Third-party extensions are served from `/scripts/extensions/third-party`; use relative module imports.
 - Lifecycle hooks such as `activate`, `enable`, `disable`, `update` and `clean` are optional and awaited with a documented timeout.
-- The greenfield-next branch now exposes a root-level manifest, entrypoint and stylesheet that load next/src/bootstrap.js. It remains a development build until clean-instance install testing passes.
+- The greenfield-next branch now exposes a root-level manifest, entrypoint and stylesheet that load v3/src/bootstrap.js. It remains a development build until clean-instance install testing passes.
 
 ## Runtime APIs
 - Obtain context from `SillyTavern.getContext()` / extension context.
@@ -22,8 +22,8 @@
 ## Persistence constraints
 - Small JSON-serializable preferences belong in the unique extension settings namespace and are saved with `saveSettingsDebounced()`.
 - The official guide warns against storing large datasets in extension settings and recommends IndexedDB-backed `localforage` (available via `SillyTavern.libs`) or another appropriate browser storage mechanism.
-- Chat metadata is explicitly persisted with `saveMetadata()`. Nexus Memory Next deliberately does not use this path for story memory, because it creates coupling to SillyTavern's chat persistence lifecycle.
-- Next stores story data in its own IndexedDB database, keyed by the current chat ID. The chat ID is read-only scope information; it is not a reason to write chat metadata.
+- Chat metadata is explicitly persisted with `saveMetadata()`. Nexus Memory V3 deliberately does not use this path for story memory, because it creates coupling to SillyTavern's chat persistence lifecycle.
+- V3 stores story data in its own IndexedDB database, keyed by the current chat ID. The chat ID is read-only scope information; it is not a reason to write chat metadata.
 
 ## UI and safety
 - Extensions run in the browser and can interact with the DOM and chat APIs. This power is not a requirement to mutate transcript content.

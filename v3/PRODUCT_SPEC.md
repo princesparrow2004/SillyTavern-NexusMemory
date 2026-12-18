@@ -1,4 +1,4 @@
-# Product Specification — Nexus Memory Next
+# Product Specification — Nexus Memory V3
 
 **Status:** Draft; feature inventory is being reconciled against V1/V2 behaviour and prior project requirements.
 
