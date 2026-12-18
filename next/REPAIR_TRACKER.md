@@ -349,3 +349,14 @@ Reference comparison:
 - Run: 50223022254 (unit tests passed; browser reached Settings after completing earlier end-to-end flows).
 - Exact location: next/tests/e2e/mobile-e2e.js — Settings interaction and post-reload persistence assertions.
 - Commit: 0fe7152.
+
+
+### A19 parity expansion — complete command set from the archive contract
+- Status: **Fixed; CI verification pending**
+- Follow-up review found the first Next command set intentionally omitted archive subcommands migrate, reset and reconcile. They are now restored:
+  - migrate opens the existing Next package/backup importer, which includes the Next-owned V1 backup migration path.
+  - reset routes to the existing clear-current-chat action, which requires the same explicit confirmation as the Settings workflow.
+  - reconcile parses /nm reconcile <recordId> [json], validates an allowlist of title/content/confidence/knowledge/metadata/tags, rejects attempts to modify identity/evidence/lifecycle/protection fields, persists the update and refreshes Library.
+- Exact locations: next/src/compatibility/slash-commands.js — handle(); next/src/bootstrap.js — NextSlashCommands actions.migrate/reset/reconcile; next/tests/slash-commands.test.js — subcommand dispatch and malformed JSON tests.
+- Commits: 12bbddb (command handling), 8e1967b (Next action wiring), 7ea9f2d (tests).
+- This expands A19 beyond the initial CI-verified subset; do not treat the expanded command set as CI Verified until a run for this head passes.
