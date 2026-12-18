@@ -133,7 +133,7 @@ test('chat hydration heals existing IndexedDB NIF records and rebinds existing I
 test('Scenario Exporter import action persists normalized records and visible V1 memory to IndexedDB', () => {
     assert.match(indexSource, /async function importExporterJsonData\(data\)/);
     assert.match(indexSource, /scenarioExporterRecordsFromData\(data\)/);
-    assert.match(indexSource, /importedRecords: merged\.records,\s*memory: nextMemory/);
+    assert.match(indexSource, /importedRecords: merged\.records,[\s\S]*?icaAssets: nextAssets,[\s\S]*?memory: nextMemory/);
     assert.match(indexSource, /visibleMemoryImport = await importExporterJsonData\(data\)/);
 });
 
