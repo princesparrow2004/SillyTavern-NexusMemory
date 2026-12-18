@@ -1932,3 +1932,15 @@
     #nexus-memory-next-settings .nm-next-tab-label { font-size: 8px; }
     #nexus-memory-next-settings .nm-next-ica-saved-list { grid-template-columns: minmax(0,1fr); }
 }
+
+#nexus-memory-next-settings .nm-next-ica-identity-warning {
+    display: block;
+    margin: 3px 0 8px;
+    padding: 8px 10px;
+    border: 1px solid rgba(238,184,105,.28);
+    border-radius: 8px;
+    color: #f0c98d;
+    background: rgba(125,83,34,.13);
+    font-size: 10px;
+    line-height: 1.5;
+}
