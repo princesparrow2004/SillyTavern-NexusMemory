@@ -685,3 +685,34 @@ test('settings UI mounting refreshes token and ICA displays without opening the 
     assert.ok(indexSource.includes('renderInlineAvatarManagerUI();\n    renderIcaZipTrayUI();\n    refreshWkwEntryList();\n    updateTokenBarUI();'));
     assert.ok(indexSource.includes('observeSettingsMount();\n    refreshMountedSettingsUI();'));
 });
+
+
+test('existing imported Wiki entries adopt the saved semantic category without reimporting or changing their content', () => {
+    const record = {
+        id: 'semantic-existing-1',
+        type: 'fact',
+        name: 'The old archive',
+        category: 'History',
+        semanticCategory: 'Location',
+        statement: 'The old archive stands beneath the northern citadel.',
+    };
+    const initial = projectImportedRecords({ tiers: {} }, [record]);
+    assert.equal(initial.memory.tiers.wiki.length, 1);
+    const existing = structuredClone(initial.memory);
+    existing.tiers.wiki[0].category = 'History';
+    const originalContent = existing.tiers.wiki[0].content;
+    const healed = projectImportedRecords(existing, [record]);
+    assert.equal(healed.memory.tiers.wiki.length, 1, 'existing projection is updated in place, not duplicated');
+    assert.equal(healed.memory.tiers.wiki[0].category, 'Location');
+    assert.equal(healed.memory.tiers.wiki[0].content, originalContent, 'classification never rewrites source text');
+    assert.equal(healed.alreadyProjected, 1);
+});
+
+test('settings mount recalculates token statistics instead of only repainting stale cached values', () => {
+    const refreshStart = indexSource.indexOf('function refreshMountedSettingsUI()');
+    const refreshEnd = indexSource.indexOf('\nfunction observeSettingsMount()', refreshStart);
+    assert.ok(refreshStart >= 0 && refreshEnd > refreshStart);
+    const refresh = indexSource.slice(refreshStart, refreshEnd);
+    assert.ok(refresh.indexOf('registerSettingsUI();') < refresh.indexOf('buildInjectionPrompts();'));
+    assert.match(refresh, /buildInjectionPrompts\(\);[\s\S]*?updateTokenBarUI\(\);/);
+});
