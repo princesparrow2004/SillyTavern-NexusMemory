@@ -42,12 +42,25 @@ test('routes supported subcommands and reports unsupported host actions without 
         actions: {
             ingest: async () => { calls.push('ingest'); return { queued: true }; },
             wkw: async () => { calls.push('wkw'); return { queued: true }; },
+            recap: async () => { calls.push('recap'); return { generated: true }; },
+            sync: async () => { calls.push('sync'); return { synced: 2 }; },
+            migrate: async () => { calls.push('migrate'); return { previewReady: true }; },
+            reset: async () => { calls.push('reset'); return { cancelled: true }; },
+            reconcile: async (id, fields) => { calls.push(['reconcile', id, fields]); return { recordId: id, updatedFields: Object.keys(fields) }; },
         },
     });
     await service.register();
     assert.deepEqual(JSON.parse(await service.handle('ingest')), { queued: true });
     assert.deepEqual(JSON.parse(await service.handle('wkw')), { queued: true });
-    assert.match(await service.handle('reset'), /intentionally unavailable/);
-    assert.match(await service.handle('recap'), /not available/);
-    assert.deepEqual(calls, ['ingest', 'wkw']);
+    assert.deepEqual(JSON.parse(await service.handle('recap')), { generated: true });
+    assert.deepEqual(JSON.parse(await service.handle('sync')), { synced: 2 });
+    assert.deepEqual(JSON.parse(await service.handle('migrate')), { previewReady: true });
+    assert.deepEqual(JSON.parse(await service.handle('reset')), { cancelled: true });
+    assert.deepEqual(JSON.parse(await service.handle('reconcile record-7 {"title":"Updated canon","confidence":0.8}')), {
+        recordId: 'record-7', updatedFields: ['title', 'confidence'],
+    });
+    assert.match(await service.handle('reconcile'), /Usage: \/nm reconcile/);
+    assert.match(await service.handle('reconcile record-7 []'), /must be a JSON object/);
+    assert.deepEqual(calls.slice(0, 5), ['ingest', 'wkw', 'recap', 'sync', 'migrate']);
+    assert.deepEqual(calls.slice(5), ['reset', ['reconcile', 'record-7', { title: 'Updated canon', confidence: 0.8 }]]);
 });
