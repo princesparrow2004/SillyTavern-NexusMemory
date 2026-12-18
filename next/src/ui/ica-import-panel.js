@@ -80,19 +80,6 @@ export class IcaImportPanel {
         input.placeholder = 'Enter character name';
         input.setAttribute('aria-label', label || 'Character name');
         input.autocomplete = 'off';
-        const listId = 'nm-ica-character-names';
-        let list = this.document.getElementById(listId);
-        if (!list) {
-            list = this._element('datalist');
-            list.id = listId;
-            for (const character of this.getCharacters?.() || []) {
-                const option = this._element('option');
-                option.value = String(character.name || '');
-                list.appendChild(option);
-            }
-            this.root?.appendChild(list);
-        }
-        input.setAttribute('list', listId);
         return input;
     }
 
@@ -217,7 +204,7 @@ export class IcaImportPanel {
             details.append(filename, name, variant);
             row.append(preview, details);
             this.previewElement.appendChild(row);
-            this.pending.rows.push({ entryName: entry.name, name, variant, suggestedCharacterId: entry.suggestedCharacterId });
+            this.pending.rows.push({ entryName: entry.name, name, variant, suggestedCharacterId: entry.suggestedCharacterId, suggestedCharacterName: entry.suggestedCharacterName });
         }
     }
 
@@ -246,7 +233,7 @@ export class IcaImportPanel {
         if (pending.kind === 'zip') {
             const assignments = pending.rows.map(row => ({
                 entryName: row.entryName,
-                characterId: row.suggestedCharacterId || '',
+                characterId: row.name.value.trim().toLocaleLowerCase() === String(row.suggestedCharacterName || '').trim().toLocaleLowerCase() ? (row.suggestedCharacterId || '') : '',
                 characterName: row.name.value.trim(),
                 variant: row.variant.value.trim() || 'default',
             })).filter(item => item.characterName);
