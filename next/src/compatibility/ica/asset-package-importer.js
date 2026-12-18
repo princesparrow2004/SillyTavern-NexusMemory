@@ -227,6 +227,11 @@ function isCharacterPortraitPath(path) {
     return /(?:^|\/)characters\/(?:[^/]+\/)*[^/]+\.(?:png|jpe?g|webp|gif)$/i.test(normalized);
 }
 
+function isDefaultCharacterPortrait(path, metadata = {}) {
+    const classification = [metadata.assetType, metadata.category, metadata.label].join(' ');
+    return isCharacterPortraitPath(path) && !/\\b(?:dom|scene)\\b/i.test(classification);
+}
+
 function safeZipPath(path) {
     const normalized = String(path || '').replace(/\\/g, '/');
     if (!normalized || normalized.startsWith('/') || /^[a-z]:/i.test(normalized) || /[\u0000-\u001f\u007f]/.test(normalized)) return false;
@@ -333,7 +338,7 @@ export class IcaAssetPackageImporter {
                 === inferredCharacterName.toLocaleLowerCase());
             return {
                 ...entry,
-                defaultIncluded: isCharacterPortraitPath(entry.name) && !/\\b(?:dom|scene)\\b/i.test([manifest.assetType, manifest.category, manifest.label].join(' ')),
+                defaultIncluded: isDefaultCharacterPortrait(entry.name, manifest),
                 inferredCharacterName,
                 suggestedVariant,
                 suggestedCharacterId: matches.length === 1 ? String(matches[0].id) : null,
@@ -401,4 +406,4 @@ export class IcaAssetPackageImporter {
     }
 }
 
-export const icaPackageImporterInternals = Object.freeze({ safeZipPath, findEocd, decodePngText, crc32, collectManifestImagePaths, collectManifestAssetMetadata, isCharacterPortraitPath });
+export const icaPackageImporterInternals = Object.freeze({ safeZipPath, findEocd, decodePngText, crc32, collectManifestImagePaths, collectManifestAssetMetadata, isCharacterPortraitPath, isDefaultCharacterPortrait });
