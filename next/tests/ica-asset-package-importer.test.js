@@ -192,3 +192,15 @@ test('package ZIP inspection returns manifests and non-image payloads for full p
     assert.equal((await importer.inspectZip(archive)).length, 0);
     await store.close();
 });
+
+test('reads character names and intimacy variants from Scenario Importer ICA manifest metadata', () => {
+    const metadata = icaPackageImporterInternals.collectManifestAssetMetadata({
+        assets: [
+            { path: 'ica/assets/characters/celeste_rothwell.webp', characterName: 'Celeste Rothwell', assetType: 'intimacy_portrait' },
+            { path: 'ica/assets/characters/arjun.webp', characterName: 'Arjun', assetType: 'character_avatar' },
+        ],
+    });
+    assert.equal(metadata.get('ica/assets/characters/celeste_rothwell.webp').characterName, 'Celeste Rothwell');
+    assert.equal(metadata.get('ica/assets/characters/celeste_rothwell.webp').assetType, 'intimacy_portrait');
+    assert.equal(metadata.get('ica/assets/characters/arjun.webp').characterName, 'Arjun');
+});
