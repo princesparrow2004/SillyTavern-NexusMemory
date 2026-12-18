@@ -665,16 +665,16 @@ User retest clarified that manual extraction does not immediately throw: it begi
 ## 2026-12-18 — Canonical entity grounding, connection mode and mobile action layout
 
 ### A11 — Extraction-time canonical entity grounding
-- Status: Pending CI
+- Status: CI Verified
 - Active entity records from the current chat workspace are now injected into ingestion, WKW, recap and clip extraction context with canonical names, source keys, summaries and aliases. Unique single-token entity output is normalized to the canonical full name before record creation.
 - Reconciliation consumes imported source_key fields and accepts a single-token match against any full-name token only when the active story/knowledge scope yields exactly one candidate. The NIF-shaped Celeste fixture uses aliases=[], source_key=celeste, empty entity_references/participants and scope Lunmere Magic Academy; Rothwell remains ambiguous with Celeste Rothwell and Seraphine Rothwell.
 
 ### A12 — AI Connection Mode field visibility
-- Status: Pending CI
+- Status: CI Verified
 - Removed the redundant Provider Id selector from visible settings. Connection Manager profile is visible only in Connection Manager mode; direct endpoint/model/API key only in direct REST modes; Active Platform hides both. Added persistence/visibility unit coverage. Connection Manager requests remain routed through the selected SillyTavern profile adapter.
 
 ### A13 — Mobile Library and action dialog UX
-- Status: Pending CI
+- Status: CI Verified
 - Changed the projection filter label to “All views” to remove the duplicate “All memories” label. Added high-specificity wrapping overrides for Library toolbars and viewport-centered Manual Memory Extraction sizing at 390x844.
 
 
@@ -689,3 +689,11 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - Canonical prompt unit test now asserts the serialized extraction payload directly, avoiding brittle JSON segment splitting while still checking canonical name/source_key injection.
 
 - Connection Manager test status now reports the selected profile's own model identifier (or blank if the profile does not declare one), never the hidden direct-API default. Added a regression proving the selected profile handles the test request and its model is displayed.
+
+
+### Verification record
+- Commit: `3b7f6d6d713523ab8629c6141b3f677aac4a01bb` on `greenfield-next`.
+- GitHub Actions run: `50244869784` — success.
+- Clean-room unit suite: **269 passed, 0 failed**.
+- 390x844 Playwright mobile E2E: **passed**. The workflow reports successful dual-manifest ZIP handling, mixed-record NIF import, evidence-backed/ambiguous identity reconciliation, WKW editor, manual extraction progress, Connection Manager and direct generation paths, settings/reload persistence, no console errors and no horizontal overflow.
+- Scope guard: all implementation/test changes are under `/next/`; `main` and `archive-v1-v2` remain at `95a1a9bae3b09ed49faea61fa133b3f44a0a91dd`.
