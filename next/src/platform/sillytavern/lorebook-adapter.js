@@ -55,6 +55,19 @@ export function createSillyTavernLorebookAdapter({ sillyTavern, getSettings = ()
             return Object.values(data.entries).filter(entry => entry && typeof entry === 'object').map(normalizeEntry);
         },
 
+        async deleteEntryByRecordId(recordId) {
+            const { context, name, data } = await getBook();
+            const id = String(recordId ?? '');
+            if (!id) throw new TypeError('A stable memory record ID is required to delete a managed Lorebook entry');
+            const key = Object.keys(data.entries).find(entryKey =>
+                String(data.entries[entryKey]?.extensions?.nexusMemoryNext?.recordId || '') === id
+                && data.entries[entryKey]?.extensions?.nexusMemoryNext?.managed === true);
+            if (key === undefined) return false;
+            delete data.entries[key];
+            await context.saveWorldInfo(name, data, true);
+            return true;
+        },
+
         async upsertEntry(entry) {
             const { context, name, data } = await getBook();
             const recordId = String(entry?.extensions?.nexusMemoryNext?.recordId || '');
