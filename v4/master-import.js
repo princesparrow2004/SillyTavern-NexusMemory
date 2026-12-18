@@ -341,7 +341,7 @@ export function normalizeImportedSecretTitle(record, content = normalizeImported
 }
 function splitStructuredSections(content) {
     const text = String(content || '').replace(/\r\n?/g, '\n');
-    const matches = [...text.matchAll(/^\s*『\s*([^』]+?)\s*』\s*$/gmu)];
+    const matches = [...text.matchAll(/『\s*([^』]+?)\s*』/gu)];
     if (!matches.length) return { main: text.trim(), sections: new Map() };
     const sections = new Map();
     let main = text.slice(0, matches[0].index).trim();
