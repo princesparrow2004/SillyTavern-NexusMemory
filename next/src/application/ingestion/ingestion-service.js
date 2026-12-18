@@ -78,7 +78,7 @@ export class IngestionPlanner {
 }
 
 export class IngestionService {
-    constructor({ platform, store, extractMessage, applyExtraction, retractMessage, getSettings, now = () => Date.now() } = {}) {
+    constructor({ platform, store, extractMessage, applyExtraction, retractMessage, getSettings, onProgress = () => {}, now = () => Date.now() } = {}) {
         if (!platform || typeof platform.getTranscriptSnapshot !== 'function') throw new TypeError('A read-only platform adapter is required');
         if (!store || typeof store.loadIngestionState !== 'function' || typeof store.saveIngestionState !== 'function') {
             throw new TypeError('A scoped ingestion-state store is required');
@@ -92,6 +92,7 @@ export class IngestionService {
         this.applyExtraction = applyExtraction;
         this.retractMessage = typeof retractMessage === 'function' ? retractMessage : async () => {};
         this.getSettings = typeof getSettings === 'function' ? getSettings : () => ({});
+        this.onProgress = typeof onProgress === 'function' ? onProgress : () => {};
         this.now = now;
         this.planner = new IngestionPlanner();
         this.running = new Map();
@@ -174,6 +175,17 @@ export class IngestionService {
         const batchSize = Math.max(1, Math.min(maxPending, Math.trunc(Number(settings.ingestion?.batchSize) || 20)));
         const selected = candidates.slice(0, maxPending);
         stats.deferred = Math.max(0, candidates.length - selected.length);
+        let completed = 0;
+        let attempted = 0;
+        const reportProgress = (state, currentMessageId = null) => {
+            const progress = {
+                state, scopeId, completed, attempted, total: candidates.length,
+                failed: stats.failed.length, deferred: stats.deferred, currentMessageId,
+                percentage: candidates.length ? Math.round((attempted / candidates.length) * 100) : 100,
+            };
+            try { this.onProgress(progress); } catch { /* observers must not interrupt extraction */ }
+        };
+        reportProgress('running');
 
         for (let offset = 0; offset < selected.length; offset += batchSize) {
             const batch = selected.slice(offset, offset + batchSize);
@@ -201,12 +213,16 @@ export class IngestionService {
                     };
                     if (item.previous) stats.edited += 1;
                     else stats.added += 1;
+                    completed += 1;
                 } catch (error) {
                     stats.failed.push({
                         id: message.id,
                         stage: 'extract-or-apply',
                         message: String(error?.message || error),
                     });
+                } finally {
+                    attempted += 1;
+                    reportProgress('running', message.id);
                 }
             }
             nextState.updatedAt = this.now();
@@ -214,6 +230,7 @@ export class IngestionService {
         }
 
         await this.store.saveIngestionState(scopeId, nextState);
+        reportProgress(stats.failed.length ? 'completed-with-errors' : 'completed');
         return stats;
     }
 }
