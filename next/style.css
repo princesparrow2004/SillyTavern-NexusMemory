@@ -2204,3 +2204,42 @@
 .nm-next-manual-extraction-dialog fieldset input { width:auto; }
 .nm-next-manual-range-inputs, .nm-next-manual-dialog-actions { display:flex; flex-wrap:wrap; gap:10px; }
 .nm-next-manual-range-inputs > label, .nm-next-manual-dialog-actions button { flex:1 1 140px; }
+
+
+/* Live-retetest recovery: keep the manual form inside the mobile viewport and
+   keep the workspace header clear of the mobile navigation. */
+#nexus-memory-next-settings .nm-next-manual-extraction-dialog:not([hidden]) {
+    position: fixed !important;
+    z-index: 10000 !important;
+    top: 50% !important;
+    left: 50% !important;
+    right: auto !important;
+    bottom: auto !important;
+    transform: translate(-50%, -50%) !important;
+    width: min(560px, calc(100vw - 24px)) !important;
+    max-width: calc(100vw - 24px) !important;
+    max-height: min(84dvh, 720px) !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    margin: 0 !important;
+    padding: 16px !important;
+    box-sizing: border-box !important;
+    background: var(--SmartThemeBlurTintColor, #151a21) !important;
+    box-shadow: 0 18px 70px rgba(0,0,0,.72) !important;
+}
+#nexus-memory-next-settings .nm-next-manual-extraction-dialog:focus { outline: 2px solid var(--g-accent, #58bfd5); outline-offset: 3px; }
+#nexus-memory-next-settings .nm-next-extraction-progress[hidden] { display: none !important; }
+@media (max-width: 760px) {
+    #nexus-memory-next-settings .nm-next-sidebar,
+    #nexus-memory-next-settings .nm-next-sidebar .nm-next-tabs {
+        position: static !important;
+        inset: auto !important;
+        bottom: auto !important;
+        top: auto !important;
+        z-index: auto !important;
+    }
+    #nexus-memory-next-settings .nm-next-app-header {
+        position: static !important;
+        z-index: auto !important;
+    }
+}
