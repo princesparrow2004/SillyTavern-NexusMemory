@@ -2174,3 +2174,10 @@
     opacity: .55;
     cursor: wait;
 }
+
+
+/* Live extraction progress */
+.nm-next-extraction-progress { display:grid; gap:7px; margin-top:12px; padding:10px 12px; border:1px solid var(--SmartThemeBorderColor, rgba(255,255,255,.12)); border-radius:10px; background:var(--SmartThemeBlurTintColor, rgba(0,0,0,.12)); }
+.nm-next-extraction-progress-label { font-size:.88em; font-weight:600; }
+.nm-next-extraction-progress-bar { display:block; width:100%; height:9px; accent-color:var(--SmartThemeQuoteColor, #5795d4); }
+.nm-next-extraction-progress-detail { opacity:.78; font-size:.8em; }
