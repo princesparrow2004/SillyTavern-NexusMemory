@@ -212,11 +212,11 @@ export async function createNexusMemoryNext({
             if (status.state === 'completed' && wkwEngine && getSettings().wkw?.enabled !== false) {
                 const scopeId = status.scopeId;
                 if (jobRunner && scopeId) {
-                    void jobRunner.enqueue(scopeId, 'wkw', { force: false })
+                    void jobRunner.enqueue(scopeId, 'wkw', { force: false, automatic: true })
                         .then(() => jobRunner.runAvailable(scopeId, { maxJobs: 1 }))
                         .catch(error => log.warn('Automatic WKW job failed', error));
                 } else {
-                    void wkwEngine.run().catch(error => log.warn('Automatic WKW extraction failed', error));
+                    void wkwEngine.run({ automatic: true }).catch(error => log.warn('Automatic WKW extraction failed', error));
                 }
             }
         },
@@ -251,7 +251,7 @@ export async function createNexusMemoryNext({
     });
     jobRunner.register('wkw', async (payload, context) => {
         if (platform.getActiveScope()?.id !== context.scopeId) throw new Error('Active story changed before the queued WKW job started');
-        return wkw.run({ scopeId: context.scopeId, force: payload.force === true });
+        return wkw.run({ scopeId: context.scopeId, force: payload.force === true, automatic: payload.automatic === true });
     });
     const runDurableJob = async (type, payload = {}) => {
         const scopeId = platform.getActiveScope()?.id;
