@@ -5,6 +5,7 @@ import {
     inspectMasterImport,
     projectImportedRecords,
     planImportedIcaAssignments,
+    classifyImportedWikiCategory,
 } from '../master-import.js';
 
 const indexSource = await readFile(new URL('../index.js', import.meta.url), 'utf8');
@@ -173,4 +174,66 @@ test('Master Import preview portal remains centered and scrollable at 390x844', 
     assert.match(indexSource, /overflow-y:auto;min-height:0/);
     assert.match(cssSource, /#nm-master-import-preview\.nm-modal-overlay[\s\S]*?align-items:\s*center/);
     assert.match(cssSource, /#nm-master-import-preview \.nm-modal-box[\s\S]*?max-height:\s*calc\(100dvh - 24px\)/);
+});
+
+
+test('scenario events stay in Dynamic Wiki and legacy projected events are moved out of Rolling Recaps', () => {
+    const event = {
+        id: 'event-inland-doctrine',
+        type: 'event',
+        title: 'Event: The Inland Doctrine',
+        statement: '『DATE』 25 June 1913 — The Inland Doctrine is formally announced.',
+        date: '25 June 1913',
+        metadata: { date: '25 June 1913' },
+    };
+    const initial = projectImportedRecords({ tiers: {} }, [event]);
+    assert.equal(initial.memory.tiers.recaps.length, 0, 'scenario timeline events are not transcript recaps');
+    assert.equal(initial.memory.tiers.wiki.length, 1);
+    assert.equal(initial.memory.tiers.wiki[0].category, 'Event');
+    assert.match(initial.memory.tiers.wiki[0].content, /『DATE』 25 June 1913/);
+    assert.equal(initial.memory.tiers.wiki[0].date, '25 June 1913');
+
+    const priorEntry = initial.memory.tiers.wiki[0];
+    const legacyMemory = {
+        tiers: {
+            recaps: [
+                { id: 'chat-recap-1', title: 'A real chat scene', content: 'This happened in the active transcript.' },
+                { ...priorEntry },
+            ],
+            wiki: [], chapters: [], states: [], secrets: [], pinned: [],
+        },
+    };
+    const healed = projectImportedRecords(legacyMemory, [event]);
+    assert.equal(healed.movedEvents, 1);
+    assert.equal(healed.memory.tiers.recaps.length, 1);
+    assert.equal(healed.memory.tiers.recaps[0].id, 'chat-recap-1', 'transcript-derived recaps remain untouched');
+    assert.equal(healed.memory.tiers.wiki.length, 1);
+    assert.equal(healed.memory.tiers.wiki[0].category, 'Event');
+});
+
+test('secret titles use descriptive metadata and heal legacy raw record IDs', () => {
+    const secret = {
+        id: 'fact_145uuuh',
+        type: 'fact',
+        protection: { level: 'secret' },
+        summary: 'Hidden Truth Behind the Moths and Lumen',
+        statement: 'The moths carry a hidden signal understood only by Lumen.',
+        keywords: ['moths', 'Lumen'],
+    };
+    const projected = projectImportedRecords({ tiers: {} }, [secret]);
+    assert.equal(projected.memory.tiers.secrets[0].title, 'Hidden Truth Behind the Moths and Lumen');
+    const legacy = structuredClone(projected.memory);
+    legacy.tiers.secrets[0].title = 'fact_145uuuh';
+    const healed = projectImportedRecords(legacy, [secret]);
+    assert.equal(healed.healedSecrets, 1);
+    assert.equal(healed.memory.tiers.secrets[0].title, 'Hidden Truth Behind the Moths and Lumen');
+});
+
+test('Dynamic Wiki categories normalize projected and extracted entries for the six category filters', () => {
+    assert.equal(classifyImportedWikiCategory({ type: 'entity', entityType: 'character' }), 'Entity');
+    assert.equal(classifyImportedWikiCategory({ type: 'entity', category: 'location' }), 'Location');
+    assert.equal(classifyImportedWikiCategory({ type: 'event', title: 'The Inland Doctrine' }), 'Event');
+    assert.equal(classifyImportedWikiCategory({ type: 'entity', category: 'faction' }), 'Faction');
+    assert.equal(classifyImportedWikiCategory({ type: 'rule', category: 'law' }), 'Rule');
+    assert.equal(classifyImportedWikiCategory({ type: 'entity', category: 'Lore' }), 'Entity');
 });
