@@ -381,3 +381,10 @@ Reference comparison:
 - Status: **CI Verified**
 - GitHub Actions run 50223411211 completed its “Run clean-room tests” step successfully for commit 7ea9f2df97e4d8dd381c8429a6d49252d53740a3. This includes the expanded /nm migrate, /nm reset and /nm reconcile parser/dispatch tests plus all previous slash command tests.
 - The same workflow’s Playwright E2E step was still running when this tracker update was made; A21's already-verified browser suite is recorded separately above.
+
+
+### A21 and A19 integrated workflow verification
+- Status: **CI Verified**
+- The complete clean-room + Playwright workflow passed GitHub Actions run 50223411211 for commit 7ea9f2df97e4d8dd381c8429a6d49252d53740a3.
+- This run includes the full slash command expansion (migrate/reset/reconcile), generation configuration guard, all 213 unit tests, and the full 390x844 mobile E2E sequence.
+- Browser result: ZIP package preview and top-level import commit persisted 279 records plus selected portrait; standalone NIF and V1 backup import worked; Library reconciliation, Manual Extraction/progress, Settings persistence, slash command execution, IndexedDB reload persistence, no console errors and no horizontal overflow all passed.
