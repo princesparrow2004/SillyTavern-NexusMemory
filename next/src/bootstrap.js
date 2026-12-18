@@ -547,11 +547,13 @@ export async function createNexusMemoryNext({
             const nifCandidates = [
                 ...declaredNif.map(item => byPath.get(item.path.replace(/\\/g, '/').replace(/^\.?\//, ''))).filter(Boolean),
                 ...zipEntries.filter(entry => /\.nif\.json$/i.test(entry.name)),
-                ...parsedJson.filter(item => item.value?.format === 'nexus-interchange' && Array.isArray(item.value?.document?.records)).map(item => item.entry),
+                ...parsedJson.filter(item => ['nexus-interchange', 'NIF', 'nif', 'nexus-nif'].includes(String(item.value?.format || item.value?.nifFormat || '')) && (Array.isArray(item.value?.document?.records) || Array.isArray(item.value?.records))).map(item => item.entry),
             ];
             const nifEntry = [...new Map(nifCandidates.map(entry => [entry.name, entry])).values()][0];
             if (nifEntry) {
-                pkg = createMemoryPackageFromScenarioNif(parseJson(nifEntry.data), { sourceLabel: packageName });
+                const detectedNif = detectJsonPayload(parseJson(nifEntry.data), packageName);
+                if (!detectedNif) throw new TypeError('ZIP contains an unsupported NIF payload');
+                pkg = detectedNif.pkg;
             } else {
                 const embeddedPackage = parsedJson.find(item => item.value?.format === 'nexus-memory-package' && item.value?.payload);
                 if (embeddedPackage) pkg = embeddedPackage.value;
