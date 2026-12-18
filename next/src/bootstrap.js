@@ -531,12 +531,15 @@ export async function createNexusMemoryNext({
                     ...raw,
                     format: 'nexus-interchange',
                     formatVersion: Number(raw.formatVersion || raw.nifVersion || raw.version || 1),
-                    document: raw.document || (Array.isArray(raw.records) ? {
-                        schemaVersion: raw.schemaVersion || 1,
-                        records: raw.records,
-                        metadata: raw.metadata || {},
-                        extensions: raw.extensions || {},
-                    } : null),
+                    document: raw.document && Array.isArray(raw.document.records) && raw.document.records.length
+                        ? raw.document
+                        : (Array.isArray(raw.records) ? {
+                            ...(raw.document && typeof raw.document === 'object' ? raw.document : {}),
+                            schemaVersion: raw.document?.schemaVersion || raw.schemaVersion || 1,
+                            records: raw.records,
+                            metadata: raw.document?.metadata || raw.metadata || {},
+                            extensions: raw.document?.extensions || raw.extensions || {},
+                        } : raw.document || null),
                 };
                 return { pkg: createMemoryPackageFromScenarioNif(normalizedNif, { sourceLabel }), label: sourceLabel };
             }
