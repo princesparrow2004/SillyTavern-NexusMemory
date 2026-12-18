@@ -6,7 +6,7 @@
     "dependencies": [],
     "generate_interceptor": "nexusMemoryGenerateInterceptor",
     "js": "index.js",
-    "css": "v4/style.css",
+    "css": "style.css",
     "author": "PrinceSparrow",
     "version": "4.0.0-dev.1",
     "homePage": "https://github.com/princesparrow2004/SillyTavern-NexusMemory",
