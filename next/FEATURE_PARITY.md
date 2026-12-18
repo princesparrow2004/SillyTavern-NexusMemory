@@ -1,7 +1,7 @@
-# V1/V2 → Greenfield Next Feature-Parity Audit
+# V1/V2 → Nexus Memory V3 Feature-Parity Audit
 
 **Reference:** `archive-v1-v2` at `95a1a9bae3b09ed49faea61fa133b3f44a0a91dd`  
-**Development target:** `greenfield-next`, `/next/` only  
+**Development target:** Nexus Memory V3 on `greenfield-next`, `/next/` only  
 **Audit date:** 2026-12-18  
 **Scope:** Complete source-level inventory of meaningful V1/V2 capabilities against the current Next tree. This is a code and test audit, not a claim of live SillyTavern acceptance.
 
