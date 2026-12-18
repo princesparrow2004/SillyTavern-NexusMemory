@@ -448,7 +448,7 @@ export async function createNexusMemoryNext({
         let packageName = '';
         if (isZip) {
             const entries = await icaImporter.inspectPackageZip(bytes);
-            const byPath = new Map(entries.map(entry => [entry.name.replace(/\\\\/g, '/'), entry]));
+            const byPath = new Map(entries.map(entry => [entry.name.replace(/\\/g, '/'), entry]));
             const manifestEntry = byPath.get('manifest.json');
             if (!manifestEntry) throw new TypeError('ZIP is not a supported Scenario Importer package: root manifest.json is missing');
             const manifest = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(manifestEntry.data));
