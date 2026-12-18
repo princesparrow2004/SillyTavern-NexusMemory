@@ -368,9 +368,12 @@ function recordPrimaryText(record) {
 function isCharacterProfile(record, content = normalizeImportedText(record)) {
     const primary = recordPrimaryText(record);
     const headings = String(content || '').toUpperCase();
-    return /character|npc|person|creature|protagonist|antagonist/.test(primary)
-        || /『\s*(PROFILE|APPEARANCE)\s*』/u.test(headings)
+    const explicitProfile = /『\s*(PROFILE|APPEARANCE)\s*』/u.test(headings)
         || /(?:^|\n)\s*(?:Name|Age|Appearance|Personality|Biography|History|Skills|Affinity|Focus|Hall)\s*:/im.test(content);
+    const relationshipSlice = /relationship/.test(String(record?.category || '').toLowerCase())
+        || /—\s*relationships$/i.test(String(record?.name || record?.title || ''));
+    if (relationshipSlice && !explicitProfile) return false;
+    return /character|npc|person|creature|protagonist|antagonist/.test(primary) || explicitProfile;
 }
 export function classifyImportedWikiCategory(record) {
     const type = String(record?.type || record?.recordType || '').toLowerCase();
@@ -499,7 +502,7 @@ export function projectImportedRecords(memory, records) {
                 if (!relationshipKeys.has(derivedKey)) {
                     next.tiers.wiki.push(makeDerived(entry, 'relationships', {
                         name: String(source?.name || entry.name || 'Character') + ' — Relationships',
-                        category: 'Relationship', content: relationships, aliases: [], keywords: [],
+                        category: 'Relationship', entityType: undefined, content: relationships, aliases: [], keywords: [],
                     }));
                     relationshipKeys.add(derivedKey); splitRelationships++;
                 }
@@ -657,7 +660,7 @@ export function projectImportedRecords(memory, records) {
         const relationships = character ? sectionValue(sections, ['RELATIONSHIPS', 'CONNECTIONS']) : '';
         const secretText = character ? sectionValue(sections, ['SECRETS']) : '';
         const profileSection = sectionValue(sections, ['PROFILE', 'APPEARANCE', 'BIOGRAPHY']);
-        const content = character ? (main || (profileSection ? '『PROFILE』\n' + profileSection : originalContent.split(/『\\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\\s*』/u)[0].trim())) : originalContent;
+        const content = character ? originalContent.split(/『\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\s*』/u)[0].trim() : originalContent;
         if (!tier || (!originalContent && tier !== 'states')) { skipped++; continue; }
         const key = normalizeImportedKey(record);
         if (projected.has(key)) { alreadyProjected++; continue; }
@@ -672,7 +675,7 @@ export function projectImportedRecords(memory, records) {
             next.tiers.wiki.push({ ...common, name: title, category: 'Entity', content, aliases: Array.isArray(record.aliases) ? structuredClone(record.aliases) : [],
                 keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [], knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [], pinned: false });
             if (relationships) next.tiers.wiki.push({ ...common, id: common.id + '_relationships', importedRecordKey: key + ':relationships',
-                name: String(record.name || title) + ' — Relationships', category: 'Relationship', content: relationships, aliases: [], keywords: [], pinned: false });
+                name: String(record.name || title) + ' — Relationships', category: 'Relationship', entityType: undefined, content: relationships, aliases: [], keywords: [], pinned: false });
             if (secretText) next.tiers.secrets.push({ ...common, id: common.id + '_secrets', importedRecordKey: key + ':secrets',
                 title: normalizeImportedSecretTitle({ name: record.name }, secretText), secret: secretText, content: undefined,
                 knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [], unknownTo: Array.isArray(record.unknownTo) ? structuredClone(record.unknownTo) : [],
