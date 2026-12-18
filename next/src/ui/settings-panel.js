@@ -574,12 +574,26 @@ export class SettingsPanel {
             const handler = async () => {
                 button.disabled = true;
                 this.setStatus(label + '…');
+                this.setOperationProgress({
+                    state: 'running', operation: label, completed: 0, attempted: 0, total: 1,
+                    unit: 'steps', detail: 'In progress…',
+                });
                 try {
                     const result = await this.actions[key]();
-                    this.setStatus(result?.summary || (result?.previewReady ? 'Package preview ready.' : label + ' completed'));
+                    const message = result?.summary || (result?.previewReady ? 'Package preview ready.' : label + ' completed');
+                    this.setStatus(message);
+                    this.setOperationProgress({
+                        state: 'completed', operation: label, completed: 1, attempted: 1, total: 1,
+                        unit: 'steps', detail: message,
+                    });
                     this.onStatus({ action: key, result });
                 } catch (error) {
-                    this.setStatus(label + ' failed: ' + String(error?.message || error));
+                    const message = label + ' failed: ' + String(error?.message || error);
+                    this.setStatus(message);
+                    this.setOperationProgress({
+                        state: 'failed', operation: label, completed: 0, attempted: 1, total: 1,
+                        failed: 1, unit: 'steps', detail: message,
+                    });
                     this.onStatus({ action: key, error });
                 } finally {
                     button.disabled = false;
