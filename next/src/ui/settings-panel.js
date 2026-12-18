@@ -507,7 +507,40 @@ export class SettingsPanel {
             this.listeners.push(() => button.removeEventListener('click', handler));
             container.appendChild(button);
         }
+        const progressWrap = this.document.createElement('section');
+        progressWrap.className = 'nm-next-extraction-progress';
+        const progressLabel = this.document.createElement('div');
+        progressLabel.className = 'nm-next-extraction-progress-label';
+        progressLabel.textContent = 'Extraction progress: idle';
+        const progress = this.document.createElement('progress');
+        progress.className = 'nm-next-extraction-progress-bar';
+        progress.max = 100;
+        progress.value = 0;
+        progress.setAttribute('aria-label', 'Memory extraction progress');
+        const progressDetail = this.document.createElement('small');
+        progressDetail.className = 'nm-next-extraction-progress-detail';
+        progressDetail.textContent = '0 / 0 extracted';
+        progressWrap.append(progressLabel, progress, progressDetail);
+        container.appendChild(progressWrap);
+        this.extractionProgressElement = progress;
+        this.extractionProgressLabel = progressLabel;
+        this.extractionProgressDetail = progressDetail;
         return container;
+    }
+
+    setExtractionProgress(progress = {}) {
+        if (!this.extractionProgressElement) return;
+        const completed = Math.max(0, Number(progress.completed) || 0);
+        const attempted = Math.max(0, Number(progress.attempted) || 0);
+        const total = Math.max(0, Number(progress.total) || 0);
+        const failed = Math.max(0, Number(progress.failed) || 0);
+        const percentage = total ? Math.max(0, Math.min(100, attempted / total * 100)) : 100;
+        this.extractionProgressElement.value = percentage;
+        this.extractionProgressLabel.textContent = 'Extraction progress: ' + String(progress.state || 'idle');
+        this.extractionProgressDetail.textContent = completed + ' / ' + total + ' extracted'
+            + (failed ? ' · ' + failed + ' failed' : '')
+            + (progress.deferred ? ' · ' + progress.deferred + ' deferred' : '');
+        this.extractionProgressElement.setAttribute('aria-valuetext', completed + ' of ' + total + ' messages extracted');
     }
 
     setStatus(message) {
