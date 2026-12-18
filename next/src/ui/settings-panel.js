@@ -612,12 +612,12 @@ export class SettingsPanel {
         progressWrap.setAttribute('aria-live', 'polite');
         const progressLabel = this.document.createElement('div');
         progressLabel.className = 'nm-next-extraction-progress-label';
-        progressLabel.textContent = 'Extraction progress: idle';
+        progressLabel.textContent = 'Operation progress: idle';
         const progress = this.document.createElement('progress');
         progress.className = 'nm-next-extraction-progress-bar';
         progress.max = 100;
         progress.value = 0;
-        progress.setAttribute('aria-label', 'Memory extraction progress');
+        progress.setAttribute('aria-label', 'Memory operation progress');
         const progressDetail = this.document.createElement('small');
         progressDetail.className = 'nm-next-extraction-progress-detail';
         progressDetail.textContent = '0 / 0 extracted';
