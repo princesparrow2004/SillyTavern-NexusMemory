@@ -822,9 +822,37 @@ export function projectImportedRecords(memory, records) {
                 unknownTo: Array.isArray(record.unknownTo) ? structuredClone(record.unknownTo) : [],
                 severity: record.severity || 'medium', suspectedBy: [], falseBeliefs: [], hidingFrom: [] });
         } else if (tier === 'wiki') {
-            next.tiers.wiki.push({ ...common, name: title, category: classifyImportedWikiCategory(record), content,
-                aliases: Array.isArray(record.aliases) ? structuredClone(record.aliases) : [],
-                keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [], knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [], pinned: false });
+            const semanticSegments = Array.isArray(record.semanticSegments) && record.semanticSegments.length > 1
+                && record.semanticSegments.every(part => plainObject(part) && typeof part.content === 'string'
+                    && typeof part.title === 'string' && part.title.trim()
+                    && canonicalWikiCategory(part.category))
+                && record.semanticSegments.map(part => part.content).join('') === content
+                ? record.semanticSegments : null;
+            if (semanticSegments) {
+                semanticSegments.forEach((part, index) => {
+                    const segmentKey = key + ':semantic:' + index;
+                    if (projected.has(segmentKey)) return;
+                    next.tiers.wiki.push({ ...common,
+                        id: common.id + '_semantic_' + index,
+                        importedRecordKey: segmentKey,
+                        sourceRecordKeys: [...new Set([...(common.sourceRecordKeys || []), key])],
+                        name: conciseImportedTitle(part.title, 56) || 'Imported Knowledge',
+                        category: canonicalWikiCategory(part.category),
+                        content: part.content,
+                        aliases: index === 0 && Array.isArray(record.aliases) ? structuredClone(record.aliases) : [],
+                        keywords: index === 0 && Array.isArray(record.keywords) ? structuredClone(record.keywords) : [],
+                        knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [],
+                        pinned: false,
+                    });
+                    projected.add(segmentKey);
+                    imported++;
+                });
+            } else {
+                next.tiers.wiki.push({ ...common, name: title, category: classifyImportedWikiCategory(record), content,
+                    aliases: Array.isArray(record.aliases) ? structuredClone(record.aliases) : [],
+                    keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [], knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [], pinned: false });
+                imported++;
+            }
         } else if (tier === 'pinned') {
             next.tiers.pinned.push({ ...common, title, content, category: classifyImportedWikiCategory(record) === 'Entity' ? (record.category || 'Canon') : classifyImportedWikiCategory(record), pinned: true });
         } else if (tier === 'recaps') {
