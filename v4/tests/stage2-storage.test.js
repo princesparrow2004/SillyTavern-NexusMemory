@@ -54,5 +54,5 @@ test('V4 does not mutate transcript message fields or call transcript save APIs'
     assert.doesNotMatch(source, /\.is_system\s*=/);
     assert.doesNotMatch(source, /activeChat\.(?:push|splice|pop|shift)\s*\(/);
     assert.doesNotMatch(source, /getActiveChat\(\)\.(?:push|splice|pop|shift)\s*\(/);
-    assert.equal((source.match(/saveChatConditional\(/g) || []).length, 1, 'only the legacy metadata fallback helper may reference saveChatConditional');
+    assert.doesNotMatch(source, /saveChatConditional/);
 });
