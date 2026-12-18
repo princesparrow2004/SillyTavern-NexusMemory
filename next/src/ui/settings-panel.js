@@ -633,7 +633,9 @@ export class SettingsPanel {
         const failed = Math.max(0, Number(progress.failed) || 0);
         const percentage = total ? Math.max(0, Math.min(100, attempted / total * 100)) : 100;
         this.extractionProgressElement.value = percentage;
-        this.extractionProgressLabel.textContent = 'Extraction progress: ' + String(progress.state || 'idle');
+        this.extractionProgressLabel.textContent = 'Extraction progress'
+            + (progress.engine ? ' · ' + String(progress.engine) : '')
+            + ': ' + String(progress.state || 'idle');
         this.extractionProgressDetail.textContent = completed + ' / ' + total + ' extracted'
             + (failed ? ' · ' + failed + ' failed' : '')
             + (progress.deferred ? ' · ' + progress.deferred + ' deferred' : '');
