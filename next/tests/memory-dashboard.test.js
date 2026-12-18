@@ -191,7 +191,6 @@ test('expanded memory card places compact actions before body and keeps JSON hid
     assert.deepEqual([...actions.querySelectorAll('button')].map(button => button.textContent),
         ['Edit', 'Pin', 'Archive', 'Inspect JSON']);
     assert.equal(card.querySelector('.nm-next-dashboard-detail'), null);
-    actions.querySelector('button[aria-label=""]').click();
     const inspect = [...actions.querySelectorAll('button')].find(button => button.textContent === 'Inspect JSON');
     inspect.click();
     assert.ok(card.querySelector('.nm-next-dashboard-detail'));
