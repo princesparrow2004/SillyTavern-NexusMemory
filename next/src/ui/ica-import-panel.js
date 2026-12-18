@@ -84,9 +84,14 @@ export class IcaImportPanel {
         masterImportButton.type = 'button';
         masterImportButton.className = 'nm-next-ica-master-import';
         this._listen(masterImportButton, 'click', () => {
-            Promise.resolve().then(() => this.onMasterImport?.()).catch(error => {
+            try {
+                const result = this.onMasterImport?.();
+                if (result && typeof result.then === 'function') {
+                    result.catch(error => this._status('Package import failed: ' + String(error?.message || error)));
+                }
+            } catch (error) {
                 this._status('Package import failed: ' + String(error?.message || error));
-            });
+            }
         });
         root.append(masterImportButton);
         const preview = this._element('div', '', 'nm-next-ica-import-preview');
