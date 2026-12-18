@@ -136,3 +136,56 @@ test('ZIP preview rows can be unchecked or removed before import', async () => {
     await store.close();
     dom.window.close();
 });
+
+
+test('master ZIP preview exposes a top-level package commit beside portrait selection controls', async () => {
+    const store = new IndexedDbMemoryStore({ indexedDB, dbName: 'ica-panel-master-commit-' + (++sequence) });
+    const registry = new AvatarRegistry({ assetStore: store });
+    const dom = new JSDOM('<div id="portraits"></div>');
+    let receivedAssignments = null;
+    let commits = 0;
+    const panel = new IcaImportPanel({
+        document: dom.window.document,
+        container: dom.window.document.getElementById('portraits'),
+        importer: new IcaAssetPackageImporter({ avatarRegistry: registry }),
+        getScope: () => 'story-a',
+        getCharacters: () => [],
+        onMasterImport: () => {},
+    });
+    panel.mount();
+    await panel.ready;
+    const webp = new Uint8Array([0x52,0x49,0x46,0x46,0,0,0,0,0x57,0x45,0x42,0x50]);
+    const entries = [
+        { name: 'ica/assets/characters/celeste.webp', data: webp, defaultIncluded: true, suggestedCharacterName: 'Celeste', inferredCharacterName: 'Celeste', suggestedVariant: 'default' },
+        { name: 'ica/assets/characters/arjun.webp', data: webp, defaultIncluded: false, suggestedCharacterName: 'Arjun', inferredCharacterName: 'Arjun', suggestedVariant: 'alternate' },
+    ];
+    await panel.openMasterZipPreview({
+        bytes: new Uint8Array([1]),
+        entries,
+        memorySummary: 'Records in file: 279',
+        onImport: async assignments => {
+            commits += 1;
+            receivedAssignments = assignments;
+            return { summary: 'Imported 279 memory records and 1 character portrait.' };
+        },
+    });
+    const actionRow = panel.previewElement.querySelector('.nm-next-ica-selection-actions');
+    const topCommit = actionRow.querySelector('.nm-next-ica-import-selected-package');
+    assert.ok(topCommit);
+    assert.equal(topCommit.textContent, 'Import selected package');
+    assert.equal(actionRow.querySelectorAll('button').length, 3);
+    assert.equal(panel.importButton.hidden, true);
+    assert.equal(topCommit.disabled, false);
+    const checkboxes = [...panel.previewElement.querySelectorAll('input[type="checkbox"]')];
+    checkboxes[1].checked = true;
+    checkboxes[1].dispatchEvent(new dom.window.Event('change'));
+    topCommit.click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(commits, 1);
+    assert.deepEqual(receivedAssignments.map(item => item.characterName).sort(), ['Arjun', 'Celeste']);
+    assert.equal(receivedAssignments.length, 2);
+    assert.equal(panel.pending, null);
+    panel.unmount();
+    await store.close();
+    dom.window.close();
+});
