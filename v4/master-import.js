@@ -507,7 +507,8 @@ export function projectImportedRecords(memory, records) {
                 const derivedKey = String(entry.importedRecordKey || entry.id) + ':secrets';
                 const alreadySlicedSecret = next.tiers.secrets.some(item =>
                     String(item?.importedRecordKey || '') === derivedKey
-                    || (entry.sourceRecordId && item?.sourceRecordId === entry.sourceRecordId && String(item?.secret || '').trim() === secretText));
+                    || (entry.importedRecordKey && String(item?.importedRecordKey || '') === String(entry.importedRecordKey))
+                    || (entry.sourceRecordId && item?.sourceRecordId === entry.sourceRecordId));
                 if (!secretKeys.has(derivedKey) && !alreadySlicedSecret) {
                     next.tiers.secrets.push(makeDerived(entry, 'secrets', {
                         title: normalizeImportedSecretTitle({ name: source?.name || entry.name }, secretText),
@@ -603,7 +604,7 @@ export function projectImportedRecords(memory, records) {
         if (!key) continue;
         let target = stateByCharacter.get(key);
         if (!target) {
-            target = { ...state, character, content: '', sourceRecordKeys: [] };
+            target = { ...state, character, content: '', sourceRecordKeys: [...(state.sourceRecordKeys || [])] };
             stateByCharacter.set(key, target); retainedStates.push(target);
         }
         for (const field of stateFieldNames) {
