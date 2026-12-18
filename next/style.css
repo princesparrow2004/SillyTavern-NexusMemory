@@ -2131,3 +2131,46 @@
     min-height: 32px;
     font-size: 10px;
 }
+
+
+/* Destructive workspace controls are visually separated and clearly labelled. */
+#nexus-memory-next-settings .nm-next-data-management {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin: 18px 0 8px;
+    padding: 16px;
+    border: 1px solid rgba(220, 100, 100, .28);
+    border-radius: 14px;
+    background: linear-gradient(145deg, rgba(110, 38, 45, .12), rgba(20, 25, 34, .72));
+}
+#nexus-memory-next-settings .nm-next-data-management h3 {
+    margin: 0;
+    font-size: 16px;
+}
+#nexus-memory-next-settings .nm-next-data-management p,
+#nexus-memory-next-settings .nm-next-data-management small {
+    margin: 0;
+    color: var(--g-muted, #aab5c4);
+    font-size: 12px;
+    line-height: 1.5;
+}
+#nexus-memory-next-settings .nm-next-data-management button {
+    min-height: 42px;
+    padding: 10px 13px;
+    border: 1px solid rgba(225, 105, 105, .48);
+    border-radius: 9px;
+    background: rgba(125, 43, 50, .22);
+    color: var(--SmartThemeBodyColor, #f2eeee);
+    font-weight: 650;
+    text-align: left;
+}
+#nexus-memory-next-settings .nm-next-data-management .nm-next-danger-action-all {
+    border-color: rgba(240, 90, 90, .75);
+    background: rgba(150, 35, 45, .34);
+}
+#nexus-memory-next-settings .nm-next-data-management button:disabled {
+    opacity: .55;
+    cursor: wait;
+}
