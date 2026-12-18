@@ -746,6 +746,7 @@ export async function createNexusMemoryNext({
         const results = {};
         let completedWork = 0;
         let failedWork = 0;
+        let skippedWork = 0;
         const totalWork = ids.length * chosen.length;
         for (const engine of chosen) {
             currentManualEngine = engine;
@@ -780,9 +781,10 @@ export async function createNexusMemoryNext({
             state: failedEngines.length || failedWork ? 'completed-with-errors' : 'completed',
             engine: 'Manual extraction',
             completed: completedWork,
-            attempted: Math.min(totalWork, completedWork + failedWork),
+            attempted: Math.min(totalWork, completedWork + failedWork + skippedWork),
             total: totalWork,
             failed: failedWork,
+            skipped: skippedWork,
         });
         return { results, summary:'Manual extraction finished. ' + summaries.join('; ') + '.' };
     };
