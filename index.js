@@ -6696,10 +6696,16 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
         staticMemorySig,
         cacheLockMode: Boolean(s.cacheLockMode),
         cacheLockHoldTurns: Number(s.cacheLockHoldTurns) || 8,
+        // Include prompt placement/role controls so a configuration change always
+        // starts a fresh, internally consistent static snapshot.
+        staticPlacement: Number(s.staticPlacement ?? 0),
+        staticDepth: Number(s.staticDepth ?? 12),
+        injectionRole: Number(s.injectionRole ?? 0),
         kb: Boolean(s.knowledgeBoundaries),
         budgets: s.budgets,
         autoTune: Boolean(s.autoTuneBudgets),
         spoilerGuard: Boolean(s.spoilerGuard),
+        filterSecretsByPresentChars: Boolean(s.filterSecretsByPresentChars),
         strictCanonGrounding: Boolean(s.strictCanonGrounding),
         // These options affect rendered memory text. Include them so changing a
         // setting invalidates a cached static snapshot instead of reusing stale text.
