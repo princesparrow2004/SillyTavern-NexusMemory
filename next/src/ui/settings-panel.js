@@ -43,6 +43,7 @@ export class SettingsPanel {
         this.onStatus = onStatus;
         this.mountSelector = mountSelector;
         this.root = null;
+        this.mountRoot = null;
         this.unsubscribers = [];
         this.listeners = [];
     }
@@ -50,6 +51,7 @@ export class SettingsPanel {
     mount() {
         if (this.root?.isConnected) return this.root;
         const target = this.document.querySelector(this.mountSelector) || this.document.body;
+        this.document.getElementById('nexus-memory-next-extension')?.remove();
         this.document.getElementById('nexus-memory-next-settings')?.remove();
         const root = this.document.createElement('section');
         root.id = 'nexus-memory-next-settings';
@@ -212,8 +214,52 @@ export class SettingsPanel {
         workspace.append(sidebar, main);
         root.replaceChildren(brandHeader, workspace);
 
-        target.appendChild(root);
+        // Use SillyTavern's native extension drawer structure so the workspace
+        // participates in the host's normal expand/collapse and page scrolling.
+        const extension = this.document.createElement('div');
+        extension.id = 'nexus-memory-next-extension';
+        extension.className = 'extension_container nm-next-extension';
+        const drawer = this.document.createElement('div');
+        drawer.className = 'inline-drawer nm-next-inline-drawer';
+        const drawerHeader = this.document.createElement('div');
+        drawerHeader.className = 'inline-drawer-toggle inline-drawer-header nm-next-drawer-header';
+        drawerHeader.setAttribute('role', 'button');
+        drawerHeader.setAttribute('tabindex', '0');
+        drawerHeader.setAttribute('aria-controls', 'nexus-memory-next-drawer-content');
+        drawerHeader.setAttribute('aria-expanded', 'false');
+        const drawerTitle = this.document.createElement('b');
+        drawerTitle.textContent = 'Nexus Memory';
+        const drawerIcon = this.document.createElement('div');
+        drawerIcon.className = 'inline-drawer-icon fa-solid fa-circle-chevron-down';
+        drawerIcon.setAttribute('aria-hidden', 'true');
+        drawerHeader.append(drawerTitle, drawerIcon);
+        const drawerContent = this.document.createElement('div');
+        drawerContent.id = 'nexus-memory-next-drawer-content';
+        drawerContent.className = 'inline-drawer-content nm-next-drawer-content';
+        drawerContent.hidden = true;
+        const toggleDrawer = () => {
+            const expanded = drawerHeader.getAttribute('aria-expanded') !== 'true';
+            drawerHeader.setAttribute('aria-expanded', String(expanded));
+            drawerContent.hidden = !expanded;
+            drawer.classList.toggle('open', expanded);
+            drawerIcon.classList.toggle('down', expanded);
+        };
+        const clickDrawer = () => toggleDrawer();
+        const keyDrawer = event => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            toggleDrawer();
+        };
+        drawerHeader.addEventListener('click', clickDrawer);
+        drawerHeader.addEventListener('keydown', keyDrawer);
+        this.listeners.push(() => drawerHeader.removeEventListener('click', clickDrawer));
+        this.listeners.push(() => drawerHeader.removeEventListener('keydown', keyDrawer));
+        drawerContent.appendChild(root);
+        drawer.append(drawerHeader, drawerContent);
+        extension.appendChild(drawer);
+        target.appendChild(extension);
         this.root = root;
+        this.mountRoot = extension;
         return root;
     }
 
@@ -431,7 +477,8 @@ export class SettingsPanel {
             try { remove(); } catch { /* best-effort listener cleanup */ }
         }
         for (const unsubscribe of this.unsubscribers.splice(0)) unsubscribe();
-        this.root?.remove();
+        this.mountRoot?.remove();
+        this.mountRoot = null;
         this.root = null;
         this.statusElement = null;
     }
