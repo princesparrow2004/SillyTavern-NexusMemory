@@ -31,6 +31,7 @@ export class SettingsPanel {
         repository,
         actions = {},
         onStatus = () => {},
+        getTranscriptCount = () => 0,
         mountSelector = '#extensions_settings',
     } = {}) {
         if (!document) throw new Error('A document is required for the settings panel');
@@ -41,6 +42,7 @@ export class SettingsPanel {
         this.repository = repository;
         this.actions = actions;
         this.onStatus = onStatus;
+        this.getTranscriptCount = getTranscriptCount;
         this.mountSelector = mountSelector;
         this.root = null;
         this.mountRoot = null;
@@ -476,9 +478,7 @@ export class SettingsPanel {
         const container = this.document.createElement('div');
         container.className = 'nm-next-settings-actions';
         const actions = [
-            ['ingestNow', 'Extract new messages'],
-            ['fullScan', 'Run full memory scan'],
-            ['wkwNow', 'Run WKW extraction'],
+            ['manualExtraction', 'Manual Memory Extraction'],
             ['refreshAvatars', 'Refresh character portraits'],
             ['syncLorebook', 'Preview and sync Lorebook'],
             ['exportMemory', 'Export memory package'],
@@ -489,6 +489,13 @@ export class SettingsPanel {
             const button = this.document.createElement('button');
             button.type = 'button';
             button.textContent = label;
+            if (key === 'manualExtraction') {
+                const openHandler = () => this._openManualExtractionDialog(container);
+                button.addEventListener('click', openHandler);
+                this.listeners.push(() => button.removeEventListener('click', openHandler));
+                container.appendChild(button);
+                continue;
+            }
             const handler = async () => {
                 button.disabled = true;
                 this.setStatus(label + '…');
@@ -526,6 +533,96 @@ export class SettingsPanel {
         this.extractionProgressLabel = progressLabel;
         this.extractionProgressDetail = progressDetail;
         return container;
+    }
+
+    _openManualExtractionDialog(container) {
+        if (this.manualExtractionDialog) {
+            this.manualExtractionDialog.hidden = false;
+            return this.manualExtractionDialog;
+        }
+        const dialog = this.document.createElement('section');
+        dialog.className = 'nm-next-manual-extraction-dialog';
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-modal', 'true');
+        dialog.hidden = true;
+        const title = this.document.createElement('h3');
+        title.textContent = 'Manual Memory Extraction';
+        const total = Math.max(0, Math.trunc(Number(this.getTranscriptCount()) || 0));
+        const intro = this.document.createElement('p');
+        intro.textContent = 'Choose engines and a message range. Current chat: ' + total + ' messages.';
+        const engineLabel = this.document.createElement('label');
+        engineLabel.textContent = 'Extraction engines';
+        const engine = this.document.createElement('select');
+        engine.setAttribute('aria-label', 'Extraction engines');
+        for (const [value, label] of [['all','All engines'],['dynamicWiki','Dynamic Wiki'],['characterStates','Character States'],['wkw','WKW'],['custom','Custom combination']]) {
+            const option = this.document.createElement('option'); option.value = value; option.textContent = label; engine.appendChild(option);
+        }
+        engineLabel.appendChild(engine);
+        const custom = this.document.createElement('fieldset');
+        custom.hidden = true;
+        const legend = this.document.createElement('legend'); legend.textContent = 'Custom engine combination'; custom.appendChild(legend);
+        const customInputs = {};
+        for (const [key,label] of [['dynamicWiki','Dynamic Wiki'],['characterStates','Character States'],['wkw','WKW']]) {
+            const labelNode = this.document.createElement('label');
+            const input = this.document.createElement('input'); input.type = 'checkbox'; input.value = key; input.checked = true;
+            labelNode.append(input, this.document.createTextNode(label)); custom.appendChild(labelNode); customInputs[key] = input;
+        }
+        const rangeLabel = this.document.createElement('label'); rangeLabel.textContent = 'Message selection';
+        const rangeMode = this.document.createElement('select'); rangeMode.setAttribute('aria-label','Message selection');
+        for (const [value,label] of [['first','First N messages'],['last','Last N messages'],['custom','Custom inclusive range']]) {
+            const option = this.document.createElement('option'); option.value = value; option.textContent = label; rangeMode.appendChild(option);
+        }
+        rangeLabel.appendChild(rangeMode);
+        const countWrap = this.document.createElement('label'); countWrap.textContent = 'Number of messages';
+        const count = this.document.createElement('input'); count.type = 'number'; count.min = '1'; count.max = String(Math.max(1,total)); count.value = String(Math.max(1,total)); count.setAttribute('aria-label','Number of messages'); countWrap.appendChild(count);
+        const rangeWrap = this.document.createElement('div'); rangeWrap.className = 'nm-next-manual-range-inputs'; rangeWrap.hidden = true;
+        const startLabel = this.document.createElement('label'); startLabel.textContent = 'Start message';
+        const start = this.document.createElement('input'); start.type = 'number'; start.min = '1'; start.value = '1'; start.setAttribute('aria-label','Start message'); startLabel.appendChild(start);
+        const endLabel = this.document.createElement('label'); endLabel.textContent = 'End message';
+        const end = this.document.createElement('input'); end.type = 'number'; end.min = '1'; end.max = String(Math.max(1,total)); end.value = String(Math.max(1,total)); end.setAttribute('aria-label','End message'); endLabel.appendChild(end);
+        rangeWrap.append(startLabel,endLabel);
+        const actions = this.document.createElement('div'); actions.className = 'nm-next-manual-dialog-actions';
+        const submit = this.document.createElement('button'); submit.type = 'button'; submit.textContent = 'Start Extraction';
+        const cancel = this.document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
+        actions.append(submit,cancel);
+        const result = this.document.createElement('p'); result.className = 'nm-next-manual-extraction-result'; result.setAttribute('role','status');
+        dialog.append(title,intro,engineLabel,custom,rangeLabel,countWrap,rangeWrap,actions,result);
+        container.appendChild(dialog);
+        this.manualExtractionDialog = dialog;
+        const updateVisibility = () => { custom.hidden = engine.value !== 'custom'; rangeWrap.hidden = rangeMode.value !== 'custom'; countWrap.hidden = rangeMode.value === 'custom'; };
+        const onSubmit = async () => {
+            if (!total) { result.textContent = 'There are no messages in the current chat.'; return; }
+            const engines = engine.value === 'all' ? ['dynamicWiki','characterStates','wkw']
+                : engine.value === 'custom' ? Object.entries(customInputs).filter(([,input])=>input.checked).map(([key])=>key)
+                    : [engine.value];
+            if (!engines.length) { result.textContent = 'Select at least one extraction engine.'; return; }
+            let selection;
+            if (rangeMode.value === 'custom') {
+                const first = Math.trunc(Number(start.value)); const last = Math.trunc(Number(end.value));
+                if (first < 1 || last < first || last > total) { result.textContent = 'Enter a valid inclusive range between 1 and ' + total + '.'; return; }
+                selection = { mode:'custom', start:first, end:last };
+            } else {
+                const amount = Math.trunc(Number(count.value));
+                if (amount < 1 || amount > total) { result.textContent = 'Enter a message count between 1 and ' + total + '.'; return; }
+                selection = { mode:rangeMode.value, count:amount };
+            }
+            submit.disabled = true; result.textContent = 'Extraction running…'; this.setStatus('Manual Memory Extraction running…');
+            try {
+                const outcome = await this.actions.manualExtraction({ engines, selection });
+                result.textContent = outcome?.summary || 'Manual extraction completed.';
+                this.setStatus(result.textContent); this.onStatus({ action:'manualExtraction', result:outcome });
+            } catch (error) {
+                result.textContent = 'Extraction failed: ' + String(error?.message || error);
+                this.setStatus(result.textContent); this.onStatus({ action:'manualExtraction', error });
+            } finally { submit.disabled = false; }
+        };
+        const onCancel = () => { dialog.hidden = true; };
+        const onEngine = () => updateVisibility();
+        const onRange = () => updateVisibility();
+        engine.addEventListener('change',onEngine); rangeMode.addEventListener('change',onRange);
+        submit.addEventListener('click',onSubmit); cancel.addEventListener('click',onCancel);
+        this.listeners.push(()=>engine.removeEventListener('change',onEngine),()=>rangeMode.removeEventListener('change',onRange),()=>submit.removeEventListener('click',onSubmit),()=>cancel.removeEventListener('click',onCancel));
+        updateVisibility(); dialog.hidden = false; return dialog;
     }
 
     setExtractionProgress(progress = {}) {
