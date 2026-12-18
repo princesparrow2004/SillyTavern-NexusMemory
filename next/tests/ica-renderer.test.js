@@ -179,3 +179,40 @@ test('group-chat rendering decorates multiple present characters and cleans up o
     assert.equal(element.querySelectorAll('.nm-next-ica-wrap').length, 1);
     dom.window.close();
 });
+
+
+test('triggered alternate portraits decorate message text without mutating the saved message', async () => {
+    const { dom, renderer, calls } = setup(
+        '<div id="chat"><div class="mes" mesid="4"><div class="mes_text">Ari draws her sword and enters the archive.</div></div></div>',
+    );
+    const element = dom.window.document.querySelector('.mes');
+    const message = { id: 'm4', mes: 'Ari draws her sword and enters the archive.', isUser: false };
+    const changed = await renderer.renderMessage({
+        scopeId: 'story-a',
+        messageElement: element,
+        message,
+        characters: [{
+            id: 'ari', name: 'Ari Voss', avatarMode: 'mapped', variantStrategy: 'triggered',
+            imageMappings: [{ label: 'alternate', triggers: ['draws her sword'], priority: 10 }],
+        }],
+        settings: { enabled: true, messageScope: 'both', nameMatch: 'first-and-full', avatarMode: 'mapped', variantStrategy: 'triggered' },
+    });
+    assert.equal(changed, true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].variant, 'alternate');
+    assert.equal(element.querySelectorAll('.nm-next-ica-wrap').length, 1);
+    assert.equal(element.querySelector('.nm-next-ica-name').textContent, 'Ari');
+    assert.equal(message.mes, 'Ari draws her sword and enters the archive.');
+    await renderer.renderMessage({
+        scopeId: 'story-a',
+        messageElement: element,
+        message,
+        characters: [{
+            id: 'ari', name: 'Ari Voss', avatarMode: 'mapped', variantStrategy: 'triggered',
+            imageMappings: [{ label: 'alternate', triggers: ['draws her sword'], priority: 10 }],
+        }],
+        settings: { enabled: true, messageScope: 'both', nameMatch: 'first-and-full', avatarMode: 'mapped', variantStrategy: 'triggered' },
+    });
+    assert.equal(element.querySelectorAll('.nm-next-ica-wrap').length, 1, 'unchanged message decorations must remain idempotent');
+    dom.window.close();
+});
