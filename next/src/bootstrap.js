@@ -463,7 +463,7 @@ export async function createNexusMemoryNext({
     panel.mount();
     const icaImportPanel = new IcaImportPanel({
         document,
-        container: panel.root,
+        container: panel.getTabContainer('portraits'),
         importer: icaImporter,
         getScope: () => platform.getActiveScope()?.id || null,
         getCharacters: roster,
@@ -472,7 +472,7 @@ export async function createNexusMemoryNext({
     icaImportPanel.mount();
     dashboard = new MemoryDashboard({
         document,
-        container: panel.root,
+        container: panel.getTabContainer('memories'),
         store,
         getScope: () => platform.getActiveScope()?.id || null,
         getSettings,
