@@ -58,10 +58,10 @@ test('Stage 4 Dynamic Wiki category pills expose the expanded canonical category
 
 test('Stage 4 strict tier separation and structured section projection are wired into load-time healing', () => {
     assert.match(masterSource, /splitStructuredSections/);
-    assert.match(masterSource, /sectionValue\\(sections, \\['RELATIONSHIPS', 'CONNECTIONS'\\]\\)/);
-    assert.match(masterSource, /sectionValue\\(sections, \\['SECRETS'\\]\\)/);
-    assert.match(masterSource, /sourceRecordKeys/);
-    assert.match(masterSource, /stateByCharacter/);
+    assert.ok(masterSource.includes("sectionValue(sections, ['RELATIONSHIPS', 'CONNECTIONS'])"));
+    assert.ok(masterSource.includes("sectionValue(sections, ['SECRETS'])"));
+    assert.ok(masterSource.includes('sourceRecordKeys'));
+    assert.ok(masterSource.includes('stateByCharacter'));
     assert.match(source, /Scenario & Opening/);
     assert.match(source, /History/);
 });
