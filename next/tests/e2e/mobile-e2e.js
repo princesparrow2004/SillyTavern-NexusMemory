@@ -110,6 +110,15 @@ try {
     await page.goto('http://127.0.0.1:4173/next/tests/e2e/harness.html', { waitUntil: 'networkidle' });
     await page.waitForSelector('#nexus-memory-next-extension');
     await page.locator('.nm-next-drawer-header').click();
+    assert.equal(await page.locator('.nm-next-extraction-progress').isVisible(), false,
+        'idle progress must stay hidden and must not occupy mobile header space');
+    const mobileHeaderOrder = await page.evaluate(() => {
+        const header = document.querySelector('.nm-next-app-header')?.getBoundingClientRect();
+        const sidebar = document.querySelector('.nm-next-sidebar')?.getBoundingClientRect();
+        return { headerBottom: header?.bottom ?? 0, sidebarTop: sidebar?.top ?? 0 };
+    });
+    assert.ok(mobileHeaderOrder.sidebarTop >= mobileHeaderOrder.headerBottom - 1,
+        'mobile navigation must not overlap the status/progress header');
 
     // Exercise both SillyTavern raw-generation signatures through the real extractor
     // using a multi-turn transcript, not just a one-message adapter unit fixture.
@@ -143,6 +152,30 @@ try {
     });
     assert.deepEqual(generationCompatibility, { positional: true, object: true },
         'both SillyTavern generateRaw signatures must work with a multi-turn extraction');
+
+    // Select and test a real SillyTavern Connection Manager profile through the Next UI.
+    const profileSelection = await page.evaluate(async () => {
+        const select = document.querySelector('[data-setting-path="extraction.connectionProfileId"]');
+        if (!select) throw new Error('Connection profile selector is missing');
+        select.closest('details').open = true;
+        select.value = 'e2e-profile';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise(resolve => setTimeout(resolve, 0));
+        document.querySelector('.nm-next-test-connection').click();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return { value: select.value, calls: window.__nmContext.__connectionManagerCalls };
+    });
+    assert.equal(profileSelection.value, 'e2e-profile');
+    await page.locator('.nm-next-settings-status').filter({ hasText: /Connection successful: E2E Connection/ }).waitFor();
+    const profileGenerationCalls = await page.evaluate(async () => {
+        const messages = window.__nmApp.platform.getTranscriptSnapshot().messages.slice(0, 2);
+        await window.__nmApp.extractor.extract(messages, {
+            scopeId: window.__nmApp.platform.getActiveScope().id,
+            selectedMessageIds: messages.map(message => message.id),
+        });
+        return window.__nmContext.__connectionManagerCalls;
+    });
+    assert.ok(profileGenerationCalls >= 2, 'selected profile must handle both connection test and extraction generation');
 
     await page.evaluate(() => window.__nmApp.panel.setExtractionProgress({
         state: 'completed-with-errors', completed: 1, attempted: 2, total: 2, failed: 1,
@@ -257,6 +290,13 @@ try {
 
     await page.locator('#nm-next-tab-button-overview').click();
     await page.getByRole('button', { name: 'Manual Memory Extraction' }).click();
+    const manualDialog = page.locator('.nm-next-manual-extraction-dialog');
+    const manualDialogBox = await manualDialog.boundingBox();
+    assert.ok(manualDialogBox, 'manual extraction dialog must be visible after tap');
+    assert.ok(manualDialogBox.x >= 0 && manualDialogBox.y >= 0
+        && manualDialogBox.x + manualDialogBox.width <= 390
+        && manualDialogBox.y + manualDialogBox.height <= 844,
+    'manual extraction dialog must fit inside the 390x844 mobile viewport');
     await page.getByRole('button', { name: 'Start Extraction' }).click();
     await page.locator('.nm-next-extraction-progress-bar').waitFor();
     await page.waitForFunction(() => {
