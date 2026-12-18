@@ -19,7 +19,7 @@ import { SettingsPanel } from './ui/settings-panel.js';
 import { IcaImportPanel } from './ui/ica-import-panel.js';
 import { MemoryDashboard } from './ui/memory-dashboard.js';
 import { migrateLegacyIcaSettings } from './migration/legacy-ica-migration.js';
-import { createMemoryDocument, createMemoryRecord, validateMemoryDocument } from './domain/memory-document.js';
+import { createMemoryDocument, createMemoryRecord, MemoryTypeRegistry, validateMemoryDocument } from './domain/memory-document.js';
 import { SceneContextEngine } from './application/scene/scene-context-engine.js';
 import { createMemoryPackage, createMemoryPackageFromScenarioNif, previewMemoryPackage, importMemoryPackage } from './application/interchange/memory-package.js';
 
@@ -449,9 +449,12 @@ export async function createNexusMemoryNext({
         };
         const packageFromLegacyRecords = (raw, sourceLabel) => {
             const records = Array.isArray(raw?.records) ? raw.records
-                : (Array.isArray(raw?.memories) ? raw.memories : null);
+                : (Array.isArray(raw?.memories) ? raw.memories
+                    : (Array.isArray(raw?.data?.records) ? raw.data.records
+                        : (Array.isArray(raw?.backup?.records) ? raw.backup.records : null)));
             if (!records) return null;
             const staging = createMemoryDocument({ kind: 'story', id: 'import-staging' });
+            const typeRegistry = new MemoryTypeRegistry();
             const warnings = [];
             for (const item of records) {
                 if (!item || typeof item !== 'object' || Array.isArray(item)) {
@@ -472,7 +475,7 @@ export async function createNexusMemoryNext({
                     });
                     const record = createMemoryRecord({
                         id: String(item.id || item.recordId || '').trim() || undefined,
-                        type: String(item.type || item.category || 'fact'),
+                        type: typeRegistry.has(String(item.type || item.category || 'fact').toLowerCase()) ? String(item.type || item.category || 'fact').toLowerCase() : 'fact',
                         title: String(item.title || item.name || item.label || item.id || 'Imported memory').slice(0, 500),
                         content,
                         sourceEvidence,
@@ -502,8 +505,20 @@ export async function createNexusMemoryNext({
         const parseJson = data => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data));
         const detectJsonPayload = (raw, sourceLabel) => {
             if (raw?.format === 'nexus-memory-package' && raw?.payload) return { pkg: raw, label: sourceLabel };
-            if (raw?.format === 'nexus-interchange' || raw?.nifFormat || raw?.format === 'NIF' || raw?.format === 'nif' || raw?.format === 'nexus-nif') {
-                return { pkg: createMemoryPackageFromScenarioNif(raw, { sourceLabel }), label: sourceLabel };
+            const nifFormat = String(raw?.format || raw?.nifFormat || '');
+            if (['nexus-interchange', 'NIF', 'nif', 'nexus-nif'].includes(nifFormat)) {
+                const normalizedNif = {
+                    ...raw,
+                    format: 'nexus-interchange',
+                    formatVersion: Number(raw.formatVersion || raw.nifVersion || raw.version || 1),
+                    document: raw.document || (Array.isArray(raw.records) ? {
+                        schemaVersion: raw.schemaVersion || 1,
+                        records: raw.records,
+                        metadata: raw.metadata || {},
+                        extensions: raw.extensions || {},
+                    } : null),
+                };
+                return { pkg: createMemoryPackageFromScenarioNif(normalizedNif, { sourceLabel }), label: sourceLabel };
             }
             const legacy = packageFromLegacyRecords(raw, sourceLabel);
             if (legacy) return { pkg: legacy, label: sourceLabel };
