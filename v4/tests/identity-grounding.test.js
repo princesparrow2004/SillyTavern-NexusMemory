@@ -84,5 +84,6 @@ test('reconciliation retains stable identity provenance and refuses fuzzy merges
 
 test('ambiguous same-name character candidates are retained without auto-merging', () => {
     assert.match(indexSource, /identityAmbiguous/);
+    assert.match(indexSource, /identityAmbiguous\\s*\\?/);
     assert.match(indexSource, /!candidate\.meta\?\.identityAmbiguous/);
 });
