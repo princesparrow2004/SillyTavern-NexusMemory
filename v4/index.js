@@ -5835,14 +5835,14 @@ function classifyExporterTier(item) {
 async function importExporterJsonData(data) {
     await scopedStorageReady;
     const incoming = scenarioExporterRecordsFromData(data);
-    if (!incoming.length) throw new Error('Invalid Scenario Exporter JSON: no lore or canonical records found.');
+    const incomingPortraits = scenarioExporterPortraitsFromData(data);
+    if (!incoming.length && !incomingPortraits.length) throw new Error('Invalid Scenario Exporter JSON: no lore records or character portraits found.');
     const scopeKey = getScopedStoryKey();
     const currentRecord = await loadStoryData(scopeKey) || {};
     const previousMemory = deepClone(getChatMemory());
     const mem = getChatMemory();
     createCheckpoint('Pre-Scenario Exporter Import');
     const merged = mergeImportedRecords(currentRecord.importedRecords, incoming);
-    const incomingPortraits = scenarioExporterPortraitsFromData(data);
     const existingAssets = Array.isArray(currentRecord.icaAssets) ? currentRecord.icaAssets : [];
     const assetKeys = new Set(existingAssets.map(asset => String(asset?.characterKey || '') + '|' + String(asset?.path || '')));
     const nextAssets = [...existingAssets];
