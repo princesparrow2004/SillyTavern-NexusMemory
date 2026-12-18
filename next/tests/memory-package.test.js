@@ -29,6 +29,26 @@ function computeNifChecksum(nif) {
     return (hash >>> 0).toString(36);
 }
 
+function computeNifSectionChecksums(nif) {
+    const hash = value => {
+        let result = 0x811c9dc5;
+        const text = stableNifStringify(value);
+        for (let index = 0; index < text.length; index += 1) {
+            result ^= text.charCodeAt(index);
+            result = Math.imul(result, 0x01000193);
+        }
+        return (result >>> 0).toString(36);
+    };
+    const objectOrEmpty = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    return {
+        document: hash(nif.document || null),
+        checkpoints: hash(Array.isArray(nif.checkpoints) ? nif.checkpoints : []),
+        settings: hash(objectOrEmpty(nif.settings)),
+        lorebook: hash(objectOrEmpty(nif.lorebook)),
+        v1: hash(objectOrEmpty(nif.v1)),
+    };
+}
+
 function fixture(scopeId = 'story-a') {
     const document = createMemoryDocument({ kind: 'chat', id: scopeId }, { now: () => 100 });
     document.records.push(createMemoryRecord({
@@ -123,7 +143,10 @@ test('imports NIF root-level records when document.records is empty', () => {
         document: { schemaVersion: 1, records: [], metadata: {}, extensions: {} },
         records: [record], checkpoints: [], settings: {}, lorebook: { entries: {} },
     };
-    nif.integrity = { algorithm: 'fnv1a', checksum: computeNifChecksum(nif) };
+    nif.integrity = {
+        algorithm: 'fnv1a', checksum: computeNifChecksum(nif),
+        recordCount: 1, sectionChecksums: computeNifSectionChecksums(nif),
+    };
     nif.checksum = nif.integrity.checksum;
 
     // The ZIP bootstrap must not inject root records into document.records
@@ -156,7 +179,10 @@ test('converts a valid Scenario Importer v2 NIF into portable Nexus Memory recor
         document: { schemaVersion: 1, records: [record], metadata: { scenarioName: 'Lunmere Magic Academy' }, extensions: {} },
         records: [record], checkpoints: [], settings: {}, lorebook: { entries: { '0': { content: 'World lore' } } }, v1: {},
     };
-    nif.integrity = { algorithm: 'fnv1a', checksum: computeNifChecksum(nif) };
+    nif.integrity = {
+        algorithm: 'fnv1a', checksum: computeNifChecksum(nif),
+        recordCount: 1, sectionChecksums: computeNifSectionChecksums(nif),
+    };
     nif.checksum = nif.integrity.checksum;
     const pkg = createMemoryPackageFromScenarioNif(nif);
     const destination = fixture('lunmere-chat');
@@ -257,4 +283,36 @@ test('NIF import/export round-trip preserves records and portable sections with 
     assert.equal(exported.integrity.algorithm, 'fnv1a');
     assert.equal(exported.integrity.checksum, computeNifChecksum(exported));
     assert.equal(exported.checksum, exported.integrity.checksum);
+});
+
+
+test('rejects tampered NIF section checksums and record counts', () => {
+    const record = {
+        id: 'section-checksum-record', type: 'fact', name: 'The tower is closed',
+        statement: 'The tower is closed at night.',
+        sourceEvidence: [{ kind: 'direct_statement', excerpt: 'The tower is closed at night.' }],
+        confidence: 1, lifecycle: { status: 'active' },
+        revision: { number: 1 }, metadata: {}, extensions: {},
+    };
+    const nif = {
+        format: 'nexus-interchange', formatVersion: 1, schemaVersion: 1,
+        document: { schemaVersion: 1, records: [record], metadata: {}, extensions: {} },
+        checkpoints: [], settings: {}, lorebook: {}, v1: {},
+    };
+    nif.integrity = {
+        algorithm: 'fnv1a',
+        checksum: computeNifChecksum(nif),
+        recordCount: 1,
+        sectionChecksums: computeNifSectionChecksums(nif),
+    };
+    nif.checksum = nif.integrity.checksum;
+    assert.equal(createMemoryPackageFromScenarioNif(nif).payload.records.length, 1);
+
+    const badSection = structuredClone(nif);
+    badSection.integrity.sectionChecksums.document = 'incorrect';
+    assert.throws(() => createMemoryPackageFromScenarioNif(badSection), error => error.code === 'NIF_CHECKSUM_FAILURE');
+
+    const badCount = structuredClone(nif);
+    badCount.integrity.recordCount = 2;
+    assert.throws(() => createMemoryPackageFromScenarioNif(badCount), error => error.code === 'NIF_CHECKSUM_FAILURE');
 });

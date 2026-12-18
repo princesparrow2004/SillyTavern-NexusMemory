@@ -639,3 +639,14 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - Added mobile identity reconciliation workflow: evidence-backed Celeste/Celeste Rothwell merges, while ambiguous Mira/Mira Sol/Mira Vale first-name candidates remain separate.
 - Files: `next/tests/e2e/mobile-e2e.js`.
 - CI: pending run for this commit.
+
+
+### S7 — NIF section integrity and final mobile workflow diagnostics
+- Status: **Implemented; CI verification pending**
+- NIF conversion now validates Scenario Importer `integrity.sectionChecksums` when supplied, while retaining compatibility with NIFs that omit the optional section map. It also validates the optional `recordCount` against the selected document/root record array. Next exports now include the same five section checksums (document, checkpoints, settings, Lorebook and legacy section).
+- Regression coverage includes valid section checksums, tampered section checksums, mismatched record counts, and the existing root-level/document-level record fallbacks.
+- The 390×844 E2E now uses dual manifests and all five record types, checks portrait import and active counts, exercises WKW editing and evidence/ambiguity entity reconciliation. E2E cleanup is guarded so cleanup exceptions are reported rather than obscuring a pass message.
+- Prior run **50239029483** had all 263 clean-room tests pass and emitted the E2E PASS line, but GitHub marked the E2E step failed. The exact post-test failure was not visible in the downloaded job log; this commit moves the PASS output after cleanup and reports cleanup exceptions explicitly rather than assuming that run was successful.
+- Feature parity audit now includes explicit Missing rows for the WKW index browser, snapshot comparison UI, temporal timeline browser, scene lifecycle editor and full per-character ICA override editor.
+- Files: `next/src/application/interchange/memory-package.js`, `next/tests/memory-package.test.js`, `next/tests/e2e/mobile-e2e.js`, `next/FEATURE_PARITY.md`.
+- CI: pending run for this commit.

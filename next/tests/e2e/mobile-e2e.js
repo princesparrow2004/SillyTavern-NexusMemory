@@ -121,6 +121,7 @@ const zip = storedZip([
 let browser;
 let page;
 let exitCode = 0;
+let passMessage = '';
 const consoleErrors = [];
 try {
     await new Promise(resolveListen => server.listen(4173, '127.0.0.1', resolveListen));
@@ -526,7 +527,7 @@ try {
     const dimensions = await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth }));
     assert.ok(dimensions.document <= dimensions.viewport, 'horizontal overflow after reload: ' + JSON.stringify(dimensions));
     assert.deepEqual(consoleErrors, [], 'browser console/page errors must remain empty');
-    console.log('PASS: 390x844 mobile E2E; ZIP 279-record + portrait import, standalone NIF, V1 migration, Library reconciliation, manual extraction progress, dual generateRaw signatures, failure details, raw-message lag, settings, slash commands, reload persistence, no console errors or horizontal overflow.');
+    passMessage = 'PASS: 390x844 mobile E2E; dual-manifest ZIP with 279 mixed records and portrait, standalone NIF, V1 migration, evidence-backed/ambiguous identity reconciliation, WKW editor, manual extraction progress, dual generateRaw signatures, failure details, raw-message lag, settings, slash commands, reload persistence, no console errors or horizontal overflow.';
 } catch (error) {
     exitCode = 1;
     console.error(error);
@@ -534,7 +535,16 @@ try {
         try { console.error('E2E diagnostics:', await page.locator('body').innerText(), consoleErrors); } catch { /* browser may already be closed */ }
     }
 } finally {
-    if (browser) await browser.close();
-    await new Promise(resolveClose => server.close(resolveClose));
+    if (browser) {
+        try { await browser.close(); }
+        catch (error) { exitCode = 1; console.error('Browser cleanup failed:', error); }
+    }
+    try {
+        await new Promise((resolveClose, rejectClose) => server.close(error => error ? rejectClose(error) : resolveClose()));
+    } catch (error) {
+        exitCode = 1;
+        console.error('E2E server cleanup failed:', error);
+    }
 }
+if (exitCode === 0) console.log(passMessage);
 process.exitCode = exitCode;

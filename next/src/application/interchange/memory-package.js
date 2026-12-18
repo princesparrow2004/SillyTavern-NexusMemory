@@ -28,23 +28,41 @@ function stableNifStringify(value) {
     return '{' + keys.map(key => JSON.stringify(key) + ':' + stableNifStringify(value[key])).join(',') + '}';
 }
 
+function nifSectionHash(value) {
+    let hash = 0x811c9dc5;
+    const text = stableNifStringify(value);
+    for (let index = 0; index < text.length; index += 1) {
+        hash ^= text.charCodeAt(index);
+        hash = Math.imul(hash, 0x01000193);
+    }
+    return (hash >>> 0).toString(36);
+}
+
+function nifObjectOrEmpty(value) {
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function computeNextNifSectionChecksums(nif) {
+    return {
+        document: nifSectionHash(nif?.document || null),
+        checkpoints: nifSectionHash(Array.isArray(nif?.checkpoints) ? nif.checkpoints : []),
+        settings: nifSectionHash(nifObjectOrEmpty(nif?.settings)),
+        lorebook: nifSectionHash(nifObjectOrEmpty(nif?.lorebook)),
+        v1: nifSectionHash(nifObjectOrEmpty(nif?.v1)),
+    };
+}
+
 function computeNextNifChecksum(nif) {
     const payload = {
         formatVersion: 1,
         schemaVersion: nif?.schemaVersion ?? nif?.document?.schemaVersion ?? 1,
         document: nif?.document || null,
         checkpoints: Array.isArray(nif?.checkpoints) ? nif.checkpoints : [],
-        settings: nif?.settings && typeof nif.settings === 'object' && !Array.isArray(nif.settings) ? nif.settings : {},
-        lorebook: nif?.lorebook && typeof nif.lorebook === 'object' && !Array.isArray(nif.lorebook) ? nif.lorebook : {},
-        v1: nif?.v1 && typeof nif.v1 === 'object' && !Array.isArray(nif.v1) ? nif.v1 : {},
+        settings: nifObjectOrEmpty(nif?.settings),
+        lorebook: nifObjectOrEmpty(nif?.lorebook),
+        v1: nifObjectOrEmpty(nif?.v1),
     };
-    let hash = 0x811c9dc5;
-    const text = stableNifStringify(payload);
-    for (let index = 0; index < text.length; index += 1) {
-        hash ^= text.charCodeAt(index);
-        hash = Math.imul(hash, 0x01000193);
-    }
-    return (hash >>> 0).toString(36);
+    return nifSectionHash(payload);
 }
 
 function checksum(value) {
@@ -151,9 +169,19 @@ export function createMemoryPackageFromScenarioNif(nif, {
         throw new TypeError('Unsupported Scenario Importer NIF format');
     }
     const integrity = nif.integrity;
+    const sectionChecksums = integrity?.sectionChecksums;
+    const expectedSections = computeNextNifSectionChecksums(nif);
+    const suppliedSectionNames = sectionChecksums && typeof sectionChecksums === 'object' && !Array.isArray(sectionChecksums)
+        ? Object.keys(sectionChecksums) : [];
+    const sectionChecksumsInvalid = sectionChecksums !== undefined
+        && (!suppliedSectionNames.length || suppliedSectionNames.some(name =>
+            !Object.prototype.hasOwnProperty.call(expectedSections, name)
+            || sectionChecksums[name] !== expectedSections[name]));
     if (!integrity || integrity.algorithm !== 'fnv1a' || typeof integrity.checksum !== 'string'
         || computeNextNifChecksum(nif) !== integrity.checksum
-        || (nif.checksum && nif.checksum !== integrity.checksum)) {
+        || (nif.checksum && nif.checksum !== integrity.checksum)
+        || sectionChecksumsInvalid
+        || (Number.isInteger(integrity.recordCount) && integrity.recordCount !== documentRecords.length)) {
         const error = new Error('Scenario Importer NIF integrity checksum validation failed');
         error.code = 'NIF_CHECKSUM_FAILURE';
         throw error;
@@ -299,9 +327,11 @@ export function exportScenarioNif(document, {
     }
     const checksumValue = computeNextNifChecksum(nif);
     nif.integrity = {
-        algorithm: 'fnv1a', checksum: checksumValue,
+        algorithm: 'fnv1a',
+        checksum: checksumValue,
         recordCount: nif.document.records.length,
         schemaVersion: nif.document.schemaVersion,
+        sectionChecksums: computeNextNifSectionChecksums(nif),
     };
     nif.checksum = checksumValue;
     return nif;

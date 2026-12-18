@@ -47,6 +47,12 @@ No V1/V2 runtime module is imported by the Next runtime. Archive files are compa
 | Transcript safety and host integration | `v2/compatibility/sillytavern-integration.js`, `v2/persistence/chat-memory.js` | `next/src/platform/sillytavern/{read-only-adapter,context-adapter,lorebook-adapter}.js`; transcript-safety tests | **Implemented** | Next keeps transcript reads separate from extension-owned memory writes and has explicit scope guards. Live-host verification remains an acceptance gate. |
 | Mobile layout and interaction | V2 UI/styles | `next/style.css`, `next/tests/e2e/mobile-e2e.js` | **Implemented** | The CI suite exercises a 390×844 viewport and checks overflow, navigation, dialogs, import flows and controls. This does not replace testing on the user's actual mobile SillyTavern host. |
 
+| Dedicated WKW knowledge-index browser/graph | `v2/wkw/knowledge-index.js`, WKW UI/editor | `next/src/application/views/memory-view-projections.js`, WKW editor | **Missing** | Next has WKW extraction, a secrets projection and a dedicated editor, but no standalone knowledge-index browser/graph with the full V2 query/navigation surface. |
+| Snapshot comparison and recovery browser | `v2/persistence/*`, V2 backup/recovery UI | `next/src/persistence/indexeddb-memory-store.js`; settings actions | **Missing** | Snapshot creation and restore APIs exist, but there is no dedicated UI to browse, compare and selectively recover snapshots. |
+| Temporal chronology/timeline browser | `v2/temporal/*`, V2 timeline UI | `next/src/application/reconciliation/temporal-reconciler.js` | **Missing** | Interval reconciliation exists; a user-facing chronology/timeline browser and manual timeline editor do not. |
+| Full scene lifecycle editor | `v2/scene/*`, V2 scene editor | `next/src/application/scene/scene-context-engine.js` | **Missing** | Evidence-gated presence logic exists, but there is no dedicated scene lifecycle/transition editor. |
+| Full per-character ICA override editor | `v2/compatibility/ica-settings.js`, V2 ICA UI | `next/src/config/settings.js`, `next/src/ui/ica-import-panel.js` | **Missing** | Import and basic avatar settings exist; a complete per-character override/variant strategy editor is not yet available. |
+
 ## Useful parity ports completed in Next
 
 - Next-native durable jobs, incremental ingestion and WKW processing.
