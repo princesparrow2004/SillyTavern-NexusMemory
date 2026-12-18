@@ -140,3 +140,70 @@ test('generation adapter supports object-style generateRaw signature and sets qu
     assert.equal(received.temperature, 0.6);
     assert.equal(received.quietToLoud, false);
 });
+
+
+test('generation adapter discovers and calls a selected SillyTavern Connection Manager profile', async () => {
+    const calls = [];
+    const { context } = makeContext({
+        extensionSettings: {
+            connectionManager: {
+                profiles: [{ id: 'profile-1', name: 'Story API', api: 'openai', model: 'story-model' }],
+            },
+        },
+        ConnectionManagerRequestService: {
+            async sendRequest(profileId, messages, maxTokens, options, overrides) {
+                calls.push({ profileId, messages, maxTokens, options, overrides });
+                return { choices: [{ message: { content: '{"records":[]}' } }] };
+            },
+        },
+    });
+    const adapter = createSillyTavernGenerationAdapter({ sillyTavern: { getContext: () => context } });
+    assert.deepEqual(adapter.getConnectionProfiles(), [{
+        id: 'profile-1', name: 'Story API', api: 'openai', model: 'story-model',
+    }]);
+    const result = await adapter.generateWithConnectionProfile('profile-1', {
+        systemPrompt: 'Return JSON only.',
+        prompt: 'Extract records.',
+        responseLength: 900,
+        temperature: 0.3,
+    });
+    assert.equal(result.choices[0].message.content, '{"records":[]}');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].profileId, 'profile-1');
+    assert.deepEqual(calls[0].messages, [
+        { role: 'system', content: 'Return JSON only.' },
+        { role: 'user', content: 'Extract records.' },
+    ]);
+    assert.equal(calls[0].maxTokens, 900);
+    assert.equal(calls[0].overrides.model, 'story-model');
+    assert.equal(calls[0].options.stream, false);
+});
+
+test('generation adapter reports missing and empty Connection Manager profile responses explicitly', async () => {
+    const { context } = makeContext({
+        extensionSettings: { connectionManager: { profiles: [{ id: 'profile-1', name: 'Story API' }] } },
+        ConnectionManagerRequestService: { sendRequest: async () => ({ choices: [] }) },
+    });
+    const adapter = createSillyTavernGenerationAdapter({ sillyTavern: { getContext: () => context } });
+    await assert.rejects(
+        () => adapter.generateWithConnectionProfile('missing', { prompt: 'test' }),
+        /profile was not found/,
+    );
+    await assert.rejects(
+        () => adapter.generateWithConnectionProfile('profile-1', { prompt: 'test' }),
+        /returned an empty response/,
+    );
+});
+
+test('generation adapter can test the selected Connection Manager profile', async () => {
+    const { context } = makeContext({
+        extensionSettings: { connectionManager: { profiles: [{ id: 'profile-1', name: 'Story API', model: 'story-model' }] } },
+        ConnectionManagerRequestService: {
+            sendRequest: async () => '{"ok":true}',
+        },
+    });
+    const adapter = createSillyTavernGenerationAdapter({ sillyTavern: { getContext: () => context } });
+    assert.deepEqual(await adapter.testConnection('profile-1'), {
+        ok: true, profile: 'Story API', model: 'story-model',
+    });
+});
