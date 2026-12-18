@@ -249,7 +249,7 @@ test('Library reconciliation button merges safe duplicates, persists the result 
     const h = setup();
     h.document.records.push(createMemoryRecord({
         id: 'entity-short', type: 'entity', title: 'Celeste', content: { kind: 'person' },
-        sourceEvidence: [{ kind: 'direct_statement', messageId: 'm2' }],
+        sourceEvidence: [{ kind: 'direct_statement', messageId: 'm2', excerpt: 'Celeste Rothwell unlocks the archive.' }],
         knowledge: { visibility: 'public', knownBy: [] },
     }, h.document.scope));
     h.document.records.push(createMemoryRecord({
@@ -273,6 +273,77 @@ test('Library reconciliation button merges safe duplicates, persists the result 
     assert.equal(activeEntities[0].sourceEvidence.length, 2);
     assert.match(h.dashboard.actionStatusElement.textContent, /1 duplicate entities merged/);
     assert.equal(button.disabled, false);
+    h.dashboard.unmount();
+    h.dom.window.close();
+});
+
+
+test('knowledge-claim records expose a dedicated WKW editor and persist knowledge fields safely', async () => {
+    const h = setup();
+    h.document.records.push(createMemoryRecord({
+        id: 'wkw-edit',
+        type: 'knowledge_claim',
+        title: 'The archive key is hidden',
+        content: 'The archive key is held by Mira.',
+        confidence: 0.9,
+        sourceEvidence: [{ kind: 'direct_statement', messageId: 'wkw-message' }],
+        knowledge: { visibility: 'unknown', knownBy: [], notKnownBy: [], evidenceIds: [] },
+        extensions: { wkw: {
+            fact: 'The archive key is held by Mira.',
+            knownBy: ['Mira'],
+            unknownTo: ['Ari'],
+            suspectedBy: [],
+            hidingFrom: ['Ari'],
+            falseBeliefs: [{ character: 'Ari', belief: 'The key was lost.' }],
+            characterStates: [{ character: 'Mira', state: 'guarding the key' }],
+            publicStatus: 'Unconfirmed',
+        } },
+    }, h.document.scope));
+    h.dashboard.mount();
+    await h.dashboard.refresh();
+    const card = [...h.dashboard.listElement.querySelectorAll('.nm-next-dashboard-record')]
+        .find(item => item.textContent.includes('The archive key is hidden'));
+    assert.ok(card);
+    [...card.querySelectorAll('button')].find(button => button.textContent === 'Edit WKW knowledge').click();
+    const editor = card.querySelector('.nm-next-dashboard-wkw-editor');
+    assert.ok(editor);
+    editor.querySelector('[aria-label="WKW fact"]').value = 'Mira keeps the archive key.';
+    editor.querySelector('[aria-label="Known by"]').value = 'Mira, Celeste';
+    editor.querySelector('[aria-label="Unknown to"]').value = 'Ari';
+    editor.querySelector('[aria-label="False beliefs JSON"]').value = '[{"character":"Ari","belief":"Mira lost it."}]';
+    editor.querySelector('[aria-label="Character states JSON"]').value = '[{"character":"Mira","state":"hiding the key"}]';
+    [...editor.querySelectorAll('button')].find(button => button.textContent === 'Save WKW knowledge').click();
+    await new Promise(resolve => setImmediate(resolve));
+    const saved = h.document.records.find(item => item.id === 'wkw-edit');
+    assert.equal(saved.extensions.wkw.fact, 'Mira keeps the archive key.');
+    assert.deepEqual(saved.extensions.wkw.knownBy, ['Mira', 'Celeste']);
+    assert.deepEqual(saved.extensions.wkw.unknownTo, ['Ari']);
+    assert.deepEqual(saved.extensions.wkw.falseBeliefs, [{ character: 'Ari', belief: 'Mira lost it.' }]);
+    assert.deepEqual(saved.extensions.wkw.characterStates, [{ character: 'Mira', state: 'hiding the key' }]);
+    assert.equal(saved.protection.manual, true);
+    h.dashboard.unmount();
+    h.dom.window.close();
+});
+
+test('WKW editor rejects malformed structured knowledge without persisting partial edits', async () => {
+    const h = setup();
+    h.document.records.push(createMemoryRecord({
+        id: 'wkw-invalid', type: 'knowledge_claim', title: 'A secret', content: 'A secret.',
+        sourceEvidence: [{ kind: 'direct_statement', messageId: 'wkw-invalid-message' }],
+        knowledge: { visibility: 'unknown' },
+        extensions: { wkw: { fact: 'A secret.', falseBeliefs: [], characterStates: [] } },
+    }, h.document.scope));
+    h.dashboard.mount();
+    await h.dashboard.refresh();
+    const card = [...h.dashboard.listElement.querySelectorAll('.nm-next-dashboard-record')]
+        .find(item => item.textContent.includes('A secret'));
+    [...card.querySelectorAll('button')].find(button => button.textContent === 'Edit WKW knowledge').click();
+    const editor = card.querySelector('.nm-next-dashboard-wkw-editor');
+    editor.querySelector('[aria-label="WKW fact"]').value = 'Changed but invalid';
+    editor.querySelector('[aria-label="False beliefs JSON"]').value = '{broken';
+    [...editor.querySelectorAll('button')].find(button => button.textContent === 'Save WKW knowledge').click();
+    assert.match(editor.querySelector('[role="alert"]').textContent, /valid JSON/);
+    assert.equal(h.document.records.find(item => item.id === 'wkw-invalid').content, 'A secret.');
     h.dashboard.unmount();
     h.dom.window.close();
 });

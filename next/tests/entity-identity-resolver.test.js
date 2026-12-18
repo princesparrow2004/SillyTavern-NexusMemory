@@ -19,10 +19,10 @@ function entity(id, title, options = {}) {
         knowledge: options.knowledge || { visibility: 'public', knownBy: [] },
         metadata: { aliases: options.aliases || [] },
         protection: options.protection || {},
-    }, scope);
+    }, options.scope || scope);
 }
-function documentWith(records) {
-    const document = createMemoryDocument(scope);
+function documentWith(records, scopeInput = scope) {
+    const document = createMemoryDocument(scopeInput);
     document.records = records;
     return document;
 }

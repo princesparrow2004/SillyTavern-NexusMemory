@@ -276,6 +276,14 @@ export class MemoryDashboard {
             this.renderListeners.push(() => matches.removeEventListener('click', onMatches));
             actions.appendChild(matches);
         }
+        if (record.type === 'knowledge_claim') {
+            const editWkw = textNode(this.document, 'button', 'Edit WKW knowledge');
+            editWkw.type = 'button';
+            const onEditWkw = () => this._editWkwRecord(record, card);
+            editWkw.addEventListener('click', onEditWkw);
+            this.renderListeners.push(() => editWkw.removeEventListener('click', onEditWkw));
+            actions.appendChild(editWkw);
+        }
         actions.appendChild(inspect);
         summary.appendChild(heading);
         card.append(summary, actions, content, evidence);
@@ -318,6 +326,84 @@ export class MemoryDashboard {
         this.renderListeners.push(() => save.removeEventListener('click', onSave));
         this.renderListeners.push(() => cancel.removeEventListener('click', onCancel));
         editor.append(title, tier, content, save, cancel);
+        card.appendChild(editor);
+    }
+
+    _editWkwRecord(record, card) {
+        card.querySelector('.nm-next-dashboard-wkw-editor')?.remove();
+        const editor = this.document.createElement('section');
+        editor.className = 'nm-next-dashboard-editor nm-next-dashboard-wkw-editor';
+        const wkw = record.extensions?.wkw || {};
+        const makeField = (labelText, tag, value, rows = 1) => {
+            const label = this.document.createElement('label');
+            label.appendChild(this.document.createTextNode(labelText));
+            const field = this.document.createElement(tag);
+            field.setAttribute('aria-label', labelText);
+            if (tag === 'textarea') field.rows = rows;
+            field.value = value;
+            label.appendChild(field);
+            editor.appendChild(label);
+            return field;
+        };
+        const listText = value => Array.isArray(value) ? value.join(', ') : String(value || '');
+        const fact = makeField('WKW fact', 'textarea',
+            String(wkw.fact ?? (typeof record.content === 'string' ? record.content : record.title) ?? ''), 3);
+        const knownBy = makeField('Known by', 'input', listText(wkw.knownBy));
+        const unknownTo = makeField('Unknown to', 'input', listText(wkw.unknownTo));
+        const suspectedBy = makeField('Suspected by', 'input', listText(wkw.suspectedBy));
+        const hidingFrom = makeField('Hiding from', 'input', listText(wkw.hidingFrom));
+        const falseBeliefs = makeField('False beliefs JSON', 'textarea',
+            JSON.stringify(wkw.falseBeliefs ?? [], null, 2), 3);
+        const characterStates = makeField('Character states JSON', 'textarea',
+            JSON.stringify(wkw.characterStates ?? [], null, 2), 3);
+        const publicStatus = makeField('Public status', 'input', String(wkw.publicStatus || ''));
+        const error = textNode(this.document, 'p', '', 'nm-next-dashboard-wkw-error');
+        error.setAttribute('role', 'alert');
+        const save = textNode(this.document, 'button', 'Save WKW knowledge');
+        const cancel = textNode(this.document, 'button', 'Cancel');
+        save.type = cancel.type = 'button';
+        const parseList = field => [...new Set(field.value.split(/[,;\\n]/).map(value => value.trim()).filter(Boolean))];
+        const parseJson = (field, label, fallback) => {
+            if (!field.value.trim()) return fallback;
+            try { return JSON.parse(field.value); }
+            catch { throw new Error(label + ' must contain valid JSON'); }
+        };
+        const onSave = () => {
+            let nextFalseBeliefs, nextCharacterStates;
+            try {
+                nextFalseBeliefs = parseJson(falseBeliefs, 'False beliefs', []);
+                nextCharacterStates = parseJson(characterStates, 'Character states', []);
+            } catch (failure) {
+                error.textContent = String(failure?.message || failure);
+                return;
+            }
+            void this._mutate(record.id, draft => {
+                const item = draft.records.find(entry => entry.id === record.id);
+                if (!item) throw new Error('WKW record no longer exists');
+                const nextWkw = {
+                    ...(item.extensions?.wkw || {}),
+                    fact: fact.value.trim(),
+                    knownBy: parseList(knownBy),
+                    unknownTo: parseList(unknownTo),
+                    suspectedBy: parseList(suspectedBy),
+                    hidingFrom: parseList(hidingFrom),
+                    falseBeliefs: nextFalseBeliefs,
+                    characterStates: nextCharacterStates,
+                    publicStatus: publicStatus.value.trim(),
+                };
+                item.extensions = { ...(item.extensions || {}), wkw: nextWkw };
+                item.content = nextWkw.fact;
+                item.protection = { ...(item.protection || {}), manual: true };
+                item.updatedAt = Date.now();
+                item.revision += 1;
+            });
+        };
+        const onCancel = () => editor.remove();
+        save.addEventListener('click', onSave);
+        cancel.addEventListener('click', onCancel);
+        this.renderListeners.push(() => save.removeEventListener('click', onSave));
+        this.renderListeners.push(() => cancel.removeEventListener('click', onCancel));
+        editor.append(error, save, cancel);
         card.appendChild(editor);
     }
 

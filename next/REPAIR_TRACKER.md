@@ -620,3 +620,13 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - Regression tests: positive Celeste/Celeste Rothwell evidence match; insufficient-evidence negative; multiple same-first-name negative; cross-story scope isolation and scope-mismatch rejection. Existing alias/evidence preservation and protected-merge tests remain.
 - Files: `next/src/application/reconciliation/entity-identity-resolver.js`, `next/src/application/interchange/memory-package.js`, `next/tests/entity-identity-resolver.test.js`.
 - CI: pending run for this commit.
+
+
+### S5 — Refresh the V1/V2 feature-parity audit and port WKW authoring
+- Status: **Implemented; CI verification pending**
+- Replaced the stale parity matrix with a source-linked comparison across the archived V1/V2 tree and current Next tree. Every meaningful feature is classified Implemented, Partial or Missing, with remaining parity blockers and explicit exclusions.
+- Corrected stale settings-audit statements: recap/chapter workflows, six projections, NIF interchange and slash commands exist in Next; missing per-workflow prompt editors and advanced epistemic/timeline controls remain documented as gaps.
+- Ported the useful V2 WKW authoring surface into a dedicated Next knowledge-claim editor. The editor supports fact, known-by, unknown-to, suspected-by, hiding-from, false beliefs, character states and public status, with manual-protection and invalid-JSON safeguards.
+- CI failure from run **50238371863** was inspected. It exposed two test-fixture defects caused by the new evidence/scope rules: the cross-story helper did not apply its requested scope, and the dashboard Celeste fixture omitted full-name source evidence. Both are corrected; no rollback of the production identity rules was made.
+- Files: `next/FEATURE_PARITY.md`, `next/SETTINGS_AUDIT.md`, `next/src/ui/memory-dashboard.js`, `next/tests/memory-dashboard.test.js`, `next/tests/entity-identity-resolver.test.js`.
+- CI: pending run for this commit.
