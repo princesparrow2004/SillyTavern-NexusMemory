@@ -336,17 +336,17 @@ export function normalizeImportedSecretTitle(record, content = normalizeImported
         const value = candidate.trim();
         if (value && !isRawImportedId(value) && !/^(?:secret|hidden truth|unknown)$/i.test(value)) return value.slice(0, 120);
     }
-    const firstSentence = String(content || '').split(/(?<=[.!?])\\s+/u)[0]?.trim() || '';
+    const firstSentence = String(content || '').split(/(?<=[.!?])\s+/u)[0]?.trim() || '';
     if (firstSentence && !isRawImportedId(firstSentence)) return firstSentence.slice(0, 120);
     return 'Undisclosed Secret';
 }
 export function classifyImportedWikiCategory(record) {
     const type = String(record?.type || '').toLowerCase();
     const raw = String(record?.category || record?.entityType || record?.attributes?.sourceCategory || '').toLowerCase();
-    if (type === 'event' || /\\bevent|timeline|histor/.test(raw)) return 'Event';
-    if (type === 'rule' || /\\brule|law|policy|protocol|doctrine/.test(raw)) return 'Rule';
-    if (/\\blocation|place|region|city|town|country|building|academy|hall|kingdom|empire/.test(raw)) return 'Location';
-    if (/\\bfaction|guild|organization|organisation|clan|house|order|alliance/.test(raw)) return 'Faction';
+    if (type === 'event' || /\bevent|timeline|histor/.test(raw)) return 'Event';
+    if (type === 'rule' || /\brule|law|policy|protocol|doctrine/.test(raw)) return 'Rule';
+    if (/\blocation|place|region|city|town|country|building|academy|hall|kingdom|empire/.test(raw)) return 'Location';
+    if (/\bfaction|guild|organization|organisation|clan|house|order|alliance/.test(raw)) return 'Faction';
     return 'Entity';
 }
 function normalizeImportedTitle(record, content) {
