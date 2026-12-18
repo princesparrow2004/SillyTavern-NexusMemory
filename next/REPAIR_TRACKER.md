@@ -77,7 +77,7 @@ Rule: read this file before every repair change and update it in the same commit
 - CI: manual extraction dialog/range UI passed run `50215864145`; selected-range end-to-end test plus ID wiring fix passed run `50216267498`; WKW selected-range regression passed run `50215944207`.
 - Latest end-to-end test exposed and fixed a bootstrap wiring typo: `runManualExtraction()` created the selected ID list as local variable `ids` but referenced an undefined `selectedMessageIds` identifier for Dynamic Wiki/Character States and total progress. Both paths now use the selected `ids` array.
 - Manual range backend: `next/src/application/ingestion/ingestion-service.js` now accepts explicit selected message IDs, bypasses prior processed-state for those selected messages, and suppresses unrelated deletion reconciliation during a bounded manual selection. `next/src/application/extraction/structured-memory-extractor.js` accepts an enabled-category filter. `next/src/application/extraction/wkw-incremental-engine.js` accepts selected message IDs while retaining bounded contextual windows.
-- Progress root cause: `next/src/application/ingestion/ingestion-service.js` had no per-message progress callback and `next/src/ui/settings-panel.js` had no progress UI.
+- Progress root cause: `next/src/application/ingestion/ingestion-service.js` had no per-message progress callback and `next/src/ui/settings-panel.js` had no progress UI. The initial denominator used only eligible assistant candidates; it now uses the full transcript count for full scans and the explicit selected-range count for manual runs, while separately reporting skipped user messages.
 - Repair: `IngestionService._run()` emits completed/attempted/total/failed/deferred progress; `SettingsPanel.setExtractionProgress()` renders a live bar and `completed / total extracted` label; bootstrap connects the callback.
 - Exact locations:
   - `next/src/bootstrap.js` — current action registration and extraction wiring.
@@ -97,3 +97,4 @@ Rule: read this file before every repair change and update it in the same commit
 - `b4c6074` / `808086f` / `a6f2f2f` — queue forced full scans and selected-range jobs behind active same-scope work; CI Verified (run `50216267498`).
 - `3ca1985` / `90b9822` — manual selected-range integration test and selected-ID variable correction; CI Verified (run `50216267498`).
 - `3cdb146` — tracker status update; CI Verified (run `50216274498`).
+- Current repair batch — progress denominator now reflects all transcript messages during full scans and reports policy-skipped user messages separately; CI pending.
