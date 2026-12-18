@@ -118,6 +118,16 @@ export class LorebookSyncService {
                 const current = recordsById.get(recordId) || null;
                 const title = String(entry.comment || entry.key?.[0] || 'Lorebook entry').replace(/^\\[[^\\]]+\\]\\s*/, '').trim();
                 const content = String(entry.content || '');
+                if (direction === 'bidirectional' && managedId && current) {
+                    const metadata = entry?.extensions?.nexusMemoryNext || {};
+                    const memoryText = typeof current.content === 'string' ? current.content : JSON.stringify(current.content ?? {});
+                    const memoryHash = stableHash({ title: current.title, content: memoryText });
+                    const lorebookHash = stableHash({ title, content });
+                    const baseHash = String(metadata.syncHash || '');
+                    if (memoryHash === lorebookHash || (baseHash && memoryHash !== baseHash && lorebookHash === baseHash)) {
+                        return { action: 'unchanged', recordId };
+                    }
+                }
                 const unchanged = current && current.title === title && current.content === content;
                 return { action: unchanged ? 'unchanged' : current ? 'update' : 'create', recordId, title, content, uid: entry.uid, managedId };
             }).filter(item => item && item.action !== 'unchanged');
@@ -135,6 +145,7 @@ export class LorebookSyncService {
                     content: String(entry.content || ''),
                 });
                 if (record && baseHash && lorebookHash !== baseHash && direction === 'bidirectional') {
+                    conflictIds.add(recordId);
                     conflicts.push({
                         action: 'delete-conflict', recordId, title: record.title || entry.comment || 'Archived memory',
                         reason: 'The memory record is no longer active, but its Lorebook entry was edited after the last sync.',
