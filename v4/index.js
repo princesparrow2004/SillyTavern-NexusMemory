@@ -6794,7 +6794,7 @@ function openMasterImportPreview(preview) {
         body.appendChild(row);
     }
     const note = document.createElement('p');
-    note.textContent = 'Import writes records and portrait bytes into this chat’s V4-scoped IndexedDB record. Existing ingestion cursors and transcript messages are preserved. Existing canonical record IDs are skipped rather than merged.';
+    note.textContent = 'Import writes records, checkpoints, World Info and portrait bytes into this chat’s V4-scoped IndexedDB record. Existing ingestion cursors and transcript messages are preserved. Existing canonical record IDs are skipped rather than merged.';
     body.appendChild(note);
     for (const item of preview.skippedPortraits.slice(0, 12)) {
         const row = document.createElement('p');
@@ -6837,8 +6837,15 @@ function mergeBackupMemoryPreservingCursor(current, imported) {
     if (!isPlainObj(imported)) return merged;
     const cursorFields = new Set(['lastProcessedMsgIdx', 'lastProcessedMsgHash', 'lastContentHash', 'cacheLock', 'checkpoints', 'stats']);
     for (const [key, value] of Object.entries(imported)) {
-        if (cursorFields.has(key)) continue;
-        if (key === 'tiers' && isPlainObj(value)) {
+        if (cursorFields.has(key) && key !== 'checkpoints') continue;
+        if (key === 'checkpoints' && Array.isArray(value)) {
+            if (!Array.isArray(merged.checkpoints)) merged.checkpoints = [];
+            const known = new Set(merged.checkpoints.map(item => String(item?.id || '')));
+            for (const checkpoint of value) {
+                const id = String(checkpoint?.id || '');
+                if (id && !known.has(id)) { merged.checkpoints.push(deepClone(checkpoint)); known.add(id); }
+            }
+        } else if (key === 'tiers' && isPlainObj(value)) {
             for (const [tier, rows] of Object.entries(value)) {
                 if (!Array.isArray(rows)) continue;
                 if (!Array.isArray(merged.tiers[tier])) merged.tiers[tier] = [];
@@ -6880,9 +6887,12 @@ async function commitMasterImportPreview() {
         importedMemory = mergeBackupMemoryPreservingCursor(getChatMemory(), preview.backupMemory);
     }
     const importedPackages = Array.isArray(currentRecord.importedPackages) ? [...currentRecord.importedPackages] : [];
-    if (preview.nifPackage) importedPackages.push(deepClone(preview.nifPackage));
+    if (preview.nifPackage && !importedPackages.some(item => item?.packageKey && item.packageKey === preview.nifPackage.packageKey)) importedPackages.push(deepClone(preview.nifPackage));
     const importedLorebooks = Array.isArray(currentRecord.importedLorebooks) ? [...currentRecord.importedLorebooks] : [];
-    if (preview.nifPackage?.lorebook && Object.keys(preview.nifPackage.lorebook).length) importedLorebooks.push(deepClone(preview.nifPackage.lorebook));
+    if (preview.nifPackage?.lorebook && Object.keys(preview.nifPackage.lorebook).length) {
+        const lorebookKey = JSON.stringify(preview.nifPackage.lorebook);
+        if (!importedLorebooks.some(item => JSON.stringify(item) === lorebookKey)) importedLorebooks.push(deepClone(preview.nifPackage.lorebook));
+    }
     const patch = {
         importedRecords: merged.records,
         importedPackages,

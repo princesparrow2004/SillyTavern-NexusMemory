@@ -17,14 +17,18 @@ test('Scenario Importer two-manifest ZIP preserves all five NIF record types and
             { path: 'ica/assets/characters/intimacy_seraphine_rothwell.webp', characterName: 'Seraphine Rothwell', assetType: 'intimacy' },
             { path: 'ica/assets/characters/intimacy_pieter_hoogstraten.webp', characterName: 'Pieter Hoogstraten', assetType: 'intimacy' }
         ] }),
-        json('scenario/story.nif.json', { format: 'nexus-interchange', formatVersion: 1, document: { records } }),
+        json('scenario/story.nif.json', { format: 'nexus-interchange', formatVersion: 1, source: { scenarioName: 'Fixture' }, document: { records, metadata: { sourceSite: 'FixtureSite' }, extensions: { scenarioImporter: { packageVersion: 2 } } }, lorebook: { entries: { '0': { content: 'World lore' } } } }),
         bytes('ica/assets/characters/intimacy_seraphine_rothwell.webp'),
         bytes('ica/assets/characters/intimacy_pieter_hoogstraten.webp')
     ], 'scenario.zip');
     assert.equal(preview.counts.records, 5);
+    assert.equal(preview.nifPackage.metadata.sourceSite, 'FixtureSite');
+    assert.equal(preview.nifPackage.lorebook.entries['0'].content, 'World lore');
     for (const type of ['fact','entity','event','rule','state']) assert.equal(preview.counts.byType[type], 1);
     assert.equal(preview.records[0].source_key, 'source-0');
     assert.deepEqual(preview.records[1].aliases, ['alias-1']);
+    assert.deepEqual(preview.records[2].scope, { kind: 'scenario', id: 'scenario-a' });
+    assert.equal(preview.records[3].sourceEvidence[0].excerpt, 'evidence 3');
     assert.equal(preview.portraits.find(x => x.characterName === 'Seraphine Rothwell').path, 'ica/assets/characters/intimacy_seraphine_rothwell.webp');
     assert.equal(preview.portraits.find(x => x.characterName === 'Pieter Hoogstraten').path, 'ica/assets/characters/intimacy_pieter_hoogstraten.webp');
 });

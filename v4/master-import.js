@@ -124,6 +124,7 @@ export function inspectMasterImport(entries, fileName = 'package.zip') {
     const ica = collectIcaAssets(normalized, icaManifest, characters);
     const importerExtension = nif?.document?.extensions?.scenarioImporter || nif?.extensions?.scenarioImporter || {};
     const nifPackage = nif ? {
+        packageKey: String(nif.integrity?.checksum || nif.checksum || (nif.source?.url || '') + '|' + (nif.source?.scenarioName || '')),
         source: structuredClone(nif.source || {}), metadata: structuredClone(nif.document?.metadata || nif.metadata || {}),
         generator: structuredClone(nif.generator || {}), checkpoints: structuredClone(Array.isArray(nif.checkpoints) ? nif.checkpoints : []),
         settings: plainObject(nif.settings) ? structuredClone(nif.settings) : {},
