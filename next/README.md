@@ -17,7 +17,7 @@ A clean-room successor to Nexus Memory V1/V2. This implementation is independent
 - Native World Info adapter with preview-first, one-way memory-to-lorebook synchronization.
 - Memory dashboard, record inspection/edit/protection, settings, and checksummed memory package import/export.
 
-See ROADMAP.md for verified progress and remaining release blockers.
+See ROADMAP.md for verified progress, FEATURE_PARITY.md for the V1/V2 feature comparison, SETTINGS_AUDIT.md for the settings wiring audit, and ACCEPTANCE.md for remaining release blockers.
 
 ## Safety invariants
 
