@@ -117,14 +117,16 @@ export class MemoryDashboard {
         const onReconcileDuplicates = async () => {
             reconcileDuplicates.disabled = true;
             actionStatus.textContent = 'Reconciling duplicate entities…';
+            this.onStatus({ action: 'entity-deduplication', state: 'running' });
             try {
                 const result = this.runReconciliation ? await this.runReconciliation() : await this._reconcileDuplicateEntities();
                 actionStatus.textContent = result?.merged
                     ? 'Reconciliation completed: ' + result.merged + ' duplicate entities merged.'
                     : 'Reconciliation completed: no safe, unambiguous duplicates were found.';
+                this.onStatus({ action: 'entity-deduplication', state: 'completed', result });
             } catch (error) {
                 actionStatus.textContent = 'Reconciliation failed: ' + String(error?.message || error);
-                this.onStatus({ action: 'entity-deduplication', error: String(error?.message || error) });
+                this.onStatus({ action: 'entity-deduplication', state: 'failed', error: String(error?.message || error) });
             } finally {
                 reconcileDuplicates.disabled = false;
             }
