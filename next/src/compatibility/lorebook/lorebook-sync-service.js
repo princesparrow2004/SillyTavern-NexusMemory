@@ -131,7 +131,7 @@ export class LorebookSyncService {
                 if (conflictIds.has(recordId)) return null;
                 const current = recordsById.get(recordId) || null;
                 const entryType = current?.type || entry?.extensions?.nexusMemoryNext?.recordType || 'fact';
-                if (!allowed.has(categoryByType(entryType))) return null;
+                if (!allowed.has(categoryByType[entryType])) return null;
                 const title = String(entry.comment || entry.key?.[0] || 'Lorebook entry').replace(/^\\[[^\\]]+\\]\\s*/, '').trim();
                 const content = String(entry.content || '');
                 if (direction === 'bidirectional' && managedId && current) {
@@ -155,7 +155,7 @@ export class LorebookSyncService {
                 const metadata = entry?.extensions?.nexusMemoryNext || {};
                 if (metadata.managed !== true || String(metadata.scopeId || '') !== scope || activeIds.has(recordId)) continue;
                 const record = recordsById.get(recordId);
-                if (!allowed.has(categoryByType(record?.type || metadata.recordType))) continue;
+                if (!allowed.has(categoryByType[record?.type || metadata.recordType])) continue;
                 const baseHash = String(metadata.syncHash || '');
                 const lorebookHash = stableHash({
                     title: String(entry.comment || entry.key?.[0] || ''),
