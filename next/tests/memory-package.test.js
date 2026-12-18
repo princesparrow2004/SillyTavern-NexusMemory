@@ -120,3 +120,26 @@ test('rejects Scenario Importer NIF checksum tampering', () => {
     };
     assert.throws(() => createMemoryPackageFromScenarioNif(nif), /checksum/);
 });
+
+
+test('package import reconciles full-name entities into existing short-name canon', () => {
+    const destination = fixture('destination-story');
+    destination.records.push(createMemoryRecord({
+        id: 'entity-short', type: 'entity', title: 'Celeste', content: { kind: 'person' },
+        sourceEvidence: [{ kind: 'direct_statement', messageId: 'old' }],
+        knowledge: { visibility: 'public', knownBy: [] },
+    }, destination.scope));
+    const source = createMemoryDocument({ kind: 'chat', id: 'source-story' });
+    source.records.push(createMemoryRecord({
+        id: 'entity-full', type: 'entity', title: 'Celeste Rothwell', content: { kind: 'person' },
+        sourceEvidence: [{ kind: 'observed_event', messageId: 'imported' }],
+        knowledge: { visibility: 'public', knownBy: [] },
+    }, source.scope));
+    const result = importMemoryPackage(createMemoryPackage(source), destination);
+    const entities = result.document.records.filter(record => record.type === 'entity' && record.lifecycle === 'active');
+    assert.equal(entities.length, 1);
+    assert.equal(entities[0].title, 'Celeste Rothwell');
+    assert.ok(entities[0].metadata.aliases.includes('Celeste'));
+    assert.equal(entities[0].sourceEvidence.length, 2);
+    assert.equal(result.entityReconciliation.merged, 1);
+});
