@@ -10,7 +10,7 @@ function slug(value) {
 }
 
 export class IcaImportPanel {
-    constructor({ document = globalThis.document, container, importer, getScope, getCharacters, settingsRepository = null, onStatus = () => {} } = {}) {
+    constructor({ document = globalThis.document, container, importer, getScope, getCharacters, settingsRepository = null, onStatus = () => {}, onMasterImport = null } = {}) {
         if (!document || !container) throw new TypeError('ICA import panel requires a document and container');
         if (!importer || typeof importer.inspectZip !== 'function' || typeof importer.inspectPngCard !== 'function'
             || typeof importer.importStandaloneImage !== 'function') throw new TypeError('ICA import panel requires an asset package importer');
@@ -21,6 +21,7 @@ export class IcaImportPanel {
         this.getCharacters = getCharacters;
         this.settingsRepository = settingsRepository;
         this.onStatus = onStatus;
+        this.onMasterImport = onMasterImport;
         this.listeners = [];
         this.savedListeners = [];
         this.objectUrls = new Set();
@@ -57,13 +58,20 @@ export class IcaImportPanel {
         input.multiple = false;
         input.className = 'nm-next-file-input';
         input.setAttribute('aria-label', 'Choose PNG card, image or ZIP pack');
+        input.hidden = true;
         root.append(input);
+        const masterImportButton = this._element('button', 'Import package / backup');
+        masterImportButton.type = 'button';
+        masterImportButton.className = 'nm-next-ica-master-import';
+        masterImportButton.addEventListener('click', () => this.onMasterImport?.());
+        root.append(masterImportButton);
         const preview = this._element('div', '', 'nm-next-ica-import-preview');
         preview.setAttribute('aria-live', 'polite');
         root.append(preview);
         const importButton = this._element('button', 'Import selected photos');
         importButton.type = 'button';
         importButton.disabled = true;
+        importButton.hidden = true;
         root.append(importButton);
         const status = this._element('p', '', 'nm-next-ica-import-status');
         status.setAttribute('role', 'status');
@@ -207,6 +215,26 @@ export class IcaImportPanel {
         return image;
     }
 
+    async openMasterZipPreview({ bytes, entries, memorySummary = null, onImport } = {}) {
+        this._clearPreview();
+        this.pending = { kind: 'zip', bytes, entries, scopeId: this.getScope?.(), masterImport: onImport };
+        this.importButton.textContent = 'Import package';
+        this.importButton.hidden = false;
+        this.previewElement.append(this._element('h4', 'Package import preview'));
+        if (memorySummary) {
+            const summary = this._element('section', '', 'nm-next-master-memory-summary');
+            summary.append(this._element('strong', 'Memory backup'));
+            summary.append(this._element('p', memorySummary));
+            this.previewElement.append(summary);
+        } else {
+            this.previewElement.append(this._element('p', 'No memory records detected. This archive contains character portrait assets only.'));
+        }
+        this._renderZipPreview(entries, this.getCharacters?.() || []);
+        this.importButton.disabled = entries.length === 0 && !memorySummary;
+        this._status('Review memory contents and selected character portraits, then import the package.');
+        return this.pending;
+    }
+
     _renderZipPreview(entries, characters) {
         this.previewElement.appendChild(this._element('strong', 'ZIP image preview'));
         this.pending.rows = [];
@@ -292,8 +320,13 @@ export class IcaImportPanel {
                 characterName: row.name.value.trim(),
                 variant: row.variant.value.trim() || 'default',
             })).filter((item, index) => pending.rows[index]?.selected && item.characterName);
-            result = await this.importer.importZip(scope, pending.bytes, assignments, characters);
-            this._status('Imported ' + result.imported + ' photo(s); ' + result.results.filter(item => item.status !== 'imported').length + ' skipped or rejected.');
+            if (typeof pending.masterImport === 'function') {
+                result = await pending.masterImport(assignments);
+                this._status(result.summary || 'Package import completed.');
+            } else {
+                result = await this.importer.importZip(scope, pending.bytes, assignments, characters);
+                this._status('Imported ' + result.imported + ' photo(s); ' + result.results.filter(item => item.status !== 'imported').length + ' skipped or rejected.');
+            }
         } else if (pending.kind === 'png') {
             const character = pending.name.value.trim();
             if (!character) throw new Error('Enter a character name for this card');
@@ -308,6 +341,8 @@ export class IcaImportPanel {
         }
         this.onStatus(result);
         this.importButton.disabled = true;
+        this.importButton.hidden = true;
+        this.importButton.textContent = 'Import selected photos';
         this.pending = null;
         await this.refreshSavedPortraits();
         return result;
