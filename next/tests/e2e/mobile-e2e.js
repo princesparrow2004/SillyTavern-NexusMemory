@@ -418,6 +418,7 @@ try {
     await page.getByLabel('Search memory records').fill('');
     await categoryFilter.selectOption('wkw');
     const wkwCard = page.locator('.nm-next-dashboard-record').filter({ hasText: 'The archive key is hidden' });
+    await wkwCard.locator('summary').click();
     await wkwCard.getByRole('button', { name: 'Edit WKW knowledge' }).click();
     const wkwEditor = page.locator('.nm-next-dashboard-wkw-editor');
     await wkwEditor.locator('[aria-label="WKW fact"]').fill('Mira protects the archive key.');
