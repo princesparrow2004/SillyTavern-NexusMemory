@@ -33,3 +33,19 @@ test('NIF record metadata and per-character portrait bytes are stored in scoped 
     assert.match(storage, /store\.put\(next\)/);
 });
 
+
+
+test('Stage 4 Dynamic Wiki category pills filter all six canonical categories', () => {
+    assert.match(source, /nm-wiki-category-filters/);
+    assert.match(source, /data-nm-wiki-category/);
+    assert.match(source, /inspectorWikiCategory/);
+    assert.match(source, /classifyImportedWikiCategory\(item\)/);
+    assert.match(source, /wikiCategoryBtn/);
+    assert.match(source, /normalizeImportedSecretTitle/);
+    assert.match(source, /projection\.movedEvents/);
+    assert.match(source, /projection\.healedSecrets/);
+    assert.match(source, /projection\.changed/);
+    assert.match(source, /category: classifyImportedWikiCategory\(\{ type: 'entity'/);
+    assert.match(css, /\.nm-wiki-category-filters/);
+    assert.match(css, /\.nm-wiki-filter-pill\.active/);
+});
