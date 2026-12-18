@@ -630,3 +630,12 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - CI failure from run **50238371863** was inspected. It exposed two test-fixture defects caused by the new evidence/scope rules: the cross-story helper did not apply its requested scope, and the dashboard Celeste fixture omitted full-name source evidence. Both are corrected; no rollback of the production identity rules was made.
 - Files: `next/FEATURE_PARITY.md`, `next/SETTINGS_AUDIT.md`, `next/src/ui/memory-dashboard.js`, `next/tests/memory-dashboard.test.js`, `next/tests/entity-identity-resolver.test.js`.
 - CI: pending run for this commit.
+
+
+### S6 — 390×844 mobile acceptance for ZIP, entity reconciliation and WKW editor
+- Status: **Implemented; CI verification pending**
+- Mobile E2E ZIP fixture now matches the Scenario Importer dual-manifest contract and exporter ordering, with 279 mixed fact/entity/event/rule/state records plus a selected ICA portrait. It asserts imported record types and active lifecycle counts.
+- Added mobile WKW editor workflow at 390×844, including width/overflow checks and persisted WKW field edits.
+- Added mobile identity reconciliation workflow: evidence-backed Celeste/Celeste Rothwell merges, while ambiguous Mira/Mira Sol/Mira Vale first-name candidates remain separate.
+- Files: `next/tests/e2e/mobile-e2e.js`.
+- CI: pending run for this commit.

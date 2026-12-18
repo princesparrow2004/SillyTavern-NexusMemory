@@ -62,9 +62,9 @@ function makeNif(count, prefix) {
     for (let i = 0; i < count; i += 1) {
         document.records.push(createMemoryRecord({
             id: prefix + '-record-' + i,
-            type: 'fact',
-            title: prefix + ' fact ' + i,
-            content: 'A portable fixture fact number ' + i + '.',
+            type: ['fact', 'entity', 'event', 'rule', 'state'][i % 5],
+            title: prefix + ' ' + ['fact', 'entity', 'event', 'rule', 'state'][i % 5] + ' ' + i,
+            content: 'A portable fixture memory record number ' + i + '.',
             confidence: 0.9,
             sourceEvidence: [{ kind: 'direct_statement', messageId: 'fixture-message-' + i }],
             knowledge: { visibility: 'public' },
@@ -92,9 +92,30 @@ const v1 = {
     settings: { enabled: true },
     lorebook: { entries: {} },
 };
+const nifPath = 'scenario/Generic_Fixture_NexusMemory_v2.nif.json';
+const portraitPath = 'ica/assets/characters/Ari.png';
+const icaManifest = {
+    format: 'nexus-memory-ica-package', formatVersion: 2,
+    scenario: { name: 'Generic fixture' },
+    files: { nexusMemoryNif: nifPath, characterPortrait: portraitPath },
+    assets: [{ id: 'mobile-ari-portrait', path: portraitPath, category: 'character',
+        assetType: 'character_avatar', characterName: 'Ari', mimeType: 'image/png' }],
+};
+const packageManifest = {
+    format: 'scenario-importer-package', formatVersion: 2,
+    scenario: { name: 'Generic fixture' },
+    files: [
+        { path: nifPath, kind: 'nexus-memory-v2-nif' },
+        { path: 'ica/manifest.json', kind: 'nexus-memory-ica-manifest' },
+        { path: portraitPath, kind: 'character_avatar', assetId: 'mobile-ari-portrait' },
+    ],
+    icaManifest: 'ica/manifest.json',
+};
 const zip = storedZip([
-    ['memory.nif.json', JSON.stringify(zipNif)],
-    ['characters/Ari.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6WQAAAAASUVORK5CYII=', 'base64')],
+    [nifPath, JSON.stringify(zipNif)],
+    [portraitPath, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6WQAAAAASUVORK5CYII=', 'base64')],
+    ['ica/manifest.json', JSON.stringify(icaManifest)],
+    ['manifest.json', JSON.stringify(packageManifest)],
 ]);
 
 let browser;
@@ -281,6 +302,15 @@ try {
     await page.locator('.nm-next-ica-import-selected-package').click();
     await page.locator('.nm-next-settings-status').filter({ hasText: 'Imported 279 memory records' }).waitFor({ timeout: 15000 });
     assert.match(await page.locator('.nm-next-settings-status').innerText(), /1 character portraits?/i);
+    const mixedZipImport = await page.evaluate(async () => {
+        const doc = await window.__nmApp.store.loadDocument('mobile-e2e-chat');
+        return {
+            types: [...new Set(doc.records.filter(record => record.metadata?.importedFrom === 'Scenario Importer v2').map(record => record.type))].sort(),
+            active: doc.records.filter(record => record.metadata?.importedFrom === 'Scenario Importer v2' && record.lifecycle === 'active').length,
+        };
+    });
+    assert.deepEqual(mixedZipImport.types, ['entity', 'event', 'fact', 'rule', 'state']);
+    assert.equal(mixedZipImport.active, 279);
 
     await page.locator('#nm-next-tab-button-overview').click();
     const importButton = page.locator('#nm-next-tab-overview button', { hasText: 'Import package / backup' });
@@ -365,8 +395,76 @@ try {
         assert.equal(await projection.inputValue(), view, 'projection view should be selectable: ' + view);
     }
     await projection.selectOption('all');
+    const mobileWkwRecord = createMemoryRecord({
+        id: 'mobile-wkw-claim', type: 'knowledge_claim', title: 'The archive key is hidden',
+        content: 'Mira keeps the archive key.', confidence: 0.9,
+        sourceEvidence: [{ kind: 'direct_statement', messageId: 'mobile-wkw-source' }],
+        knowledge: { visibility: 'unknown', knownBy: [], notKnownBy: [], evidenceIds: [] },
+        extensions: { wkw: { fact: 'Mira keeps the archive key.', knownBy: ['Mira'], unknownTo: ['Ari'],
+            suspectedBy: [], hidingFrom: ['Ari'], falseBeliefs: [], characterStates: [], publicStatus: 'Unconfirmed' } },
+    }, { kind: 'chat', id: 'mobile-e2e-chat' });
+    await page.evaluate(async record => {
+        const app = window.__nmApp;
+        const doc = await app.store.loadDocument('mobile-e2e-chat');
+        doc.records.push(record);
+        doc.revision += 1;
+        await app.store.saveDocument('mobile-e2e-chat', doc, { revision: doc.revision, snapshot: true });
+        await app.dashboard.refresh();
+    }, mobileWkwRecord);
+    const categoryFilter = page.getByLabel('Filter by memory category');
+    await categoryFilter.selectOption('wkw');
+    const wkwCard = page.locator('.nm-next-dashboard-record').filter({ hasText: 'The archive key is hidden' });
+    await wkwCard.getByRole('button', { name: 'Edit WKW knowledge' }).click();
+    const wkwEditor = page.locator('.nm-next-dashboard-wkw-editor');
+    await wkwEditor.locator('[aria-label="WKW fact"]').fill('Mira protects the archive key.');
+    await wkwEditor.locator('[aria-label="Known by"]').fill('Mira, Celeste');
+    await wkwEditor.locator('[aria-label="False beliefs JSON"]').fill('[{"character":"Ari","belief":"The key was lost."}]');
+    const wkwEditorBox = await wkwEditor.boundingBox();
+    assert.ok(wkwEditorBox && wkwEditorBox.x >= 0 && wkwEditorBox.width <= 390
+        && wkwEditorBox.x + wkwEditorBox.width <= 390,
+    'WKW editor must fit the 390px mobile viewport width');
+    const mobileWidth = await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth }));
+    assert.ok(mobileWidth.document <= mobileWidth.viewport, 'WKW editor must not introduce horizontal overflow');
+    await wkwEditor.getByRole('button', { name: 'Save WKW knowledge' }).click();
+    await page.waitForFunction(async () => {
+        const doc = await window.__nmApp.store.loadDocument('mobile-e2e-chat');
+        return doc.records.find(record => record.id === 'mobile-wkw-claim')?.extensions?.wkw?.fact === 'Mira protects the archive key.';
+    });
+    await categoryFilter.selectOption('entity');
+    await page.evaluate(async () => {
+        const app = window.__nmApp;
+        const scope = { kind: 'chat', id: 'mobile-e2e-chat' };
+        const doc = await app.store.loadDocument(scope.id);
+        const make = (id, title, excerpt) => ({
+            id, type: 'entity', scope, title, content: { kind: 'person' }, sourceEvidence: [{ kind: 'direct_statement', messageId: id, excerpt }],
+            knowledge: { visibility: 'public', knownBy: [], notKnownBy: [], evidenceIds: [] }, confidence: 1,
+            temporalValidity: {}, lifecycle: 'active', protection: { pinned: false, manual: false, lockedFields: [] },
+            revision: 1, createdAt: Date.now(), updatedAt: Date.now(), metadata: {}, extensions: {},
+        });
+        doc.records.push(
+            make('mobile-celeste-short', 'Celeste', 'Celeste Rothwell unlocks the archive.'),
+            make('mobile-celeste-full', 'Celeste Rothwell', 'Celeste Rothwell guards the archive.'),
+            make('mobile-mira-short', 'Mira', 'Mira Sol visits the archive.'),
+            make('mobile-mira-sol', 'Mira Sol', 'Mira Sol guards the archive.'),
+            make('mobile-mira-vale', 'Mira Vale', 'Mira Vale guards the archive.'),
+        );
+        doc.revision += 1;
+        await app.store.saveDocument(scope.id, doc, { revision: doc.revision, snapshot: true });
+        await app.dashboard.refresh();
+    });
     await page.getByRole('button', { name: 'Reconcile duplicate entities' }).click();
     await page.locator('.nm-next-dashboard-action-status').waitFor();
+    const mobileIdentity = await page.evaluate(async () => {
+        const doc = await window.__nmApp.store.loadDocument('mobile-e2e-chat');
+        return {
+            celesteShort: doc.records.find(record => record.id === 'mobile-celeste-short')?.lifecycle,
+            celesteFullAliases: doc.records.find(record => record.id === 'mobile-celeste-full')?.metadata?.aliases || [],
+            miraShort: doc.records.find(record => record.id === 'mobile-mira-short')?.lifecycle,
+        };
+    });
+    assert.equal(mobileIdentity.celesteShort, 'superseded');
+    assert.ok(mobileIdentity.celesteFullAliases.includes('Celeste'));
+    assert.equal(mobileIdentity.miraShort, 'active', 'ambiguous first-name match must remain separate');
 
     await page.locator('#nm-next-tab-button-overview').click();
     await page.getByRole('button', { name: 'Manual Memory Extraction' }).click();
