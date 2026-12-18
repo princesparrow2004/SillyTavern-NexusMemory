@@ -392,6 +392,12 @@ export class SettingsPanel {
             this.listeners.push(() => testButton.removeEventListener('click', testHandler));
             wrapper.appendChild(testButton);
         }
+        if (path === 'extraction.connectionProfileId') {
+            const help = this.document.createElement('small');
+            help.className = 'nm-next-setting-help';
+            help.textContent = 'Used only when AI Connection Mode is SillyTavern Connection Manager. Create and manage profiles in SillyTavern.';
+            wrapper.appendChild(help);
+        }
         if (path === 'extraction.endpointUrl') {
             const help = this.document.createElement('small');
             help.className = 'nm-next-setting-help';
