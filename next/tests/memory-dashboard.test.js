@@ -84,7 +84,9 @@ test('dashboard pin and archive actions persist only to the scoped memory docume
     const h = setup();
     h.dashboard.mount();
     await h.dashboard.refresh();
-    const buttons = h.dashboard.listElement.querySelectorAll('button');
+    const card = h.dashboard.listElement.querySelector('.nm-next-dashboard-record');
+    card.open = true;
+    const buttons = card.querySelectorAll('button');
     [...buttons].find(button => button.textContent === 'Pin').click();
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(h.document.records[0].protection.pinned, true);
@@ -99,6 +101,7 @@ test('manual record edits are marked protected from automatic reconciliation', a
     const h = setup();
     h.dashboard.mount();
     await h.dashboard.refresh();
+    h.dashboard.listElement.querySelector('.nm-next-dashboard-record').open = true;
     [...h.dashboard.listElement.querySelectorAll('button')].find(button => button.textContent === 'Edit').click();
     const editor = h.dashboard.listElement.querySelector('.nm-next-dashboard-editor');
     editor.querySelector('input').value = 'Updated canon';
@@ -153,7 +156,8 @@ test('library exposes WKW and tier filters and permits editing tier metadata', a
     filter.dispatchEvent(new h.dom.window.Event('change'));
     assert.equal(h.dashboard.listElement.querySelectorAll('.nm-next-dashboard-record').length, 1);
     assert.match(h.dashboard.listElement.textContent, /Tier: wiki/);
-    h.dashboard.listElement.querySelectorAll('button')[1].click();
+    h.dashboard.listElement.querySelector('.nm-next-dashboard-record').open = true;
+    [...h.dashboard.listElement.querySelectorAll('button')].find(button => button.textContent === 'Edit').click();
     const editor = h.dashboard.listElement.querySelector('.nm-next-dashboard-editor');
     editor.querySelector('input[aria-label="Memory tier"]').value = 'chapters';
     editor.querySelectorAll('button')[0].click();
