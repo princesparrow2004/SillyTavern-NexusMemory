@@ -458,6 +458,23 @@ export async function createNexusMemoryNext({
         return { records: pkg.payload.records.length, assets: pkg.payload.assets.length, warnings: pkg.warnings };
     };
 
+    const exportNif = async () => {
+        const scope = platform.getActiveScope();
+        if (!scope?.id) throw new Error('Open a chat before exporting a NIF backup');
+        const memory = await loadOrCreateDocument(store, scope.id);
+        const nif = exportScenarioNif(memory, { now: Date.now() });
+        const blob = new Blob([JSON.stringify(nif, null, 2)], { type: 'application/json' });
+        const packageLimit = getSettings().interchange?.maxPackageBytes || 134217728;
+        if (blob.size > packageLimit) throw new RangeError('NIF export exceeds the configured file size limit');
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = 'nexus-memory-' + new Date().toISOString().replace(/[:.]/g, '-') + '.nif.json';
+        anchor.click();
+        URL.revokeObjectURL(url);
+        return { records: nif.document.records.length, format: nif.format, checksum: nif.checksum };
+    };
+
     const importMemory = async () => {
         const scope = platform.getActiveScope();
         if (!scope?.id) throw new Error('Open a chat before importing a package or backup');
@@ -807,6 +824,7 @@ export async function createNexusMemoryNext({
             wkwNow: () => runDurableJob('wkw', { force: true }),
             refreshAvatars: () => renderIca(),
             exportMemory,
+            exportNif,
             importMemory,
             syncLorebook,
             clearCurrentChat,
