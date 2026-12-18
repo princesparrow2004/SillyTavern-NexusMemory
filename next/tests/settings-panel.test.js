@@ -159,7 +159,7 @@ test('settings panel provides compact feature tabs and a dedicated library/portr
     const dom = new JSDOM('<div id="extensions_settings"></div>');
     const panel = new SettingsPanel({ document: dom.window.document, repository: makeRepository() });
     const root = panel.mount();
-    assert.deepEqual([...root.querySelectorAll('.nm-next-tab')].map(button => button.textContent), [
+    assert.deepEqual([...root.querySelectorAll('.nm-next-tab-label')].map(label => label.textContent), [
         'Overview', 'Library', 'Settings', 'Portraits',
     ]);
     panel.tabButtons.memories.click();
