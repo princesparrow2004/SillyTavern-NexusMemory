@@ -965,7 +965,7 @@ function dedupeImportedWikiEntries(entries) {
         keep.status = keep.status || duplicate.status;
     };
     for (const entry of entries || []) {
-        if (!plainObject(entry) || !imported(entry) || entry.category === 'Relationship') {
+        if (!plainObject(entry) || !imported(entry)) {
             output.push(entry);
             continue;
         }
