@@ -5833,6 +5833,7 @@ function classifyExporterTier(item) {
 }
 
 async function importExporterJsonData(data) {
+    await scopedStorageReady;
     const incoming = scenarioExporterRecordsFromData(data);
     if (!incoming.length) throw new Error('Invalid Scenario Exporter JSON: no lore or canonical records found.');
     const scopeKey = getScopedStoryKey();
@@ -9228,6 +9229,8 @@ async function bootExtension() {
     registerEvents();
     registerWkwEvents();
     initInlineAvatars();
+    updateTokenBarUI();
+    refreshWkwEntryList();
     showSuccessBanner('Nexus Memory v4.0.0 loaded.');
 }
 
