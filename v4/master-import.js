@@ -29,7 +29,8 @@ function recordsFromNif(nif) {
         : (Array.isArray(nif?.records) ? nif.records : []);
     const accepted = [], skipped = [];
     for (const record of records) {
-        if (!plainObject(record) || !RECORD_TYPES.has(String(record.type || '').toLowerCase())) {
+        if (!plainObject(record) || !RECORD_TYPES.has(String(record.type || '').toLowerCase())
+            || (record.id !== undefined && (typeof record.id !== 'string' || !record.id.trim()))) {
             skipped.push(record);
             continue;
         }
@@ -105,8 +106,9 @@ export function inspectMasterImport(entries, fileName = 'package.zip') {
             || item.value.format === 'nexus-nif' || item.value.nifVersion !== undefined)) {
             nifEntry = item.entry; nif = item.value;
         }
-        if (!backup && (plainObject(item.value.chatMemory) || plainObject(item.value.settings)
-            || plainObject(item.value.inlineAvatars))) {
+        if (!backup && (plainObject(item.value.chatMemory)
+            || (plainObject(item.value.settings) && Object.keys(item.value.settings).length > 0)
+            || (plainObject(item.value.inlineAvatars) && Object.keys(item.value.inlineAvatars).length > 0))) {
             backupEntry = item.entry; backup = item.value;
         }
     }

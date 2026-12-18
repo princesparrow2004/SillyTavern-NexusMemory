@@ -2,6 +2,7 @@ import { eventSource, event_types, chat, chat_metadata, saveSettingsDebounced, s
 import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../../../extensions.js';
 import { loadWorldInfo, saveWorldInfo, createNewWorldInfo, world_names } from '../../../../world-info.js';
 import { buildStoryScopeKey, loadStoryData, migrateLegacyStory, saveStoryData } from './scoped-storage.js';
+import { inspectMasterImport, mergeImportedRecords } from './master-import.js';
 
 const MODULE_NAME = 'nexusMemory';
 function detectExtFolder() {
@@ -20,6 +21,7 @@ const LS_BACKUP_KEY = 'nm_settings_backup';
 
 const WKW_MODULE_NAME = 'whoKnowsWhat';
 let scopedStorageReady = Promise.resolve();
+let pendingMasterImportPreview = null;
 
 // Debounce delay (ms) for automatic WKW extraction. The timer restarts on every
 // qualifying message event so extraction only starts after the conversation has
@@ -6749,6 +6751,178 @@ function bindDocumentDelegatedEvents() {
     });
 }
 
+function closeMasterImportPreview() {
+    const modal = document.getElementById('nm-master-import-preview');
+    if (modal) modal.remove();
+    pendingMasterImportPreview = null;
+}
+
+function openMasterImportPreview(preview) {
+    closeMasterImportPreview();
+    pendingMasterImportPreview = preview;
+    const overlay = document.createElement('div');
+    overlay.id = 'nm-master-import-preview';
+    overlay.className = 'nm-modal-overlay';
+    overlay.style.cssText = 'display:flex;z-index:100050;position:fixed;inset:0;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.78);';
+    const panel = document.createElement('div');
+    panel.className = 'nm-modal-box';
+    panel.style.cssText = 'display:flex;flex-direction:column;width:min(760px,96vw);max-height:88vh;overflow:hidden;';
+    const header = document.createElement('div');
+    header.className = 'nm-modal-header';
+    const title = document.createElement('h3');
+    title.textContent = 'Master Import Package — Preview';
+    header.appendChild(title);
+    const body = document.createElement('div');
+    body.className = 'nm-modal-body';
+    body.style.cssText = 'overflow:auto;white-space:normal;';
+    const lines = [
+        'File: ' + preview.fileName,
+        'Detected: ' + preview.detected.join(', '),
+        'Canonical records: ' + preview.counts.records,
+        ...Object.entries(preview.counts.byType).map(([type, count]) => type + ': ' + count),
+        'Skipped/unsupported records: ' + preview.counts.skippedRecords,
+        'Character portraits mapped: ' + preview.counts.portraits,
+        'Portraits skipped or unmapped: ' + preview.counts.skippedPortraits,
+        'Backup settings keys: ' + preview.counts.settingsKeys,
+        'V1 chat memory included: ' + (preview.counts.hasMemoryBackup ? 'Yes' : 'No'),
+    ];
+    for (const line of lines) {
+        const row = document.createElement('p');
+        row.textContent = line;
+        body.appendChild(row);
+    }
+    const note = document.createElement('p');
+    note.textContent = 'Import writes records and portrait bytes into this chat’s V4-scoped IndexedDB record. Existing ingestion cursors and transcript messages are preserved. Existing canonical record IDs are skipped rather than merged.';
+    body.appendChild(note);
+    for (const item of preview.skippedPortraits.slice(0, 12)) {
+        const row = document.createElement('p');
+        row.textContent = 'Skipped portrait: ' + (item.path || '(unknown file)') + ' — ' + item.reason;
+        body.appendChild(row);
+    }
+    const footer = document.createElement('div');
+    footer.className = 'nm-modal-footer';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'menu_button';
+    cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', closeMasterImportPreview);
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.className = 'menu_button nm-btn-primary';
+    confirmBtn.id = 'nm-master-import-confirm';
+    confirmBtn.textContent = 'Import Package';
+    confirmBtn.addEventListener('click', async () => {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = 'Importing…';
+        try {
+            await commitMasterImportPreview();
+            closeMasterImportPreview();
+        } catch (err) {
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = 'Retry Import';
+            showErrorBanner('Master import failed: ' + (err?.message || err), { toast: true });
+        }
+    });
+    footer.append(cancel, confirmBtn);
+    panel.append(header, body, footer);
+    overlay.appendChild(panel);
+    overlay.addEventListener('click', event => { if (event.target === overlay) closeMasterImportPreview(); });
+    document.body.appendChild(overlay);
+}
+
+function mergeBackupMemoryPreservingCursor(current, imported) {
+    const merged = deepClone(current);
+    if (!isPlainObj(imported)) return merged;
+    const cursorFields = new Set(['lastProcessedMsgIdx', 'lastProcessedMsgHash', 'lastContentHash', 'cacheLock', 'checkpoints', 'stats']);
+    for (const [key, value] of Object.entries(imported)) {
+        if (cursorFields.has(key)) continue;
+        if (key === 'tiers' && isPlainObj(value)) {
+            for (const [tier, rows] of Object.entries(value)) {
+                if (!Array.isArray(rows)) continue;
+                if (!Array.isArray(merged.tiers[tier])) merged.tiers[tier] = [];
+                const seen = new Set(merged.tiers[tier].map(item => item?.id ? 'id:' + item.id : 'json:' + JSON.stringify(item)));
+                for (const item of rows) {
+                    const signature = item?.id ? 'id:' + item.id : 'json:' + JSON.stringify(item);
+                    if (!seen.has(signature)) { merged.tiers[tier].push(deepClone(item)); seen.add(signature); }
+                }
+            }
+        } else if (key !== 'version') {
+            merged[key] = deepClone(value);
+        }
+    }
+    return merged;
+}
+
+async function commitMasterImportPreview() {
+    const preview = pendingMasterImportPreview;
+    if (!preview) throw new Error('The import preview has expired. Select the package again.');
+    await scopedStorageReady;
+    const scopeKey = getScopedStoryKey();
+    const currentRecord = await loadStoryData(scopeKey) || {};
+    const merged = mergeImportedRecords(currentRecord.importedRecords, preview.records);
+    const existingAssets = Array.isArray(currentRecord.icaAssets) ? currentRecord.icaAssets : [];
+    const assetKeys = new Set(existingAssets.map(asset => String(asset?.characterKey || '') + '|' + String(asset?.path || '')));
+    const nextAssets = [...existingAssets];
+    let portraitsAdded = 0;
+    for (const asset of preview.portraits) {
+        const key = String(asset.characterKey || '') + '|' + String(asset.path || '');
+        if (assetKeys.has(key)) continue;
+        nextAssets.push(deepClone(asset));
+        assetKeys.add(key);
+        portraitsAdded++;
+    }
+    const meta = getActiveChatMetadata();
+    const previousMemory = isPlainObj(meta[MODULE_NAME]) ? deepClone(meta[MODULE_NAME]) : null;
+    let importedMemory = null;
+    if (preview.backupMemory) {
+        importedMemory = mergeBackupMemoryPreservingCursor(getChatMemory(), preview.backupMemory);
+    }
+    const patch = {
+        importedRecords: merged.records,
+        icaAssets: nextAssets,
+        masterImport: {
+            lastImportedAt: new Date().toISOString(),
+            sourceFileName: preview.fileName,
+            detected: [...preview.detected],
+            importedRecordCount: merged.imported,
+            duplicateRecordCount: merged.duplicates,
+            importedPortraitCount: portraitsAdded,
+            skippedPortraitCount: preview.counts.skippedPortraits,
+        },
+    };
+    if (importedMemory) patch.memory = importedMemory;
+    try {
+        // A single story-row transaction preserves all unrelated fields, including
+        // destination ingestion cursors, WKW state and existing canonical records.
+        await saveStoryData(scopeKey, patch);
+        if (importedMemory) meta[MODULE_NAME] = deepClone(importedMemory);
+    } catch (error) {
+        if (previousMemory) meta[MODULE_NAME] = previousMemory;
+        throw error;
+    }
+    if (preview.settings) {
+        getActiveExtensionSettings()[MODULE_NAME] = deepMerge(DEFAULT_SETTINGS, preview.settings);
+        await persistSettings(false);
+    }
+    if (preview.inlineAvatars) {
+        getActiveExtensionSettings()[ICA_MODULE_NAME] = deepMerge(ICA_DEFAULT_SETTINGS, preview.inlineAvatars);
+        saveActiveSettings();
+    }
+    if (importedMemory) buildInjectionPrompts({ forceRefreshStatic: true });
+    showSuccessBanner('Master import complete: ' + merged.imported + ' record(s), ' + portraitsAdded + ' portrait(s), ' + merged.duplicates + ' duplicate record(s) skipped.', { toast: true });
+    return { importedRecords: merged.imported, portraitsAdded, duplicates: merged.duplicates };
+}
+
+async function inspectSelectedMasterImport(file) {
+    if (!file) return;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const entries = /\.zip$/i.test(file.name)
+        ? await readZipArchiveEntries(bytes)
+        : [{ name: file.name, data: bytes }];
+    const preview = inspectMasterImport(entries, file.name);
+    openMasterImportPreview(preview);
+}
+
 function bindSettingsUIEvents() {
     const root = document.getElementById('nexus-memory-settings');
     if (!root || root.dataset.nmBound) return;
@@ -6797,6 +6971,14 @@ function bindSettingsUIEvents() {
             persistWkwSettings(false);
             injectWkwPrompt();
             return;
+        }
+        if (e.target?.id === 'nm-master-import-file') {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) {
+                try { await inspectSelectedMasterImport(file); }
+                catch (err) { showErrorBanner('Package preview failed: ' + (err?.message || err), { toast: true }); }
+            }
         }
         if (e.target?.id === 'nm-import-file') {
             const file = e.target.files?.[0];
@@ -6942,6 +7124,9 @@ function bindSettingsUIEvents() {
                     break;
                 case 'nm-btn-import-json':
                     document.getElementById('nm-import-file')?.click();
+                    break;
+                case 'nm-btn-master-import':
+                    document.getElementById('nm-master-import-file')?.click();
                     break;
                 case 'wkw-btn-scan-all':
                     await runWkwFullChatScan({ manual: true });
@@ -8999,6 +9184,8 @@ export {
     buildInjectionPrompts,
     parseZipAssetFilename,
     mapZipAssetToCharacter,
+    inspectSelectedMasterImport,
+    commitMasterImportPreview,
     generateDefaultTriggersForCharacter,
     getEffectiveTriggersForChar,
     buildCompiledAvatarMatchers,

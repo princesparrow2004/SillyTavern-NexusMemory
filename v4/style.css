@@ -1059,3 +1059,9 @@ button.menu_button, input.text_pole, select.text_pole, textarea.text_pole {
     }
     .nm-card-actions, .nm-entry-actions, .nm-action-row { flex-wrap: wrap; }
 }
+
+/* V4 Stage 4: unified master-import preview. */
+#nm-master-import-preview .nm-modal-box { background: var(--SmartThemeBlurTintColor, #20232b); color: var(--SmartThemeBodyColor, #eee); border: 1px solid var(--SmartThemeBorderColor, #555); border-radius: 12px; }
+#nm-master-import-preview .nm-modal-header, #nm-master-import-preview .nm-modal-footer { padding: 12px 16px; }
+#nm-master-import-preview .nm-modal-body { padding: 12px 16px; }
+#nm-master-import-preview .nm-modal-body p { margin: 6px 0; overflow-wrap: anywhere; }
