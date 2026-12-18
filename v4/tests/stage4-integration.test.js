@@ -42,7 +42,7 @@ test('Stage 4 Dynamic Wiki category pills expose the expanded canonical category
     assert.match(source, /inspectorWikiCategory/);
     assert.match(source, /classifyImportedWikiCategory\(item\)/);
     assert.match(source, /wikiCategoryBtn/);
-    for (const category of ['Schedule & Routine', 'Culture & Customs', 'Relationship', 'Item & Artifact', 'Worldbuilding']) {
+    for (const category of ['Schedule & Routine', 'Culture & Customs', 'Relationship', 'Item & Artifact', 'History', 'Scenario & Opening', 'Worldbuilding']) {
         assert.ok(source.includes(category), 'filter/editor exposes ' + category);
     }
     assert.match(source, /normalizeImportedSecretTitle/);
@@ -53,4 +53,14 @@ test('Stage 4 Dynamic Wiki category pills expose the expanded canonical category
     assert.match(source, /projection\.changed/);
     assert.match(css, /\.nm-wiki-category-filters/);
     assert.match(css, /\.nm-wiki-filter-pill\.active/);
+});
+
+test('Stage 4 strict tier separation and structured section projection are wired into load-time healing', () => {
+    assert.match(source, /splitStructuredSections/);
+    assert.match(source, /sectionValue\\(sections, \\['RELATIONSHIPS', 'CONNECTIONS'\\]\\)/);
+    assert.match(source, /sectionValue\\(sections, \\['SECRETS'\\]\\)/);
+    assert.match(source, /sourceRecordKeys/);
+    assert.match(source, /stateByCharacter/);
+    assert.match(source, /Scenario & Opening/);
+    assert.match(source, /History/);
 });
