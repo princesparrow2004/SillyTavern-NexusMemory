@@ -22,6 +22,7 @@ const DEFAULT_SETTINGS = {
     extraction: {
         enabled: true,
         providerId: 'active-platform',
+        connectionProfileId: '',
         temperature: 0.2,
         maxOutputTokens: 1600,
         maxInputTokens: 12000,
@@ -171,6 +172,7 @@ const RULES = {
     'ingestion.autoExtractLagMessages': { type: 'integer', min: 0, max: 100 },
     'extraction.enabled': { type: 'boolean' },
     'extraction.providerId': { type: 'enum', values: ['active-platform'] },
+    'extraction.connectionProfileId': { type: 'string', maxLength: 200 },
     'extraction.temperature': { type: 'number', min: 0, max: 2 },
     'extraction.maxOutputTokens': { type: 'integer', min: 128, max: 65536 },
     'extraction.maxInputTokens': { type: 'integer', min: 256, max: 65536 },
