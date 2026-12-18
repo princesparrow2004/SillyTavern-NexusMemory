@@ -103,6 +103,9 @@ export async function migrateLegacyStory(scopeKey, legacyData, indexedDBImpl = g
                 record.wkw = legacyData.wkw;
                 changed = true;
             }
+            if (current.migration?.source === 'v1-chat-metadata-or-backup' && current.migration.verified !== true) {
+                changed = true;
+            }
             if (changed) {
                 record.migration = {
                     ...(current.migration || {}),
