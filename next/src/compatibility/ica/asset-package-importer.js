@@ -182,7 +182,7 @@ function collectManifestAssetMetadata(value, output = new Map()) {
         return output;
     }
     if (!value || typeof value !== 'object') return output;
-    const path = typeof value.path === 'string' ? value.path.replace(/\\\\/g, '/').replace(/^\\.?\\//, '') : '';
+    const path = typeof value.path === 'string' ? value.path.split(String.fromCharCode(92)).join('/').replace(/^\\.?\\//, '') : '';
     if (/\\.(?:png|jpe?g|webp|gif)$/i.test(path)) {
         output.set(path, {
             characterName: String(value.characterName || value.character || ''),
@@ -320,7 +320,7 @@ export class IcaAssetPackageImporter {
         const roster = Array.isArray(characters) ? characters : [];
         return entries.map(entry => {
             const inferred = inferFilenameIdentity(entry.name);
-            const manifest = allEntries.manifestAssets?.get(entry.name.replace(/\\\\/g, '/').replace(/^\\.?\\//, '')) || {};
+            const manifest = allEntries.manifestAssets?.get(entry.name.split(String.fromCharCode(92)).join('/').replace(/^\\.?\\//, '')) || {};
             const manifestName = normalizeCharacterName(manifest.characterName || '');
             const inferredCharacterName = manifestName || inferred.characterName;
             const assetKind = (manifest.assetType + ' ' + manifest.category).toLocaleLowerCase();
