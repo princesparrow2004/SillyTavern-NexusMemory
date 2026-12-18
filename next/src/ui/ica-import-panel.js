@@ -103,6 +103,9 @@ export class IcaImportPanel {
         }
         const aliases = this._element('input');
         aliases.type = 'text'; aliases.placeholder = 'Custom names / aliases, comma separated';
+        const variant = this._element('input');
+        variant.type = 'text'; variant.placeholder = 'Default portrait variant (e.g. default, intimacy, alternate)';
+        variant.setAttribute('aria-label', 'Default portrait variant for character');
         aliases.setAttribute('aria-label', 'Custom character names and aliases');
         const enabledLabel = this._element('label', 'ICA enabled for this character');
         const enabled = this._element('input'); enabled.type = 'checkbox'; enabled.checked = true;
@@ -114,14 +117,15 @@ export class IcaImportPanel {
             const existing = this.settingsRepository?.get('ica.characters')?.[key] || {};
             mode.value = existing.nameMatch || 'inherit';
             aliases.value = Array.isArray(existing.customNames) ? existing.customNames.join(', ') : '';
+            variant.value = String(existing.variantMode || 'default');
             enabled.checked = existing.enabled !== false;
         };
         this._listen(name, 'change', load);
-        this._listen(save, 'click', () => void this._saveCharacterSettings({ name: name.value, mode: mode.value, aliases: aliases.value, enabled: enabled.checked, globalMode: globalMode.value }));
-        this._listen(disable, 'click', () => void this._saveCharacterSettings({ name: name.value, mode: mode.value, aliases: aliases.value, enabled: false, globalMode: globalMode.value }));
+        this._listen(save, 'click', () => void this._saveCharacterSettings({ name: name.value, mode: mode.value, aliases: aliases.value, variant: variant.value, enabled: enabled.checked, globalMode: globalMode.value }));
+        this._listen(disable, 'click', () => void this._saveCharacterSettings({ name: name.value, mode: mode.value, aliases: aliases.value, variant: variant.value, enabled: false, globalMode: globalMode.value }));
         this._listen(globalMode, 'change', () => void this._saveGlobalMode(globalMode.value));
-        section.append(name, mode, aliases, enabledLabel, save, disable);
-        this.characterSettingsControls = { name, mode, aliases, enabled, globalMode };
+        section.append(name, mode, aliases, variant, enabledLabel, save, disable);
+        this.characterSettingsControls = { name, mode, aliases, variant, enabled, globalMode };
         return section;
     }
 
@@ -131,7 +135,7 @@ export class IcaImportPanel {
         this._status('Global ICA name matching saved.');
     }
 
-    async _saveCharacterSettings({ name, mode, aliases, enabled, globalMode }) {
+    async _saveCharacterSettings({ name, mode, aliases, variant, enabled, globalMode }) {
         const cleanName = String(name || '').trim();
         if (!cleanName) { this._status('Enter a character name first.'); return; }
         const key = slug(cleanName);
@@ -140,7 +144,8 @@ export class IcaImportPanel {
         const next = {
             ...current,
             [key]: { ...(current[key] || {}), id: 'story:' + key, name: cleanName, enabled: enabled !== false,
-                nameMatch: mode === 'inherit' ? '' : mode, customNames },
+                nameMatch: mode === 'inherit' ? '' : mode, customNames,
+                variantMode: String(variant || 'default').trim() || 'default', avatarMode: 'mapped' },
         };
         await this.settingsRepository?.update({ ica: { nameMatch: globalMode, characters: next } });
         this._status((enabled === false ? 'ICA disabled for ' : 'ICA settings saved for ') + cleanName + '.');
