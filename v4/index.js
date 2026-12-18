@@ -110,7 +110,7 @@ const PRESET_TEMPLATES = {
             '{{SIDE_PROMPTS}}',
             'Existing Memory Summary:\n{{EXISTING_MEMORY}}',
             'Transcript:\n{{TRANSCRIPT}}',
-            'Return strict JSON with keys: recaps (array of {title,content,actors}), wiki (array of {name,category,aliases,keywords,content,knownBy}), states (array of {character,location,mood,status,inventory,relationships,goals,content}), secrets (array of {title,secret,knownBy,unknownTo,severity,keywords,suspectedBy,falseBeliefs,hidingFrom}), pinned (array of {title,content,category}).',
+            'Return strict JSON with keys: recaps (array of {title,content,actors}), wiki (array of {name,category,aliases,keywords,content,knownBy,segments}), states (array of {character,location,mood,status,inventory,relationships,goals,content}), secrets (array of {title,secret,knownBy,unknownTo,severity,keywords,suspectedBy,falseBeliefs,hidingFrom}), pinned (array of {title,content,category}).',
             'PINNED CANON: only durable, consequential facts that matter for future story continuity — major revelations or confirmed secrets, lasting character or relationship changes, important promises or irreversible decisions, established world rules and major historical facts.',
             'Do NOT pin: routine actions, temporary events, minor advice/observations/conversations, one-off demonstrations, ordinary scene descriptions, or unconfirmed rumours and speculation. Keep every line terse.',
         ].join('\n\n'),
@@ -134,7 +134,7 @@ const PRESET_TEMPLATES = {
             '{{SIDE_PROMPTS}}',
             'Existing Memory:\n{{EXISTING_MEMORY}}',
             'New Transcript:\n{{TRANSCRIPT}}',
-            'Respond with valid JSON ONLY: {"recaps":[{"title":"","content":"","actors":[]}],"wiki":[{"name":"","category":"","aliases":[],"keywords":[],"content":"","knownBy":[]}],"states":[{"character":"","location":"","mood":"","status":"","inventory":"","relationships":"","goals":"","content":""}],"secrets":[{"title":"","secret":"","knownBy":[],"unknownTo":[],"severity":"medium","keywords":[],"suspectedBy":[],"falseBeliefs":[{"character":"","belief":""}],"hidingFrom":[]}],"pinned":[{"title":"","content":"","category":""}]}',
+            'Respond with valid JSON ONLY: {"recaps":[{"title":"","content":"","actors":[]}],"wiki":[{"name":"","category":"","aliases":[],"keywords":[],"content":"","knownBy":[],"segments":null}],"states":[{"character":"","location":"","mood":"","status":"","inventory":"","relationships":"","goals":"","content":""}],"secrets":[{"title":"","secret":"","knownBy":[],"unknownTo":[],"severity":"medium","keywords":[],"suspectedBy":[],"falseBeliefs":[{"character":"","belief":""}],"hidingFrom":[]}],"pinned":[{"title":"","content":"","category":""}]}',
             'PINNED CANON: only durable, consequential facts that matter for future story continuity — major revelations or confirmed secrets, lasting character or relationship changes, important promises or irreversible decisions, established world rules and major historical facts.',
             'Do NOT pin: routine actions, temporary events, minor advice/observations/conversations, one-off demonstrations, ordinary scene descriptions, or unconfirmed rumours and speculation.',
         ].join('\n\n'),
@@ -3924,24 +3924,35 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
 
     for (const w of (parsedData.wiki || [])) {
         if (!w?.name && !w?.content) continue;
-        const name = w.name || 'Entity';
-        const kb = normalizeStringArray(w.knownBy);
-        const status = checkProtectedOrDup('wiki', name, w.content || '', e => e.name?.toLowerCase() === name.toLowerCase());
-        items.push({
-            id: uid('diff'),
-            tier: 'wiki',
-            title: name,
-            content: w.content || '',
-            meta: {
-                category: w.category || 'Lore',
-                aliases: normalizeStringArray(w.aliases),
-                keywords: normalizeStringArray(w.keywords?.length ? w.keywords : [name]),
-                knownBy: kb,
-                secondhand: isSecondhand(kb),
-            },
-            ...status,
-            checked: !status.protectedSkip && status.action !== 'dedup',
-        });
+        const fullContent = String(w.content || '');
+        const validSegments = Array.isArray(w.segments) && w.segments.length > 1
+            && w.segments.every(part => part && typeof part.content === 'string'
+                && typeof part.title === 'string' && part.title.trim()
+                && part.title.trim().length <= 56
+                && SEMANTIC_WIKI_CATEGORIES.includes(part.category))
+            && w.segments.map(part => part.content).join('') === fullContent;
+        const parts = validSegments ? w.segments : [w];
+        for (const part of parts) {
+            const name = String(part.title || part.name || w.name || 'Entity').trim();
+            const content = String(part.content ?? fullContent);
+            const kb = normalizeStringArray(w.knownBy);
+            const status = checkProtectedOrDup('wiki', name, content, e => e.name?.toLowerCase() === name.toLowerCase());
+            items.push({
+                id: uid('diff'),
+                tier: 'wiki',
+                title: name,
+                content,
+                meta: {
+                    category: part.category || w.category || 'Lore',
+                    aliases: validSegments && part !== parts[0] ? [] : normalizeStringArray(w.aliases),
+                    keywords: validSegments && part !== parts[0] ? [] : normalizeStringArray(w.keywords?.length ? w.keywords : [name]),
+                    knownBy: kb,
+                    secondhand: isSecondhand(kb),
+                },
+                ...status,
+                checked: !status.protectedSkip && status.action !== 'dedup',
+            });
+        }
     }
 
     for (const st of (parsedData.states || [])) {
