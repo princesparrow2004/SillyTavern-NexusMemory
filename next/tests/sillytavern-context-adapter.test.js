@@ -87,7 +87,7 @@ test('generation adapter detects and blocks mutation of SillyTavern generation c
     };
     await assert.rejects(adapter.generateRaw({ prompt: 'test' }), error => {
         assert.equal(error.code, 'GENERATION_CONFIG_CHANGED');
-        assert.ok(error.changedKeys.includes('generation_settings.temperature'));
+        assert.ok(error.changedKeys.includes('context.generation_settings.temperature'));
         return true;
     });
     assert.equal(context.generation_settings.temperature, 0.1, 'guard detects rather than silently rewriting host settings');
