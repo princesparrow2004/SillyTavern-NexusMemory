@@ -57,14 +57,19 @@ test('projection cache reuses unchanged views and invalidates views when evidenc
 
 test('projection cache excludes unsupported evidence-free records unless explicitly protected', () => {
     const doc = createMemoryDocument({ kind: 'chat', id: 'story-evidence' });
-    doc.records.push(createMemoryRecord({
+    const unsupported = createMemoryRecord({
         id: 'unsupported', type: 'fact', title: 'Unsubstantiated', content: 'No evidence.',
-        sourceEvidence: [],
-    }, doc.scope));
-    doc.records.push(createMemoryRecord({
+        sourceEvidence: [{ kind: 'direct_statement', messageId: 'm1' }],
+    }, doc.scope);
+    unsupported.sourceEvidence = [];
+    doc.records.push(unsupported);
+    const manual = createMemoryRecord({
         id: 'manual', type: 'fact', title: 'Manual canon', content: 'User-protected.',
-        sourceEvidence: [], protection: { manual: true, pinned: true },
-    }, doc.scope));
+        sourceEvidence: [{ kind: 'direct_statement', messageId: 'm2' }],
+        protection: { manual: true, pinned: true },
+    }, doc.scope);
+    manual.sourceEvidence = [];
+    doc.records.push(manual);
     const views = projectMemoryViews(doc, 'story-evidence');
     assert.deepEqual(views.dynamic_wiki.entries.map(record => record.id), ['manual']);
     assert.deepEqual(views.pinned_canon.entries.map(record => record.id), ['manual']);
