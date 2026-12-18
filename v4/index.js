@@ -993,7 +993,9 @@ async function persistSettings(forceAll = false) {
     saveActiveSettings();
     if (forceAll) {
         try {
-            await persistScopedMemoryPatch({ memory: getChatMemory() });
+            if (buildStoryScopeKey(getActiveContext(), getActiveChatMetadata())) {
+                await persistScopedMemoryPatch({ memory: getChatMemory() });
+            }
         } catch (err) {
             debugLog('Scoped memory save warning:', err?.message);
             throw err;
