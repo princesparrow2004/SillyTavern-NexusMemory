@@ -301,9 +301,6 @@ test('bidirectional sync propagates a one-sided Lorebook edit and advances the s
 test('bidirectional sync protects an edited Lorebook entry when its memory record was deleted', async () => {
     const document = makeDocument();
     document.records = [];
-    const baseHash = lorebookSyncInternals.stableHash({
-        title: 'The gate is sealed', content: 'The northern gate is sealed.',
-    });
     const existing = {
         uid: 31, key: ['The gate is sealed'], comment: 'The gate is sealed',
         content: 'A Lorebook-only edit after the memory record was deleted.',
