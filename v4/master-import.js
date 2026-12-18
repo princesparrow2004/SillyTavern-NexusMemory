@@ -340,24 +340,51 @@ export function normalizeImportedSecretTitle(record, content = normalizeImported
     return 'Undisclosed Secret';
 }
 export function classifyImportedWikiCategory(record) {
-    const type = String(record?.type || '').toLowerCase();
-    const raw = String(record?.category || record?.entityType || record?.attributes?.sourceCategory || '').toLowerCase();
-    if (type === 'event' || /\bevent|timeline|histor/.test(raw)) return 'Event';
-    if (type === 'rule' || /\brule|law|policy|protocol|doctrine/.test(raw)) return 'Rule';
-    if (/\blocation|place|region|city|town|country|building|academy|hall|kingdom|empire/.test(raw)) return 'Location';
-    if (/\bfaction|guild|organization|organisation|clan|house|order|alliance/.test(raw)) return 'Faction';
-    return 'Entity';
+    const type = String(record?.type || record?.recordType || '').toLowerCase();
+    const category = String(record?.category || record?.entityType || record?.attributes?.sourceCategory || '').toLowerCase();
+    const detail = [
+        record?.name, record?.title, record?.label, record?.summary, record?.statement,
+        record?.content, record?.description, record?.text, record?.fact,
+        ...(Array.isArray(record?.keywords) ? record.keywords : []),
+        ...(Array.isArray(record?.keys) ? record.keys : []),
+    ].filter(Boolean).join(' ').toLowerCase();
+    const raw = category + ' ' + detail;
+    if (type === 'event' || /\b(event|timeline|historical event|incident|battle|founding|treaty)\b/.test(category)) return 'Event';
+    if (type === 'rule' || /\b(rule|law|policy|protocol|doctrine|regulation|restriction)\b/.test(category)) return 'Rule';
+    if (type === 'relationship' || /\b(relationship|relationship map|kinship|family ties|marriage|friendship|rivalry|romance)\b/.test(category)
+        || /\b(relationship between|is married to|married to|siblings?|parent of|child of|friends? with|rivals? with|is related to)\b/.test(detail)) return 'Relationship';
+    if (/\b(schedule|timetable|time table|routine|daily routine|weekly routine|operating hours|opening hours|class schedule|bell schedule|curfew|daily timetable)\b/.test(raw)) return 'Schedule & Routine';
+    if (/\b(culture|custom|customs|tradition|traditions|ritual|rituals|ceremony|ceremonies|festival|festivals|etiquette|holiday|celebration)\b/.test(raw)) return 'Culture & Customs';
+    if (/\b(faction|guild|organization|organisation|clan|house|order|alliance|coalition|syndicate)\b/.test(category)) return 'Faction';
+    if (/\b(location|place|region|city|town|country|building|landmark|geography|district|continent|kingdom|empire)\b/.test(category)) return 'Location';
+    if (/\b(item|artifact|artefact|weapon|relic|equipment|object|tool)\b/.test(category)) return 'Item & Artifact';
+    if (/\b(worldbuilding|world building|lore|setting|magic system|power system|cosmology|history|geopolitics|economy|world fact|general fact)\b/.test(category)
+        || type === 'fact') return 'Worldbuilding';
+    if (type === 'entity' || /\b(character|person|people|npc|creature|species|entity|individual|protagonist|antagonist|cast)\b/.test(category)) return 'Entity';
+    return 'Worldbuilding';
+}
+function conciseImportedTitle(value, maxLength = 64) {
+    let title = String(value || '').replace(/^\s*(?:fact|lore|entry|information|details?)\s*[:—-]\s*/i, '').replace(/\s+/g, ' ').trim();
+    title = title.replace(/[.!?]+$/u, '').trim();
+    if (title.length <= maxLength) return title;
+    const clipped = title.slice(0, maxLength + 1);
+    const boundary = clipped.lastIndexOf(' ');
+    return (boundary >= Math.floor(maxLength * 0.55) ? clipped.slice(0, boundary) : clipped.slice(0, maxLength)).replace(/[,:;—-]+$/u, '').trim();
 }
 function normalizeImportedTitle(record, content) {
     const candidates = [record?.name, record?.title, record?.label, record?.displayName, record?.attributes?.name];
-    if (importedRecordTier(record) === 'secrets') {
-        return normalizeImportedSecretTitle(record, content);
-    }
+    if (importedRecordTier(record) === 'secrets') return normalizeImportedSecretTitle(record, content);
     for (const candidate of candidates) {
-        if (typeof candidate === 'string' && candidate.trim() && !isRawImportedId(candidate)) return candidate.trim();
+        if (typeof candidate === 'string' && candidate.trim() && !isRawImportedId(candidate)
+            && !/^(?:fact|lore|entry|imported record|unknown|untitled)$/i.test(candidate.trim())) {
+            return conciseImportedTitle(candidate);
+        }
     }
-    const keyTitle = normalizeImportedSecretTitle({ keys: record?.keys }, content);
-    return keyTitle !== 'Undisclosed Secret' ? keyTitle : (content.slice(0, 72) || 'Imported record');
+    const text = String(content || '').trim();
+    const firstSentence = text.split(/(?<=[.!?])\s+/u)[0]?.trim() || text;
+    const colonLead = firstSentence.split(/:\s+/u)[0]?.trim() || '';
+    const derived = colonLead.length >= 8 && colonLead.length <= 90 ? colonLead : firstSentence;
+    return conciseImportedTitle(derived) || 'Imported Knowledge';
 }
 function normalizeImportedKey(record) {
     const raw = record?.id !== undefined && record?.id !== null && String(record.id).trim()
@@ -388,7 +415,31 @@ export function projectImportedRecords(memory, records) {
         }
     }
     const recordsByKey = new Map((records || []).filter(plainObject).map(record => [normalizeImportedKey(record), record]));
-    let movedEvents = 0, healedSecrets = 0;
+    let movedEvents = 0, healedSecrets = 0, healedWikiTitles = 0, reclassifiedWiki = 0;
+    // Repair imported and extracted Wiki projections on every chat load. Preserve
+    // explicit manual edits, but never keep an auto-generated raw ID as a title.
+    for (const entry of next.tiers.wiki) {
+        if (!plainObject(entry)) continue;
+        const source = entry.importedRecordKey ? recordsByKey.get(String(entry.importedRecordKey)) : null;
+        const sourceContent = source ? normalizeImportedText(source) : '';
+        const content = sourceContent || normalizeImportedText(entry) || entry.content || '';
+        if (isRawImportedId(entry.name || entry.title)) {
+            const repaired = normalizeImportedTitle(source || entry, content);
+            if (repaired && !isRawImportedId(repaired)) {
+                entry.name = repaired;
+                healedWikiTitles++;
+            }
+        }
+        if (!entry.manualEdited) {
+            const category = classifyImportedWikiCategory(source
+                ? { ...source, name: source.name || entry.name, content: content || entry.content }
+                : { ...entry, content });
+            if (entry.category !== category) {
+                entry.category = category;
+                reclassifiedWiki++;
+            }
+        }
+    }
     // Repair entries created by earlier Stage 4 builds without touching transcript-derived recaps.
     next.tiers.recaps = next.tiers.recaps.filter(entry => {
         if (!entry?.importedRecordKey || String(entry.type || '').toLowerCase() !== 'event') return true;
@@ -496,7 +547,8 @@ export function projectImportedRecords(memory, records) {
         imported++;
     }
     return { memory: next, imported, alreadyProjected, skipped, movedEvents, healedSecrets,
-        changed: imported > 0 || movedEvents > 0 || healedSecrets > 0 };
+        healedWikiTitles, reclassifiedWiki,
+        changed: imported > 0 || movedEvents > 0 || healedSecrets > 0 || healedWikiTitles > 0 || reclassifiedWiki > 0 };
 }
 
 function normalizeIcaName(value) {
