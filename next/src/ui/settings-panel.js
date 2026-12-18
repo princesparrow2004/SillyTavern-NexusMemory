@@ -87,6 +87,7 @@ export class SettingsPanel {
         }
 
         root.appendChild(this._makeCategoryFields());
+        root.appendChild(this._makeLorebookCategoryFields());
         root.appendChild(this._makePromptFields());
         root.appendChild(this._makeActions());
         target.appendChild(root);
@@ -172,6 +173,41 @@ export class SettingsPanel {
         return details;
     }
 
+    _makeLorebookCategoryFields() {
+        const details = this.document.createElement('details');
+        details.className = 'nm-next-settings-group';
+        const summary = this.document.createElement('summary');
+        summary.textContent = 'Lorebook Categories';
+        details.appendChild(summary);
+        const body = this.document.createElement('div');
+        body.className = 'nm-next-settings-fields';
+        const configured = new Set(this.repository.get('lorebook.syncCategories') || []);
+        const categories = ['entities', 'facts', 'events', 'relationships', 'characterStates', 'secrets', 'rules', 'chapters', 'recaps'];
+        for (const name of categories) {
+            const label = this.document.createElement('label');
+            label.className = 'nm-next-setting nm-next-setting-checkbox';
+            const input = this.document.createElement('input');
+            input.type = 'checkbox';
+            input.checked = configured.has(name);
+            input.dataset.settingPath = 'lorebook.syncCategories.' + name;
+            const caption = this.document.createElement('span');
+            caption.textContent = titleFor(name);
+            label.append(input, caption);
+            const handler = () => {
+                const next = new Set(this.repository.get('lorebook.syncCategories') || []);
+                if (input.checked) next.add(name); else next.delete(name);
+                void this.repository.update({ lorebook: { syncCategories: [...next] } })
+                    .then(() => this.setStatus('Saved Lorebook Categories'))
+                    .catch(error => this.setStatus('Could not save Lorebook Categories: ' + String(error?.message || error)));
+            };
+            input.addEventListener('change', handler);
+            this.listeners.push(() => input.removeEventListener('change', handler));
+            body.appendChild(label);
+        }
+        details.appendChild(body);
+        return details;
+    }
+
     _makePromptFields() {
         const details = this.document.createElement('details');
         details.className = 'nm-next-settings-group';
@@ -181,7 +217,7 @@ export class SettingsPanel {
         const body = this.document.createElement('div');
         body.className = 'nm-next-settings-fields';
         const prompts = this.repository.get('prompts');
-        for (const name of ['extraction', 'recap', 'chapterMerge', 'retrieval']) {
+        for (const name of ['extraction']) {
             const label = this.document.createElement('label');
             label.className = 'nm-next-setting nm-next-setting-prompt';
             const caption = this.document.createElement('span');
@@ -209,6 +245,7 @@ export class SettingsPanel {
             ['fullScan', 'Run full memory scan'],
             ['wkwNow', 'Run WKW extraction'],
             ['refreshAvatars', 'Refresh character portraits'],
+            ['syncLorebook', 'Preview and sync Lorebook'],
             ['exportMemory', 'Export memory package'],
             ['importMemory', 'Import memory package'],
         ];
