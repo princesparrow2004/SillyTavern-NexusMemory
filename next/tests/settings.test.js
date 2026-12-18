@@ -73,3 +73,16 @@ test('a failed settings write does not permanently block later writes', async ()
     await repository.update({ ica: { enabled: true } });
     assert.equal(calls, 2);
 });
+
+
+test('automatic raw-message safety lag defaults to four, supports zero, and clamps safely', () => {
+    assert.equal(normalizeSettings().ingestion.autoExtractLagMessages, 4);
+    assert.equal(normalizeSettings({ ingestion: { autoExtractLagMessages: 0 } }).ingestion.autoExtractLagMessages, 0);
+    assert.equal(normalizeSettings({ ingestion: { autoExtractLagMessages: 999 } }).ingestion.autoExtractLagMessages, 100);
+});
+
+test('Lorebook direction supports memory-only, reverse and bidirectional modes', () => {
+    assert.equal(normalizeSettings().lorebook.syncDirection, 'memory-to-lorebook');
+    assert.equal(normalizeSettings({ lorebook: { syncDirection: 'lorebook-to-memory' } }).lorebook.syncDirection, 'lorebook-to-memory');
+    assert.equal(normalizeSettings({ lorebook: { syncDirection: 'bidirectional' } }).lorebook.syncDirection, 'bidirectional');
+});
