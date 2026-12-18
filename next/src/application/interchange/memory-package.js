@@ -4,6 +4,7 @@ import {
     validateMemoryDocument,
 } from '../../domain/memory-document.js';
 import { computeNifChecksum } from '../../../../v2/interchange/nif.js';
+import { RecordReconciler } from '../reconciliation/record-reconciler.js';
 
 const PACKAGE_FORMAT = 'nexus-memory-package';
 const PACKAGE_VERSION = 1;
@@ -259,12 +260,17 @@ export function importMemoryPackage(pkg, destinationDocument, {
     }
     const byId = new Map(next.records.map((record, index) => [record.id, index]));
     const added = [];
+    const entityCandidates = [];
     const conflicts = [];
     for (const record of incoming) {
         const existingIndex = byId.get(record.id);
         if (existingIndex === undefined) {
-            next.records.push(record);
-            byId.set(record.id, next.records.length - 1);
+            if (record.type === 'entity') {
+                entityCandidates.push(record);
+            } else {
+                next.records.push(record);
+                byId.set(record.id, next.records.length - 1);
+            }
             added.push(record.id);
         } else {
             const existing = next.records[existingIndex];
@@ -282,6 +288,13 @@ export function importMemoryPackage(pkg, destinationDocument, {
                 warnings.push('ID collision requires manual reconciliation: ' + record.id);
             }
         }
+    }
+    if (entityCandidates.length) {
+        const reconciled = new RecordReconciler({ now }).reconcile(next, entityCandidates);
+        next.records = reconciled.document.records;
+        next.metadata = { ...next.metadata, ...reconciled.document.metadata };
+        warnings.push(...(reconciled.conflicts.length
+            ? [reconciled.conflicts.length + ' ambiguous entity identity match(es) require review.'] : []));
     }
     next.revision = Math.max(1, Number(destinationDocument.revision) + 1);
     next.updatedAt = now();
