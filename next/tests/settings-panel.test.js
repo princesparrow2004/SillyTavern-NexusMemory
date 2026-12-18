@@ -319,3 +319,38 @@ test('global extraction progress remains in the workspace header across every ta
     panel.unmount();
     dom.window.close();
 });
+
+
+test('settings panel selects and tests a SillyTavern Connection Manager profile', async () => {
+    const dom = new JSDOM('<div id="extensions_settings"></div>');
+    const repository = makeRepository();
+    const calls = [];
+    const panel = new SettingsPanel({
+        document: dom.window.document,
+        repository,
+        getConnectionProfiles: () => [{ id: 'profile-1', name: 'Story API', api: 'openai', model: 'story-model' }],
+        actions: {
+            testConnection: async profileId => {
+                calls.push(profileId);
+                return { ok: true, profile: 'Story API', model: 'story-model' };
+            },
+        },
+    });
+    const root = panel.mount();
+    const select = root.querySelector('[data-setting-path="extraction.connectionProfileId"]');
+    assert.ok(select, 'connection profile selector should be visible in Settings');
+    assert.equal(select.options[0].textContent, 'Use active SillyTavern connection');
+    assert.equal([...select.options].some(option => option.value === 'profile-1' && /Story API/.test(option.textContent)), true);
+    select.value = 'profile-1';
+    select.dispatchEvent(new dom.window.Event('change'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(repository.current().extraction.connectionProfileId, 'profile-1');
+    const testButton = root.querySelector('.nm-next-test-connection');
+    assert.equal(testButton.disabled, false);
+    testButton.click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, ['profile-1']);
+    assert.match(root.querySelector('.nm-next-settings-status').textContent, /Connection successful: Story API/);
+    panel.unmount();
+    dom.window.close();
+});
