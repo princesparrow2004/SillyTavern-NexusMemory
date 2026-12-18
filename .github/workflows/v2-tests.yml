@@ -2,6 +2,8 @@ name: Nexus Memory v2 tests
 
 on:
   pull_request:
+    branches:
+      - archive/main-before-v4-promotion
     paths:
       - 'v2/**'
       - 'style.css'
@@ -9,7 +11,7 @@ on:
       - '.github/workflows/v2-tests.yml'
   push:
     branches:
-      - main
+      - archive/main-before-v4-promotion
     paths:
       - 'v2/**'
       - 'style.css'
