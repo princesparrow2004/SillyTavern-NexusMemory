@@ -797,6 +797,7 @@ export async function createNexusMemoryNext({
                     results[engine] = result;
                     engineCompleted = Math.min(ids.length, Number(result.added || 0) + Number(result.edited || 0));
                     engineFailed = Math.min(ids.length - engineCompleted, Array.isArray(result.failed) ? result.failed.length : 0);
+                    results[engine].failureReasons = (Array.isArray(result.failed) ? result.failed : []).map(item => ({ messageId: item.id, stage: item.stage, reason: item.message }));
                     engineSkipped = Math.max(0, ids.length - engineCompleted - engineFailed);
                 }
             } catch (error) {
@@ -820,7 +821,9 @@ export async function createNexusMemoryNext({
             if (result.error) return labels[engine] + ': failed (' + result.error + ')';
             const count = engine === 'wkw' ? Number(result.processed || 0) : Number(result.added || 0) + Number(result.edited || 0);
             const failed = Array.isArray(result.failed) ? result.failed.length : 0;
-            return labels[engine] + ': ' + count + ' messages processed' + (failed ? ', ' + failed + ' failed' : '');
+            const reasons = Array.isArray(result.failureReasons) ? result.failureReasons : (Array.isArray(result.failed) ? result.failed : []).map(item => ({ messageId: item.id, stage: item.stage, reason: item.message }));
+            const detail = reasons.length ? ' — ' + reasons.map(item => [item.messageId ? 'message ' + item.messageId : '', item.stage || '', item.reason || 'Unknown failure'].filter(Boolean).join(' / ')).join('; ') : '';
+            return labels[engine] + ': ' + count + ' messages processed' + (failed ? ', ' + failed + ' failed' + detail : '');
         });
         const failedEngines = chosen.filter(engine => results[engine]?.error || results[engine]?.failed?.length);
         panel?.setExtractionProgress({
