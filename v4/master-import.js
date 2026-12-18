@@ -350,7 +350,7 @@ export function classifyImportedWikiCategory(record) {
 }
 function normalizeImportedTitle(record, content) {
     const candidates = [record?.name, record?.title, record?.label, record?.displayName, record?.attributes?.name];
-    if (String(record?.type || '').toLowerCase() === 'fact' && record?.protection?.level === 'secret') {
+    if (importedRecordTier(record) === 'secrets') {
         return normalizeImportedSecretTitle(record, content);
     }
     for (const candidate of candidates) {
