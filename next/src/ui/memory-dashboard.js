@@ -22,6 +22,7 @@ export class MemoryDashboard {
         getScope,
         getSettings = () => ({}),
         identityResolver = null,
+        runReconciliation = null,
         onStatus = () => {},
         onStats = () => {},
     } = {}) {
@@ -34,6 +35,7 @@ export class MemoryDashboard {
         this.getScope = getScope;
         this.getSettings = getSettings;
         this.identityResolver = identityResolver;
+        this.runReconciliation = typeof runReconciliation === 'function' ? runReconciliation : null;
         this.onStatus = onStatus;
         this.onStats = onStats;
         this.listeners = [];
@@ -115,7 +117,7 @@ export class MemoryDashboard {
             reconcileDuplicates.disabled = true;
             actionStatus.textContent = 'Reconciling duplicate entities…';
             try {
-                const result = await this._reconcileDuplicateEntities();
+                const result = this.runReconciliation ? await this.runReconciliation() : await this._reconcileDuplicateEntities();
                 actionStatus.textContent = result?.merged
                     ? 'Reconciliation completed: ' + result.merged + ' duplicate entities merged.'
                     : 'Reconciliation completed: no safe, unambiguous duplicates were found.';
