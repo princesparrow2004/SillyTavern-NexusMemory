@@ -331,3 +331,12 @@ Reference comparison:
 - Exact locations: next/src/bootstrap.js — runManualExtraction(); next/tests/bootstrap.test.js — manual selected-range integration test.
 - Commits: 260fc1d (aggregate implementation), 12a1055 (progress assertions).
 - The Playwright browser run was still in progress when this finding was logged; do not mark A22 CI Verified until the latest head passes.
+
+
+### A21 fourth CI finding — host harness omitted the SillyTavern extension-prompt API
+- Status: **Fixed; CI verification pending**
+- The corrected package button was clicked and the browser flow successfully imported/persisted the portrait and 279 records. The post-import UI then reported “SillyTavern extension prompt API is unavailable” because the simulated host context did not implement setExtensionPrompt(), which MemoryContextInjector legitimately requires.
+- Fix: added no-op setExtensionPrompt() and removeExtensionPrompt() methods to the simulated SillyTavern host. This keeps the harness focused on integration behavior without bypassing the real context injector.
+- Run: 50222833990 (unit tests passed; browser reached ZIP commit, memory/portrait persistence, then exposed the incomplete host mock).
+- Exact location: next/tests/e2e/harness.html — simulated host context API.
+- Commit: 9a2bc43.
