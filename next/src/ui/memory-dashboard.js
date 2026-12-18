@@ -155,8 +155,10 @@ export class MemoryDashboard {
     }
 
     _recordCard(record) {
-        const card = this.document.createElement('article');
+        const card = this.document.createElement('details');
         card.className = 'nm-next-dashboard-record';
+        const summary = this.document.createElement('summary');
+        summary.className = 'nm-next-dashboard-record-summary';
         const heading = this.document.createElement('div');
         heading.className = 'nm-next-dashboard-record-heading';
         const title = textNode(this.document, 'strong', record.title || record.id);
@@ -223,7 +225,8 @@ export class MemoryDashboard {
             this.renderListeners.push(() => matches.removeEventListener('click', onMatches));
             actions.appendChild(matches);
         }
-        card.append(heading, content, evidence, actions);
+        summary.appendChild(heading);
+        card.append(summary, content, evidence, actions);
         return card;
     }
 
