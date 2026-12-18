@@ -480,6 +480,8 @@ export class SettingsPanel {
         container.className = 'nm-next-settings-actions';
         const actions = [
             ['manualExtraction', 'Manual Memory Extraction'],
+            ['generateRecap', 'Generate recap'],
+            ['mergeChapters', 'Merge chapters by record ID'],
             ['refreshAvatars', 'Refresh character portraits'],
             ['syncLorebook', 'Preview and sync Lorebook'],
             ['exportMemory', 'Export memory package'],
