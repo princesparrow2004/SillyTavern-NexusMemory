@@ -674,18 +674,18 @@ export function projectImportedRecords(memory, records) {
         } else if (tier === 'states') {
             const attrs = plainObject(record.attributes) ? record.attributes : {};
             const subject = record.subjectName || record.characterName || entityNames.get(String(record.subjectId || '')) || attrs.character || attrs.name || record.subject || title;
-            const stateType = String(record.stateType || record.metadata?.stateType || '').toLowerCase().replace(/[\\s-]+/g, '_');
+            const stateType = String(record.stateType || record.metadata?.stateType || '').toLowerCase().replace(/[\s-]+/g, '_');
             const stateValue = String(record.value ?? content ?? '');
             const parsedState = {};
-            for (const match of String(content || '').matchAll(/^\\s*(Rank|Status|Money|Resources|Current Location|Location|Physical Condition|Condition|Mood|Inventory|Goals)\\s*:\\s*(.+?)\\s*$/gim)) {
-                const label = match[1].toLowerCase().replace(/\\s+/g, '');
+            for (const match of String(content || '').matchAll(/^\s*(Rank|Status|Money|Resources|Current Location|Location|Physical Condition|Condition|Mood|Inventory|Goals)\s*:\s*(.+?)\s*$/gim)) {
+                const label = match[1].toLowerCase().replace(/\s+/g, '');
                 const keyName = label === 'currentlocation' ? 'currentLocation'
                     : label === 'physicalcondition' || label === 'condition' ? 'physicalCondition'
                     : label;
                 parsedState[keyName] = match[2].trim();
             }
             const stateFieldValue = field => record[field] ?? attrs[field] ?? parsedState[field]
-                ?? (stateType === field.toLowerCase().replace(/[\\s-]+/g, '_') ? stateValue : '');
+                ?? (stateType === field.toLowerCase().replace(/[\s-]+/g, '_') ? stateValue : '');
             const stateKey = stateLabel(subject);
             let stateEntry = next.tiers.states.find(item => stateLabel(item.character) === stateKey);
             if (!stateEntry) {
