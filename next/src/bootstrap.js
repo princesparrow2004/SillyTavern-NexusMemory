@@ -675,18 +675,24 @@ export async function createNexusMemoryNext({
             // the original array-based scenario-importer-package and the
             // nexus-memory-ica-package manifest whose files are named paths.
             // Recognise both; do not rely solely on the embedded NIF filename.
-            const scenarioManifest = parsedJson.find(item => item.value && typeof item.value === 'object'
+            // Keep the root package manifest and nested ICA manifest distinct. The
+            // root manifest is the package inventory; the ICA manifest describes
+            // portrait assets. ZIP entry order must not decide which inventory wins.
+            const scenarioManifests = parsedJson.filter(item => item.value && typeof item.value === 'object'
                 && ['scenario-importer-package', 'nexus-memory-ica-package'].includes(item.value.format)
                 && (Array.isArray(item.value.files) || (item.value.files && typeof item.value.files === 'object')));
+            const scenarioManifest = scenarioManifests.find(item => item.value.format === 'scenario-importer-package')
+                || scenarioManifests.find(item => item.value.format === 'nexus-memory-ica-package');
             const manifest = scenarioManifest?.value || null;
-            if (manifest) {
+            if (scenarioManifests.length) {
                 scenarioPackage = true;
-                packageName = String(manifest.scenario?.name || file.name);
+                packageName = String(manifest?.scenario?.name || file.name);
             }
-            const manifestFiles = Array.isArray(manifest?.files) ? manifest.files
-                : Object.entries(manifest?.files || {}).map(([key, path]) => ({
-                    path, kind: key,
-                }));
+            // Merge both supported manifest inventories. The root array is
+            // authoritative for package contents, while the ICA object may
+            // provide an additional NIF path in older/newer package variants.
+            const manifestFiles = scenarioManifests.flatMap(({ value }) => Array.isArray(value.files) ? value.files
+                : Object.entries(value.files || {}).map(([key, path]) => ({ path, kind: key })));
             const declaredNif = manifestFiles.filter(item => item && typeof item.path === 'string'
                 && (/nif/i.test(String(item.kind || '')) || /\.nif\.json$/i.test(item.path)));
             const nifCandidates = [

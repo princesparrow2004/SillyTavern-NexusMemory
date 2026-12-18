@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { indexedDB } from 'fake-indexeddb';
 import { createNexusMemoryNext, ensureNextStylesheet } from '../src/bootstrap.js';
+import { IndexedDbMemoryStore } from '../src/persistence/indexeddb-memory-store.js';
 import { computeNifChecksum } from '../../v2/interchange/nif.js';
 
 
@@ -306,16 +307,31 @@ test('Portraits top-level Import selected package persists all 279 NIF records a
     nif.checksum = nif.integrity.checksum;
     const nifPath = 'scenario/fixture.nif.json';
     const portraitPath = 'ica/assets/characters/Ari.webp';
-    const manifest = {
+    const icaManifest = {
         format: 'nexus-memory-ica-package', formatVersion: 2,
         scenario: { name: 'Generic fixture' },
         files: { nexusMemoryNif: nifPath, characterPortrait: portraitPath },
+        assets: [{ id: 'fixture-portrait', path: portraitPath, category: 'character',
+            assetType: 'character_avatar', characterName: 'Ari', mimeType: 'image/webp' }],
+    };
+    const packageManifest = {
+        format: 'scenario-importer-package', formatVersion: 2,
+        scenario: { name: 'Generic fixture' },
+        files: [
+            { path: nifPath, kind: 'nexus-memory-v2-nif' },
+            { path: 'ica/manifest.json', kind: 'nexus-memory-ica-manifest' },
+            { path: portraitPath, kind: 'character_avatar', assetId: 'fixture-portrait' },
+        ],
+        icaManifest: 'ica/manifest.json',
     };
     const webp = new Uint8Array([0x52,0x49,0x46,0x46,0,0,0,0,0x57,0x45,0x42,0x50]);
     const zip = makeStoredZip([
-        { name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(manifest)) },
         { name: nifPath, data: new TextEncoder().encode(JSON.stringify(nif)) },
         { name: portraitPath, data: webp },
+        // Match Scenario Importer v2 output order: nested ICA manifest first,
+        // then the root package manifest with its files array.
+        { name: 'ica/manifest.json', data: new TextEncoder().encode(JSON.stringify(icaManifest)) },
+        { name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(packageManifest)) },
     ]);
     const file = {
         name: 'fixture.zip', type: 'application/zip', size: zip.byteLength,
@@ -346,9 +362,21 @@ test('Portraits top-level Import selected package persists all 279 NIF records a
         const savedMemory = await app.store.loadDocument('package-e2e-story');
         const savedAssets = await app.store.listAssets('package-e2e-story');
         assert.equal(savedMemory.records.length, 279);
+        assert.deepEqual([...new Set(savedMemory.records.map(record => record.type))].sort(),
+            ['entity', 'event', 'fact', 'rule', 'state'], 'all five Scenario Importer record types must survive conversion');
+        assert.equal(savedMemory.records.filter(record => record.lifecycle === 'active').length, 279);
         assert.equal(savedAssets.length, 1);
         assert.equal(savedAssets[0].characterName, 'Ari');
         assert.match(app.icaImportPanel.statusElement.textContent, /Imported 279 memory records and 1 character portraits/);
+        assert.match(app.dashboard.healthElement.textContent, /279 records · 279 active/);
+        // Verify the committed document from a fresh store instance, not only
+        // through the in-memory importer/store objects used for the preview.
+        const reloadedStore = new IndexedDbMemoryStore({ indexedDB });
+        const reloaded = await reloadedStore.loadDocument('package-e2e-story');
+        assert.equal(reloaded.records.length, 279);
+        assert.deepEqual([...new Set(reloaded.records.map(record => record.type))].sort(),
+            ['entity', 'event', 'fact', 'rule', 'state']);
+        assert.equal(reloaded.records.filter(record => record.lifecycle === 'active').length, 279);
     } finally {
         await app.destroy();
         dom.window.HTMLInputElement.prototype.click = originalClick;
