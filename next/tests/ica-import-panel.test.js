@@ -68,6 +68,29 @@ test('Portraits tab loads saved IndexedDB portraits and supports edit, disable a
     dom.window.close();
 });
 
+test('Portraits tab offers the same master importer instead of a second file picker', async () => {
+    const store = new IndexedDbMemoryStore({ indexedDB, dbName: 'ica-panel-master-' + (++sequence) });
+    const registry = new AvatarRegistry({ assetStore: store });
+    let calls = 0;
+    const dom = new JSDOM('<div id="portraits"></div>');
+    const panel = new IcaImportPanel({
+        document: dom.window.document,
+        container: dom.window.document.getElementById('portraits'),
+        importer: new IcaAssetPackageImporter({ avatarRegistry: registry }),
+        getScope: () => 'story-a',
+        getCharacters: () => [],
+        onMasterImport: () => { calls += 1; },
+    });
+    panel.mount();
+    assert.equal(panel.root.querySelector('input[type="file"]').hidden, true);
+    assert.equal(panel.root.querySelector('button.nm-next-ica-master-import').textContent, 'Import package / backup');
+    panel.root.querySelector('button.nm-next-ica-master-import').click();
+    assert.equal(calls, 1);
+    panel.unmount();
+    await store.close();
+    dom.window.close();
+});
+
 test('ZIP preview rows can be unchecked or removed before import', async () => {
     const store = new IndexedDbMemoryStore({ indexedDB, dbName: 'ica-panel-selection-' + (++sequence) });
     const registry = new AvatarRegistry({ assetStore: store });
