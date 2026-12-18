@@ -10,9 +10,9 @@ Rule: read this file before every repair change and update it in the same commit
 |---|---|---|---|
 | 1 | Unified package import imports memory records and ICA assets together | CI Verified (code-level) | NIF checksum mutation fix passed runs `50215100074` and `50215131539`. Root-level records convert after original checksum validation. Actual user ZIP retest remains necessary. |
 | 2 | Library reconciliation button works | CI Verified | Real resolver+store button-click regression and UI feedback passed runs `50215175573`, `50215179677`, and `50215186358`. |
-| 3 | Full memory scan works for short chats | Pending | Job action exists; investigate transcript snapshot identity, ingestion planner and provider execution. |
+| 3 | Full memory scan works for short chats | Fixed (CI pending) | Added a bootstrap-level two-message scan test through the durable job, raw-generation adapter, extractor, reconciliation and IndexedDB persistence. Scan summaries now expose extracted/failed/deferred counts instead of generic completion. |
 | 4 | Extract Message works | Pending | No standalone one-message action has yet been located; identify intended UI and wire a real bounded extraction operation. |
-| 5 | Extraction progress shows completed / total (e.g. 1/200) | Pending | Must be driven by actual per-message processing outcomes, not elapsed time or optimistic counts. |
+| 5 | Extraction progress shows completed / total (e.g. 1/200) | Fixed (CI pending) | Ingestion emits per-message progress and Settings renders a live progress bar with completed/total, failed and deferred counts. Progress advances only after extract/apply reaches a terminal outcome. |
 
 ## Root causes and repairs
 
@@ -58,24 +58,27 @@ Rule: read this file before every repair change and update it in the same commit
   - `next/src/persistence/indexeddb-memory-store.js` — `loadDocument()` / `saveDocument()`.
 
 ### R4 — Full memory scan fails on short chats
-- Status: **Pending**
+- Status: **Fixed (CI pending)**
+- Investigation: no short-chat limit was found in `IngestionPlanner.plan()` or `IngestionService.ingest()`. The durable job path is structurally valid, but the Settings action previously hid per-message failures in `result.failed` behind a generic completed label.
+- Repair: `next/src/bootstrap.js` (`runDurableJob()`) now summarizes extracted, failed and deferred messages. `next/tests/bootstrap.test.js` exercises a two-message scan through bootstrap, raw generation, extraction, reconciliation and IndexedDB persistence.
 - Exact locations:
   - `next/src/bootstrap.js` — `runDurableJob()`, registration of `ingestion` job, Settings action `fullScan`.
   - `next/src/application/jobs/durable-job-runner.js` — `enqueue()`, `runAvailable()`, `runNext()`.
   - `next/src/application/ingestion/ingestion-service.js` — `ingest()`, `_run()`, `IngestionPlanner.plan()`.
   - `next/src/platform/sillytavern/read-only-adapter.js` — `getTranscriptSnapshot()`.
   - `next/src/application/extraction/structured-memory-extractor.js` — `extract()`.
-- Required next: end-to-end bootstrap test pressing/calling full scan with a two-message transcript, mock generation provider response with evidence IDs, assert records persisted and job completed. Also test no-message/zero-valid-message handling.
+- Regression coverage: two-message bootstrap scan and ingestion progress success/failure test added in this repair batch.
 
 ### R5 — Extract Message action does not work; accurate progress required
-- Status: **Pending**
+- Status: **Fixed (CI pending for progress foundation; unified manual extraction dialog remains pending)**
+- Progress root cause: `next/src/application/ingestion/ingestion-service.js` had no per-message progress callback and `next/src/ui/settings-panel.js` had no progress UI.
+- Repair: `IngestionService._run()` emits completed/attempted/total/failed/deferred progress; `SettingsPanel.setExtractionProgress()` renders a live bar and `completed / total extracted` label; bootstrap connects the callback.
 - Exact locations:
   - `next/src/bootstrap.js` — current action registration and extraction wiring.
   - `next/src/application/ingestion/ingestion-service.js` — per-message loop in `_run()`.
   - `next/src/application/extraction/structured-memory-extractor.js` — `extract()`.
   - `next/src/ui/memory-dashboard.js` and `next/src/ui/settings-panel.js` — user-facing action/progress display.
-- Initial finding: Settings currently exposes `ingestNow` (“Extract new messages”) and `fullScan`; no distinct one-message extraction control has yet been located.
-- Required next: define a bounded one-message action based on the selected/active transcript message, reuse normal validation/reconciliation/persistence, and surface errors. Add real progress events with `completed`, `total`, `currentMessageId`, and state; progress must advance only after each message's extract+apply succeeds or reaches an explicitly reported terminal failure. UI must display e.g. `1 / 200` and percentage, plus running/completed/failed states.
+- Manual extraction requirements retained from prior specification: one unified `Manual Memory Extraction` interface, not separate buttons; engine choices All, Dynamic Wiki, Character States, WKW, or custom combination; message selection First N, Last N, or custom inclusive start/end range; `Start Extraction`; preserve bounded batching/context, failure isolation, and per-engine progress/results. Do not replace this with a last-message-only action.
 
 ## Commit log
 - `43033fd` — host event bridge lifecycle fix.
@@ -83,3 +86,4 @@ Rule: read this file before every repair change and update it in the same commit
 - `45e69c5` — preserve original NIF structure through checksum validation; CI Verified (run `50215100074`).
 - `c2aaf27` — NIF checksum mutation regression; CI Verified (run `50215131539`).
 - `db8e505` / `ff415f3` — Library reconciliation feedback and integration test; CI Verified (runs `50215175573`, `50215179677`, `50215186358`).
+- Current repair batch — short-chat scan integration, scan summary and accurate progress UI; CI pending.
