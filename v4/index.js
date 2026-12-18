@@ -627,7 +627,7 @@ async function hydrateScopedStoryFromIndexedDB() {
     const semantic = await classifyImportedRecordsSemantically(record?.importedRecords || []);
     const importedRecords = semantic.records;
     const projection = projectImportedRecords(getChatMemory(), importedRecords);
-    if (projection.changed) {
+    if (projection.changed || semantic.classified || semantic.failed) {
         meta[MODULE_NAME] = projection.memory;
         await saveStoryData(scopeKey, {
             memory: projection.memory,
@@ -645,7 +645,7 @@ async function hydrateScopedStoryFromIndexedDB() {
 
     // Stored portrait bytes are authoritative for this chat. Bind them to the
     // existing ICA character manager without replacing manually assigned slots.
-    await hydrateImportedIcaAssets(record?.icaAssets || [], record?.importedRecords || []);
+    await hydrateImportedIcaAssets(record?.icaAssets || [], importedRecords);
     refreshWkwEntryList();
     injectWkwPrompt();
     return { scopeKey, migrated: Boolean(record?.migration?.verified), hasRecord: Boolean(record),
