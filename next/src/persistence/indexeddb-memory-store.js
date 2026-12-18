@@ -75,6 +75,8 @@ export class IndexedDbMemoryStore {
         version = 1,
         now = () => Date.now(),
         maxSnapshots = 8,
+        maxAssetBytes = 33554432,
+        maxTotalAssetBytes = 268435456,
     } = {}) {
         if (!indexedDB || typeof indexedDB.open !== 'function') {
             throw new Error('IndexedDB is unavailable; memory storage cannot start safely.');
@@ -84,6 +86,8 @@ export class IndexedDbMemoryStore {
         this.version = version;
         this.now = now;
         this.maxSnapshots = Math.max(1, Math.min(100, Math.trunc(Number(maxSnapshots) || 8)));
+        this.maxAssetBytes = Math.max(1024, Math.trunc(Number(maxAssetBytes) || 33554432));
+        this.maxTotalAssetBytes = Math.max(this.maxAssetBytes, Math.trunc(Number(maxTotalAssetBytes) || 268435456));
         this.databasePromise = null;
     }
 
@@ -182,15 +186,36 @@ export class IndexedDbMemoryStore {
         const id = String(assetId ?? '').trim();
         if (!id) throw new TypeError('A non-empty asset ID is required');
         if (!asset || typeof asset !== 'object') throw new TypeError('Asset metadata is required');
+        const data = asset.data;
+        const byteLength = data instanceof ArrayBuffer ? data.byteLength
+            : ArrayBuffer.isView(data) ? data.byteLength
+                : typeof data === 'string' ? new TextEncoder().encode(data).byteLength : 0;
+        if (byteLength > this.maxAssetBytes) throw new RangeError('Asset exceeds the configured per-asset storage limit');
         const database = await this.open();
         const transaction = database.transaction(['assets'], 'readwrite');
         const done = transactionDone(transaction);
-        transaction.objectStore('assets').put({
+        const assetStore = transaction.objectStore('assets');
+        const key = scope + ':' + id;
+        const [existing, values] = await Promise.all([
+            requestResult(assetStore.get(key)),
+            requestResult(assetStore.getAll()),
+        ]);
+        const storedBytes = value => {
+            const payload = value?.data;
+            if (payload instanceof ArrayBuffer) return payload.byteLength;
+            if (ArrayBuffer.isView(payload)) return payload.byteLength;
+            if (typeof payload === 'string') return new TextEncoder().encode(payload).byteLength;
+            return 0;
+        };
+        const currentTotal = values.filter(value => value?.scopeId === scope).reduce((sum, value) => sum + storedBytes(value), 0);
+        const nextTotal = currentTotal - storedBytes(existing) + byteLength;
+        if (nextTotal > this.maxTotalAssetBytes) throw new RangeError('Assets exceed the configured per-chat storage quota');
+        assetStore.put({
             ...clone(asset),
             scopeId: scope,
             assetId: id,
             updatedAt: this.now(),
-        }, scope + ':' + id);
+        }, key);
         await done;
     }
 
