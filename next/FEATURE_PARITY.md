@@ -7,7 +7,8 @@
 
 ## Reference sources and scope
 
-- V1 source snapshot identified in the earlier audit: commit `0618b0a343fcf06cbdc9b2a1f7b6ee8105c016f0`.
+- V1 source snapshot: commit `0618b0a343fcf06cbdc9b2a1f7b6ee8105c016f0` (the original monolithic `index.js`). A GitHub commit comparison verified it is an ancestor of archived `main` (`95a1a9bae3b09ed49faea61fa133b3f44a0a91dd`), 107 commits behind; the archival branch therefore retains its V1 source history.
+- V2 reference snapshot: the archived `main` tree contains the V2 implementation under `v2/` and its active root entry point.
 - V2 implementation: `v2/` at the archived main snapshot.
 - V2 architecture and claimed feature inventory: root `IMPLEMENTATION_SPEC.md`.
 - New clean-room implementation: `next/src/`, composed by `next/src/bootstrap.js`.
