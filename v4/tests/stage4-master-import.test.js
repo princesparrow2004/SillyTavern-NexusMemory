@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inspectMasterImport, mergeImportedRecords } from '../master-import.js';
+import { inspectMasterImport, mergeImportedRecords, pruneIcaSecondaryCharacterEntries } from '../master-import.js';
 
 const encoder = new TextEncoder();
 const json = (name, value) => ({ name, data: encoder.encode(JSON.stringify(value)) });
@@ -69,4 +69,26 @@ test('duplicate canonical IDs are skipped without mutating destination records',
     assert.equal(merged.duplicates, 1);
     assert.equal(existing[0].name, 'House Sisodia');
     assert.equal(merged.records.length, 2);
+});
+
+
+test('legacy ICA secondary character entries move to the owning character alt slot and are pruned', () => {
+    const portrait = { url: 'data:image/webp;base64,secondary', filename: 'secondary.webp' };
+    const characters = {
+        primary: { id: 'primary', name: 'Seraphine Rothwell', aliases: 'Sera', altAvatar: null },
+        legacy: { id: 'legacy', name: 'Intimacy Seraphine Rothwell', defaultAvatar: portrait, manualDefault: true }
+    };
+    assert.equal(pruneIcaSecondaryCharacterEntries(characters), 1);
+    assert.equal(characters.primary.altAvatar, portrait);
+    assert.equal(characters.primary.manualAlt, true);
+    assert.equal(characters.legacy, undefined);
+    assert.equal(pruneIcaSecondaryCharacterEntries(characters), 0);
+});
+
+test('legacy ICA secondary entry is retained when its owning character is absent', () => {
+    const characters = {
+        legacy: { id: 'legacy', name: 'Intimacy Unknown Character', defaultAvatar: { url: 'data:image/webp;base64,x' } }
+    };
+    assert.equal(pruneIcaSecondaryCharacterEntries(characters), 0);
+    assert.ok(characters.legacy);
 });
