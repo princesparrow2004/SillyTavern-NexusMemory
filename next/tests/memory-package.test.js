@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemoryDocument, createMemoryRecord } from '../src/domain/memory-document.js';
 import { readFileSync } from 'node:fs';
-import { createMemoryPackage, createMemoryPackageFromScenarioNif, importMemoryPackage, previewMemoryPackage } from '../src/application/interchange/memory-package.js';
+import { createMemoryPackage, createMemoryPackageFromScenarioNif, exportScenarioNif, importMemoryPackage, previewMemoryPackage } from '../src/application/interchange/memory-package.js';
 
 
 function stableNifStringify(value) {
@@ -205,4 +205,39 @@ test('package import reconciles full-name entities into existing short-name cano
 test('Next interchange module has no runtime imports from V1 or V2 trees', () => {
     const source = readFileSync(new URL('../src/application/interchange/memory-package.js', import.meta.url), 'utf8');
     assert.doesNotMatch(source, /from\\s+['\"][^'\"]*(?:\\/v1\\/|\\/v2\\/|\\.\\.\\/\\.\\.\\/\\.\\.\\/\\.\\.\\/v2\\/)/);
+});
+
+
+test('NIF import/export round-trip preserves records and portable sections with a Next-owned checksum', () => {
+    const record = {
+        id: 'roundtrip-fact', type: 'fact', name: 'The observatory is closed',
+        statement: 'The observatory is closed at night.',
+        sourceEvidence: [{ kind: 'direct_statement', excerpt: 'The observatory is closed at night.' }],
+        confidence: 0.91, lifecycle: { status: 'active' },
+        revision: { number: 3, createdAt: '2026-12-18T00:00:00.000Z', updatedAt: '2026-12-18T00:00:01.000Z' },
+        metadata: { customSourceField: 'preserve-me' }, extensions: { vendor: { marker: 7 } },
+    };
+    const original = {
+        format: 'nexus-interchange', formatVersion: 1, nifVersion: 1, version: 1, schemaVersion: 1,
+        source: { scenarioName: 'Round-trip fixture', customSource: 'fixture' }, kind: 'backup',
+        document: { schemaVersion: 1, records: [record], metadata: { scenarioName: 'Round-trip fixture' }, extensions: { customDocExtension: { keep: true } } },
+        records: [record], checkpoints: [{ id: 'cp-roundtrip', tiers: { wiki: ['roundtrip-fact'] }, lastProcessedMsgIdx: 4 }],
+        settings: { extraction: { enabled: true } }, lorebook: { entries: { 'entry-1': { content: 'Night closure' } } },
+        v1: { legacyMarker: { preserved: true } }, vendorTopLevel: { opaque: 'keep-this' },
+    };
+    original.integrity = { algorithm: 'fnv1a', checksum: computeNifChecksum(original) };
+    original.checksum = original.integrity.checksum;
+    const pkg = createMemoryPackageFromScenarioNif(original);
+    const imported = importMemoryPackage(pkg, createMemoryDocument({ kind: 'chat', id: 'roundtrip-destination' }));
+    const exported = exportScenarioNif(imported.document, { now: Date.parse('2026-12-18T00:00:02.000Z') });
+    assert.equal(exported.format, original.format);
+    assert.deepEqual(exported.document.records[0], record);
+    assert.deepEqual(exported.checkpoints, original.checkpoints);
+    assert.deepEqual(exported.settings, original.settings);
+    assert.deepEqual(exported.lorebook, original.lorebook);
+    assert.deepEqual(exported.v1, original.v1);
+    assert.deepEqual(exported.vendorTopLevel, original.vendorTopLevel);
+    assert.equal(exported.integrity.algorithm, 'fnv1a');
+    assert.equal(exported.integrity.checksum, computeNifChecksum(exported));
+    assert.equal(exported.checksum, exported.integrity.checksum);
 });
