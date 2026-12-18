@@ -162,6 +162,8 @@ test('chat hydration heals existing IndexedDB NIF records and rebinds existing I
     assert.match(indexSource, /projectImportedRecords\(memoryBeforeClassification, importedRecords\)/);
     assert.match(indexSource, /legacyWikiForClassification = \(Array\.isArray\(memoryBeforeClassification\?\.tiers\?\.wiki\)/);
     assert.match(indexSource, /fullContent: item\.content/);
+    assert.match(indexSource, /record\?\.attributes/);
+    assert.match(indexSource, /No descriptive content or semantic fields were supplied/);
     assert.match(indexSource, /never by isolated words, title wording, incidental mentions, source type, source category, aliases, or keyword lists/);
     assert.match(indexSource, /hydrateImportedIcaAssets\(record\?\.icaAssets \|\| \[\], importedRecords\)/);
     assert.match(indexSource, /saveStoryData\(scopeKey, \{\s*memory: projection\.memory/);
@@ -170,7 +172,7 @@ test('chat hydration heals existing IndexedDB NIF records and rebinds existing I
     assert.match(indexSource, /const validSegments = Array\.isArray\(w\.segments\)/);
     assert.match(indexSource, /w\.segments\.map\(part => part\.content\)\.join\(''\) === fullContent/);
     assert.match(indexSource, /const parts = validSegments \? w\.segments : \[w\]/);
-    assert.ok(indexSource.includes('const SEMANTIC_CLASSIFICATION_VERSION = 3;'));
+    assert.ok(indexSource.includes('const SEMANTIC_CLASSIFICATION_VERSION = 4;'));
     assert.ok(indexSource.includes('if (Number(record.semanticClassificationVersion || 0) >= SEMANTIC_CLASSIFICATION_VERSION) continue;'));
     assert.ok(indexSource.includes('if (classified.semanticClassificationVersion === SEMANTIC_CLASSIFICATION_VERSION)'));
     assert.ok(indexSource.includes('semanticClassificationAttemptVersion = SEMANTIC_CLASSIFICATION_VERSION'));
