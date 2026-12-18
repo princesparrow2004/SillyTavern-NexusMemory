@@ -29,13 +29,15 @@ V4 starts from the exact V1 source snapshot:
 
 ## Current status
 
-V1 files have been restored into V4 and initial Stage 1 targeted fixes have been applied. A focused static regression-guard suite and separate V4 CI workflow have been added; The first CI run passed syntax checking and 10/11 static guards; its sole failure was a faulty test boundary, now corrected. The corrected rerun is queued. Live SillyTavern verification has not yet been completed. V4 is not release-ready.
+V1 has been restored into V4 and Stages 1–3 are complete. Stage 3 was live-accepted at SillyTavern `127.0.0.1:8000` on commit `1c418a7a`; CI Run `50259849329` passed syntax and 25/25 tests. The header badge is `v4.0.0`, startup before chat selection produces no red storage error toast, and `Lunmere Magic Academy` hydrates cleanly from IndexedDB. V4 is not release-ready; Stage 4 interoperability and later acceptance gates remain.
 
 ## Stage status (2026-12-18)
 
 - **Stage 1: Complete and live-verified.** User confirmed V4 loaded cleanly in SillyTavern at `127.0.0.1:8000`; both `Scan / Update` batches completed (`Done:9 Skip:3`); `Inspector & Wiki` modal was centered on mobile without clipping; and `Celeste Rothwell` with alias `Celeste` extracted correctly. Evidence: commit `12b1ae6`, CI Run `50254450550` (passed).
 - **Stage 2: Complete and live-verified.** Commit `8462ad1`; CI Run `50258089115` passed JavaScript syntax and 20/20 tests. User confirmed the `Lunmere Magic Academy` active chat migrated into IndexedDB and preserved memory, WKW, recaps, secrets, wiki and cache statistics. The separate no-active-chat startup UI issue is being fixed in Stage 3.
-- **Stage 4 requirement (planned):** The main Tools/Overview panel must include a prominent **Master Import Package (ZIP / NIF / Backup)** button. It will detect two-manifest Scenario Importer ZIPs, NIF packages, V1 backups and ICA portrait packs, provide one unified preview, and import records plus portraits in one confirmed action.
+- **Stage 3: Complete and live-verified.** Commit `1c418a7a`; CI Run `50259849329` passed syntax and 25/25 tests. User confirmed `v4.0.0`, zero red startup error toasts before selecting a chat, and clean IndexedDB hydration on `Lunmere Magic Academy`.
+- **Stage 4: In implementation.** Add the prominent **Master Import Package (ZIP / NIF / Backup)** action; auto-detect Scenario Importer two-manifest ZIPs, NIF packages, V1 backups and ICA portrait packs; preview records/settings/portraits/conflicts/skips; and import once into scoped IndexedDB while preserving destination ingestion cursors and transcripts.
+- **Stage 5 requirement recorded:** keep `character_card_title` / `scenario_title` separate from character identities. `Kaito Punched Julian` must never become a character; Kaito and Julian are resolved only from explicit identity/narrative evidence, and the punch is an event only when narrative evidence supports it.
 
 
 **Stage 2 CI:** [Run 50257818651](https://github.com/princesparrow2004/SillyTavern-NexusMemory/actions/runs/50257818651) — passed on `greenfield-next`, commit `30628af52ad3a4e318ecb20a72e6a79069976af1`; syntax check passed and all 20 tests passed.
