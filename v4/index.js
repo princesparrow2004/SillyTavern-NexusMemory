@@ -2,7 +2,7 @@ import { eventSource, event_types, chat, chat_metadata, saveSettingsDebounced, s
 import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../../../extensions.js';
 import { loadWorldInfo, saveWorldInfo, createNewWorldInfo, world_names } from '../../../../world-info.js';
 import { buildStoryScopeKey, loadStoryData, migrateLegacyStory, saveStoryData } from './scoped-storage.js';
-import { inspectMasterImport, mergeImportedRecords, projectImportedRecords, scenarioExporterRecordsFromData, isScenarioExporterJson, planImportedIcaAssignments } from './master-import.js';
+import { inspectMasterImport, mergeImportedRecords, projectImportedRecords, scenarioExporterRecordsFromData, scenarioExporterPortraitsFromData, isScenarioExporterJson, planImportedIcaAssignments } from './master-import.js';
 
 const MODULE_NAME = 'nexusMemory';
 function detectExtFolder() {
@@ -441,11 +441,12 @@ async function hydrateImportedIcaAssets(assets, importedRecords = []) {
     for (const item of plan.assignments) {
         const asset = item.asset;
         const bytes = asset.data instanceof Uint8Array ? asset.data : new Uint8Array(asset.data || []);
-        if (!bytes.length) { failed++; continue; }
-        const path = String(asset.path || asset.filename || 'portrait.png');
-        let ext = (path.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
+        const path = String(asset.path || asset.filename || asset.url || 'portrait.png');
+        const externalUrl = !bytes.length && /^https?:\/\//i.test(String(asset.url || ''));
+        if (!bytes.length && !externalUrl) { failed++; continue; }
+        let ext = (path.split(/[?#]/)[0].match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
         if (ext === 'jpeg') ext = 'jpg';
-        if (!ICA_SUPPORTED_IMAGE_EXTS.has(ext)) {
+        if (bytes.length && !ICA_SUPPORTED_IMAGE_EXTS.has(ext)) {
             debugLog('Skipping unsupported imported ICA portrait format:', path);
             failed++;
             continue;
@@ -467,8 +468,10 @@ async function hydrateImportedIcaAssets(assets, importedRecords = []) {
         const slotKey = item.slot === 'alt' ? 'altAvatar' : 'defaultAvatar';
         if (char.entry[slotKey]?.url) continue;
         try {
-            const stem = path.split('/').pop().replace(/\.[^.]+$/, '') || item.characterName;
-            const uploaded = await uploadPersistentImage(bytes, ext, stem, item.characterName);
+            const stem = path.split('/').pop().split(/[?#]/)[0].replace(/\.[^.]+$/, '') || item.characterName;
+            const uploaded = externalUrl
+                ? { ok: true, url: String(asset.url), storageType: 'external-ref', filename: asset.label || stem }
+                : await uploadPersistentImage(bytes, ext, stem, item.characterName);
             if (!uploaded?.ok) {
                 failed++;
                 addPendingZipAsset({
@@ -5836,6 +5839,14 @@ async function importExporterJsonData(data) {
     const mem = getChatMemory();
     createCheckpoint('Pre-Scenario Exporter Import');
     const merged = mergeImportedRecords(currentRecord.importedRecords, incoming);
+    const incomingPortraits = scenarioExporterPortraitsFromData(data);
+    const existingAssets = Array.isArray(currentRecord.icaAssets) ? currentRecord.icaAssets : [];
+    const assetKeys = new Set(existingAssets.map(asset => String(asset?.characterKey || '') + '|' + String(asset?.path || '')));
+    const nextAssets = [...existingAssets];
+    for (const asset of incomingPortraits) {
+        const key = String(asset.characterKey || '') + '|' + String(asset.path || '');
+        if (!assetKeys.has(key)) { nextAssets.push(asset); assetKeys.add(key); }
+    }
     const projection = projectImportedRecords(mem, merged.records);
     const nextMemory = projection.memory;
     const tierCounts = {};
@@ -5845,6 +5856,7 @@ async function importExporterJsonData(data) {
     try {
         await saveStoryData(scopeKey, {
             importedRecords: merged.records,
+            icaAssets: nextAssets,
             memory: nextMemory,
             masterImport: {
                 lastImportedAt: new Date().toISOString(),
@@ -5853,9 +5865,11 @@ async function importExporterJsonData(data) {
                 importedRecordCount: merged.imported,
                 duplicateRecordCount: merged.duplicates,
                 projectedRecordCount: projection.imported,
+                importedPortraitCount: nextAssets.length - existingAssets.length,
             },
         });
         getActiveChatMetadata()[MODULE_NAME] = nextMemory;
+        await hydrateImportedIcaAssets(nextAssets, merged.records);
     } catch (error) {
         getActiveChatMetadata()[MODULE_NAME] = previousMemory;
         throw error;
@@ -6922,7 +6936,7 @@ async function commitMasterImportPreview() {
     for (const asset of preview.portraits) {
         const key = String(asset.characterKey || '') + '|' + String(asset.path || '');
         if (assetKeys.has(key)) continue;
-        nextAssets.push({ ...asset, data: new Uint8Array(asset.data) });
+        nextAssets.push({ ...asset, ...(asset.data ? { data: new Uint8Array(asset.data) } : {}) });
         assetKeys.add(key);
         portraitsAdded++;
     }
