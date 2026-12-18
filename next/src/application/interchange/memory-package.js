@@ -212,7 +212,15 @@ export function createMemoryPackageFromScenarioNif(nif, {
                 revision: Number(raw.revision?.number || raw.revision) || 1,
                 createdAt,
                 updatedAt,
-                metadata: { ...(raw.metadata || {}), importedFrom: 'Scenario Importer v2', sourceScope },
+                metadata: {
+                    ...(raw.metadata || {}),
+                    aliases: [...new Set([
+                        ...(Array.isArray(raw.metadata?.aliases) ? raw.metadata.aliases : []),
+                        ...(Array.isArray(raw.aliases) ? raw.aliases : []),
+                    ].map(value => String(value ?? '').trim()).filter(Boolean))],
+                    importedFrom: 'Scenario Importer v2',
+                    sourceScope,
+                },
                 extensions: {
                     ...(raw.extensions || {}),
                     scenarioImporter: { ...(raw.extensions?.scenarioImporter || {}), originalNifRecord: clone(raw) },

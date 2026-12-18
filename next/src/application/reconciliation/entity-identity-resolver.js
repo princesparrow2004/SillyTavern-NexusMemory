@@ -19,8 +19,32 @@ function boundaryKey(record) {
 }
 
 function aliases(record) {
-    return [...new Set([record.title, ...(Array.isArray(record.metadata?.aliases) ? record.metadata.aliases : [])]
-        .map(normalize).filter(Boolean))];
+    const imported = record.extensions?.scenarioImporter?.originalNifRecord || {};
+    return [...new Set([
+        record.title,
+        ...(Array.isArray(record.metadata?.aliases) ? record.metadata.aliases : []),
+        ...(Array.isArray(imported.aliases) ? imported.aliases : []),
+        ...(Array.isArray(imported.metadata?.aliases) ? imported.metadata.aliases : []),
+    ].map(normalize).filter(Boolean))];
+}
+
+function evidenceMentions(record, phrase) {
+    const target = normalize(phrase);
+    if (!target) return false;
+    return (record.sourceEvidence || []).some(item => {
+        const text = normalize([item?.excerpt, item?.metadata?.context, item?.metadata?.sourceText]
+            .filter(Boolean).join(' '));
+        return (' ' + text + ' ').includes(' ' + target + ' ');
+    });
+}
+
+function hasIdentityEvidence(shortEntity, fullEntity, shortName, fullName) {
+    const shortAliases = aliases(shortEntity);
+    const fullAliases = aliases(fullEntity);
+    if (shortAliases.includes(fullName) || fullAliases.includes(shortName)) return true;
+    // A first-name match alone is not identity evidence. Require the short-name
+    // extraction's own source evidence to contain the candidate's full name.
+    return evidenceMentions(shortEntity, fullName);
 }
 
 function displayAliases(record) {
@@ -103,6 +127,11 @@ export class EntityIdentityResolver {
                 && aliases(other).some(name => name.split(' ').length > 1
                     && shortNames.some(shortName => name.split(' ')[0] === shortName)));
             if (allMatches.length !== 1) continue;
+            const identityPairs = aliases(fullEntity).filter(name => name.split(' ').length > 1
+                && shortNames.some(shortName => name.split(' ')[0] === shortName))
+                .filter(fullName => shortNames.some(shortName =>
+                    hasIdentityEvidence(shortEntity, fullEntity, shortName, fullName)));
+            if (!identityPairs.length) continue;
             const key = [shortEntity.id, fullEntity.id].sort().join('|');
             if (claimed.has(key)) continue;
             claimed.add(key);

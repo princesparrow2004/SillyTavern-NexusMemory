@@ -610,3 +610,13 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - ZIP detection now recognises both manifest variants and normalizes named file paths before declared-NIF selection.
 - Expanded the bootstrap-level top-preview integration fixture from fact-only records to the real five-type mixture (fact/entity/event/rule/state), using Scenario Importer field names and nested lifecycle/revision/protection metadata. It still commits through the visible package-preview button and verifies IndexedDB persistence plus selected portrait import.
 - This is a compatibility/coverage repair; live acceptance with the user's original archive remains required.
+
+
+### R3 follow-up — evidence-backed short/full entity identity
+- Status: **Implemented; CI verification pending**
+- Audit finding: the duplicate cleanup treated a unique shared first name as sufficient proof of identity. That could auto-merge unrelated characters when only one full-name candidate happened to be present.
+- Repair: automatic short-name/full-name reconciliation now requires either an explicit alias relationship or source evidence on the short-name extraction that contains the candidate's full name. Multiple same-first-name candidates remain ambiguous. Knowledge-boundary and active/protection checks remain unchanged.
+- Import preservation: Scenario Importer NIF aliases are now copied into Next metadata aliases as well as retained in the original NIF record, allowing explicit imported aliases to participate in identity resolution.
+- Regression tests: positive Celeste/Celeste Rothwell evidence match; insufficient-evidence negative; multiple same-first-name negative; cross-story scope isolation and scope-mismatch rejection. Existing alias/evidence preservation and protected-merge tests remain.
+- Files: `next/src/application/reconciliation/entity-identity-resolver.js`, `next/src/application/interchange/memory-package.js`, `next/tests/entity-identity-resolver.test.js`.
+- CI: pending run for this commit.

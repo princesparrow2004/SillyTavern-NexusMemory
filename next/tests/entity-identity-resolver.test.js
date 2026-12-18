@@ -11,7 +11,11 @@ function entity(id, title, options = {}) {
         title,
         content: { kind: 'person' },
         confidence: 0.9,
-        sourceEvidence: [{ kind: 'direct_statement', messageId: options.messageId || 'm1' }],
+        sourceEvidence: [{
+            kind: 'direct_statement',
+            messageId: options.messageId || 'm1',
+            excerpt: options.excerpt || title,
+        }],
         knowledge: options.knowledge || { visibility: 'public', knownBy: [] },
         metadata: { aliases: options.aliases || [] },
         protection: options.protection || {},
@@ -87,7 +91,7 @@ test('safe undo is refused after either entity changes', () => {
 
 test('duplicate cleanup merges only an unambiguous short-name/full-name pair', () => {
     const document = documentWith([
-        entity('short', 'Ari'),
+        entity('short', 'Ari', { excerpt: 'Ari Voss enters the archive.' }),
         entity('full', 'Ari Voss', { messageId: 'm2' }),
         entity('other', 'Mira Sol'),
     ]);
@@ -111,4 +115,64 @@ test('duplicate cleanup leaves ambiguous first-name matches untouched', () => {
     const result = resolver.reconcileDuplicates(document);
     assert.equal(result.merged.length, 0);
     assert.equal(result.document.records.filter(item => item.lifecycle === 'active').length, 3);
+});
+
+
+test('reconciles a short extracted name with an imported full name when source evidence names the full identity', () => {
+    const document = documentWith([
+        entity('chat-celeste', 'Celeste', {
+            excerpt: 'Celeste Rothwell unlocks the archive and speaks to the guard.',
+            messageId: 'chat-message-14',
+        }),
+        entity('import-celeste', 'Celeste Rothwell', {
+            excerpt: 'Celeste Rothwell is the keeper of the northern archive.',
+            messageId: 'scenario-entry-7',
+        }),
+    ]);
+    const resolver = new EntityIdentityResolver({ now: () => 1400 });
+    const result = resolver.reconcileDuplicates(document);
+    assert.equal(result.merged.length, 1);
+    assert.equal(result.merged[0].canonicalId, 'import-celeste');
+    assert.equal(result.merged[0].duplicateId, 'chat-celeste');
+    const canonical = result.document.records.find(record => record.id === 'import-celeste');
+    assert.ok(canonical.sourceEvidence.some(item => item.messageId === 'chat-message-14'));
+    assert.ok(canonical.metadata.aliases.includes('Celeste'));
+});
+
+test('does not merge short/full first-name matches without corroborating identity evidence', () => {
+    const document = documentWith([
+        entity('short-celeste', 'Celeste', { excerpt: 'Celeste enters the archive.' }),
+        entity('full-celeste', 'Celeste Rothwell', { excerpt: 'Celeste Rothwell keeps the archive.' }),
+    ]);
+    const resolver = new EntityIdentityResolver();
+    assert.deepEqual(resolver.findUnambiguousDuplicates(document), []);
+    assert.equal(resolver.reconcileDuplicates(document).merged.length, 0);
+});
+
+test('does not merge entities when multiple characters share the same first name', () => {
+    const document = documentWith([
+        entity('short-celeste', 'Celeste', { excerpt: 'Celeste Rothwell unlocks the archive.' }),
+        entity('rothwell', 'Celeste Rothwell'),
+        entity('vale', 'Celeste Vale'),
+    ]);
+    const resolver = new EntityIdentityResolver();
+    assert.deepEqual(resolver.findUnambiguousDuplicates(document), []);
+    assert.equal(resolver.reconcileDuplicates(document).merged.length, 0);
+});
+
+test('keeps identity candidates isolated to their own story scope', () => {
+    const storyA = { kind: 'chat', id: 'story-a' };
+    const storyB = { kind: 'chat', id: 'story-b' };
+    const shortEntity = entity('short-celeste', 'Celeste', {
+        scope: storyA, excerpt: 'Celeste Rothwell unlocks the archive.',
+    });
+    const fullEntity = entity('full-celeste', 'Celeste Rothwell', { scope: storyB });
+    const storyADocument = documentWith([shortEntity], storyA);
+    const storyBDocument = documentWith([fullEntity], storyB);
+    const resolver = new EntityIdentityResolver();
+    assert.deepEqual(resolver.findUnambiguousDuplicates(storyADocument), []);
+    assert.deepEqual(resolver.findUnambiguousDuplicates(storyBDocument), []);
+    assert.throws(() => resolver.merge(
+        documentWith([shortEntity, fullEntity], storyA), 'short-celeste', 'full-celeste', { confirmed: true },
+    ), /scope does not match/);
 });
