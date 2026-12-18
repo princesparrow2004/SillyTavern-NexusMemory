@@ -109,3 +109,34 @@ test('generation adapter uses SillyTavern current API and token counter without 
     assert.equal(JSON.parse(result).promptLength, 4);
     assert.equal(await adapter.countTokens('hello'), 5);
 });
+
+
+test('generation adapter supports legacy positional generateRaw signature with explicit quiet flags', async () => {
+    const { context } = makeContext();
+    let received;
+    context.generateRaw = async function(prompt, api, instruct, quietToLoud, systemPrompt, responseLength) {
+        received = { prompt, api, instruct, quietToLoud, systemPrompt, responseLength };
+        return 'positional-result';
+    };
+    const adapter = createSillyTavernGenerationAdapter({ sillyTavern: { getContext: () => context } });
+    const result = await adapter.generateRaw({ prompt: 'user prompt', systemPrompt: 'system prompt', responseLength: 777, temperature: 0.4 });
+    assert.equal(result, 'positional-result');
+    assert.deepEqual(received, {
+        prompt: 'user prompt', api: null, instruct: false, quietToLoud: false,
+        systemPrompt: 'system prompt', responseLength: 777,
+    });
+});
+
+test('generation adapter supports object-style generateRaw signature and sets quietToLoud false', async () => {
+    const { context } = makeContext();
+    let received;
+    context.generateRaw = async args => { received = args; return 'object-result'; };
+    const adapter = createSillyTavernGenerationAdapter({ sillyTavern: { getContext: () => context } });
+    const result = await adapter.generateRaw({ prompt: 'user prompt', systemPrompt: 'system prompt', responseLength: 555, temperature: 0.6 });
+    assert.equal(result, 'object-result');
+    assert.equal(received.prompt, 'user prompt');
+    assert.equal(received.systemPrompt, 'system prompt');
+    assert.equal(received.responseLength, 555);
+    assert.equal(received.temperature, 0.6);
+    assert.equal(received.quietToLoud, false);
+});
