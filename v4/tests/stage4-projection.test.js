@@ -37,6 +37,7 @@ test('all stored NIF record types project idempotently into the V1 visible memor
         records.push(record);
     }
     records[3].protection = { level: 'secret' };
+    records[4].subjectName = undefined;
     records[4].subjectId = 'nif-record-0';
     records[4].stateType = 'location';
     records[4].value = 'North Hall';
