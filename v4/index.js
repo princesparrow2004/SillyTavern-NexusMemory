@@ -518,7 +518,25 @@ function semanticRecordText(record) {
     return String(record?.statement || record?.content || record?.description || record?.fact
         || record?.text || record?.summary || record?.value || '').trim();
 }
-async function classifyImportedRecordsSemantically(records, { retryUnclassified = false } = {}) {
+async function invokeBackendWithTimeout(roleKey, messages, opts = {}, timeoutMs = 120000) {
+    let timeoutId;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    try {
+        return await Promise.race([
+            invokeBackend(roleKey, messages, { ...opts, ...(controller ? { signal: controller.signal } : {}) }),
+            new Promise((_, reject) => {
+                timeoutId = setTimeout(() => {
+                    controller?.abort();
+                    reject(new Error(`Semantic classification request timed out after ${Math.round(timeoutMs / 1000)} seconds.`));
+                }, timeoutMs);
+            }),
+        ]);
+    } finally {
+        if (timeoutId) clearTimeout(timeoutId);
+    }
+}
+
+async function classifyImportedRecordsSemantically(records, { retryUnclassified = false, onProgress = null } = {}) {
     const source = Array.isArray(records) ? records : [];
     const result = source.map(record => record && typeof record === 'object' ? deepClone(record) : record);
     const pending = [];
@@ -535,10 +553,18 @@ async function classifyImportedRecordsSemantically(records, { retryUnclassified 
     if (!pending.length) return { records: result, classified: 0, failed: 0 };
 
     let classified = 0, failed = 0;
-    // Batches limit prompt overhead, not entry length. An individual entry is
-    // always sent whole; it is never truncated to fit a character threshold.
-    for (let offset = 0; offset < pending.length; offset += 3) {
-        const batch = pending.slice(offset, offset + 3);
+    const batchSize = 20;
+    const totalBatches = Math.ceil(pending.length / batchSize);
+    const reportProgress = details => {
+        if (typeof onProgress !== 'function') return;
+        try { onProgress({ ...details, classified, failed }); }
+        catch (progressError) { debugLog('Semantic import progress callback failed:', progressError?.message || progressError); }
+    };
+    // Keep each complete record intact while reducing request overhead.
+    for (let offset = 0; offset < pending.length; offset += batchSize) {
+        const batch = pending.slice(offset, offset + batchSize);
+        const batchNumber = Math.floor(offset / batchSize) + 1;
+        reportProgress({ batch: batchNumber, totalBatches, completed: offset, total: pending.length, status: 'request' });
         const payload = batch.map(item => ({
             id: item.id,
             sourceType: String(item.record.type || item.record.recordType || ''),
@@ -560,7 +586,7 @@ async function classifyImportedRecordsSemantically(records, { retryUnclassified 
             ].join('\n\n') },
         ];
         try {
-            const raw = await invokeBackend('heavy', messages, { jsonMode: true });
+            const raw = await invokeBackendWithTimeout('heavy', messages, { jsonMode: true }, 120000);
             const parsed = parseSemanticClassificationResponse(raw);
             if (!Array.isArray(parsed?.records)) throw new Error('Semantic classifier returned no records array.');
             const byId = new Map(parsed.records.filter(item => item && typeof item.id === 'string').map(item => [item.id, item]));
@@ -597,6 +623,7 @@ async function classifyImportedRecordsSemantically(records, { retryUnclassified 
                 item.record.semanticClassificationStatus = 'complete';
                 classified++;
             }
+            reportProgress({ batch: batchNumber, totalBatches, completed: offset + batch.length, total: pending.length, status: 'complete' });
         } catch (error) {
             for (const item of batch) {
                 delete item.record.semanticCategory;
@@ -607,6 +634,7 @@ async function classifyImportedRecordsSemantically(records, { retryUnclassified 
                 failed++;
             }
             debugLog('Semantic memory classification unavailable; entries will retain metadata-only fallback categories:', error?.message || error);
+            reportProgress({ batch: batchNumber, totalBatches, completed: offset + batch.length, total: pending.length, status: 'failed', error: error?.message || String(error) });
         }
     }
     return { records: result, classified, failed };
@@ -3361,17 +3389,20 @@ function abortActiveRequest() {
 
 async function fetchWithActiveAbort(url, options) {
     const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const externalSignal = options?.signal;
+    const abortFromExternal = () => ac?.abort();
+    if (externalSignal?.aborted) abortFromExternal();
+    else externalSignal?.addEventListener?.('abort', abortFromExternal, { once: true });
     if (ac) runtime.activeAbortController = ac;
     try {
         return await fetch(url, ac ? { ...options, signal: ac.signal } : options);
     } finally {
-        if (runtime.activeAbortController === ac) {
-            runtime.activeAbortController = null;
-        }
+        externalSignal?.removeEventListener?.('abort', abortFromExternal);
+        if (runtime.activeAbortController === ac) runtime.activeAbortController = null;
     }
 }
 
-async function callOpenAICompatible(cfg, messages, roleKey, { jsonMode = false } = {}) {
+async function callOpenAICompatible(cfg, messages, roleKey, { jsonMode = false, signal } = {}) {
     const endpoint = normalizeOaiEndpoint(cfg.endpointUrl);
     const keys = String(cfg.apiKeys || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     const totalAttempts = Math.max(1, keys.length);
@@ -3409,17 +3440,17 @@ async function callOpenAICompatible(cfg, messages, roleKey, { jsonMode = false }
         const hasExtraFlags = Boolean(jsonMode || cfg.cacheSessionKey || (cfg.disableThinking && /openrouter/i.test(endpoint)));
         let res;
         try {
-            res = await fetchWithActiveAbort(endpoint, { method: 'POST', headers: sessionHeaders, body: JSON.stringify(buildBody(true)) });
+            res = await fetchWithActiveAbort(endpoint, { method: 'POST', headers: sessionHeaders, body: JSON.stringify(buildBody(true)), signal });
         } catch (fetchErr) {
             if (fetchErr?.name === 'AbortError') throw fetchErr;
             if (cfg.cacheSessionKey) {
-                res = await fetchWithActiveAbort(endpoint, { method: 'POST', headers: baseHeaders, body: JSON.stringify(buildBody(true)) });
+                res = await fetchWithActiveAbort(endpoint, { method: 'POST', headers: baseHeaders, body: JSON.stringify(buildBody(true)), signal });
             } else {
                 throw fetchErr;
             }
         }
         if (res.status === 400 && hasExtraFlags) {
-            res = await fetchWithActiveAbort(endpoint, { method: 'POST', headers: baseHeaders, body: JSON.stringify(buildBody(false)) });
+            res = await fetchWithActiveAbort(endpoint, { method: 'POST', headers: baseHeaders, body: JSON.stringify(buildBody(false)), signal });
         }
         if (res.status === 429 && keys.length > 1) {
             runtime.keyIndexMap[roleKey] = (keyIdx + 1) % keys.length;
@@ -3439,7 +3470,7 @@ async function callOpenAICompatible(cfg, messages, roleKey, { jsonMode = false }
     throw lastErr || new Error('All API keys exhausted on HTTP 429.');
 }
 
-async function callGeminiRest(cfg, messages, roleKey, { jsonMode = false } = {}) {
+async function callGeminiRest(cfg, messages, roleKey, { jsonMode = false, signal } = {}) {
     const model = String(cfg.model || '').trim() || 'gemini-2.5-flash';
     const base = String(cfg.endpointUrl || '').trim().replace(/\/+$/, '');
     const isOaiDefault = !base || /api\.openai\.com/i.test(base) || /\/chat\/completions$/i.test(base);
@@ -3491,12 +3522,14 @@ async function callGeminiRest(cfg, messages, roleKey, { jsonMode = false } = {})
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(buildPayload(true)),
+            signal,
         });
         if (res.status === 400 && (cfg.disableThinking || jsonMode)) {
             res = await fetchWithActiveAbort(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(buildPayload(false)),
+                signal,
             });
         }
         if (res.status === 429 && keys.length > 1) {
@@ -7116,9 +7149,13 @@ function openMasterImportPreview(preview) {
             await commitMasterImportPreview();
             closeMasterImportPreview();
         } catch (err) {
-            confirmBtn.disabled = false;
             confirmBtn.textContent = 'Retry Import';
             showErrorBanner('Master import failed: ' + (err?.message || err), { toast: true });
+        } finally {
+            if (confirmBtn.isConnected) {
+                confirmBtn.disabled = false;
+                if (/^(?:Classifying|Classified|Importing)/.test(confirmBtn.textContent)) confirmBtn.textContent = 'Import Package';
+            }
         }
     });
     footer.append(cancel, confirmBtn);
@@ -7164,7 +7201,17 @@ async function commitMasterImportPreview() {
     await scopedStorageReady;
     const scopeKey = getScopedStoryKey();
     const currentRecord = await loadStoryData(scopeKey) || {};
-    const semanticImport = await classifyImportedRecordsSemantically(preview.records);
+    const confirmButton = document.getElementById('nm-master-import-confirm');
+    const semanticImport = await classifyImportedRecordsSemantically(preview.records, {
+        onProgress: ({ batch, totalBatches, completed, total, status }) => {
+            if (!confirmButton?.isConnected) return;
+            confirmButton.textContent = status === 'request'
+                ? `Classifying batch ${batch}/${totalBatches} · ${completed}/${total} records`
+                : status === 'failed'
+                    ? `Batch ${batch}/${totalBatches} failed · ${completed}/${total}`
+                    : `Classified ${completed}/${total} records · batch ${batch}/${totalBatches}`;
+        },
+    });
     const merged = mergeImportedRecords(currentRecord.importedRecords, semanticImport.records);
     const existingAssets = Array.isArray(currentRecord.icaAssets) ? currentRecord.icaAssets : [];
     const assetKeys = new Set(existingAssets.map(asset => String(asset?.characterKey || '') + '|' + String(asset?.path || '')));
@@ -7238,7 +7285,7 @@ async function commitMasterImportPreview() {
             renderInspectorBody();
         }
     }
-    showSuccessBanner('Master import complete: ' + merged.imported + ' record(s), ' + portraitsAdded + ' portrait(s), ' + merged.duplicates + ' duplicate record(s) skipped; ' + projection.imported + ' record(s) projected into visible memory.', { toast: true });
+    showSuccessBanner('Master import complete: ' + merged.imported + ' record(s), ' + portraitsAdded + ' portrait(s), ' + merged.duplicates + ' duplicate record(s) skipped; ' + projection.imported + ' record(s) projected. Semantic classification: ' + semanticImport.classified + ' complete, ' + semanticImport.failed + ' unavailable.', { toast: true });
     return { importedRecords: merged.imported, portraitsAdded, duplicates: merged.duplicates, projectedRecords: projection.imported };
 }
 
