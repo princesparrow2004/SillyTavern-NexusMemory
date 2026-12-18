@@ -217,7 +217,7 @@ export class IcaImportPanel {
 
     async openMasterZipPreview({ bytes, entries, memorySummary = null, onImport } = {}) {
         this._clearPreview();
-        this.pending = { kind: 'zip', bytes, entries, scopeId: this.getScope?.(), masterImport: onImport };
+        this.pending = { kind: 'zip', bytes, entries, scopeId: this.getScope?.(), masterImport: onImport, canImportWithoutPortraits: Boolean(memorySummary) };
         this.importButton.textContent = 'Import package';
         this.importButton.hidden = false;
         this.previewElement.append(this._element('h4', 'Package import preview'));
@@ -288,7 +288,7 @@ export class IcaImportPanel {
     }
 
     _updateImportAvailability() {
-        if (this.importButton) this.importButton.disabled = !this.pending?.rows?.some(row => row.selected && row.name.value.trim());
+        if (this.importButton) this.importButton.disabled = !(this.pending?.canImportWithoutPortraits || this.pending?.rows?.some(row => row.selected && row.name.value.trim()));
     }
 
     _renderSinglePreview(file, suggestedName, suggestedVariant) {
