@@ -294,3 +294,22 @@ test('manual extraction dialog supports custom inclusive ranges and engine combi
     assert.deepEqual(submitted, { engines:['characterStates','wkw'], selection:{mode:'custom',start:4,end:9} });
     panel.unmount(); dom.window.close();
 });
+
+
+test('global extraction progress remains in the workspace header across every tab', () => {
+    const dom = new JSDOM('<div id="extensions_settings"></div>');
+    const panel = new SettingsPanel({ document: dom.window.document, repository: makeRepository() });
+    const root = panel.mount();
+    const progress = root.querySelector('.nm-next-extraction-progress');
+    const header = root.querySelector('.nm-next-app-header');
+    assert.ok(progress);
+    assert.equal(progress.parentElement, header);
+    for (const tab of ['overview','memories','settings','portraits']) {
+        panel.activateTab(tab);
+        assert.equal(progress.isConnected, true);
+        assert.equal(progress.hidden, false);
+        assert.equal(progress.parentElement, header);
+    }
+    panel.unmount();
+    dom.window.close();
+});
