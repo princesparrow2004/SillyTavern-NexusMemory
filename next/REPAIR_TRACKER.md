@@ -375,3 +375,9 @@ Reference comparison:
 - Manual selected-range bootstrap regression now proves successful engine work aggregates to 2 / 2 extracted, progress reaches 100%, and terminal state remains completed rather than resetting to 0 / total.
 - Verified by the 213-test suite in GitHub Actions run 50223289226.
 - Exact paths: next/src/bootstrap.js — runManualExtraction(); next/tests/bootstrap.test.js — manual selected-range integration test.
+
+
+### A19 parity expansion CI verification
+- Status: **CI Verified**
+- GitHub Actions run 50223411211 completed its “Run clean-room tests” step successfully for commit 7ea9f2df97e4d8dd381c8429a6d49252d53740a3. This includes the expanded /nm migrate, /nm reset and /nm reconcile parser/dispatch tests plus all previous slash command tests.
+- The same workflow’s Playwright E2E step was still running when this tracker update was made; A21's already-verified browser suite is recorded separately above.
