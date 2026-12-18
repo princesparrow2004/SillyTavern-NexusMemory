@@ -252,7 +252,7 @@ export class StructuredMemoryExtractor {
                 await new Promise(resolve => setTimeout(resolve, Math.min(30000, retryDelay * (2 ** attempt))));
             }
         }
-        const parsed = parseJsonResponse(response?.text ?? response?.content ?? response);
+        const parsed = parseJsonResponse(response);
         if (!parsed || !Array.isArray(parsed.records)) {
             const error = new Error('Extraction response is missing the records array');
             error.code = 'EXTRACTION_INVALID_SHAPE';
