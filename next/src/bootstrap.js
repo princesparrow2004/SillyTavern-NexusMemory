@@ -253,6 +253,52 @@ export async function createNexusMemoryNext({
         if (platform.getActiveScope()?.id !== context.scopeId) throw new Error('Active story changed before the queued WKW job started');
         return wkw.run({ scopeId: context.scopeId, force: payload.force === true, automatic: payload.automatic === true });
     });
+
+    jobRunner.register('recap', async (_payload, context) => {
+        if (platform.getActiveScope()?.id !== context.scopeId) throw new Error('Active story changed before recap generation started');
+        const snapshot = platform.getTranscriptSnapshot();
+        const ids = snapshot.messages.map(message => String(message.id));
+        if (!ids.length) throw new Error('There are no chat messages to summarize');
+        const extraction = await extractor.extract(snapshot.messages, {
+            scopeId: context.scopeId,
+            selectedMessageIds: ids,
+            enabledCategories: ['recaps'],
+            characterRoster: roster(),
+        });
+        const stats = await applyCandidates(context.scopeId, extraction.records);
+        await dashboard?.refresh();
+        return { generated: extraction.records.filter(record => record.type === 'recap').length, stats, warnings: extraction.warnings };
+    });
+    jobRunner.register('chapter-merge', async (payload, context) => {
+        if (platform.getActiveScope()?.id !== context.scopeId) throw new Error('Active story changed before chapter merging started');
+        const ids = [...new Set((Array.isArray(payload.recordIds) ? payload.recordIds : []).map(String))];
+        if (ids.length < 2) throw new Error('Select at least two chapter record IDs to merge');
+        const document = await loadOrCreateDocument(store, context.scopeId);
+        const selected = ids.map(id => document.records.find(record => record.id === id));
+        if (selected.some(record => !record || record.type !== 'chapter' || record.lifecycle !== 'active')) {
+            throw new Error('Every selected record must be an active chapter in the current story');
+        }
+        const chapters = selected.sort((a, b) => Number(a.sequence ?? 0) - Number(b.sequence ?? 0));
+        const primary = chapters[0];
+        const evidence = new Map();
+        for (const chapter of chapters) for (const item of chapter.sourceEvidence || []) evidence.set(JSON.stringify(item), item);
+        primary.content = chapters.map(chapter => String(chapter.content ?? chapter.summary ?? '')).filter(Boolean).join('\\n\\n');
+        primary.sourceEvidence = [...evidence.values()];
+        primary.metadata = { ...(primary.metadata || {}), chapterMerge: { mergedRecordIds: ids, mergedAt: Date.now() } };
+        primary.revision = Math.max(1, Number(primary.revision) || 1) + 1;
+        primary.updatedAt = Date.now();
+        for (const chapter of chapters.slice(1)) {
+            chapter.lifecycle = 'archived';
+            chapter.metadata = { ...(chapter.metadata || {}), mergedInto: primary.id };
+            chapter.revision = Math.max(1, Number(chapter.revision) || 1) + 1;
+            chapter.updatedAt = Date.now();
+        }
+        document.revision += 1;
+        document.updatedAt = Date.now();
+        await store.saveDocument(context.scopeId, document, { revision: document.revision, snapshot: true });
+        await dashboard?.refresh();
+        return { merged: chapters.length - 1, primaryRecordId: primary.id, preservedEvidence: primary.sourceEvidence.length };
+    });
     const runDurableJob = async (type, payload = {}) => {
         const scopeId = platform.getActiveScope()?.id;
         if (!scopeId) throw new Error('Open a chat before starting a memory job');
@@ -851,6 +897,14 @@ export async function createNexusMemoryNext({
         getTranscriptCount: () => platform.getTranscriptSnapshot().messages.length,
         actions: {
             manualExtraction: runManualExtraction,
+            generateRecap: () => runDurableJob('recap'),
+            mergeChapters: async () => {
+                const raw = typeof globalThis.prompt === 'function'
+                    ? globalThis.prompt('Enter at least two chapter record IDs separated by commas') : '';
+                if (!raw) return { cancelled: true };
+                const recordIds = String(raw).split(',').map(value => value.trim()).filter(Boolean);
+                return runDurableJob('chapter-merge', { recordIds });
+            },
             ingestNow: () => runDurableJob('ingestion', { forceFullScan: false }),
             fullScan: () => runDurableJob('ingestion', { forceFullScan: true }),
             wkwNow: () => runDurableJob('wkw', { force: true }),
@@ -920,11 +974,7 @@ export async function createNexusMemoryNext({
         actions: {
             ingest: () => runDurableJob('ingestion', { forceFullScan: true }),
             wkw: () => runDurableJob('wkw', { force: true }),
-            recap: async () => {
-                const scope = platform.getActiveScope();
-                if (!scope?.id) throw new Error('Open a chat before generating a recap');
-                return ingestion.ingest({ scopeId: scope.id, forceFullScan: true, enabledCategories: ['chapters', 'recaps'] });
-            },
+            recap: () => runDurableJob('recap'),
             sync: () => syncLorebook(),
             migrate: () => importMemory(),
             reset: () => clearCurrentChat(),
