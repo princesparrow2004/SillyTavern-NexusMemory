@@ -188,3 +188,28 @@ test('new workspace composition provides icon-led navigation and separate mobile
     panel.unmount();
     dom.window.close();
 });
+
+
+test('workspace mounts collapsed in a native SillyTavern extension drawer and toggles accessibly', () => {
+    const dom = new JSDOM('<div id="extensions_settings"></div>');
+    const panel = new SettingsPanel({ document: dom.window.document, repository: makeRepository() });
+    const root = panel.mount();
+    const extension = dom.window.document.querySelector('#nexus-memory-next-extension.extension_container');
+    const header = extension?.querySelector('.inline-drawer-toggle');
+    const content = extension?.querySelector('.inline-drawer-content');
+    assert.ok(extension);
+    assert.ok(header);
+    assert.ok(content);
+    assert.equal(header.getAttribute('aria-expanded'), 'false');
+    assert.equal(content.hidden, true);
+    header.click();
+    assert.equal(header.getAttribute('aria-expanded'), 'true');
+    assert.equal(content.hidden, false);
+    header.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    assert.equal(header.getAttribute('aria-expanded'), 'false');
+    assert.equal(content.hidden, true);
+    assert.equal(root.parentElement, content);
+    panel.unmount();
+    assert.equal(dom.window.document.getElementById('nexus-memory-next-extension'), null);
+    dom.window.close();
+});
