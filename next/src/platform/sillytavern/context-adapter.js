@@ -165,10 +165,10 @@ function normalizeConnectionProfiles(context) {
 }
 
 function normalizeOpenAiEndpoint(value) {
-    const endpoint = String(value ?? '').trim().replace(/\\/+$/, '');
+    const endpoint = String(value ?? '').trim().replace(/\/+$/, '');
     if (!endpoint) throw new Error('Enter an OpenAI-compatible API endpoint URL.');
-    if (/\\/chat\\/completions$/i.test(endpoint)) return endpoint;
-    if (/\\/v1$/i.test(endpoint)) return endpoint + '/chat/completions';
+    if (/\/chat\/completions$/i.test(endpoint)) return endpoint;
+    if (/\/v1$/i.test(endpoint)) return endpoint + '/chat/completions';
     return endpoint + '/v1/chat/completions';
 }
 
@@ -245,8 +245,8 @@ export function createSillyTavernGenerationAdapter({ sillyTavern = globalThis.Si
                 if (!apiKey) throw new Error('Gemini REST requires an API key.');
                 const model = String(config.model || '').trim();
                 if (!model) throw new Error('Enter a Gemini model name.');
-                const configuredBase = String(config.endpointUrl || '').trim().replace(/\\/+$/, '');
-                const root = configuredBase && /generativelanguage\\.googleapis\\.com/i.test(configuredBase)
+                const configuredBase = String(config.endpointUrl || '').trim().replace(/\/+$/, '');
+                const root = configuredBase && /generativelanguage\.googleapis\.com/i.test(configuredBase)
                     ? configuredBase
                     : 'https://generativelanguage.googleapis.com/v1beta';
                 const url = root + '/models/' + encodeURIComponent(model)
