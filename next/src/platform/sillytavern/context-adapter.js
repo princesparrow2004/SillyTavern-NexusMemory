@@ -139,8 +139,11 @@ function extractConnectionResponseText(value) {
     const messageContent = value.choices?.[0]?.message?.content;
     if (typeof messageContent === 'string') return messageContent;
     if (Array.isArray(messageContent)) return messageContent.map(block => typeof block === 'string' ? block : String(block?.text ?? '')).join('');
+    if (typeof value.output_text === 'string') return value.output_text;
     if (typeof value.text === 'string') return value.text;
     if (typeof value.response === 'string') return value.response;
+    if (typeof value.result === 'string') return value.result;
+    if (typeof value.choices?.[0]?.text === 'string') return value.choices[0].text;
     const parts = value.candidates?.[0]?.content?.parts;
     if (Array.isArray(parts)) return parts.map(part => String(part?.text ?? '')).join('');
     return '';
@@ -161,13 +164,156 @@ function normalizeConnectionProfiles(context) {
     })).filter(profile => profile.id && profile.id !== 'undefined');
 }
 
-export function createSillyTavernGenerationAdapter({ sillyTavern = globalThis.SillyTavern } = {}) {
+function normalizeOpenAiEndpoint(value) {
+    const endpoint = String(value ?? '').trim().replace(/\\/+$/, '');
+    if (!endpoint) throw new Error('Enter an OpenAI-compatible API endpoint URL.');
+    if (/\\/chat\\/completions$/i.test(endpoint)) return endpoint;
+    if (/\\/v1$/i.test(endpoint)) return endpoint + '/chat/completions';
+    return endpoint + '/v1/chat/completions';
+}
+
+async function readApiResponse(response) {
+    if (typeof response?.text === 'function') {
+        const raw = await response.text();
+        try { return JSON.parse(raw); } catch { return raw; }
+    }
+    if (typeof response?.json === 'function') return response.json();
+    return response;
+}
+
+async function responseError(response, providerLabel) {
+    const body = typeof response?.text === 'function' ? await response.text().catch(() => '') : '';
+    return new Error(providerLabel + ' HTTP ' + Number(response?.status || 0)
+        + (response?.statusText ? ' (' + response.statusText + ')' : '')
+        + (body ? ': ' + body.slice(0, 240) : ''));
+}
+
+export function createSillyTavernGenerationAdapter({ sillyTavern = globalThis.SillyTavern, fetchImpl = globalThis.fetch } = {}) {
     if (!sillyTavern || typeof sillyTavern.getContext !== 'function') {
         throw new Error('SillyTavern context API is unavailable');
     }
     return {
         getConnectionProfiles() {
             return normalizeConnectionProfiles(sillyTavern.getContext());
+        },
+        async generateWithDirectBackend(config = {}, args = {}) {
+            const mode = String(config.connectionMode || config.mode || '');
+            const prompt = String(args.prompt ?? '');
+            const systemPrompt = String(args.systemPrompt ?? '');
+            const messages = [
+                ...(systemPrompt.trim() ? [{ role: 'system', content: systemPrompt }] : []),
+                { role: 'user', content: prompt },
+            ];
+            const responseLength = Math.max(64, Math.trunc(Number(args.responseLength || config.maxOutputTokens) || 1600));
+            const temperature = Number.isFinite(Number(config.temperature))
+                ? Math.max(0, Math.min(2, Number(config.temperature)))
+                : 0.2;
+            const jsonMode = args.jsonMode !== false;
+            if (typeof fetchImpl !== 'function') throw new Error('Fetch is unavailable for direct API connections.');
+
+            if (mode === 'openai-compatible') {
+                const endpoint = normalizeOpenAiEndpoint(config.endpointUrl);
+                const model = String(config.model || '').trim();
+                if (!model) throw new Error('Enter a model name for the OpenAI-compatible connection.');
+                const headers = { 'Content-Type': 'application/json' };
+                const apiKey = String(config.apiKey || '').trim();
+                if (apiKey) headers.Authorization = 'Bearer ' + apiKey;
+                const buildBody = includeJsonMode => ({
+                    model,
+                    messages,
+                    temperature,
+                    max_tokens: responseLength,
+                    stream: false,
+                    ...(includeJsonMode && jsonMode ? { response_format: { type: 'json_object' } } : {}),
+                });
+                let response = await fetchImpl(endpoint, {
+                    method: 'POST', headers, body: JSON.stringify(buildBody(true)),
+                });
+                if (response.status === 400 && jsonMode) {
+                    response = await fetchImpl(endpoint, {
+                        method: 'POST', headers, body: JSON.stringify(buildBody(false)),
+                    });
+                }
+                if (!response.ok) throw await responseError(response, 'OpenAI-compatible endpoint');
+                const text = extractConnectionResponseText(await readApiResponse(response)).trim();
+                if (!text) throw new Error('OpenAI-compatible endpoint returned an empty response.');
+                return text;
+            }
+
+            if (mode === 'gemini-rest') {
+                const apiKey = String(config.apiKey || '').trim();
+                if (!apiKey) throw new Error('Gemini REST requires an API key.');
+                const model = String(config.model || '').trim();
+                if (!model) throw new Error('Enter a Gemini model name.');
+                const configuredBase = String(config.endpointUrl || '').trim().replace(/\\/+$/, '');
+                const root = configuredBase && /generativelanguage\\.googleapis\\.com/i.test(configuredBase)
+                    ? configuredBase
+                    : 'https://generativelanguage.googleapis.com/v1beta';
+                const url = root + '/models/' + encodeURIComponent(model)
+                    + ':generateContent?key=' + encodeURIComponent(apiKey);
+                const systemParts = messages.filter(message => message.role === 'system')
+                    .map(message => ({ text: message.content }));
+                const contents = messages.filter(message => message.role !== 'system').map(message => ({
+                    role: message.role === 'assistant' ? 'model' : 'user',
+                    parts: [{ text: message.content }],
+                }));
+                const buildPayload = includeJsonMode => ({
+                    contents,
+                    generationConfig: {
+                        temperature,
+                        maxOutputTokens: responseLength,
+                        ...(includeJsonMode && jsonMode ? { responseMimeType: 'application/json' } : {}),
+                    },
+                    ...(systemParts.length ? { systemInstruction: { parts: systemParts } } : {}),
+                });
+                let response = await fetchImpl(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(buildPayload(true)),
+                });
+                if (response.status === 400 && jsonMode) {
+                    response = await fetchImpl(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(buildPayload(false)),
+                    });
+                }
+                if (!response.ok) throw await responseError(response, 'Gemini REST endpoint');
+                const text = extractConnectionResponseText(await readApiResponse(response)).trim();
+                if (!text) throw new Error('Gemini REST endpoint returned an empty response.');
+                return text;
+            }
+
+            throw new Error('Unsupported direct API connection mode: ' + mode);
+        },
+        async testConfiguredConnection(config = {}) {
+            const mode = String(config.connectionMode || 'active-platform');
+            const args = {
+                systemPrompt: 'Reply with only the word PONG.',
+                prompt: 'PING',
+                responseLength: 64,
+                temperature: 0,
+                jsonMode: false,
+            };
+            let response;
+            if (mode === 'active-platform') {
+                response = await this.generateRaw(args);
+            } else if (mode === 'connection-manager') {
+                response = await this.generateWithConnectionProfile(config.connectionProfileId, args);
+            } else {
+                response = await this.generateWithDirectBackend(config, args);
+            }
+            const text = extractConnectionResponseText(response).trim();
+            if (!text) throw new Error('The selected AI connection returned an empty response.');
+            return {
+                ok: true,
+                mode,
+                profile: mode === 'connection-manager'
+                    ? (this.getConnectionProfiles().find(profile => profile.id === String(config.connectionProfileId))?.name || String(config.connectionProfileId))
+                    : mode,
+                model: String(config.model || ''),
+                response: text.slice(0, 80),
+            };
         },
         async generateWithConnectionProfile(profileId, args = {}) {
             const context = sillyTavern.getContext();
@@ -240,6 +386,7 @@ export function createSillyTavernGenerationAdapter({ sillyTavern = globalThis.Si
             const context = sillyTavern.getContext();
             return {
                 rawGeneration: typeof context.generateRaw === 'function',
+                directApiGeneration: typeof fetchImpl === 'function',
                 connectionManager: Boolean(context.ConnectionManagerRequestService && typeof context.ConnectionManagerRequestService.sendRequest === 'function'),
                 connectionProfiles: normalizeConnectionProfiles(context).length,
                 tokenCounting: typeof context.getTokenCountAsync === 'function',
