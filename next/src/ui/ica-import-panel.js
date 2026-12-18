@@ -22,6 +22,7 @@ export class IcaImportPanel {
         this.settingsRepository = settingsRepository;
         this.onStatus = onStatus;
         this.listeners = [];
+        this.savedListeners = [];
         this.objectUrls = new Set();
         this.savedObjectUrls = new Set();
         this.pending = null;
@@ -31,6 +32,11 @@ export class IcaImportPanel {
     _listen(element, event, callback) {
         element.addEventListener(event, callback);
         this.listeners.push(() => element.removeEventListener(event, callback));
+    }
+
+    _listenSaved(element, event, callback) {
+        element.addEventListener(event, callback);
+        this.savedListeners.push(() => element.removeEventListener(event, callback));
     }
 
     _element(tag, text = '', className = '') {
@@ -294,6 +300,7 @@ export class IcaImportPanel {
     async refreshSavedPortraits() {
         if (!this.savedListElement) return [];
         const scope = this.getScope?.();
+        for (const remove of this.savedListeners.splice(0)) { try { remove(); } catch { /* refresh cleanup */ } }
         this.savedListElement.replaceChildren();
         for (const url of this.savedObjectUrls) URL.revokeObjectURL(url);
         this.savedObjectUrls.clear();
@@ -328,7 +335,7 @@ export class IcaImportPanel {
             const enabled = this._element('input');
             enabled.type = 'checkbox'; enabled.checked = characterSettings.enabled !== false;
             enabledLabel.prepend(enabled);
-            this._listen(enabled, 'change', async () => {
+            this._listenSaved(enabled, 'change', async () => {
                 const current = this.settingsRepository?.get('ica.characters') || {};
                 await this.settingsRepository?.update({ ica: { characters: {
                     ...current,
@@ -345,7 +352,7 @@ export class IcaImportPanel {
                 const detail = this._element('span', String(asset.variant || 'default').replace(/^mapped:/, '') + (asset.filename ? ' · ' + asset.filename.split('/').pop() : ''));
                 variantRow.append(detail);
                 const remove = this._element('button', 'Delete'); remove.type = 'button';
-                this._listen(remove, 'click', async () => {
+                this._listenSaved(remove, 'click', async () => {
                     const confirmed = typeof globalThis.confirm !== 'function' || globalThis.confirm('Delete the ' + (asset.variant || 'default') + ' portrait for ' + character.name + '?');
                     if (!confirmed) return;
                     await assetStore.deleteAsset(scope, asset.assetId);
@@ -357,10 +364,10 @@ export class IcaImportPanel {
             }
             card.append(variants);
             const edit = this._element('button', 'Edit display settings'); edit.type = 'button';
-            this._listen(edit, 'click', () => {
+            this._listenSaved(edit, 'click', () => {
                 const controls = this.characterSettingsControls;
                 controls.name.value = character.name;
-                controls.name.dispatchEvent(new Event('change'));
+                controls.name.dispatchEvent(new this.document.defaultView.Event('change'));
                 controls.name.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
                 controls.mode.value = characterSettings.nameMatch || 'inherit';
                 controls.aliases.value = Array.isArray(characterSettings.customNames) ? characterSettings.customNames.join(', ') : '';
@@ -377,6 +384,7 @@ export class IcaImportPanel {
 
     unmount() {
         for (const remove of this.listeners.splice(0)) { try { remove(); } catch { /* cleanup */ } }
+        for (const remove of this.savedListeners.splice(0)) { try { remove(); } catch { /* cleanup */ } }
         this._clearPreview();
         for (const url of this.savedObjectUrls) URL.revokeObjectURL(url);
         this.savedObjectUrls.clear();
