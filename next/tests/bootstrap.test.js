@@ -3,6 +3,43 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { indexedDB } from 'fake-indexeddb';
 import { createNexusMemoryNext, ensureNextStylesheet } from '../src/bootstrap.js';
+import { computeNifChecksum } from '../../v2/interchange/nif.js';
+
+
+function zipU16(value) { return [value & 255, value >>> 8 & 255]; }
+function zipU32(value) { return [value & 255, value >>> 8 & 255, value >>> 16 & 255, value >>> 24 & 255]; }
+function zipCrc32(bytes) {
+    let crc = 0xffffffff;
+    for (const byte of bytes) {
+        crc ^= byte;
+        for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+}
+function makeStoredZip(files) {
+    const locals = []; const centrals = []; let offset = 0;
+    for (const file of files) {
+        const name = new TextEncoder().encode(file.name); const data = file.data; const crc = zipCrc32(data);
+        const local = new Uint8Array([...zipU32(0x04034b50), ...zipU16(20), ...zipU16(0), ...zipU16(0),
+            ...zipU16(0), ...zipU16(0), ...zipU32(crc), ...zipU32(data.length), ...zipU32(data.length),
+            ...zipU16(name.length), ...zipU16(0), ...name, ...data]);
+        const central = new Uint8Array([...zipU32(0x02014b50), ...zipU16(20), ...zipU16(20), ...zipU16(0),
+            ...zipU16(0), ...zipU16(0), ...zipU32(crc), ...zipU32(data.length), ...zipU32(data.length),
+            ...zipU16(name.length), ...zipU16(0), ...zipU16(0), ...zipU16(0), ...zipU16(0),
+            ...zipU32(0), ...zipU32(offset), ...name]);
+        locals.push(local); centrals.push(central); offset += local.length;
+    }
+    const join = parts => {
+        const result = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+        let cursor = 0; for (const part of parts) { result.set(part, cursor); cursor += part.length; }
+        return result;
+    };
+    const localBytes = join(locals); const centralBytes = join(centrals);
+    const end = new Uint8Array([...zipU32(0x06054b50), ...zipU16(0), ...zipU16(0),
+        ...zipU16(files.length), ...zipU16(files.length), ...zipU32(centralBytes.length),
+        ...zipU32(localBytes.length), ...zipU16(0)]);
+    return join([localBytes, centralBytes, end]);
+}
 
 function eventBus() {
     const listeners = new Map();
@@ -204,4 +241,92 @@ test('manual extraction applies only the requested inclusive message range', asy
     assert.deepEqual(contents,['Second message selected.','Third message selected.']);
     await app.destroy();
     dom.window.close();
+});
+
+
+test('Portraits top-level Import selected package persists all 279 NIF records and the selected portrait', async () => {
+    const dom = new JSDOM('<!doctype html><body><div id="extensions_settings"></div><div id="chat"></div></body>');
+    const bus = eventBus();
+    const context = {
+        chat: [], characters: [{ avatar: 'ari.png', name: 'Ari' }], groups: [], characterId: 0, groupId: null,
+        chatId: 'package-e2e-story', extensionSettings: {}, eventSource: bus,
+        eventTypes: {
+            MESSAGE_RECEIVED:'MESSAGE_RECEIVED', MESSAGE_SENT:'MESSAGE_SENT', MESSAGE_EDITED:'MESSAGE_EDITED',
+            MESSAGE_DELETED:'MESSAGE_DELETED', MESSAGE_SWIPED:'MESSAGE_SWIPED', USER_MESSAGE_RENDERED:'USER_MESSAGE_RENDERED',
+            CHARACTER_MESSAGE_RENDERED:'CHARACTER_MESSAGE_RENDERED', CHAT_CHANGED:'CHAT_CHANGED', CHAT_LOADED:'CHAT_LOADED',
+            CHAT_CREATED:'CHAT_CREATED', CHAT_DELETED:'CHAT_DELETED', CHARACTER_EDITED:'CHARACTER_EDITED',
+            WORLDINFO_UPDATED:'WORLDINFO_UPDATED', SETTINGS_UPDATED:'SETTINGS_UPDATED',
+        },
+        getCurrentChatId: () => 'package-e2e-story', getThumbnailUrl: (_type, avatar) => '/thumbnail/' + avatar,
+        saveSettingsDebounced() {}, async generateRaw() { return '{"records":[]}'; },
+        async getTokenCountAsync(value) { return String(value).length; }, setExtensionPrompt() {},
+        async loadWorldInfo() { return null; }, async saveWorldInfo() {},
+    };
+    const records = Array.from({ length: 279 }, (_, index) => ({
+        id: 'fixture-record-' + index, type: 'fact', title: 'Fixture record ' + index,
+        content: 'Portable memory entry ' + index, confidence: 0.9,
+        sourceEvidence: [{ kind: 'direct_statement', excerpt: 'Portable memory entry ' + index }],
+        lifecycle: { status: 'active' }, revision: { number: 1 }, metadata: {}, extensions: {},
+    }));
+    const nif = {
+        format: 'nexus-interchange', formatVersion: 1, schemaVersion: 1,
+        source: { scenarioName: 'Generic fixture' },
+        document: { schemaVersion: 1, records, metadata: { scenarioName: 'Generic fixture' }, extensions: {} },
+        checkpoints: [], settings: {}, lorebook: {}, v1: {},
+    };
+    nif.integrity = { algorithm: 'fnv1a', checksum: computeNifChecksum(nif) };
+    nif.checksum = nif.integrity.checksum;
+    const nifPath = 'scenario/fixture.nif.json';
+    const portraitPath = 'ica/assets/characters/Ari.webp';
+    const manifest = {
+        format: 'scenario-importer-package', formatVersion: 2,
+        scenario: { name: 'Generic fixture' },
+        files: [
+            { path: nifPath, kind: 'nexus-memory-v2-nif' },
+            { path: portraitPath, kind: 'character-portrait' },
+        ],
+    };
+    const webp = new Uint8Array([0x52,0x49,0x46,0x46,0,0,0,0,0x57,0x45,0x42,0x50]);
+    const zip = makeStoredZip([
+        { name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(manifest)) },
+        { name: nifPath, data: new TextEncoder().encode(JSON.stringify(nif)) },
+        { name: portraitPath, data: webp },
+    ]);
+    const file = {
+        name: 'fixture.zip', type: 'application/zip', size: zip.byteLength,
+        async arrayBuffer() { return zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.byteLength); },
+    };
+    const originalClick = dom.window.HTMLInputElement.prototype.click;
+    dom.window.HTMLInputElement.prototype.click = function () {
+        if (this.type === 'file') {
+            Object.defineProperty(this, 'files', { configurable: true, value: [file] });
+            this.dispatchEvent(new dom.window.Event('change'));
+        }
+    };
+    const app = await createNexusMemoryNext({ sillyTavern: { getContext: () => context }, document: dom.window.document, indexedDB });
+    try {
+        const importAction = [...app.panel.root.querySelectorAll('button')].find(button => button.textContent === 'Import package / backup');
+        assert.ok(importAction);
+        importAction.click();
+        for (let attempt = 0; attempt < 20 && !app.icaImportPanel.previewElement.querySelector('.nm-next-ica-import-selected-package'); attempt += 1) {
+            await new Promise(resolve => setImmediate(resolve));
+        }
+        const commit = app.icaImportPanel.previewElement.querySelector('.nm-next-ica-import-selected-package');
+        assert.ok(commit, 'top-level package commit action should appear in the preview header');
+        assert.match(app.icaImportPanel.previewElement.textContent, /Records in file: 279/);
+        commit.click();
+        for (let attempt = 0; attempt < 40 && !app.icaImportPanel.statusElement.textContent.includes('Imported 279 memory records'); attempt += 1) {
+            await new Promise(resolve => setImmediate(resolve));
+        }
+        const savedMemory = await app.store.loadDocument('package-e2e-story');
+        const savedAssets = await app.store.listAssets('package-e2e-story');
+        assert.equal(savedMemory.records.length, 279);
+        assert.equal(savedAssets.length, 1);
+        assert.equal(savedAssets[0].characterName, 'Ari');
+        assert.match(app.icaImportPanel.statusElement.textContent, /Imported 279 memory records and 1 character portraits/);
+    } finally {
+        await app.destroy();
+        dom.window.HTMLInputElement.prototype.click = originalClick;
+        dom.window.close();
+    }
 });
