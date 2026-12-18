@@ -161,7 +161,12 @@ export class LorebookSyncService {
                     title: String(entry.comment || entry.key?.[0] || ''),
                     content: String(entry.content || ''),
                 });
-                if (baseHash && lorebookHash !== baseHash && direction === 'bidirectional') {
+                const memoryHash = record ? stableHash({
+                    title: record.title,
+                    content: typeof record.content === 'string' ? record.content : JSON.stringify(record.content ?? {}),
+                }) : '';
+                const deletionChanged = baseHash ? lorebookHash !== baseHash : (!record || lorebookHash !== memoryHash);
+                if (deletionChanged && direction === 'bidirectional') {
                     conflictIds.add(recordId);
                     conflicts.push({
                         action: 'delete-conflict', recordId, title: record?.title || entry.comment || 'Deleted memory',
