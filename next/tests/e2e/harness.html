@@ -19,7 +19,18 @@
       characterId: 0,
       groupId: null,
       groups: [],
-      extensionSettings: saved,
+      extensionSettings: {
+        ...saved,
+        connectionManager: { profiles: [{ id: 'e2e-profile', name: 'E2E Connection', api: 'openai', model: 'fixture-model' }] },
+      },
+      __connectionManagerCalls: 0,
+      ConnectionManagerRequestService: {
+        async sendRequest(profileId, messages, maxTokens, options, overrides) {
+          context.__connectionManagerCalls += 1;
+          const isTest = messages.some(message => String(message.content || '').includes('Connection test'));
+          return { choices: [{ message: { content: isTest ? '{"ok":true}' : '{"records":[]}' } }] };
+        },
+      },
       chatMetadata: { world_info: 'E2E World' },
       __worldInfo: {},
       async loadWorldInfo(name) { return this.__worldInfo[name] || { entries: {} }; },
