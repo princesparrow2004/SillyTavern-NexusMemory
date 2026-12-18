@@ -235,7 +235,7 @@ export class StructuredMemoryExtractor {
         const providerArgs = {
             prompt: userPrompt,
             systemPrompt,
-            responseLength: Math.max(128, Math.trunc(Number(extractionSettings.maxOutputTokens) || 2400)),
+            responseLength: Math.max(128, Math.trunc(Number(extractionSettings.maxOutputTokens) || 1600)),
             temperature: Math.max(0, Math.min(2, Number.isFinite(Number(extractionSettings.temperature))
                 ? Number(extractionSettings.temperature) : 0.2)),
         };
