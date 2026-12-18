@@ -143,6 +143,7 @@ export class StructuredMemoryExtractor {
         customPrompt = '',
         maxRecords = null,
         maxFactsPerRun = null,
+        enabledCategories = null,
     } = {}) {
         const scope = String(scopeId ?? '').trim();
         if (!scope) throw new TypeError('Extraction requires an explicit chat scope');
@@ -168,8 +169,10 @@ export class StructuredMemoryExtractor {
             throw error;
         }
         const allowedCharacterIds = new Set(characterRoster.map(character => String(character.id)));
+        const requestedCategories = Array.isArray(enabledCategories) ? new Set(enabledCategories.map(String)) : null;
         const categories = Object.entries(extractionSettings.categories || {})
-            .filter(([, enabled]) => enabled === true).map(([name]) => name);
+            .filter(([name, enabled]) => enabled === true && (!requestedCategories || requestedCategories.has(name)))
+            .map(([name]) => name);
         if (!categories.length) return { records: [], warnings: [], skipped: 'no-categories-enabled' };
 
         let bounded = input;
