@@ -210,6 +210,22 @@ export class IcaImportPanel {
     _renderZipPreview(entries, characters) {
         this.previewElement.appendChild(this._element('strong', 'ZIP image preview'));
         this.pending.rows = [];
+        const selectionActions = this._element('div', '', 'nm-next-ica-selection-actions');
+        const selectAll = this._element('button', 'Select all');
+        selectAll.type = 'button';
+        const deselectAll = this._element('button', 'Deselect all');
+        deselectAll.type = 'button';
+        selectionActions.append(selectAll, deselectAll);
+        this.previewElement.appendChild(selectionActions);
+        const setSelection = selected => {
+            for (const item of this.pending?.rows || []) {
+                item.selected = selected;
+                item.include.checked = selected;
+            }
+            this._updateImportAvailability();
+        };
+        this._listen(selectAll, 'click', () => setSelection(true));
+        this._listen(deselectAll, 'click', () => setSelection(false));
         for (const entry of entries) {
             const row = this._element('div', '', 'nm-next-ica-import-row');
             const mime = entry.name.toLowerCase().endsWith('.png') ? 'image/png'
@@ -223,7 +239,9 @@ export class IcaImportPanel {
             variant.placeholder = 'Portrait variant (default, intimacy, alternate…)'; variant.setAttribute('aria-label', 'Portrait variant');
             const includeLabel = this._element('label', 'Include');
             includeLabel.className = 'nm-next-ica-include-label';
-            const include = this._element('input'); include.type = 'checkbox'; include.checked = true;
+            const include = this._element('input'); include.type = 'checkbox';
+            include.className = 'nm-next-ica-include-checkbox';
+            include.checked = entry.defaultIncluded !== false;
             includeLabel.prepend(include);
             const remove = this._element('button', 'Remove'); remove.type = 'button'; remove.className = 'nm-next-ica-remove-row';
             this._listen(remove, 'click', () => {
@@ -235,9 +253,10 @@ export class IcaImportPanel {
             details.append(filename, name, variant, includeLabel, remove);
             row.append(preview, details);
             this.previewElement.appendChild(row);
-            this.pending.rows.push({ entryName: entry.name, name, variant, include, selected: true, suggestedCharacterId: entry.suggestedCharacterId, suggestedCharacterName: entry.suggestedCharacterName });
+            this.pending.rows.push({ entryName: entry.name, name, variant, include, selected: include.checked, suggestedCharacterId: entry.suggestedCharacterId, suggestedCharacterName: entry.suggestedCharacterName });
             this._listen(include, 'change', () => { const item = this.pending?.rows?.find(candidate => candidate.entryName === entry.name); if (item) item.selected = include.checked; this._updateImportAvailability(); });
         }
+        this._updateImportAvailability();
     }
 
     _updateImportAvailability() {
