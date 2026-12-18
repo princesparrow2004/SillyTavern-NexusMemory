@@ -25,11 +25,11 @@ V4 starts from the exact V1 source snapshot:
 - [Master implementation checklist](IMPLEMENTATION_CHECKLIST.md) — requirements, stage tracking, regression cases, test evidence and live acceptance results.
 - [Repository project index](../PROJECT_INDEX.md) — V1/V2/V3/V4 map and navigation.
 - V3 remains under v3/; its stability and CI suite must remain intact.
-- main and archive-v1-v2 remain read-only.
+- main is the active V4 branch; `archive/main-before-v4-promotion` preserves the former main head; `archive-v1-v2` remains historical.
 
 ## Current status
 
-V1 has been restored into V4 and Stages 1–3 are complete. Stage 3 was live-accepted at SillyTavern `127.0.0.1:8000` on commit `1c418a7a`; CI Run `50259849329` passed syntax and 25/25 tests. The header badge is `v4.0.0`, startup before chat selection produces no red storage error toast, and `Lunmere Magic Academy` hydrates cleanly from IndexedDB. V4 is not release-ready; Stage 4 was administratively closed by user override, while Stages 5–6 and live acceptance remain outstanding.
+V1 has been restored into V4 and Stages 1–3 are complete. Stage 3 was live-accepted at SillyTavern `127.0.0.1:8000` on commit `1c418a7a`; CI Run `50259849329` passed syntax and 25/25 tests. The header badge is `v4.0.0`, startup before chat selection produces no red storage error toast, and `Lunmere Magic Academy` hydrates cleanly from IndexedDB. V4 is not marked release-ready until live SillyTavern acceptance. Stage 4 was administratively closed by user override (live verification waived); Stage 5 implementation is complete and CI-verified; Stage 6 automated regression passed 87/87, with live host acceptance outstanding.
 
 ## Stage status (2026-12-18)
 
