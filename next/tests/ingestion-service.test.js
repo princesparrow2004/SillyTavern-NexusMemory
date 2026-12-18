@@ -181,7 +181,7 @@ test('reports accurate extraction progress for successful and failed messages', 
     assert.equal(result.added, 1);
     assert.equal(result.failed.length, 1);
     assert.deepEqual(events.map(event => [event.completed, event.attempted, event.total, event.failed]), [
-        [0, 0, 2, 0], [1, 1, 2, 0], [1, 2, 2, 1],
+        [0, 0, 2, 0], [1, 1, 2, 0], [1, 2, 2, 1], [1, 2, 2, 1],
     ]);
     assert.equal(events.at(-1).state, 'completed-with-errors');
 });
