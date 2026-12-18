@@ -474,7 +474,8 @@ export function projectImportedRecords(memory, records) {
         manualEdited: false,
     });
     let movedEvents = 0, healedSecrets = 0, healedWikiTitles = 0, reclassifiedWiki = 0;
-    let splitRelationships = 0, splitSecrets = 0, consolidatedStates = 0, removedStateBio = 0;
+    let splitRelationships = 0, splitSecrets = 0, consolidatedStates = 0, removedStateBio = 0, dedupedSecrets = 0;
+    const secretsBeforeProjection = next.tiers.secrets.length;
     // Split legacy character cards into independently-owned sections. The base Wiki
     // entry keeps biography only; derived entries receive stable section-specific keys.
     const relationshipKeys = new Set(next.tiers.wiki.filter(e => String(e?.category || '') === 'Relationship')
@@ -553,6 +554,19 @@ export function projectImportedRecords(memory, records) {
         secret.title = normalizeImportedSecretTitle(source || { keys: secret.keys, summary: secret.summary }, secret.secret || normalizeImportedText(source || {}));
         healedSecrets++;
     }
+    // Remove duplicate copies of the exact same source secret slice while preserving
+    // distinct secrets that happen to originate in the same source card.
+    const seenSecretSlices = new Set();
+    next.tiers.secrets = next.tiers.secrets.filter(secret => {
+        const sourceKey = String(secret?.sourceRecordId || secret?.importedRecordKey || secret?.id || '');
+        const value = String(secret?.secret || secret?.content || '').trim();
+        const key = sourceKey + '|' + stableImportHash(value);
+        if (!value || seenSecretSlices.has(key)) { dedupedSecrets++; return false; }
+        seenSecretSlices.add(key);
+        return true;
+    });
+    splitSecrets = Math.max(0, next.tiers.secrets.length - secretsBeforeProjection);
+
     // Character States: remove static character-profile cards and merge fragmented
     // imported state rows into one row per character, combining only mutable fields.
     const stateByCharacter = new Map();
@@ -711,9 +725,9 @@ export function projectImportedRecords(memory, records) {
         imported++;
     }
     return { memory: next, imported, alreadyProjected, skipped, movedEvents, healedSecrets, healedWikiTitles, reclassifiedWiki,
-        splitRelationships, splitSecrets, consolidatedStates, removedStateBio,
+        splitRelationships, splitSecrets, consolidatedStates, removedStateBio, dedupedSecrets,
         changed: imported > 0 || movedEvents > 0 || healedSecrets > 0 || healedWikiTitles > 0 || reclassifiedWiki > 0
-            || splitRelationships > 0 || splitSecrets > 0 || consolidatedStates > 0 || removedStateBio > 0 };
+            || splitRelationships > 0 || splitSecrets > 0 || consolidatedStates > 0 || removedStateBio > 0 || dedupedSecrets > 0 };
 }
 function normalizeIcaName(value) {
     return String(value || '').normalize('NFKC').toLocaleLowerCase()
