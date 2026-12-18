@@ -14,7 +14,11 @@ function between(start, end) {
 }
 
 test('onDisable unregisters listeners before clearing registration flags', () => {
-    const body = between('export async function onDisable()', 'function ');
+    const start = source.indexOf('export async function onDisable()');
+    const end = source.indexOf('\n}\n', start);
+    assert.notEqual(start, -1);
+    assert.notEqual(end, -1);
+    const body = source.slice(start, end);
     assert.ok(body.indexOf('unregisterEvents();') < body.indexOf('__nmEventsRegistered = false;'));
     assert.ok(body.indexOf('unregisterWkwEvents();') < body.indexOf('__wkwEventsRegistered = false;'));
 });
