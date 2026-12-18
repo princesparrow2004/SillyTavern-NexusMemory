@@ -189,3 +189,95 @@
 @media (max-width: 600px) {
     .nm-next-dashboard-identity-row { align-items: stretch; flex-direction: column; }
 }
+
+
+/* Compact, high-contrast navigation and controls (override SillyTavern theme defaults). */
+.nm-next-settings {
+    color: var(--SmartThemeBodyColor, #f2f2f2) !important;
+    background: var(--SmartThemeBlurTintColor, rgba(18, 20, 24, .96)) !important;
+    padding: .65rem !important;
+    margin: .45rem 0 !important;
+    font-size: .94rem;
+}
+.nm-next-settings-intro { margin: .2rem 0 .55rem !important; line-height: 1.35; }
+.nm-next-settings-status { color: var(--SmartThemeBodyColor, #f5f5f5) !important; background: rgba(120,150,170,.14) !important; margin: .35rem 0 .55rem !important; padding: .35rem .5rem !important; }
+.nm-next-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .3rem; margin: .45rem 0 .6rem; position: sticky; top: 0; z-index: 5; padding: .25rem 0; background: var(--SmartThemeBlurTintColor, #17191d); }
+.nm-next-settings .nm-next-tab,
+.nm-next-settings button,
+.nm-next-settings input[type="button"],
+.nm-next-settings input[type="submit"] {
+    color: #f5f7fa !important;
+    background: #303943 !important;
+    border: 1px solid #687583 !important;
+    border-radius: 6px !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+    min-height: 34px;
+    padding: .35rem .55rem !important;
+    font-weight: 600;
+    opacity: 1 !important;
+}
+.nm-next-settings .nm-next-tab[aria-selected="true"] { background: #176b83 !important; border-color: #58bfd5 !important; }
+.nm-next-settings button:disabled { color: #aab2ba !important; background: #41474d !important; opacity: .72 !important; }
+.nm-next-tab-panel { min-width: 0; }
+.nm-next-tab-panel[hidden] { display: none !important; }
+.nm-next-settings-group { margin: .35rem 0 !important; padding: .45rem !important; background: rgba(0,0,0,.12); }
+.nm-next-settings-group > summary { padding: .2rem 0; }
+.nm-next-settings-fields { gap: .45rem !important; margin-top: .45rem !important; }
+.nm-next-setting { gap: .15rem !important; }
+.nm-next-setting-label { opacity: 1 !important; color: var(--SmartThemeBodyColor, #f0f0f0) !important; }
+.nm-next-settings input:not([type="checkbox"]):not([type="file"]),
+.nm-next-settings select,
+.nm-next-settings textarea,
+.nm-next-dashboard input,
+.nm-next-dashboard select,
+.nm-next-dashboard textarea,
+.nm-next-ica-import select {
+    color: #f5f7fa !important;
+    background: #20262d !important;
+    border: 1px solid #687583 !important;
+    border-radius: 6px !important;
+    padding: .4rem .5rem !important;
+    min-height: 34px;
+    box-shadow: none !important;
+}
+.nm-next-settings input::placeholder,
+.nm-next-dashboard input::placeholder { color: #b7c0c9 !important; opacity: 1 !important; }
+.nm-next-settings input[type="checkbox"] { accent-color: #28a7c5 !important; width: 18px !important; height: 18px !important; }
+.nm-next-settings-actions { gap: .4rem !important; margin-top: .35rem !important; }
+.nm-next-settings-actions button { flex: 1 1 190px; }
+.nm-next-ica-import { margin-top: .2rem !important; padding: .6rem !important; }
+.nm-next-ica-import .nm-next-file-input {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    position: static !important;
+    width: 100% !important;
+    min-height: 42px !important;
+    height: auto !important;
+    padding: .4rem !important;
+    color: #f5f7fa !important;
+    background: #20262d !important;
+    border: 1px solid #687583 !important;
+    border-radius: 6px !important;
+    clip: auto !important;
+}
+.nm-next-ica-import .nm-next-file-input::file-selector-button {
+    color: #fff !important;
+    background: #176b83 !important;
+    border: 1px solid #58bfd5 !important;
+    border-radius: 5px !important;
+    padding: .4rem .6rem !important;
+    margin-right: .55rem !important;
+}
+.nm-next-dashboard { margin: 0 !important; padding: 0 !important; border: 0 !important; gap: .45rem !important; }
+.nm-next-dashboard-record { padding: .5rem !important; gap: .3rem !important; }
+.nm-next-dashboard-actions button, .nm-next-dashboard-pagination button { min-height: 32px !important; }
+.nm-next-dashboard-content { line-height: 1.35; }
+@media (max-width: 600px) {
+    .nm-next-settings { padding: .45rem !important; }
+    .nm-next-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .nm-next-settings-actions button { flex: 1 1 calc(50% - .4rem); }
+    .nm-next-settings-group { margin: .25rem 0 !important; }
+    .nm-next-settings-fields { grid-template-columns: minmax(0, 1fr) !important; }
+}
