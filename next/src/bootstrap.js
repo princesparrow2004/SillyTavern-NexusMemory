@@ -532,21 +532,10 @@ export async function createNexusMemoryNext({
             if (raw?.format === 'nexus-memory-package' && raw?.payload) return { pkg: raw, label: sourceLabel };
             const nifFormat = String(raw?.format || raw?.nifFormat || '');
             if (['nexus-interchange', 'NIF', 'nif', 'nexus-nif'].includes(nifFormat)) {
-                const normalizedNif = {
-                    ...raw,
-                    format: 'nexus-interchange',
-                    formatVersion: Number(raw.formatVersion || raw.nifVersion || raw.version || 1),
-                    document: raw.document && Array.isArray(raw.document.records) && raw.document.records.length
-                        ? raw.document
-                        : (Array.isArray(raw.records) ? {
-                            ...(raw.document && typeof raw.document === 'object' ? raw.document : {}),
-                            schemaVersion: raw.document?.schemaVersion || raw.schemaVersion || 1,
-                            records: raw.records,
-                            metadata: raw.document?.metadata || raw.metadata || {},
-                            extensions: raw.document?.extensions || raw.extensions || {},
-                        } : raw.document || null),
-                };
-                return { pkg: createMemoryPackageFromScenarioNif(normalizedNif, { sourceLabel }), label: sourceLabel };
+                // Pass the original NIF object through unchanged. Its checksum
+                // covers the original document structure; normalizing document.records
+                // before validation invalidates otherwise-valid root-level-record NIFs.
+                return { pkg: createMemoryPackageFromScenarioNif(raw, { sourceLabel }), label: sourceLabel };
             }
             const legacy = packageFromLegacyRecords(raw, sourceLabel);
             if (legacy) return { pkg: legacy, label: sourceLabel };
