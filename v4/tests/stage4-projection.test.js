@@ -179,6 +179,14 @@ test('chat hydration heals existing IndexedDB NIF records and rebinds existing I
     assert.ok(indexSource.includes('Number(entry.semanticClassificationVersion || 0) < SEMANTIC_CLASSIFICATION_VERSION'));
 });
 
+test('Reset clears chat-scoped imported records and ICA assets so hydration cannot restore them', () => {
+    assert.match(indexSource, /async function resetChatMemory\(\)[\\s\\S]*?saveStoryData\(scopeKey, \{[\\s\\S]*?importedRecords: \[\],[\\s\\S]*?icaAssets: \[\],[\\s\\S]*?importedProjection: null,[\\s\\S]*?masterImport: null/);
+    assert.match(indexSource, /clearImportedIcaForStory\(scopeKey, storyRecord\.icaAssets \|\| \[\]\)/);
+    assert.match(indexSource, /if \(hydrationEpoch !== runtime\.chatEpoch\) return \{ scopeKey, cancelled: true/);
+    assert.match(indexSource, /sourceStoryKey \? \{ sourceStoryKey \} : \{\}/);
+    assert.match(indexSource, /function clearImportedIcaForStory\(scopeKey, legacyAssets = \[\]\)/);
+});
+
 test('Scenario Exporter import action persists normalized records and visible V1 memory to IndexedDB', () => {
     assert.match(indexSource, /async function importExporterJsonData\(data\)/);
     assert.match(indexSource, /scenarioExporterRecordsFromData\(data\)/);
