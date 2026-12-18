@@ -55,7 +55,8 @@ test('all stored NIF record types project idempotently into the V1 visible memor
         + first.memory.tiers.secrets.length, 279);
     assert.ok(first.memory.tiers.wiki.length > 0, 'entities and ordinary facts/rules appear in Dynamic Wiki');
     assert.ok(first.memory.tiers.pinned.length > 0, 'explicit canon records appear in Pinned Canon');
-    assert.ok(first.memory.tiers.recaps.length > 0, 'events appear in Rolling Recaps');
+    assert.equal(first.memory.tiers.recaps.length, 0, 'imported scenario events never enter transcript-only Rolling Recaps');
+    assert.ok(first.memory.tiers.wiki.some(item => item.category === 'Event'), 'scenario events appear in Dynamic Wiki as Event entries');
     assert.ok(first.memory.tiers.states.length > 0, 'states appear in Character States');
     assert.ok(first.memory.tiers.secrets.length > 0, 'explicitly secret records remain in Secrets');
     const visible = first.memory.tiers.wiki.find(item => item.sourceRecordId === 'nif-record-0');
