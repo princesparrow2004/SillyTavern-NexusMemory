@@ -3,7 +3,6 @@ import {
     createMemoryRecord,
     validateMemoryDocument,
 } from '../../domain/memory-document.js';
-import { computeNifChecksum } from '../../../../v2/interchange/nif.js';
 import { RecordReconciler } from '../reconciliation/record-reconciler.js';
 
 const PACKAGE_FORMAT = 'nexus-memory-package';
@@ -16,6 +15,36 @@ const FORBIDDEN_KEYS = new Set([
 
 function clone(value) {
     return typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value));
+}
+
+
+// NIF v1 checksum implementation owned by Greenfield Next. Keep this wire-compatible
+// with the documented NIF v1 FNV-1a payload without importing legacy runtime code.
+function stableNifStringify(value) {
+    if (value === undefined || value === null) return 'null';
+    if (typeof value !== 'object') return JSON.stringify(value);
+    if (Array.isArray(value)) return '[' + value.map(stableNifStringify).join(',') + ']';
+    const keys = Object.keys(value).filter(key => value[key] !== undefined).sort();
+    return '{' + keys.map(key => JSON.stringify(key) + ':' + stableNifStringify(value[key])).join(',') + '}';
+}
+
+function computeNextNifChecksum(nif) {
+    const payload = {
+        formatVersion: 1,
+        schemaVersion: nif?.schemaVersion ?? nif?.document?.schemaVersion ?? 1,
+        document: nif?.document || null,
+        checkpoints: Array.isArray(nif?.checkpoints) ? nif.checkpoints : [],
+        settings: nif?.settings && typeof nif.settings === 'object' && !Array.isArray(nif.settings) ? nif.settings : {},
+        lorebook: nif?.lorebook && typeof nif.lorebook === 'object' && !Array.isArray(nif.lorebook) ? nif.lorebook : {},
+        v1: nif?.v1 && typeof nif.v1 === 'object' && !Array.isArray(nif.v1) ? nif.v1 : {},
+    };
+    let hash = 0x811c9dc5;
+    const text = stableNifStringify(payload);
+    for (let index = 0; index < text.length; index += 1) {
+        hash ^= text.charCodeAt(index);
+        hash = Math.imul(hash, 0x01000193);
+    }
+    return (hash >>> 0).toString(36);
 }
 
 function checksum(value) {
@@ -123,7 +152,7 @@ export function createMemoryPackageFromScenarioNif(nif, {
     }
     const integrity = nif.integrity;
     if (!integrity || integrity.algorithm !== 'fnv1a' || typeof integrity.checksum !== 'string'
-        || computeNifChecksum(nif) !== integrity.checksum
+        || computeNextNifChecksum(nif) !== integrity.checksum
         || (nif.checksum && nif.checksum !== integrity.checksum)) {
         const error = new Error('Scenario Importer NIF integrity checksum validation failed');
         error.code = 'NIF_CHECKSUM_FAILURE';
