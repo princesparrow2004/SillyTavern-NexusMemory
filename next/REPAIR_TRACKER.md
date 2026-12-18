@@ -456,3 +456,18 @@ Execution rule: proceed through Stages 1–5 without treating a partial implemen
 - Earlier failed CI attempts exposed three test-only issues: the existing host lifecycle fixture needed lag=0 to continue testing its single-message automatic event; the projection fixture needed to use supported secret metadata; and response normalization needed the full response envelope rather than only `response.content`. These were corrected in later commits.
 - Latest E2E adjustment: `118a9e7` opens the collapsed Ingestion settings group before editing the lag field. Await the workflow run for this exact head before marking Stage 5 CI Verified.
 - Do not treat GitHub's simulated SillyTavern host as proof of live testing against the user's `127.0.0.1:8000` instance.
+
+
+### Final Stage 4/5 follow-up and CI evidence
+- Additional durable handlers registered: `reconciliation`, `view-refresh`, and `maintenance`; the Memory Library's duplicate reconciliation action now runs through the durable queue.
+- Added Settings actions to inspect the 20 most recent background jobs and cancel a selected active job by ID.
+- Added ICA group-chat rendering and chat-switch cleanup unit coverage; existing mobile E2E continues to verify portrait asset persistence after reload and invalid-image rejection.
+- Additional commits: `46455b4` (durable reconciliation/view-refresh/maintenance handlers), `ed93b29` (dashboard reconciliation through jobs), `f899b77` (job inspection/cancel UI), `1f03e3d` (job inspection E2E), `e2a2e70` (group portrait/chat-switch unit test), `53f97f0` (parity matrix refresh).
+- Final Actions evidence for the current implementation and parity documentation: workflow run **50227088936**, head `53f97f0685fef6bb9699c9fe02c3231118a22526`, completed **success**. Both clean-room unit tests and the `390x844` Playwright E2E step passed.
+- The previous run `50227035834` on `e2a2e709efa58b0848f175bca2d50109e42d23e1` also completed success after the new job handlers and group-chat renderer test were added.
+- Final Stage classification:
+  - Stage 1: implementation and simulated-host tests pass; **real SillyTavern live retest still required** to establish whether the original two-message “No message generated” symptom is resolved on the user's installed host/version.
+  - Stage 2: implemented and automated tests pass.
+  - Stage 3: implemented and unit/mobile-setting tests pass; manual-vs-automatic lag behavior is covered by unit tests.
+  - Stage 4: the requested workflow categories now have initial Next-owned implementations and tests, but **full V2 semantic parity and live acceptance remain incomplete** (notably six-view evidence/epistemic semantics, indexing handler, Lorebook deletion/conflict parity, and full ICA alternate/group/native message decoration acceptance).
+  - Stage 5: unit and mobile E2E suites pass in Actions for run `50227088936`; do not equate simulated-host CI with the unavailable local live SillyTavern test.
