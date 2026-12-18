@@ -81,7 +81,7 @@ export class LorebookSyncService {
         if (direction === 'bidirectional') {
             for (const [recordId, entry] of byRecordId) {
                 const record = recordsById.get(recordId);
-                if (!record || record.lifecycle !== 'active') continue;
+                if (!record || record.lifecycle !== 'active' || !records.some(item => String(item.id) === recordId)) continue;
                 const metadata = entry?.extensions?.nexusMemoryNext || {};
                 const memoryText = typeof record.content === 'string' ? record.content : JSON.stringify(record.content ?? {});
                 const memoryHash = stableHash({ title: record.title, content: memoryText });
@@ -153,6 +153,7 @@ export class LorebookSyncService {
                 const metadata = entry?.extensions?.nexusMemoryNext || {};
                 if (metadata.managed !== true || String(metadata.scopeId || '') !== scope || activeIds.has(recordId)) continue;
                 const record = recordsById.get(recordId);
+                if (!allowed.has(categoryByType(record?.type || metadata.recordType))) continue;
                 const baseHash = String(metadata.syncHash || '');
                 const lorebookHash = stableHash({
                     title: String(entry.comment || entry.key?.[0] || ''),
