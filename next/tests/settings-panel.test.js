@@ -160,12 +160,31 @@ test('settings panel provides compact feature tabs and a dedicated library/portr
     const panel = new SettingsPanel({ document: dom.window.document, repository: makeRepository() });
     const root = panel.mount();
     assert.deepEqual([...root.querySelectorAll('.nm-next-tab')].map(button => button.textContent), [
-        'Overview', 'Memories / Library', 'Settings', 'Portraits / ICA',
+        'Overview', 'Library', 'Settings', 'Portraits',
     ]);
     panel.tabButtons.memories.click();
     assert.equal(panel.getTabContainer('memories').hidden, false);
     panel.tabButtons.portraits.click();
     assert.equal(panel.getTabContainer('portraits').hidden, false);
+    panel.unmount();
+    dom.window.close();
+});
+
+
+test('new workspace composition provides icon-led navigation and separate mobile/desktop layout hooks', () => {
+    const dom = new JSDOM('<div id="extensions_settings"></div>');
+    const panel = new SettingsPanel({ document: dom.window.document, repository: makeRepository() });
+    const root = panel.mount();
+    assert.ok(root.querySelector('.nm-next-app-header'));
+    assert.ok(root.querySelector('.nm-next-workspace'));
+    assert.ok(root.querySelector('.nm-next-sidebar'));
+    assert.ok(root.querySelector('.nm-next-main'));
+    assert.equal(root.querySelectorAll('.nm-next-tab-icon').length, 4);
+    assert.deepEqual([...root.querySelectorAll('.nm-next-tab-label')].map(node => node.textContent), [
+        'Overview', 'Library', 'Settings', 'Portraits',
+    ]);
+    assert.ok(root.querySelector('.nm-next-hero-meta'));
+    assert.ok(root.querySelector('.nm-next-sidebar-foot'));
     panel.unmount();
     dom.window.close();
 });
