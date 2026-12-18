@@ -314,11 +314,23 @@ export async function createNexusMemoryNext({
         }
         const snapshot = platform.getTranscriptSnapshot();
         const elements = [...document.querySelectorAll('#chat .mes')];
+        const nativeRoster = platform.getCharacterRoster();
+        const storyCharacters = Object.entries(getSettings().ica?.characters || {}).map(([key, value]) => ({
+            id: String(value?.id || 'story:' + key),
+            name: String(value?.name || key.replace(/[-_]+/g, ' ')),
+            aliases: Array.isArray(value?.customNames) ? value.customNames : [],
+            customNames: Array.isArray(value?.customNames) ? value.customNames : [],
+            enabled: value?.enabled !== false,
+            nameMatch: value?.nameMatch || undefined,
+            avatarMode: 'mapped',
+        }));
+        const byName = new Map(nativeRoster.map(character => [character.name.normalize('NFKC').toLocaleLowerCase(), character]));
+        for (const character of storyCharacters) byName.set(character.name.normalize('NFKC').toLocaleLowerCase(), character);
         return renderer.renderAll({
             scopeId: scope.id,
             messages: snapshot.messages,
             messageElements: elements,
-            characters: platform.getCharacterRoster(),
+            characters: [...byName.values()],
             settings: getSettings().ica,
             sceneContext: await sceneContext() || {},
         });
@@ -466,7 +478,14 @@ export async function createNexusMemoryNext({
         container: panel.getTabContainer('portraits'),
         importer: icaImporter,
         getScope: () => platform.getActiveScope()?.id || null,
-        getCharacters: roster,
+        getCharacters: () => {
+            const native = roster();
+            const custom = Object.entries(getSettings().ica?.characters || {}).map(([key, value]) => ({
+                id: String(value?.id || 'story:' + key), name: String(value?.name || key.replace(/[-_]+/g, ' ')),
+            }));
+            return [...native, ...custom.filter(item => !native.some(existing => existing.name.normalize('NFKC').toLocaleLowerCase() === item.name.normalize('NFKC').toLocaleLowerCase()))];
+        },
+        settingsRepository,
         onStatus: result => log.info('ICA photo import completed', result),
     });
     icaImportPanel.mount();
