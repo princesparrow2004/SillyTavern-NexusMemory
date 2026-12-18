@@ -131,11 +131,90 @@ export function createSillyTavernSettingsAdapter({
     };
 }
 
+function extractConnectionResponseText(value) {
+    if (typeof value === 'string') return value;
+    if (!value || typeof value !== 'object') return '';
+    if (typeof value.content === 'string') return value.content;
+    if (Array.isArray(value.content)) return value.content.map(block => typeof block === 'string' ? block : String(block?.text ?? '')).join('');
+    const messageContent = value.choices?.[0]?.message?.content;
+    if (typeof messageContent === 'string') return messageContent;
+    if (Array.isArray(messageContent)) return messageContent.map(block => typeof block === 'string' ? block : String(block?.text ?? '')).join('');
+    if (typeof value.text === 'string') return value.text;
+    if (typeof value.response === 'string') return value.response;
+    const parts = value.candidates?.[0]?.content?.parts;
+    if (Array.isArray(parts)) return parts.map(part => String(part?.text ?? '')).join('');
+    return '';
+}
+
+function normalizeConnectionProfiles(context) {
+    const raw = context.extensionSettings?.connectionManager?.profiles
+        ?? context.connectionManager?.profiles
+        ?? context.connectionProfiles;
+    const entries = Array.isArray(raw)
+        ? raw.map((profile, index) => [String(profile?.id || profile?.name || index), profile])
+        : raw && typeof raw === 'object' ? Object.entries(raw) : [];
+    return entries.filter(([, profile]) => profile && typeof profile === 'object').map(([key, profile]) => ({
+        id: String(profile.id || key),
+        name: String(profile.name || profile.id || key),
+        api: String(profile.api || ''),
+        model: String(profile.model || ''),
+    })).filter(profile => profile.id && profile.id !== 'undefined');
+}
+
 export function createSillyTavernGenerationAdapter({ sillyTavern = globalThis.SillyTavern } = {}) {
     if (!sillyTavern || typeof sillyTavern.getContext !== 'function') {
         throw new Error('SillyTavern context API is unavailable');
     }
     return {
+        getConnectionProfiles() {
+            return normalizeConnectionProfiles(sillyTavern.getContext());
+        },
+        async generateWithConnectionProfile(profileId, args = {}) {
+            const context = sillyTavern.getContext();
+            const profile = normalizeConnectionProfiles(context).find(item => item.id === String(profileId));
+            if (!profile) throw new Error('The selected SillyTavern Connection Manager profile was not found: ' + String(profileId));
+            const service = context.ConnectionManagerRequestService;
+            if (!service || typeof service.sendRequest !== 'function') {
+                throw new Error('SillyTavern Connection Manager request service is unavailable. Open Connection Manager and verify the selected profile.');
+            }
+            const messages = [
+                ...(String(args.systemPrompt || '').trim() ? [{ role: 'system', content: String(args.systemPrompt) }] : []),
+                { role: 'user', content: String(args.prompt ?? '') },
+            ];
+            const responseLength = Math.max(64, Math.trunc(Number(args.responseLength) || 1600));
+            const temperature = Number.isFinite(Number(args.temperature)) ? Math.max(0, Math.min(2, Number(args.temperature))) : 0.2;
+            const overrides = { temperature, max_tokens: responseLength };
+            if (profile.model) overrides.model = profile.model;
+            const requestOptions = { stream: false, extractData: true, includePreset: false, includeInstruct: false };
+            let result;
+            try {
+                result = await service.sendRequest(profile.id, messages, responseLength, requestOptions, overrides);
+            } catch (error) {
+                // Some supported Connection Manager backends reject response-format overrides.
+                // The extraction prompt still requests JSON, so retry once without that optional field.
+                if (!overrides.response_format) throw error;
+                delete overrides.response_format;
+                result = await service.sendRequest(profile.id, messages, responseLength, requestOptions, overrides);
+            }
+            if (!extractConnectionResponseText(result).trim()) {
+                throw new Error('Connection Manager profile "' + profile.name + '" returned an empty response.');
+            }
+            return result;
+        },
+        async testConnection(profileId) {
+            const result = await this.generateWithConnectionProfile(profileId, {
+                systemPrompt: 'Reply with strict JSON only.',
+                prompt: 'Connection test. Return exactly {"ok":true}.',
+                responseLength: 64,
+                temperature: 0,
+            });
+            const text = extractConnectionResponseText(result).trim();
+            let parsed;
+            try { parsed = JSON.parse(text); } catch { parsed = null; }
+            if (parsed?.ok !== true) throw new Error('The selected profile responded, but did not return the expected connection-test JSON.');
+            const profile = normalizeConnectionProfiles(sillyTavern.getContext()).find(item => item.id === String(profileId));
+            return { ok: true, profile: profile?.name || String(profileId), model: profile?.model || '' };
+        },
         async generateRaw(args) {
             const context = sillyTavern.getContext();
             if (typeof context.generateRaw !== 'function') throw new Error('SillyTavern raw generation API is unavailable');
@@ -143,7 +222,7 @@ export function createSillyTavernGenerationAdapter({ sillyTavern = globalThis.Si
                 const prompt = String(args?.prompt ?? '');
                 const systemPrompt = String(args?.systemPrompt ?? '');
                 const responseLength = Math.max(64, Math.trunc(Number(args?.responseLength) || 1600));
-                const temperature = Number.isFinite(Number(args?.temperature)) ? Math.max(0, Math.min(2, Number(args.temperature))) : 0.2;
+                const temperature = Number.isFinite(Number(args?.temperature)) ? Math.max(0, Math.min(2, Number(args?.temperature))) : 0.2;
                 // Support both legacy positional and current object-style SillyTavern APIs.
                 if (context.generateRaw.length >= 2) {
                     return context.generateRaw(prompt, null, false, false, systemPrompt, responseLength);
@@ -160,6 +239,8 @@ export function createSillyTavernGenerationAdapter({ sillyTavern = globalThis.Si
             const context = sillyTavern.getContext();
             return {
                 rawGeneration: typeof context.generateRaw === 'function',
+                connectionManager: Boolean(context.ConnectionManagerRequestService && typeof context.ConnectionManagerRequestService.sendRequest === 'function'),
+                connectionProfiles: normalizeConnectionProfiles(context).length,
                 tokenCounting: typeof context.getTokenCountAsync === 'function',
                 structuredOutput: typeof context.generateRaw === 'function',
             };
