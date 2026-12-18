@@ -111,7 +111,14 @@ export class IngestionService {
             error.code = 'INGESTION_SCOPE_MISMATCH';
             throw error;
         }
-        if (this.running.has(scope)) return this.running.get(scope);
+        if (this.running.has(scope)) {
+            const active = this.running.get(scope);
+            if (forceFullScan || Array.isArray(selectedMessageIds)) {
+                await active.catch(() => {});
+                return this.ingest({ scopeId: scope, forceFullScan, selectedMessageIds, enabledCategories });
+            }
+            return active;
+        }
         const operation = this._run(scope, snapshot, forceFullScan, { selectedMessageIds, enabledCategories }).finally(() => this.running.delete(scope));
         this.running.set(scope, operation);
         return operation;
