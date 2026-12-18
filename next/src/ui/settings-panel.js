@@ -175,6 +175,28 @@ export class SettingsPanel {
         overviewNote.textContent = 'Open Memories / Library to search and edit saved records. Portraits / ICA contains saved portrait management; use Import package / backup on Overview for all imports.';
         this.tabContainers.overview.appendChild(overviewNote);
 
+        // Recompose the existing, fully wired panels into an application shell.
+        // Moving the original nodes preserves their event handlers and references.
+        const brandHeader = this.document.createElement('header');
+        brandHeader.className = 'nm-next-app-header';
+        const brandIdentity = this.document.createElement('div');
+        brandIdentity.className = 'nm-next-app-identity';
+        brandIdentity.append(brand, intro);
+        brandHeader.appendChild(brandIdentity);
+        brandHeader.appendChild(status);
+
+        const workspace = this.document.createElement('div');
+        workspace.className = 'nm-next-workspace';
+        const sidebar = this.document.createElement('aside');
+        sidebar.className = 'nm-next-sidebar';
+        sidebar.setAttribute('aria-label', 'Workspace navigation');
+        sidebar.appendChild(nav);
+        const main = this.document.createElement('main');
+        main.className = 'nm-next-main';
+        for (const panelElement of Object.values(this.tabContainers)) main.appendChild(panelElement);
+        workspace.append(sidebar, main);
+        root.replaceChildren(brandHeader, workspace);
+
         target.appendChild(root);
         this.root = root;
         return root;
