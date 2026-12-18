@@ -195,7 +195,7 @@ test('workspace mounts collapsed in a native SillyTavern extension drawer and to
     const panel = new SettingsPanel({ document: dom.window.document, repository: makeRepository() });
     const root = panel.mount();
     const extension = dom.window.document.querySelector('#nexus-memory-next-extension.extension_container');
-    const header = extension?.querySelector('.inline-drawer-toggle');
+    const header = extension?.querySelector('.nm-next-drawer-header');
     const content = extension?.querySelector('.inline-drawer-content');
     assert.ok(extension);
     assert.ok(header);
