@@ -88,3 +88,12 @@ test('Stage 4 general Dynamic Wiki deduplication and ICA secondary-avatar cleanu
     assert.doesNotMatch(source, /renderSlot\(entry, 'altAvatar', 'Intimacy \/ Alt'/);
     assert.match(source, /stem = stem\.replace\(\/\^\(\?:\(\?:character\|portrait\|avatar\)/);
 });
+
+
+test('Stage 4 classifier gives profile identity and explicit rule framing precedence in import and hydration', () => {
+    assert.match(masterSource, /function characterProfileOwner/);
+    assert.match(masterSource, /profileOwner \|\| normalizeImportedTitle/);
+    assert.match(masterSource, /explicitRuleFrame/);
+    assert.match(masterSource, /profileOwner && entry\.name !== profileOwner/);
+    assert.ok(masterSource.indexOf("if (explicitRuleFrame || type === 'rule'") < masterSource.indexOf("|| magicSystemCue) return 'Magic & Tech'"));
+});
