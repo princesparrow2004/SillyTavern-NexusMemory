@@ -74,3 +74,20 @@ test('projection cache excludes unsupported evidence-free records unless explici
     assert.deepEqual(views.dynamic_wiki.entries.map(record => record.id), ['manual']);
     assert.deepEqual(views.pinned_canon.entries.map(record => record.id), ['manual']);
 });
+
+
+test('projection cache invalidates order-sensitive views when records are reordered', () => {
+    const doc = createMemoryDocument({ kind: 'chat', id: 'story-order' });
+    for (const id of ['first', 'second']) {
+        doc.records.push(createMemoryRecord({
+            id, type: 'fact', title: id, content: id,
+            sourceEvidence: [{ kind: 'direct_statement', messageId: 'm-' + id }],
+        }, doc.scope));
+    }
+    const cache = new MemoryViewProjectionCache();
+    const first = cache.getViews(doc, 'story-order');
+    doc.records.reverse();
+    const second = cache.getViews(doc, 'story-order');
+    assert.notEqual(second.dynamic_wiki, first.dynamic_wiki);
+    assert.deepEqual(second.dynamic_wiki.entries.map(record => record.id), ['second', 'first']);
+});
