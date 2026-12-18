@@ -92,7 +92,7 @@ test('ambiguous PNG card names require manual assignment', async () => {
 test('previews ZIP images and imports only explicitly or uniquely assigned characters', async () => {
     const { store, registry } = makeRegistry();
     const importer = new IcaAssetPackageImporter({ avatarRegistry: registry });
-    const zip = makeStoredZip('Ari.png', validPng);
+    const zip = makeStoredZip('ica/assets/characters/Ari.png', validPng);
     const preview = await importer.previewZip(zip, [{ id: 'ari', name: 'Ari' }]);
     assert.equal(preview[0].suggestedCharacterId, 'ari');
     const result = await importer.importZip('story-a', zip, [], [{ id: 'ari', name: 'Ari' }]);
