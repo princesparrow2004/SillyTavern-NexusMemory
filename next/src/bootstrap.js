@@ -744,6 +744,9 @@ export async function createNexusMemoryNext({
             characterStates: ['characterStates'],
         };
         const results = {};
+        let completedWork = 0;
+        let failedWork = 0;
+        const totalWork = selectedMessageIds.length * chosen.length;
         for (const engine of chosen) {
             currentManualEngine = engine;
             try {
@@ -773,7 +776,14 @@ export async function createNexusMemoryNext({
             return labels[engine] + ': ' + count + ' messages processed' + (failed ? ', ' + failed + ' failed' : '');
         });
         const failedEngines = chosen.filter(engine => results[engine]?.error || results[engine]?.failed?.length);
-        panel?.setExtractionProgress({ state:failedEngines.length?'completed-with-errors':'completed', engine:'Manual extraction', completed:ids.length, attempted:ids.length, total:ids.length, failed:failedEngines.length });
+        panel?.setExtractionProgress({
+            state: failedEngines.length || failedWork ? 'completed-with-errors' : 'completed',
+            engine: 'Manual extraction',
+            completed: completedWork,
+            attempted: Math.min(totalWork, completedWork + failedWork),
+            total: totalWork,
+            failed: failedWork,
+        });
         return { results, summary:'Manual extraction finished. ' + summaries.join('; ') + '.' };
     };
 
