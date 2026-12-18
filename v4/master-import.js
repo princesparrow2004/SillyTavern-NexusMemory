@@ -979,7 +979,7 @@ function dedupeImportedWikiEntries(entries) {
             const sameSource = candidate.entry.category === entry.category && [...keys].some(key => candidate.keys.has(key));
             const sameTitle = title.length >= 5 && title === candidate.title;
             const sameContent = body.length >= 20 && body === candidate.body;
-            const nearContent = body.length >= 60 && candidate.body.length >= 60 && similarity(entry.content, candidate.entry.content) >= 0.92;
+            const nearContent = body.length >= 60 && candidate.body.length >= 60 && similarity(entry.content, candidate.entry.content) >= 0.88;
             if (sameSource || sameTitle || sameContent || nearContent) { match = candidate; break; }
         }
         if (!match) {
