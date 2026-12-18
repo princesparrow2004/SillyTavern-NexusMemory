@@ -46,7 +46,7 @@ test('live extraction consumes the canonical identity context and separate title
     assert.match(indexSource, /buildWorkspaceIdentityContext\(getChatMemory\(\), getInlineAvatarSettings\(\)\)/);
     assert.match(indexSource, /character_card_title \(metadata only, never an entity\)/);
     assert.match(indexSource, /scenario_title \(metadata only, never an entity\)/);
-    assert.match(indexSource, /resolveIdentityReference\(w\.name, identityContext\.workspaceEntities\)/);
+    assert.match(indexSource, /resolveIdentityReference\(\{ name: w\.name, sourceKeys, icaKeys \}, identityContext\.workspaceEntities\)/);
     assert.match(indexSource, /assessCharacterIdentityCandidate\(st\.character/);
 });
 
