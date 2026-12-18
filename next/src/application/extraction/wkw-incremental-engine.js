@@ -104,7 +104,14 @@ export class WkwIncrementalEngine {
             error.code = 'WKW_SCOPE_MISMATCH';
             throw error;
         }
-        if (this.running.has(scope)) return this.running.get(scope);
+        if (this.running.has(scope)) {
+            const active = this.running.get(scope);
+            if (force || Array.isArray(selectedMessageIds)) {
+                await active.catch(() => {});
+                return this.run({ scopeId: scope, force, characterContext, selectedMessageIds });
+            }
+            return active;
+        }
         const operation = this._run(scope, snapshot, force, characterContext, selectedMessageIds).finally(() => this.running.delete(scope));
         this.running.set(scope, operation);
         return operation;
