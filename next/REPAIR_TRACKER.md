@@ -699,3 +699,10 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - Scope guard: all implementation/test changes are under `/next/`; `main` and `archive-v1-v2` remain at `95a1a9bae3b09ed49faea61fa133b3f44a0a91dd`.
 
 - Bounded canonical extraction context to at most 120 active entities, 20 short aliases each, and 160-character summaries so large workspaces cannot consume the entire extraction token budget before chat messages are considered.
+
+
+### Final verification after canonical-context bounding
+- Commit: `b79fba28f5715391da8397624d2f222e44506442`.
+- GitHub Actions run: `50245145005` — success.
+- Clean-room unit suite: **269 passed, 0 failed**.
+- 390x844 Playwright mobile E2E: **passed**.
