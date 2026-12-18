@@ -79,7 +79,7 @@ Rule: read this file before every repair change and update it in the same commit
   - `next/src/application/ingestion/ingestion-service.js` — per-message loop in `_run()`.
   - `next/src/application/extraction/structured-memory-extractor.js` — `extract()`.
   - `next/src/ui/memory-dashboard.js` and `next/src/ui/settings-panel.js` — user-facing action/progress display.
-- `next/src/ui/settings-panel.js` (`_openManualExtractionDialog()`) provides one Manual Memory Extraction dialog with All, Dynamic Wiki, Character States, WKW and custom engine selection; First N, Last N and custom inclusive ranges; and Start Extraction. `next/src/bootstrap.js` (`runManualExtraction()`) orchestrates category-filtered ingestion and bounded WKW processing while isolating engine failures.
+- `next/src/ui/settings-panel.js` (`_openManualExtractionDialog()`) provides one Manual Memory Extraction dialog with All, Dynamic Wiki, Character States, WKW and custom engine selection; First N, Last N and custom inclusive ranges; and Start Extraction. `next/src/bootstrap.js` (`runManualExtraction()`) orchestrates category-filtered ingestion and bounded WKW processing while isolating engine failures. `next/src/application/extraction/wkw-incremental-engine.js` forces explicitly selected messages through even if the WKW checkpoint already marked them processed; progress aggregation counts successful and failed engine/message work rather than claiming every selected message succeeded.
 
 ## Commit log
 - `43033fd` — host event bridge lifecycle fix.
@@ -88,4 +88,4 @@ Rule: read this file before every repair change and update it in the same commit
 - `c2aaf27` — NIF checksum mutation regression; CI Verified (run `50215131539`).
 - `db8e505` / `ff415f3` — Library reconciliation feedback and integration test; CI Verified (runs `50215175573`, `50215179677`, `50215186358`).
 - `b3714cd` — correct terminal progress-event expectation after initial test-only failure; CI pending.
-- Current repair batch — unified manual extraction dialog and selected-range orchestration; CI pending.
+- Current repair batch — unified manual extraction dialog, selected-range orchestration, WKW manual reprocessing and accurate per-engine progress aggregation; CI pending.
