@@ -100,7 +100,7 @@ export function inspectMasterImport(entries, fileName = 'package.zip') {
     const icaManifestEntry = findManifestEntry(normalized, 'ica/manifest.json');
     const rootManifest = rootManifestEntry ? decodeJson(rootManifestEntry) : null;
     const icaManifest = icaManifestEntry ? decodeJson(icaManifestEntry) : null;
-    let nifEntry = null, nif = null, backupEntry = null, backup = null, exporterEntry = null, exporterRecords = [];
+    let nifEntry = null, nif = null, backupEntry = null, backup = null, exporterEntry = null, exporterData = null, exporterRecords = [], exporterPortraits = [];
     for (const item of jsonEntries) {
         if (!nif && (item.value.format === 'nexus-interchange' || item.value.format === 'NIF'
             || item.value.format === 'nexus-nif' || item.value.nifVersion !== undefined)) {
@@ -108,7 +108,9 @@ export function inspectMasterImport(entries, fileName = 'package.zip') {
         }
         if (!exporterEntry && isScenarioExporterJson(item.value)) {
             exporterEntry = item.entry;
+            exporterData = item.value;
             exporterRecords = scenarioExporterRecordsFromData(item.value);
+            exporterPortraits = scenarioExporterPortraitsFromData(item.value);
         }
         if (!backup && (plainObject(item.value.chatMemory)
             || (plainObject(item.value.settings) && Object.keys(item.value.settings).length > 0)
@@ -127,6 +129,7 @@ export function inspectMasterImport(entries, fileName = 'package.zip') {
     const importedRecords = [...nifResult.accepted, ...exporterRecords];
     const characters = importedRecords.filter(record => record.type === 'entity' && (record.entityType === 'character' || record.attributes?.role === 'player' || record.attributes?.role === 'character'));
     const ica = collectIcaAssets(normalized, icaManifest, characters);
+    const allPortraits = [...ica.mapped, ...exporterPortraits];
     const importerExtension = nif?.document?.extensions?.scenarioImporter || nif?.extensions?.scenarioImporter || {};
     const nifPackage = nif ? {
         packageKey: String(nif.integrity?.checksum || nif.checksum || (nif.source?.url || '') + '|' + (nif.source?.scenarioName || '')),
@@ -157,12 +160,12 @@ export function inspectMasterImport(entries, fileName = 'package.zip') {
         exporterFileName: exporterEntry?.name || null, records: importedRecords, skippedRecords: nifResult.skipped, nifPackage,
         backup, backupFileName: backupEntry?.name || null, backupMemory, settings,
         inlineAvatars: backup && plainObject(backup.inlineAvatars) ? backup.inlineAvatars : null,
-        portraits: ica.mapped, skippedPortraits: ica.skipped,
+        portraits: allPortraits, skippedPortraits: ica.skipped,
         counts: {
             records: importedRecords.length,
             byType: Object.fromEntries([...RECORD_TYPES].map(type => [type, importedRecords.filter(record => record.type === type).length])),
             skippedRecords: nifResult.skipped.length,
-            portraits: ica.mapped.length,
+            portraits: allPortraits.length,
             skippedPortraits: ica.skipped.length,
             settingsKeys: settings ? Object.keys(settings).length : 0,
             hasMemoryBackup: Boolean(backupMemory)
@@ -276,6 +279,40 @@ export function scenarioExporterRecordsFromData(data) {
         if (Array.isArray(item.actors)) record.actors = structuredClone(item.actors);
         return record;
     });
+}
+
+export function scenarioExporterPortraitsFromData(data) {
+    if (!isScenarioExporterJson(data)) return [];
+    const raw = data.resolvedImages;
+    const items = Array.isArray(raw) ? raw : plainObject(raw) ? Object.values(raw) : [];
+    const portraits = [], seen = new Set();
+    for (const item of items) {
+        if (!plainObject(item)) continue;
+        const label = String(item.label || item.name || item.title || '').trim();
+        const match = label.match(/^\\s*\\[(character|intimacy)\\]\\s*(.+)$/i);
+        if (!match) continue;
+        const characterName = match[2].trim();
+        const url = String(item.url || item.src || item.image || '').trim();
+        if (!characterName || !/^https?:\\/\\//i.test(url)) continue;
+        const slotType = match[1].toLowerCase() === 'intimacy' ? 'intimacy_portrait' : 'character_avatar';
+        const key = normalizeName(characterName) + '|' + slotType + '|' + url;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const ext = (url.split(/[?#]/)[0].match(/\\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
+        portraits.push({
+            id: 'scenario-exporter-image-' + stableImportHash(key),
+            path: url,
+            url,
+            characterName,
+            characterKey: normalizeName(characterName),
+            assetType: slotType,
+            category: match[1].toLowerCase(),
+            mimeType: ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext ? 'image/' + ext : 'image/*',
+            sourceUrl: url,
+            label,
+        });
+    }
+    return portraits;
 }
 
 function normalizeImportedText(record) {
