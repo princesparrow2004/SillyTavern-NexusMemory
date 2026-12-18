@@ -42,13 +42,34 @@ export class GenerationProviderRegistry {
     }
 }
 
+function extractGenerationText(value) {
+    if (typeof value === 'string') return value;
+    if (!value || typeof value !== 'object') return '';
+    if (typeof value.content === 'string') return value.content;
+    if (Array.isArray(value.content)) return value.content.map(block => typeof block === 'string' ? block : String(block?.text ?? '')).join('');
+    const messageContent = value.choices?.[0]?.message?.content;
+    if (typeof messageContent === 'string') return messageContent;
+    if (Array.isArray(messageContent)) return messageContent.map(block => typeof block === 'string' ? block : String(block?.text ?? '')).join('');
+    if (typeof value.text === 'string') return value.text;
+    if (typeof value.response === 'string') return value.response;
+    const parts = value.candidates?.[0]?.content?.parts;
+    if (Array.isArray(parts)) return parts.map(part => String(part?.text ?? '')).join('');
+    return '';
+}
+
 function parseJsonResponse(value) {
-    if (value && typeof value === 'object') return value;
-    let text = String(value ?? '').trim();
-    text = text.replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '');
+    if (value && typeof value === 'object' && !Array.isArray(value)
+        && (Array.isArray(value.records) || Array.isArray(value.claims))) return value;
+    let text = extractGenerationText(value).trim();
+    text = text.replace(/^\\s*```(?:json)?\\s*/i, '').replace(/\\s*```\\s*$/, '');
+    if (!text) {
+        const empty = new Error('SillyTavern returned no generated message content (empty response payload)');
+        empty.code = 'EXTRACTION_EMPTY_RESPONSE';
+        throw empty;
+    }
     try { return JSON.parse(text); }
     catch (error) {
-        const wrapped = new Error('The extraction provider did not return valid JSON');
+        const wrapped = new Error('The extraction provider returned content, but it was not valid JSON');
         wrapped.code = 'EXTRACTION_INVALID_JSON';
         wrapped.cause = error;
         throw wrapped;
@@ -218,12 +239,12 @@ export class StructuredMemoryExtractor {
             temperature: Math.max(0, Math.min(2, Number.isFinite(Number(extractionSettings.temperature))
                 ? Number(extractionSettings.temperature) : 0.2)),
         };
-        const maxRetries = Math.max(0, Math.min(10, Math.trunc(Number(extractionSettings.maxRetries) || 0)));
-        const retryDelay = Math.max(100, Math.trunc(Number(extractionSettings.retryDelayMs) || 1000));
+        const maxRetries = Math.max(0, Math.min(10, Math.trunc(Number(extractionSettings.maxRetries ?? 1))));
+        const retryDelay = Math.max(100, Math.trunc(Number(extractionSettings.retryDelayMs) || 500));
         let response;
         for (let attempt = 0; ; attempt += 1) {
             try {
-                const timeoutMs = Math.max(1000, Math.min(600000, Math.trunc(Number(extractionSettings.timeoutMs) || 90000)));
+                const timeoutMs = Math.max(1000, Math.min(120000, Math.trunc(Number(extractionSettings.timeoutMs) || 30000)));
                 response = await generateWithTimeout(provider, providerArgs, timeoutMs);
                 break;
             } catch (error) {
