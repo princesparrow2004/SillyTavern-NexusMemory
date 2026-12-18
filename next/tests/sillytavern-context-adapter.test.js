@@ -77,6 +77,30 @@ test('extension settings persistence never invokes chat-save APIs', async () => 
     assert.equal(context.chatSaved || 0, 0);
 });
 
+test('generation adapter detects and blocks mutation of SillyTavern generation configuration', async () => {
+    const { context } = makeContext();
+    context.generation_settings = { temperature: 0.7, max_tokens: 2048 };
+    const adapter = createSillyTavernGenerationAdapter({ sillyTavern: { getContext: () => context } });
+    context.generateRaw = async args => {
+        context.generation_settings.temperature = 0.1;
+        return JSON.stringify({ ok: true, promptLength: String(args.prompt || '').length });
+    };
+    await assert.rejects(adapter.generateRaw({ prompt: 'test' }), error => {
+        assert.equal(error.code, 'GENERATION_CONFIG_CHANGED');
+        assert.ok(error.changedKeys.includes('generation_settings.temperature'));
+        return true;
+    });
+    assert.equal(context.generation_settings.temperature, 0.1, 'guard detects rather than silently rewriting host settings');
+});
+
+test('generation adapter permits generation when host generation configuration remains unchanged', async () => {
+    const { context } = makeContext();
+    context.extensionSettings.connectionProfiles = { active: 'default' };
+    const adapter = createSillyTavernGenerationAdapter({ sillyTavern: { getContext: () => context } });
+    assert.equal(JSON.parse(await adapter.generateRaw({ prompt: 'safe' })).promptLength, 4);
+    assert.deepEqual(context.extensionSettings.connectionProfiles, { active: 'default' });
+});
+
 test('generation adapter uses SillyTavern current API and token counter without provider hardcoding', async () => {
     const { context } = makeContext();
     const adapter = createSillyTavernGenerationAdapter({ sillyTavern: { getContext: () => context } });
