@@ -153,8 +153,13 @@ try {
     await page.locator('#nm-next-tab-button-settings').click();
     const setting = page.locator('[data-setting-path="general.debugLogging"]');
     if (await setting.count()) {
-        await setting.check().catch(async () => { await setting.fill('true'); });
-        await setting.dispatchEvent('change');
+        const settingGroup = page.locator('.nm-next-settings-group').filter({ has: setting });
+        await settingGroup.locator('summary').click();
+        await setting.check();
+        await page.waitForFunction(() => {
+            const saved = JSON.parse(localStorage.getItem('nm-e2e-extension-settings') || '{}');
+            return saved.nexus_memory_next?.general?.debugLogging === true;
+        });
     }
     await page.evaluate(() => window.__nmContext.SlashCommandParser.commands.get('nm').callback({}, 'status'));
     const clipResult = await page.evaluate(() => window.__nmContext.SlashCommandParser.commands.get('nm-clip').callback({}, 'Ari remembers that the archive is sealed.'));
@@ -168,6 +173,11 @@ try {
     assert.ok(beforeReload.portraits >= 1, 'selected portrait should persist before reload');
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForSelector('#nexus-memory-next-extension');
+    await page.locator('.nm-next-drawer-header').click();
+    await page.locator('#nm-next-tab-button-settings').click();
+    const persistedSetting = page.locator('[data-setting-path="general.debugLogging"]');
+    await page.locator('.nm-next-settings-group').filter({ has: persistedSetting }).locator('summary').click();
+    assert.equal(await persistedSetting.isChecked(), true, 'Settings value must survive page reload');
     const afterReload = await page.evaluate(async () => {
         const doc = await window.__nmApp.store.loadDocument('mobile-e2e-chat');
         return { records: doc?.records?.length || 0, portraits: (await window.__nmApp.store.listAssets('mobile-e2e-chat')).length };
