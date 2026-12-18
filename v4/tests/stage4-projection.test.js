@@ -36,7 +36,13 @@ test('all stored NIF record types project idempotently into the V1 visible memor
         if (i === 1 || i === 2) record.protection = { level: 'canon' };
         records.push(record);
     }
-    records[3].protection = { level: 'secret' };\n    records[4].subjectId = 'nif-record-0';\n    records[4].stateType = 'location';\n    records[4].value = 'North Hall';\n    records[5].source_key = undefined;\n    records[10].source_key = undefined;\n    records[10].sourceEvidence = [{ kind: 'scenario_export', excerpt: 'Preserved NIF evidence.' }];
+    records[3].protection = { level: 'secret' };
+    records[4].subjectId = 'nif-record-0';
+    records[4].stateType = 'location';
+    records[4].value = 'North Hall';
+    records[5].source_key = undefined;
+    records[10].source_key = undefined;
+    records[10].sourceEvidence = [{ kind: 'scenario_export', excerpt: 'Preserved NIF evidence.' }];
 
     const first = projectImportedRecords({ tiers: {} }, records);
     assert.equal(first.imported, 279);
