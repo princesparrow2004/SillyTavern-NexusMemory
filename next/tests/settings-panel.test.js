@@ -392,6 +392,8 @@ test('workspace actions show contextual running and completed operation progress
     await new Promise(resolve => setImmediate(resolve));
     assert.match(root.querySelector('.nm-next-extraction-progress-label').textContent, /Generate recap: completed/);
     assert.equal(root.querySelector('.nm-next-extraction-progress-detail').textContent, 'Recap generated.');
+    root.querySelector('.nm-next-progress-dismiss').click();
+    assert.equal(progress.hidden, true, 'dismissing terminal progress returns the card to idle');
     panel.unmount();
     dom.window.close();
 });
