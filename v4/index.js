@@ -6429,7 +6429,7 @@ function renderInspectorBody() {
         return;
     }
 
-    const wikiCategories = ['All', 'Entity', 'Location', 'Event', 'Faction', 'Rule', 'Schedule & Routine', 'Culture & Customs', 'Relationship', 'Item & Artifact', 'Worldbuilding'];
+    const wikiCategories = ['All', 'Entity', 'Location', 'Event', 'Faction', 'Rule', 'Schedule & Routine', 'Culture & Customs', 'Relationship', 'Item & Artifact', 'History', 'Scenario & Opening', 'Worldbuilding'];
     const wikiFilterHtml = tab === 'wiki' ? `
         <div class="nm-wiki-category-filters" role="group" aria-label="Dynamic Wiki category filters">
             ${wikiCategories.map(category => {
