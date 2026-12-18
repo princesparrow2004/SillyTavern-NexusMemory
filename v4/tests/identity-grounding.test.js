@@ -61,6 +61,7 @@ test('same-name imported ZIP entities with different source keys remain distinct
     assert.equal(resolveIdentityReference('House Sisodia', context).status, 'ambiguous');
     assert.equal(resolveIdentityReference({ name: 'House Sisodia', sourceKeys: ['zip-one:entity-4'] }, context).entity.sourceKeys[0], 'zip-one:entity-4');
     assert.equal(resolveIdentityReference({ name: 'House Sisodia', sourceKeys: ['zip-missing:entity-1'] }, context).status, 'ambiguous');
+    assert.equal(resolveIdentityReference({ name: 'Mori', sourceKeys: ['unknown-source'] }, context).status, 'unresolved');
 });
 
 test('same-name records with matching stable keys consolidate and preserve aliases', () => {
@@ -97,5 +98,5 @@ test('shared ICA identity key prevents a false conflict between different source
     });
     assert.equal(context.length, 1);
     assert.equal(context[0].sourceKeys.length, 2);
-    assert.equal(context[0].icaKeys, undefined);
+    assert.deepEqual(context[0].icaKeys, ['ica-celeste']);
 });
