@@ -117,7 +117,7 @@ Reference comparison:
   - `next/src/ui/ica-import-panel.js` — `openMasterZipPreview()`, `_renderZipPreview()`, `_updateImportAvailability()`, `_import()`, `_clearPreview()`.
   - `next/tests/ica-import-panel.test.js` — top-level commit action and selected-assignment regression.
   - `next/tests/bootstrap.test.js` — synthetic 279-record NIF + one portrait ZIP end-to-end persistence test, exercising the top-level button and IndexedDB.
-- Commits: `4cc2b41`, `bbb66b0`, `a621dc9`; subsequent listener/error handling commits `fe6209d`, `a9b6b85`, `7d5f380`, `60c0802`, `e333b70`.
+- Commits: `4cc2b41`, `bbb66b0`, `a621dc9`; subsequent listener/error handling commits `fe6209d`, `a9b6b85`, `7d5f380`, `60c0802`, `e333b70`; ZIP fixture correction `4397098`.
 - Test note: first end-to-end fixture run failed because the synthetic ZIP did not reach preview; diagnostics were added and the fixture is being corrected. Do not mark this item CI Verified until a later workflow passes the new bootstrap integration test.
 - Acceptance target: click the top button in a package preview showing `Records in file: 279`; verify 279 records and the selected portrait both exist after reloading the IndexedDB-backed app. The automated integration fixture is intended to prove both stores; the user's original ZIP still needs a live retest.
 
