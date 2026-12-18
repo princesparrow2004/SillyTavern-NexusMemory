@@ -1,7 +1,7 @@
-# Greenfield Next Repair Tracker
+# Nexus Memory V3 Repair Tracker
 
 Branch: `greenfield-next`
-Scope: Greenfield Next repairs and release-readiness audit in `/next/`, compared with `archive-v1-v2` at `95a1a9b`. Never modify `main` or `archive-v1-v2`.
+Scope: Nexus Memory V3 repairs and release-readiness audit in `/next/`, compared with `archive-v1-v2` at `95a1a9b`. Never modify `main` or `archive-v1-v2`.
 Rule: read this file before every repair change and update it in the same commit as the code/test change. Status values: Pending, Fixed, CI Verified.
 
 ## Status summary
