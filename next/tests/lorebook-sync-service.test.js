@@ -360,3 +360,25 @@ test('bidirectional sync advances the base hash when both sides independently co
         title: 'The gate is sealed', content: 'The northern gate is sealed.',
     }));
 });
+
+
+test('Lorebook conflict and deletion previews respect disabled sync categories', async () => {
+    const document = makeDocument();
+    document.records[0].lifecycle = 'archived';
+    const existing = {
+        uid: 51, key: ['The gate is sealed'], comment: 'The gate is sealed',
+        content: 'Edited outside the selected sync categories.',
+        extensions: { nexusMemoryNext: {
+            recordId: 'fact-1', recordType: 'fact', scopeId: 'story-a', managed: true,
+            syncHash: lorebookSyncInternals.stableHash({ title: 'The gate is sealed', content: 'The northern gate is sealed.' }),
+        } },
+    };
+    const service = new LorebookSyncService({
+        adapter: { listEntries: async () => [existing], upsertEntry: async () => {}, deleteEntryByRecordId: async () => true, getActiveScopeId: () => 'story-a' },
+        getSettings: () => ({ lorebook: { enabled: true, syncDirection: 'bidirectional', syncCategories: [] } }),
+    });
+    const preview = await service.preview(document);
+    assert.equal(preview.conflicts.length, 0);
+    assert.equal(preview.deletions, 0);
+    assert.equal(preview.actions.length, 0);
+});
