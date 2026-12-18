@@ -121,7 +121,7 @@ try {
     ]);
     await zipChooser.setFiles({ name: 'memory-and-portraits.zip', mimeType: 'application/zip', buffer: zip });
     await page.getByText('Package import preview', { exact: false }).waitFor();
-    await page.getByRole('button', { name: 'Select all' }).click();
+    await page.getByRole('button', { name: 'Select all', exact: true }).click();
     await page.locator('#nm-next-ica-import-selected-package').waitFor({ state: 'visible' });
     await page.locator('#nm-next-ica-import-selected-package').click();
     await page.locator('.nm-next-settings-status').filter({ hasText: 'Imported 279 memory records' }).waitFor({ timeout: 15000 });
