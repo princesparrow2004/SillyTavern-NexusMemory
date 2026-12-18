@@ -170,6 +170,7 @@ export async function createNexusMemoryNext({
         extractMessage: async (message, context) => extractor.extract([message], {
             scopeId: context.scopeId,
             selectedMessageIds: [message.id],
+            enabledCategories: context.enabledCategories,
             characterRoster: roster(),
         }),
         applyExtraction: async (extraction, message, context) => applyCandidates(context.scopeId, extraction.records),
@@ -225,6 +226,7 @@ export async function createNexusMemoryNext({
         extract: (messages, context) => extractor.extract(messages, {
             scopeId: context.scopeId,
             selectedMessageIds: context.selectedMessageIds,
+            enabledCategories: ['secrets'],
             characterRoster: roster(),
             maxFactsPerRun: context.maxFactsPerRun,
         }),
