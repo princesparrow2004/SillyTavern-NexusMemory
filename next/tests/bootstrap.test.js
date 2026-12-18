@@ -70,7 +70,7 @@ test('boots the root runtime with read-only chat access and cleans up all resour
         characterId: 0,
         groupId: null,
         chatId: 'story-a',
-        extensionSettings: {},
+        extensionSettings: { nexus_memory_next: { ingestion: { autoExtractLagMessages: 0 } } },
         eventSource: bus,
         eventTypes: {
             MESSAGE_RECEIVED: 'MESSAGE_RECEIVED',
