@@ -167,6 +167,11 @@ test('ZIP preview excludes scene images and card covers outside character portra
     await store.close();
 });
 
+test('character portrait path detection includes nested character folders only', () => {
+    assert.equal(icaPackageImporterInternals.isCharacterPortraitPath('pack/characters/group/portrait.webp'), true);
+    assert.equal(icaPackageImporterInternals.isCharacterPortraitPath('pack/scenes/portrait.webp'), false);
+});
+
 test('manifest filtering accepts declared character portraits but ignores generic scene assets', () => {
     const paths = icaPackageImporterInternals.collectManifestImagePaths({
         characters: [{ name: 'Celeste Rothwell', image: 'custom/celeste.webp' }],
