@@ -314,3 +314,39 @@
 .nm-next-ica-saved-character label { display: flex; align-items: center; gap: .45rem; }
 .nm-next-ica-saved-empty { opacity: .8; }
 @media (max-width: 600px) { .nm-next-ica-saved-variant { grid-template-columns: 52px minmax(0,1fr) auto; } .nm-next-ica-saved-variant .nm-next-ica-preview-image { width: 52px; height: 52px; } }
+
+/* ZIP portrait selection controls and stable mobile checkbox sizing */
+.nm-next-ica-selection-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .45rem;
+    align-items: center;
+}
+.nm-next-ica-selection-actions button { min-height: 34px; }
+.nm-next-ica-include-label {
+    display: inline-flex !important;
+    flex: 0 0 auto;
+    width: max-content;
+    max-width: 100%;
+    align-items: center;
+    justify-self: start;
+    gap: .45rem;
+    white-space: nowrap;
+}
+.nm-next-ica-include-label .nm-next-ica-include-checkbox {
+    display: inline-block !important;
+    flex: 0 0 18px !important;
+    width: 18px !important;
+    min-width: 18px !important;
+    max-width: 18px !important;
+    height: 18px !important;
+    min-height: 18px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
+    align-self: center;
+}
+@media (max-width: 600px) {
+    .nm-next-ica-selection-actions button { flex: 1 1 120px; }
+    .nm-next-ica-include-label { flex: 0 0 auto !important; }
+}
