@@ -6705,7 +6705,6 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
         budgets: s.budgets,
         autoTune: Boolean(s.autoTuneBudgets),
         spoilerGuard: Boolean(s.spoilerGuard),
-        filterSecretsByPresentChars: Boolean(s.filterSecretsByPresentChars),
         strictCanonGrounding: Boolean(s.strictCanonGrounding),
         // These options affect rendered memory text. Include them so changing a
         // setting invalidates a cached static snapshot instead of reusing stale text.
