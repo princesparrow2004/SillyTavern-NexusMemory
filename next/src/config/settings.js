@@ -17,6 +17,7 @@ const DEFAULT_SETTINGS = {
         batchSize: 20,
         maxPendingMessages: 1000,
         fullScanOnChatLoad: false,
+        autoExtractLagMessages: 4,
     },
     extraction: {
         enabled: true,
@@ -166,6 +167,7 @@ const RULES = {
     'ingestion.batchSize': { type: 'integer', min: 1, max: 500 },
     'ingestion.maxPendingMessages': { type: 'integer', min: 1, max: 100000 },
     'ingestion.fullScanOnChatLoad': { type: 'boolean' },
+    'ingestion.autoExtractLagMessages': { type: 'integer', min: 0, max: 100 },
     'extraction.enabled': { type: 'boolean' },
     'extraction.providerId': { type: 'enum', values: ['active-platform'] },
     'extraction.temperature': { type: 'number', min: 0, max: 2 },
