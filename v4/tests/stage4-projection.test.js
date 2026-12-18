@@ -158,7 +158,7 @@ test('Master Import recognizes the latest Scenario Exporter v6.1 JSON payload an
 });
 
 test('chat hydration heals existing IndexedDB NIF records and rebinds existing ICA assets', () => {
-    assert.match(indexSource, /const semantic = await classifyImportedRecordsSemantically\(\[\.\.\.storedImportedRecords, \.\.\.legacyWikiForClassification\]\)/);
+    assert.match(indexSource, /const semantic = await classifyImportedRecordsSemantically\(\[\.\.\.storedImportedRecords, \.\.\.legacyWikiForClassification\], \{/);
     assert.match(indexSource, /projectImportedRecords\(memoryBeforeClassification, importedRecords\)/);
     assert.match(indexSource, /legacyWikiForClassification = \(Array\.isArray\(memoryBeforeClassification\?\.tiers\?\.wiki\)/);
     assert.match(indexSource, /fullContent: item\.content/);
