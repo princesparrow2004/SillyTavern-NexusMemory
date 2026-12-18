@@ -161,6 +161,19 @@ function findEocd(bytes) {
     return -1;
 }
 
+function normalizeCharacterName(value) {
+    return String(value || '').normalize('NFKC').trim().replace(/[_-]+/g, ' ').replace(/\\s+/g, ' ');
+}
+
+function inferFilenameIdentity(path) {
+    let stem = String(path || '').split('/').pop().replace(/\\.[^.]+$/, '');
+    let variant = 'default';
+    for (const [pattern, value] of [[/^(?:intimacy|intimate)[_-]+/i, 'intimacy'], [/^(?:alternate|alternative|alt)[_-]+/i, 'alternate'], [/^(?:default|normal|portrait)[_-]+/i, 'default']]) {
+        if (pattern.test(stem)) { stem = stem.replace(pattern, ''); variant = value; break; }
+    }
+    return { characterName: normalizeCharacterName(stem), variant };
+}
+
 function safeZipPath(path) {
     const normalized = String(path || '').replace(/\\/g, '/');
     if (!normalized || normalized.startsWith('/') || /^[a-z]:/i.test(normalized) || /[\u0000-\u001f\u007f]/.test(normalized)) return false;
@@ -252,47 +265,51 @@ export class IcaAssetPackageImporter {
         const preview = await this.previewZip(input, characters);
         const roster = new Map((Array.isArray(characters) ? characters : []).map(character => [String(character.id), character]));
         const assignmentMap = new Map((Array.isArray(assignments) ? assignments : [])
-            .filter(item => item && item.entryName && item.characterId)
-            .map(item => [String(item.entryName), String(item.characterId)]));
+            .filter(item => item && item.entryName && (item.characterId || item.characterName))
+            .map(item => [String(item.entryName), item]));
         const results = [];
         for (const entry of preview) {
-            const characterId = assignmentMap.get(entry.name) || entry.suggestedCharacterId;
-            const character = characterId ? roster.get(characterId) : null;
+            const assignment = assignmentMap.get(entry.name);
+            const characterId = assignment?.characterId || entry.suggestedCharacterId;
+            let character = characterId ? roster.get(String(characterId)) : null;
             if (!character) {
-                results.push({ entryName: entry.name, status: 'unassigned' });
-                continue;
+                const name = normalizeCharacterName(assignment?.characterName || entry.inferredCharacterName);
+                if (name) character = { id: 'story:' + name.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, '-'), name };
             }
+            if (!character) { results.push({ entryName: entry.name, status: 'unassigned' }); continue; }
             try {
-                const assetId = await this.avatarRegistry.addImage(scopeId, character, 'default', entry.data, { filename: entry.name });
-                results.push({ entryName: entry.name, characterId, assetId, status: 'imported' });
-            } catch (error) {
-                results.push({ entryName: entry.name, status: 'rejected', reason: String(error?.message || error) });
-            }
+                const variant = normalizeCharacterName(assignment?.variant || entry.suggestedVariant || 'default').toLocaleLowerCase();
+                const assetId = await this.avatarRegistry.addImage(scopeId, character, variant, entry.data, { filename: entry.name, label: variant });
+                results.push({ entryName: entry.name, characterId: String(character.id || ''), characterName: character.name, variant, assetId, status: 'imported' });
+            } catch (error) { results.push({ entryName: entry.name, status: 'rejected', reason: String(error?.message || error) }); }
         }
         return { results, imported: results.filter(item => item.status === 'imported').length };
     }
 
-    async importStandaloneImage(scopeId, input, characterId, characters = [], variant = 'default', filename = '') {
+    async importStandaloneImage(scopeId, input, characterId, characters = [], variant = 'default', filename = '', characterName = '') {
         const roster = Array.isArray(characters) ? characters : [];
-        const character = roster.find(item => String(item.id) === String(characterId));
-        if (!character) throw new Error('Choose a valid character before importing this image');
+        const cleanName = normalizeCharacterName(characterName);
+        const character = roster.find(item => String(item.id) === String(characterId))
+            || (cleanName ? { id: 'story:' + cleanName.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, '-'), name: cleanName } : null);
+        if (!character) throw new Error('Enter a character name before importing this image');
         const bytes = bytesOf(input);
         const assetId = await this.avatarRegistry.addImage(scopeId, character, variant, bytes, { filename });
         return { status: 'imported', characterId: String(character.id), assetId, variant };
     }
 
-    async importPngCard(scopeId, input, characterId = null, characters = []) {
+    async importPngCard(scopeId, input, characterId = null, characters = [], characterName = '') {
         const card = await this.inspectPngCard(input);
         const roster = Array.isArray(characters) ? characters : [];
         const matches = characterId
             ? roster.filter(character => String(character.id) === String(characterId))
             : roster.filter(character => String(character.name || '').normalize('NFKC').toLocaleLowerCase()
                 === card.name.normalize('NFKC').toLocaleLowerCase());
-        if (matches.length !== 1) {
-            return { status: matches.length ? 'ambiguous' : 'unmatched', cardName: card.name, candidates: matches.map(item => ({ id: item.id, name: item.name })) };
-        }
-        const assetId = await this.avatarRegistry.addImage(scopeId, matches[0], 'default', card.image, { filename: card.name + '.png', label: 'PNG character card' });
-        return { status: 'imported', cardName: card.name, characterId: String(matches[0].id), assetId };
+        const cleanName = normalizeCharacterName(characterName || card.name);
+        const character = matches.length === 1 ? matches[0]
+            : (cleanName ? { id: 'story:' + cleanName.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, '-'), name: cleanName } : null);
+        if (!character) return { status: matches.length ? 'ambiguous' : 'unmatched', cardName: card.name, candidates: matches.map(item => ({ id: item.id, name: item.name })) };
+        const assetId = await this.avatarRegistry.addImage(scopeId, character, 'default', card.image, { filename: card.name + '.png', label: 'PNG character card' });
+        return { status: 'imported', cardName: card.name, characterId: String(character.id), assetId };
     }
 }
 
