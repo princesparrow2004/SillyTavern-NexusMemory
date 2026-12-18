@@ -13,6 +13,8 @@ Rule: read this file before every repair change and update it in the same commit
 | 3 | Full memory scan works for short chats | CI Verified | Two-message end-to-end scan and forced-scan concurrency regression pass. Runs `50215452351` (short-chat integration), `50216267498` (forced scan queueing) and `50216274498` (tracker update). |
 | 4 | Extract Message works | CI Verified | Unified manual dialog, engine selection, range selection, selected-ID backend and bootstrap end-to-end custom-range persistence pass. Run `50216267498` passed after correcting the `ids` variable wiring defect. |
 | 5 | Extraction progress shows completed / total (e.g. 1/200) | CI Verified | Accurate ingestion progress, `1 / 200` UI, failed/deferred counts, per-engine aggregation and full-transcript denominator (including skipped-user accounting) pass runs `50215583305`, `50215939614`, `50215948871`, `50215955078`, `50215961251`, and `50216445004`. |
+| 6 | Top-level package preview commit and 279-record + selected-portrait persistence regression | CI Verified (automated fixture) | Bootstrap ZIP integration fixture passes on run `50219863726`; verifies 279 NIF records and one selected portrait persist in IndexedDB through the top-level preview action. Original user ZIP/live SillyTavern retest remains pending. |
+| 7 | Portraits async action errors are surfaced without unhandled promise rejections | CI Verified | Guarded `_listen()` / `_listenSaved()` and visible package-picker error regression pass run `50219863726`. |
 
 ## Root causes and repairs
 
@@ -127,7 +129,7 @@ Reference comparison:
 - Fix: both listener helpers now guard synchronous exceptions and promise rejections and report a visible Portraits action status. The master package picker preserves synchronous invocation while catching its returned promise and displaying a package-specific failure.
 - Exact locations: `next/src/ui/ica-import-panel.js` — `_listen()`, `_listenSaved()`, `mount()`, `_buildCharacterSettings()`.
 - Regression: `next/tests/ica-import-panel.test.js` verifies visible error feedback for a rejected package-picker action.
-- CI pending for latest code/test commits.
+- CI: guarded listener changes and package-picker error test passed run `50219863726`.
 
 ### A8 — V1 tier and WKW backup migration is still missing
 - Status: **Pending — parity blocker**
