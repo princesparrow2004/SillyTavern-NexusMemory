@@ -95,7 +95,10 @@ export class MemoryViewProjectionCache {
         }
         const changedTypes = new Set();
         for (const [id, signature] of signatures) {
-            if (state.signatures.get(id) !== signature) changedTypes.add(types.get(id));
+            if (state.signatures.get(id) !== signature) {
+                changedTypes.add(types.get(id));
+                if (state.types.has(id)) changedTypes.add(state.types.get(id));
+            }
         }
         for (const [id, type] of state.types) {
             if (!signatures.has(id)) changedTypes.add(type);
