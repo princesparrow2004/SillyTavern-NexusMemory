@@ -321,3 +321,13 @@ Reference comparison:
 - Run: 50222623321 (213 unit tests passed; browser E2E confirmed the 279-record preview and portrait row, then failed only because the test used the wrong selector type).
 - Exact location: next/tests/e2e/mobile-e2e.js — top-level import button locator.
 - Commit: fd13051.
+
+
+### A22 — Manual extraction final progress incorrectly reset to zero
+- Status: **Fixed; CI verification pending**
+- Audit finding from the browser workflow review: next/src/bootstrap.js — runManualExtraction() initialized completedWork, failedWork and skippedWork but did not update them as each engine finished. The terminal setExtractionProgress() call therefore overwrote accurate per-message progress with 0 / total, even after successful extraction.
+- Fix: count successful message work per engine (Dynamic Wiki / Character States from ingestion added+edited; WKW from processed), count failed work, and account for remaining skipped work. Publish aggregate progress after each engine and preserve the aggregate in the terminal state.
+- Regression: next/tests/bootstrap.test.js — “manual extraction applies only the requested inclusive message range” now asserts 2 / 2 extracted, 100% progress and completed state after the selected-range run.
+- Exact locations: next/src/bootstrap.js — runManualExtraction(); next/tests/bootstrap.test.js — manual selected-range integration test.
+- Commits: 260fc1d (aggregate implementation), 12a1055 (progress assertions).
+- The Playwright browser run was still in progress when this finding was logged; do not mark A22 CI Verified until the latest head passes.
