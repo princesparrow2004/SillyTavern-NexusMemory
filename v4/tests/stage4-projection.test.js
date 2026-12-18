@@ -424,6 +424,43 @@ test('semantic segments are projected only when they preserve the complete sourc
     assert.equal(invalid.memory.tiers.wiki[0].content, source);
 });
 
+test('legacy Wiki entries receive concise semantic titles and only split on a complete exact partition', () => {
+    const source = 'The city hosts a lantern festival each winter.\nThe old bridge connects the northern and southern districts.';
+    const memory = { tiers: { wiki: [{
+        id: 'legacy-mixed', name: source,
+        content: source, category: 'Entity', manualEdited: false,
+        semanticCategory: 'Worldbuilding', semanticTitle: 'Festival and old bridge',
+        semanticClassificationVersion: 1,
+        semanticSegments: [
+            { title: 'Winter lantern festival', category: 'Culture & Customs', content: 'The city hosts a lantern festival each winter.\n' },
+            { title: 'Old northern bridge', category: 'Location', content: 'The old bridge connects the northern and southern districts.' },
+        ],
+    }] } };
+    const result = projectImportedRecords(memory, []);
+    assert.equal(result.memory.tiers.wiki.length, 2);
+    assert.deepEqual(result.memory.tiers.wiki.map(entry => entry.content).join(''), source);
+    assert.deepEqual(result.memory.tiers.wiki.map(entry => entry.category), ['Culture & Customs', 'Location']);
+    assert.ok(result.memory.tiers.wiki.every(entry => entry.name.length <= 56));
+    assert.equal(result.splitSemanticEntries, 2);
+});
+
+test('manual Wiki entries are not semantically reclassified or split', () => {
+    const memory = { tiers: { wiki: [{
+        id: 'manual-entry', name: 'My manually curated entry',
+        content: 'One entry with several subjects mentioned.', category: 'History',
+        manualEdited: true,
+        semanticCategory: 'Location',
+        semanticSegments: [
+            { title: 'First', category: 'Location', content: 'One entry ' },
+            { title: 'Second', category: 'History', content: 'with several subjects mentioned.' },
+        ],
+    }] } };
+    const result = projectImportedRecords(memory, []);
+    assert.equal(result.memory.tiers.wiki.length, 1);
+    assert.equal(result.memory.tiers.wiki[0].category, 'History');
+    assert.equal(result.memory.tiers.wiki[0].name, 'My manually curated entry');
+});
+
 test('content copied into an imported title is replaced by a concise neutral title', () => {
     const record = {
         id: 'long-title-1', type: 'fact',
