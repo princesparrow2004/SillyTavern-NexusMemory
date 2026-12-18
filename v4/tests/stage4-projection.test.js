@@ -432,6 +432,27 @@ test('semantic segments are projected only when they preserve the complete sourc
     assert.equal(invalid.memory.tiers.wiki[0].content, source);
 });
 
+test('existing derived Wiki slices receive updated semantic categories without duplication', () => {
+    const source = 'The city holds an annual festival.\nThe northern bridge was rebuilt after the flood.';
+    const record = {
+        id: 'reclassify-derived-1', type: 'fact', name: 'Festival and bridge',
+        statement: source, semanticCategory: 'Worldbuilding', semanticTitle: 'Festival and bridge',
+        semanticClassificationVersion: 2,
+        semanticSegments: [
+            { title: 'Annual festival', category: 'Culture & Customs', content: 'The city holds an annual festival.\n' },
+            { title: 'Northern bridge', category: 'Location', content: 'The northern bridge was rebuilt after the flood.' },
+        ],
+    };
+    const first = projectImportedRecords({ tiers: {} }, [record]);
+    assert.equal(first.memory.tiers.wiki.length, 2);
+    first.memory.tiers.wiki[0].category = 'Worldbuilding';
+    first.memory.tiers.wiki[1].category = 'Worldbuilding';
+    const second = projectImportedRecords(first.memory, [record]);
+    assert.equal(second.memory.tiers.wiki.length, 2);
+    assert.deepEqual(second.memory.tiers.wiki.map(entry => entry.category), ['Culture & Customs', 'Location']);
+    assert.deepEqual(second.memory.tiers.wiki.map(entry => entry.content).join(''), source);
+});
+
 test('legacy Wiki entries receive concise semantic titles and only split on a complete exact partition', () => {
     const source = 'The city hosts a lantern festival each winter.\nThe old bridge connects the northern and southern districts.';
     const memory = { tiers: { wiki: [{
