@@ -126,7 +126,7 @@ export class SettingsPanel {
         this.tabContainers.overview.append(actionHeading, this._makeActions());
         const overviewNote = this.document.createElement('p');
         overviewNote.className = 'nm-next-settings-intro';
-        overviewNote.textContent = 'Open Memories / Library to search and edit saved records. Portraits / ICA contains the visible image file picker and character assignment tools.';
+        overviewNote.textContent = 'Open Memories / Library to search and edit saved records. Portraits / ICA contains saved portrait management; use Import package / backup on Overview for all imports.';
         this.tabContainers.overview.appendChild(overviewNote);
 
         target.appendChild(root);
@@ -299,7 +299,7 @@ export class SettingsPanel {
             ['refreshAvatars', 'Refresh character portraits'],
             ['syncLorebook', 'Preview and sync Lorebook'],
             ['exportMemory', 'Export memory package'],
-            ['importMemory', 'Import memory package'],
+            ['importMemory', 'Import package / backup'],
         ];
         for (const [key, label] of actions) {
             if (typeof this.actions[key] !== 'function') continue;
@@ -311,7 +311,7 @@ export class SettingsPanel {
                 this.setStatus(label + '…');
                 try {
                     const result = await this.actions[key]();
-                    this.setStatus(label + ' completed');
+                    this.setStatus(result?.summary || (result?.previewReady ? 'Package preview ready.' : label + ' completed'));
                     this.onStatus({ action: key, result });
                 } catch (error) {
                     this.setStatus(label + ' failed: ' + String(error?.message || error));
