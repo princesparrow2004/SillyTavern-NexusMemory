@@ -223,6 +223,16 @@ test('secret titles use descriptive metadata and heal legacy raw record IDs', ()
     };
     const projected = projectImportedRecords({ tiers: {} }, [secret]);
     assert.equal(projected.memory.tiers.secrets[0].title, 'Hidden Truth Behind the Moths and Lumen');
+    const titleBased = projectImportedRecords({ tiers: {} }, [{
+        id: 'fact_145uuuh_2', type: 'fact', protection: { level: 'secret' },
+        title: 'The Lantern Pact', statement: 'An old pact binds the archivists.',
+    }]);
+    assert.equal(titleBased.memory.tiers.secrets[0].title, 'The Lantern Pact');
+    const sentenceBased = projectImportedRecords({ tiers: {} }, [{
+        id: 'fact_145uuuh_3', type: 'fact', protection: { level: 'secret' },
+        statement: 'An old oath binds the archivists. The second sentence adds context.',
+    }]);
+    assert.equal(sentenceBased.memory.tiers.secrets[0].title, 'An old oath binds the archivists.');
     const legacy = structuredClone(projected.memory);
     legacy.tiers.secrets[0].title = 'fact_145uuuh';
     const healed = projectImportedRecords(legacy, [secret]);
