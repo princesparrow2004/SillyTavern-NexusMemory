@@ -1,63 +1,104 @@
 function normalizeIdentityLabel(value) {
     return String(value || '').normalize('NFKC').toLocaleLowerCase()
-        .replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+        .replace(/[^\\p{L}\\p{N}]+/gu, ' ').replace(/\\s+/g, ' ').trim();
 }
 
-/** Resolve exact names/aliases and unique first/surnames; ambiguity is never guessed. */
+function identityValues(value) {
+    if (Array.isArray(value)) return value.map(item => String(item || '').trim()).filter(Boolean);
+    return value == null || value === '' ? [] : [String(value).trim()].filter(Boolean);
+}
+
+function overlaps(left = [], right = []) {
+    const set = new Set(left.map(normalizeIdentityLabel).filter(Boolean));
+    return right.some(value => set.has(normalizeIdentityLabel(value)));
+}
+
+function hasConflictingIdentityKeys(left = {}, right = {}) {
+    const leftSources = identityValues(left.sourceKeys || left.sourceRecordKeys);
+    const rightSources = identityValues(right.sourceKeys || right.sourceRecordKeys);
+    const leftIca = identityValues(left.icaKeys || left.icaCharacterKeys);
+    const rightIca = identityValues(right.icaKeys || right.icaCharacterKeys);
+    const sourceConflict = leftSources.length && rightSources.length && !overlaps(leftSources, rightSources);
+    const icaConflict = leftIca.length && rightIca.length && !overlaps(leftIca, rightIca);
+    return Boolean(sourceConflict || icaConflict);
+}
+
+/** Resolve stable imported/ICA keys first, then exact names and unique first/surnames. */
 export function resolveIdentityReference(candidate, entities = []) {
-    const key = normalizeIdentityLabel(candidate);
+    const reference = typeof candidate === 'string' ? { name: candidate } : (candidate && typeof candidate === 'object' ? candidate : {});
+    const sourceKeys = identityValues(reference.sourceKeys || reference.sourceRecordKeys || reference.sourceKey || reference.source_key);
+    const icaKeys = identityValues(reference.icaKeys || reference.icaCharacterKeys || reference.icaKey || reference.characterKey);
+    const rows = (Array.isArray(entities) ? entities : []).filter(Boolean);
+    const byStableKey = rows.filter(entity =>
+        (sourceKeys.length && overlaps(sourceKeys, entity.sourceKeys || []))
+        || (icaKeys.length && overlaps(icaKeys, entity.icaKeys || [])));
+    if (byStableKey.length === 1) return { status: 'resolved', reason: 'stable-source-or-ica-key', entity: byStableKey[0] };
+    if (byStableKey.length > 1) return { status: 'ambiguous', reason: 'duplicate-stable-identity-key', entity: null };
+
+    const key = normalizeIdentityLabel(reference.name || reference.character || reference.title || '');
     if (!key) return { status: 'unresolved', reason: 'empty-reference', entity: null };
-    const rows = (Array.isArray(entities) ? entities : []).filter(Boolean).map(entity => ({
-        entity,
-        keys: [entity.name, ...(Array.isArray(entity.aliases) ? entity.aliases : [])].map(normalizeIdentityLabel).filter(Boolean),
-    }));
-    const exact = rows.filter(row => row.keys.includes(key));
-    if (exact.length === 1) return { status: 'resolved', reason: 'exact-name-or-alias', entity: exact[0].entity };
+    const exact = rows.filter(entity =>
+        [entity.name, ...(Array.isArray(entity.aliases) ? entity.aliases : [])].some(value => normalizeIdentityLabel(value) === key));
+    if (exact.length === 1) return { status: 'resolved', reason: 'exact-name-or-alias', entity: exact[0] };
     if (exact.length > 1) return { status: 'ambiguous', reason: 'duplicate-exact-identity', entity: null };
     if (key.split(' ').length !== 1) return { status: 'unresolved', reason: 'no-exact-match', entity: null };
-    const partial = rows.filter(row => row.keys.some(name => {
-        const parts = name.split(' ');
-        return parts.length > 1 && (parts[0] === key || parts[parts.length - 1] === key);
-    }));
-    if (partial.length === 1) return { status: 'resolved', reason: 'unique-first-or-surname', entity: partial[0].entity };
+    const partial = rows.filter(entity =>
+        [entity.name, ...(Array.isArray(entity.aliases) ? entity.aliases : [])].some(value => {
+            const parts = normalizeIdentityLabel(value).split(' ');
+            return parts.length > 1 && (parts[0] === key || parts[parts.length - 1] === key);
+        }));
+    if (partial.length === 1) return { status: 'resolved', reason: 'unique-first-or-surname', entity: partial[0] };
     if (partial.length > 1) return { status: 'ambiguous', reason: 'non-unique-first-or-surname', entity: null };
     return { status: 'unresolved', reason: 'no-exact-match', entity: null };
 }
 
-/** Build a bounded canonical identity index from Dynamic Wiki, States and ICA records. */
+/** Build canonical entities without collapsing same-name records with conflicting imported identity keys. */
 export function buildWorkspaceIdentityContext(memory = {}, icaSettings = {}) {
     const entities = [];
     const add = (name, aliases = [], sourceKeys = [], icaKeys = []) => {
         const clean = String(name || '').trim();
         if (!clean) return;
+        const incoming = {
+            name: clean,
+            aliases: identityValues(aliases),
+            sourceKeys: identityValues(sourceKeys),
+            icaKeys: identityValues(icaKeys),
+        };
         const key = normalizeIdentityLabel(clean);
-        const existing = entities.find(item => normalizeIdentityLabel(item.name) === key);
-        const target = existing || { name: clean, aliases: [], sourceKeys: [], icaKeys: [] };
-        for (const value of aliases) if (String(value || '').trim() && !target.aliases.includes(String(value).trim())) target.aliases.push(String(value).trim());
-        for (const value of sourceKeys) if (String(value || '').trim() && !target.sourceKeys.includes(String(value).trim())) target.sourceKeys.push(String(value).trim());
-        for (const value of icaKeys) if (String(value || '').trim() && !target.icaKeys.includes(String(value).trim())) target.icaKeys.push(String(value).trim());
-        if (!existing) entities.push(target);
+        const matches = entities.filter(item => normalizeIdentityLabel(item.name) === key);
+        const existing = matches.find(item => !hasConflictingIdentityKeys(item, incoming));
+        if (existing) {
+            for (const value of incoming.aliases) if (!existing.aliases.some(old => normalizeIdentityLabel(old) === normalizeIdentityLabel(value))) existing.aliases.push(value);
+            for (const value of incoming.sourceKeys) if (!existing.sourceKeys.includes(value)) existing.sourceKeys.push(value);
+            for (const value of incoming.icaKeys) if (!existing.icaKeys.includes(value)) existing.icaKeys.push(value);
+        } else {
+            entities.push(incoming);
+        }
     };
     for (const entry of (Array.isArray(memory?.tiers?.wiki) ? memory.tiers.wiki : [])) {
         if (!entry || String(entry.category || '').toLowerCase() !== 'entity') continue;
         add(entry.name, entry.aliases, [
             ...(Array.isArray(entry.sourceRecordKeys) ? entry.sourceRecordKeys : []),
-            entry.source_key, entry.sourceRecordId,
-        ], []);
+            ...(Array.isArray(entry.sourceKeys) ? entry.sourceKeys : []),
+            entry.source_key, entry.sourceKey, entry.sourceRecordId,
+        ], [
+            ...(Array.isArray(entry.icaCharacterKeys) ? entry.icaCharacterKeys : []),
+            entry.icaKey, entry.characterKey,
+        ]);
     }
     for (const state of (Array.isArray(memory?.tiers?.states) ? memory.tiers.states : [])) {
-        add(state?.character, state?.aliases, state?.sourceRecordKeys || [], []);
+        add(state?.character, state?.aliases, state?.sourceRecordKeys || state?.sourceKeys || [], state?.icaCharacterKeys || state?.icaKeys || []);
     }
     const chars = icaSettings?.characters && typeof icaSettings.characters === 'object' ? Object.entries(icaSettings.characters) : [];
     for (const [id, entry] of chars) {
         if (!entry || typeof entry !== 'object') continue;
-        const aliases = String(entry.aliases || '').split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean);
+        const aliases = String(entry.aliases || '').split(/[\\r\\n,]+/).map(s => s.trim()).filter(Boolean);
         add(entry.name, aliases, [], [id, entry.characterKey, entry.icaKey].filter(Boolean));
     }
-    return entities.slice(0, 250);
+    return entities.slice(0, 500);
 }
 
-/** Card/scenario titles are metadata, not identity evidence. */
+/** Card/scenario titles are metadata, never identity evidence by themselves. */
 export function assessCharacterIdentityCandidate(candidate, {
     character_card_title = '', scenario_title = '', explicitCharacterIdentity = false,
 } = {}) {
