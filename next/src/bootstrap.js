@@ -362,6 +362,7 @@ export async function createNexusMemoryNext({
     }
     subscribe(eventTypes.CHAT_CHANGED, () => {
         void dashboard?.refresh().catch(error => log.warn('Memory dashboard refresh failed', error));
+        void icaImportPanel?.refreshSavedPortraits?.().catch(error => log.warn('Saved ICA portrait refresh failed', error));
         void migrateLegacyIcaSettings({
             context: context(),
             settingsRepository,
