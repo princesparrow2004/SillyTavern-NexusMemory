@@ -240,6 +240,10 @@ export class IcaImportPanel {
         }
     }
 
+    _updateImportAvailability() {
+        if (this.importButton) this.importButton.disabled = !this.pending?.rows?.some(row => row.selected && row.name.value.trim());
+    }
+
     _renderSinglePreview(file, suggestedName, suggestedVariant) {
         const row = this._element('div', '', 'nm-next-ica-import-row');
         const preview = this._previewImage(this.pending.bytes, file.type || 'image/png');
