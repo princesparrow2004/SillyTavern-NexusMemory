@@ -1,6 +1,6 @@
-import { eventSource, event_types, chat, chat_metadata, saveChatConditional, saveSettingsDebounced, setExtensionPrompt, extension_prompt_types } from '../../../../script.js';
-import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../../extensions.js';
-import { loadWorldInfo, saveWorldInfo, createNewWorldInfo, world_names } from '../../../world-info.js';
+import { eventSource, event_types, chat, chat_metadata, saveChatConditional, saveSettingsDebounced, setExtensionPrompt, extension_prompt_types } from '../../../../../script.js';
+import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../../../extensions.js';
+import { loadWorldInfo, saveWorldInfo, createNewWorldInfo, world_names } from '../../../../world-info.js';
 
 const MODULE_NAME = 'nexusMemory';
 function detectExtFolder() {
@@ -12,7 +12,7 @@ function detectExtFolder() {
             return decodeURIComponent(url.pathname.slice(idx + marker.length)).replace(/\/[^/]+$/, '');
         }
     } catch { /* fallback */ }
-    return 'third-party/SillyTavern-NexusMemory';
+    return 'third-party/SillyTavern-NexusMemory/v4';
 }
 const EXT_FOLDER = detectExtFolder();
 const LS_BACKUP_KEY = 'nm_settings_backup';
