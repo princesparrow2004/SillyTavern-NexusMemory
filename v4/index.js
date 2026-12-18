@@ -1152,10 +1152,10 @@ function buildWkwExtractionPrompt(transcript, presentChars, allChars, existingIt
     const oneLine = value => String(value ?? '').replace(/\s+/g, ' ').trim();
     const MAX_EXISTING_CONTEXT_CHARS = 12000;
     const existingText = existingItems && existingItems.length
-        ? existingItems.map(e => `- Fact: ${oneLine(e.fact)} | Known By: ${oneLine((e.knownBy || []).join(', ')) || 'None'} | Unknown To: ${oneLine((e.unknownTo || []).join(', ')) || 'None'}`).join('\\n')
+        ? existingItems.map(e => `- Fact: ${oneLine(e.fact)} | Known By: ${oneLine((e.knownBy || []).join(', ')) || 'None'} | Unknown To: ${oneLine((e.unknownTo || []).join(', ')) || 'None'}`).join('\n')
         : '(none yet)';
     const existingSummary = existingText.length > MAX_EXISTING_CONTEXT_CHARS
-        ? existingText.slice(0, MAX_EXISTING_CONTEXT_CHARS) + '\\n[Existing knowledge context truncated to a bounded window.]'
+        ? existingText.slice(0, MAX_EXISTING_CONTEXT_CHARS) + '\n[Existing knowledge context truncated to a bounded window.]'
         : existingText;
     const presentList = presentChars.length ? presentChars.join(', ') : '(none detected)';
     const allList = allChars.length ? allChars.join(', ') : '(none known)';
