@@ -25,6 +25,11 @@ let scopedStorageReady = Promise.resolve();
 let pendingMasterImportPreview = null;
 let settingsMountObserver = null;
 
+// Debounce delay (ms) for automatic WKW extraction. The timer restarts on every
+// qualifying message event so extraction only starts after the conversation has
+// been quiet for the full interval. Manual scans are intentionally unaffected.
+const WKW_AUTO_DEBOUNCE_MS = 15000;
+
 let __nmBooted = false;
 let __nmActive = false;
 let __nmEventsRegistered = false;
@@ -1749,12 +1754,7 @@ async function runWkwExtraction({ manual = false } = {}) {
         }
 
         const mem = getWkwChatData();
-        // Match Secrets & Known By's automatic message lag: leave the newest
-        // shortTermKeptMsgs messages unprocessed until a later scan. Manual
-        // scans intentionally bypass the lag, just like Secrets.
-        const nmSettings = getSettings();
-        const keptMessages = manual ? 0 : Math.max(0, Number(nmSettings.shortTermKeptMsgs) || 0);
-        const maxProcessable = activeChat.length - 1 - keptMessages;
+        const maxProcessable = activeChat.length - 1;
         if (maxProcessable <= mem.lastProcessedMsgIdx) {
             setWkwStatus('Idle');
             return { ok: true, processed: 0 };
@@ -8197,9 +8197,6 @@ function registerWkwEvents() {
     const evTypes = getEventTypes();
     if (!evSource || !evTypes) return;
 
-    // Match Nexus Memory's automatic scan cadence: react to the same message
-    // events immediately, while runWkwExtraction applies the shared
-    // shortTermKeptMsgs cutoff before selecting messages to process.
     const triggerAutoScan = async () => {
         const s = getWkwSettings();
         if (!s.autoExtractOnAi && !s.autoExtractOnUser) return;
@@ -8207,7 +8204,22 @@ function registerWkwEvents() {
             wkwRuntime.pendingScan = true;
             return;
         }
-        await runWkwExtraction({ manual: false }).catch(err => setWkwStatus(`Auto scan error: ${err?.message || err}`, true));
+        // Debounce: cancel any existing timer so only one 15s countdown exists at a time.
+        if (wkwRuntime.scanTimer) {
+            clearTimeout(wkwRuntime.scanTimer);
+            wkwRuntime.scanTimer = null;
+        }
+        const epoch = wkwRuntime.chatEpoch;
+        wkwRuntime.scanTimer = setTimeout(async () => {
+            wkwRuntime.scanTimer = null;
+            // Abort if the chat changed while waiting for the debounce window.
+            if (epoch !== wkwRuntime.chatEpoch) return;
+            if (wkwRuntime.busy) {
+                wkwRuntime.pendingScan = true;
+                return;
+            }
+            await runWkwExtraction({ manual: false }).catch(err => setWkwStatus(`Auto scan error: ${err?.message || err}`, true));
+        }, WKW_AUTO_DEBOUNCE_MS);
     };
 
     wkwHandlers = [];
