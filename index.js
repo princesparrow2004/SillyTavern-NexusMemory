@@ -611,13 +611,17 @@ function isCharacterProfile(record, content = normalizeImportedText(record)) {
     const relationshipSlice = /relationship/.test(String(record?.category || '').toLowerCase())
         || /—\s*relationships$/i.test(String(record?.name || record?.title || ''));
     if (relationshipSlice && !explicitProfile) return false;
+    const intimateSlice = /intimate/.test(String(record?.category || '').toLowerCase())
+        || /—\s*intimate profile$/i.test(String(record?.name || record?.title || ''));
+    if (intimateSlice && !explicitProfile) return false;
+    if (record?.semanticCategory === 'Intimate Profile') return false;
     return /^(?:character|characters|npc|npcs|person|people|individual|protagonist|antagonist)$/.test(sourceCategory)
         || explicitProfile;
 }
 const WIKI_CATEGORY_SET = new Set([
     'Entity', 'Location', 'Event', 'Faction', 'Rule', 'Schedule & Routine',
     'Culture & Customs', 'Relationship', 'Item & Artifact', 'History',
-    'Worldbuilding', 'Magic & Tech',
+    'Worldbuilding', 'Magic & Tech', 'Intimate Profile',
 ]);
 function canonicalWikiCategory(value) {
     const raw = String(value || '').trim().toLocaleLowerCase();
@@ -656,6 +660,9 @@ function categoryFromStructuredMetadata(record) {
         timetable: 'Schedule & Routine', 'schedule & routine': 'Schedule & Routine',
         culture: 'Culture & Customs', customs: 'Culture & Customs',
         'culture & customs': 'Culture & Customs',
+        'intimate profile': 'Intimate Profile', intimate_profile: 'Intimate Profile',
+        intimate: 'Intimate Profile', 'private profile': 'Intimate Profile',
+        private_profile: 'Intimate Profile',
     };
     return exact[source] || '';
 }
@@ -769,6 +776,8 @@ function projectImportedRecords(memory, records) {
     // entry keeps biography only; derived entries receive stable section-specific keys.
     const relationshipKeys = new Set(next.tiers.wiki.filter(e => String(e?.category || '') === 'Relationship')
         .map(e => String(e.importedRecordKey || '')));
+    const intimateKeys = new Set(next.tiers.wiki.filter(e => String(e?.category || '') === 'Intimate Profile')
+        .map(e => String(e.importedRecordKey || '')));
     const secretKeys = new Set(next.tiers.secrets.map(e => String(e?.importedRecordKey || '')));
     for (const entry of [...next.tiers.wiki]) {
         if (!plainObject(entry)) continue;
@@ -776,6 +785,7 @@ function projectImportedRecords(memory, records) {
         const original = normalizeImportedText(source || entry) || String(entry.content || '');
         const { main, sections } = splitStructuredSections(original);
         const relationships = sectionValue(sections, ['RELATIONSHIPS', 'CONNECTIONS']);
+        const intimateText = sectionValue(sections, ['INTIMATE PROFILE', 'INTIMATE']);
         const secretText = sectionValue(sections, ['SECRETS']);
         const character = isCharacterProfile(source || entry, original);
         const semanticSegments = !character && !entry.manualEdited && Array.isArray((source || entry).semanticSegments)
@@ -807,7 +817,7 @@ function projectImportedRecords(memory, records) {
         }
         if (character) {
             const profileSection = sectionValue(sections, ['PROFILE', 'APPEARANCE', 'BIOGRAPHY']);
-            const cleanBiography = original.split(/『\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\s*』/u)[0].trim() || (profileSection ? '『PROFILE』\n' + profileSection : main);
+            const cleanBiography = original.split(/『\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS|INTIMATE PROFILE|INTIMATE)\s*』/u)[0].trim() || (profileSection ? '『PROFILE』\n' + profileSection : main);
             if (cleanBiography && entry.content !== cleanBiography) entry.content = cleanBiography;
             if (entry.category !== 'Entity' && !entry.manualEdited) { entry.category = 'Entity'; reclassifiedWiki++; }
             if (relationships) {
@@ -818,6 +828,18 @@ function projectImportedRecords(memory, records) {
                         category: 'Relationship', entityType: undefined, content: relationships, aliases: [], keywords: [],
                     }));
                     relationshipKeys.add(derivedKey); splitRelationships++;
+                }
+            }
+            if (intimateText) {
+                const derivedKey = String(entry.importedRecordKey || entry.id) + ':intimate';
+                if (!intimateKeys.has(derivedKey)) {
+                    next.tiers.wiki.push(makeDerived(entry, 'intimate', {
+                        name: String(source?.name || entry.name || 'Character') + ' — Intimate Profile',
+                        category: 'Intimate Profile', entityType: undefined, content: intimateText,
+                        knownBy: inferImportedSecretKnownBy(source || entry, intimateText, source?.name || entry.name || ''),
+                        aliases: [], keywords: [],
+                    }));
+                    intimateKeys.add(derivedKey);
                 }
             }
             if (secretText) {
@@ -860,13 +882,15 @@ function projectImportedRecords(memory, records) {
             const savedSemanticCategory = canonicalWikiCategory(classificationSource?.semanticCategory);
             const category = entry.category === 'Relationship' && /—\s*Relationships$/i.test(String(entry.name || ''))
                 ? 'Relationship'
-                : semanticPart
-                    ? canonicalWikiCategory(semanticPart.category)
-                    : savedSemanticCategory
-                        ? savedSemanticCategory
-                        : classifyImportedWikiCategory(classificationSource
-                            ? { ...classificationSource, name: classificationSource.name || entry.name, content: entry.content || original }
-                            : { ...entry, content: entry.content || original });
+                : entry.category === 'Intimate Profile' && /—\s*Intimate Profile$/i.test(String(entry.name || ''))
+                    ? 'Intimate Profile'
+                    : semanticPart
+                        ? canonicalWikiCategory(semanticPart.category)
+                        : savedSemanticCategory
+                            ? savedSemanticCategory
+                            : classifyImportedWikiCategory(classificationSource
+                                ? { ...classificationSource, name: classificationSource.name || entry.name, content: entry.content || original }
+                                : { ...entry, content: entry.content || original });
             if (category && entry.category !== category) { entry.category = category; reclassifiedWiki++; }
         }
         // Relationship entries must contain only their relationship slice.
@@ -1007,9 +1031,10 @@ function projectImportedRecords(memory, records) {
         const { main, sections } = splitStructuredSections(originalContent);
         const character = isCharacterProfile(record, originalContent);
         const relationships = character ? sectionValue(sections, ['RELATIONSHIPS', 'CONNECTIONS']) : '';
+        const intimateText = character ? sectionValue(sections, ['INTIMATE PROFILE', 'INTIMATE']) : '';
         const secretText = character ? sectionValue(sections, ['SECRETS']) : '';
         const profileSection = sectionValue(sections, ['PROFILE', 'APPEARANCE', 'BIOGRAPHY']);
-        const content = character ? originalContent.split(/『\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\s*』/u)[0].trim() : originalContent;
+        const content = character ? originalContent.split(/『\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS|INTIMATE PROFILE|INTIMATE)\s*』/u)[0].trim() : originalContent;
         if (!tier || (!originalContent && tier !== 'states')) { skipped++; continue; }
         if (tier === 'wiki' && classifyImportedWikiCategory(record) === null) { skipped++; continue; }
         const key = normalizeImportedKey(record);
@@ -1026,6 +1051,9 @@ function projectImportedRecords(memory, records) {
                 keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [], knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [], pinned: false });
             if (relationships) next.tiers.wiki.push({ ...common, id: common.id + '_relationships', importedRecordKey: key + ':relationships',
                 name: String(record.name || title) + ' — Relationships', category: 'Relationship', entityType: undefined, content: relationships, aliases: [], keywords: [], pinned: false });
+            if (intimateText) next.tiers.wiki.push({ ...common, id: common.id + '_intimate', importedRecordKey: key + ':intimate',
+                name: String(record.name || title) + ' — Intimate Profile', category: 'Intimate Profile', entityType: undefined, content: intimateText,
+                knownBy: inferImportedSecretKnownBy(record, intimateText, record.name || title), aliases: [], keywords: [], pinned: false });
             if (secretText) next.tiers.secrets.push({ ...common, id: common.id + '_secrets', importedRecordKey: key + ':secrets',
                 title: normalizeImportedSecretTitle({ name: record.name }, secretText), secret: secretText, content: undefined,
                 ownerCharacter: String(record.name || title),
@@ -1972,192 +2000,148 @@ async function hydrateImportedIcaAssets(assets, importedRecords = [], sourceStor
     return { assigned, failed, skipped: plan.skipped.length };
 }
 
-const SEMANTIC_CLASSIFICATION_VERSION = 4;
+const SEMANTIC_CLASSIFICATION_VERSION = 5;
 const SEMANTIC_WIKI_CATEGORIES = [
     'Entity', 'Location', 'Event', 'Faction', 'Rule', 'Schedule & Routine',
     'Culture & Customs', 'Relationship', 'Item & Artifact', 'History',
-    'Worldbuilding', 'Magic & Tech',
+    'Worldbuilding', 'Magic & Tech', 'Intimate Profile',
 ];
+function normalizeSemanticCategory(rawCategory) {
+    const raw = String(rawCategory || '').trim();
+    if (!raw) return '';
+    const lower = raw.toLowerCase().replace(/\s+/g, ' ');
+    const exact = SEMANTIC_WIKI_CATEGORIES.find(c => c.toLowerCase() === lower);
+    if (exact) return exact;
+    const aliases = {
+        character: 'Entity', characters: 'Entity', npc: 'Entity', npcs: 'Entity', person: 'Entity', people: 'Entity', creature: 'Entity', creatures: 'Entity',
+        locations: 'Location', place: 'Location', places: 'Location', region: 'Location', setting: 'Worldbuilding',
+        events: 'Event', incident: 'Event', factions: 'Faction', organization: 'Faction', organisation: 'Faction', group: 'Faction',
+        rules: 'Rule', law: 'Rule', laws: 'Rule', schedule: 'Schedule & Routine', routine: 'Schedule & Routine', routines: 'Schedule & Routine',
+        culture: 'Culture & Customs', customs: 'Culture & Customs', relationships: 'Relationship',
+        item: 'Item & Artifact', items: 'Item & Artifact', artifact: 'Item & Artifact', artifacts: 'Item & Artifact', artefact: 'Item & Artifact',
+        historical: 'History', lore: 'Worldbuilding', world: 'Worldbuilding', general: 'Worldbuilding',
+        magic: 'Magic & Tech', tech: 'Magic & Tech', technology: 'Magic & Tech',
+        intimate: 'Intimate Profile', 'intimate profiles': 'Intimate Profile', 'private profile': 'Intimate Profile',
+    };
+    return aliases[lower] || '';
+}
 function parseSemanticClassificationResponse(raw) {
-    const text = String(raw || '').trim().replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/u, '');
-    try { return JSON.parse(text); } catch { /* try the outermost JSON object */ }
-    const first = text.indexOf('{'), last = text.lastIndexOf('}');
-    if (first < 0 || last <= first) return null;
-    try { return JSON.parse(text.slice(first, last + 1)); } catch { return null; }
+    const text = String(raw || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<thought>[\s\S]*?<\/thought>/gi, '')
+        .trim().replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/u, '').trim();
+    const tryParse = v => { try { return JSON.parse(v); } catch {} try { return JSON.parse(v.replace(/,\s*([}\]])/g, '$1')); } catch { return null; } };
+    const direct = tryParse(text);
+    if (Array.isArray(direct)) return { records: direct };
+    if (direct && typeof direct === 'object') return direct;
+    const f = text.indexOf('{'), l = text.lastIndexOf('}');
+    if (f >= 0 && l > f) { const o = tryParse(text.slice(f, l + 1)); if (o && typeof o === 'object') return o; }
+    const salvaged = salvageJsonArrayByKey(text, 'records');
+    return salvaged.length ? { records: salvaged } : null;
 }
 function semanticRecordText(record) {
-    const parts = [];
-    const seen = new Set();
+    const parts = [], seen = new Set();
     const append = (label, value) => {
         if (value === undefined || value === null || value === '') return;
-        const text = typeof value === 'string' ? value.trim()
-            : (typeof value === 'object' ? JSON.stringify(value) : String(value));
-        if (!text || seen.has(text)) return;
-        seen.add(text);
-        parts.push(label ? label + ': ' + text : text);
+        const t = typeof value === 'string' ? value.trim() : (typeof value === 'object' ? JSON.stringify(value) : String(value));
+        if (!t || seen.has(t)) return;
+        seen.add(t);
+        parts.push(label ? label + ': ' + t : t);
     };
-    for (const field of ['statement', 'content', 'description', 'fact', 'text', 'summary', 'details', 'backstory', 'value']) {
-        append(field, record?.[field]);
-    }
-    // State and other structured records may carry their substance in attributes
-    // rather than a prose statement. Include these fields instead of silently
-    // excluding such records from semantic classification.
-    for (const field of ['attributes', 'stateType', 'subjectName', 'characterName', 'subject',
-        'ownerCharacter', 'actors', 'participants', 'date', 'eventDate', 'location',
-        'mood', 'status', 'inventory', 'goals', 'relationships', 'entityType']) {
-        append(field, record?.[field]);
-    }
-    if (!parts.length) {
-        append('Record title', record?.name || record?.title || record?.label || record?.displayName);
-    }
+    for (const f of ['statement', 'content', 'description', 'fact', 'text', 'summary', 'details', 'backstory', 'value',
+        'attributes', 'stateType', 'subjectName', 'characterName', 'subject', 'ownerCharacter', 'actors', 'participants',
+        'date', 'eventDate', 'location', 'mood', 'status', 'inventory', 'goals', 'relationships', 'entityType']) append(f, record?.[f]);
+    if (!parts.length) append('Record title', record?.name || record?.title || record?.label || record?.displayName);
     return parts.join('\n\n') || 'No descriptive content or semantic fields were supplied for this imported record.';
 }
 async function invokeBackendWithTimeout(roleKey, messages, opts = {}, timeoutMs = 120000) {
-    let timeoutId;
-    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    let tid; const controller = typeof AbortController === 'function' ? new AbortController() : null;
     try {
         return await Promise.race([
             invokeBackend(roleKey, messages, { ...opts, ...(controller ? { signal: controller.signal } : {}) }),
-            new Promise((_, reject) => {
-                timeoutId = setTimeout(() => {
-                    controller?.abort();
-                    reject(new Error(`Semantic classification request timed out after ${Math.round(timeoutMs / 1000)} seconds.`));
-                }, timeoutMs);
-            }),
+            new Promise((_, rej) => { tid = setTimeout(() => { controller?.abort(); rej(new Error(`Semantic classification request timed out after ${Math.round(timeoutMs / 1000)} seconds.`)); }, timeoutMs); }),
         ]);
-    } finally {
-        if (timeoutId) clearTimeout(timeoutId);
-    }
+    } finally { if (tid) clearTimeout(tid); }
 }
-
 async function classifyImportedRecordsSemantically(records, { retryUnclassified = false, onProgress = null, storyContext = null } = {}) {
     const source = Array.isArray(records) ? records : [];
-    const result = source.map(record => record && typeof record === 'object' ? deepClone(record) : record);
+    const result = source.map(r => r && typeof r === 'object' ? deepClone(r) : r);
     const pending = [];
     for (let i = 0; i < result.length; i++) {
         const record = result[i];
-        // Every imported record with usable text is classified, regardless of its
-        // source schema type (fact/entity/event/rule/state). Type still controls
-        // projection into Wiki, States or Secrets; it is not a category decision.
         if (!record || typeof record !== 'object') continue;
         if (Number(record.semanticClassificationVersion || 0) >= SEMANTIC_CLASSIFICATION_VERSION) continue;
-        if (!retryUnclassified && record.semanticClassificationStatus === 'unavailable'
-            && Number(record.semanticClassificationAttemptVersion || 0) >= SEMANTIC_CLASSIFICATION_VERSION) continue;
+        if (!retryUnclassified && record.semanticClassificationStatus === 'unavailable' && Number(record.semanticClassificationAttemptVersion || 0) >= SEMANTIC_CLASSIFICATION_VERSION) continue;
         const content = semanticRecordText(record);
         if (!content) continue;
         const sourceId = String(record.id || record.source_key || ('record-' + i));
-        // Request IDs remain unique even if a source package repeats a record ID.
         pending.push({ index: i, record, content, id: sourceId, requestId: sourceId + '::' + i });
     }
     if (!pending.length) return { records: result, classified: 0, failed: 0 };
-
-    let classified = 0, failed = 0;
-    const batchSize = 20;
-    const totalBatches = Math.ceil(pending.length / batchSize);
-    const reportProgress = details => {
-        if (typeof onProgress !== 'function') return;
-        try { onProgress({ ...details, classified, failed }); }
-        catch (progressError) { debugLog('Semantic import progress callback failed:', progressError?.message || progressError); }
-    };
-    // Keep each complete record intact while reducing request overhead.
-    for (let offset = 0; offset < pending.length; offset += batchSize) {
-        const batch = pending.slice(offset, offset + batchSize);
-        const batchNumber = Math.floor(offset / batchSize) + 1;
-        reportProgress({ batch: batchNumber, totalBatches, completed: offset, total: pending.length, status: 'request' });
-        const payload = batch.map(item => ({
-            id: item.requestId,
-            sourceId: item.id,
-            sourceType: String(item.record.type || item.record.recordType || ''),
-            title: String(item.record.name || item.record.title || item.record.label || ''),
-            fullContent: item.content,
-        }));
-        const context = storyContext && typeof storyContext === 'object' ? storyContext : {};
-        const messages = [
-            { role: 'system', content: 'You are a high-precision semantic archivist. Read each complete record and use the supplied story context to understand its role in this specific narrative. Classify by the record’s central subject and purpose, never by isolated words, title wording, incidental mentions, source type, source category, aliases, or keyword lists. Source type is ingestion provenance only and must never dictate the Wiki category.' },
-            { role: 'user', content: [
-                'Return valid JSON only with this exact shape:',
-                '{"records":[{"id":"...","category":"...","title":"...","segments":null}]}',
-                'Allowed categories: ' + SEMANTIC_WIKI_CATEGORIES.join(', ') + '.',
-                'CATEGORY DECISION GUIDE — choose the category that best describes what the entry is fundamentally documenting:',
-                'Entity: a person, character, creature, species or other identifiable subject.',
-                'Location: a specific physical place, region, building or geographic feature.',
-                'Event: a discrete occurrence, incident, turning point or happening in the story timeline. A date or old-fashioned setting does not make an event History.',
-                'History: retrospective account of the past, historical background, chronology or prior developments presented as background. Do not use History merely because an entry contains dates, past-tense wording, a war, or a person’s biography; use Event for a particular story occurrence.',
-                'Faction: an organized group, institution, order, guild or political/social organization as an entity.',
-                'Rule: a specific binding law, prohibition, requirement, procedure or formal regulation. A description of how a society or group lives, is treated, or is organized under a legal system is generally Worldbuilding or Culture & Customs unless the entry itself primarily states the rule.',
-                'Schedule & Routine: recurring timetable, duty cycle, regular activity or established routine.',
-                'Culture & Customs: traditions, rituals, social norms, shared practices, etiquette or customary behavior.',
-                'Relationship: a specific connection, bond, rivalry, family tie or interpersonal dynamic.',
-                'Item & Artifact: a distinct object, possession, tool, relic or artifact.',
-                'Magic & Tech: the mechanics or operation of a magical ability, spell system, technology, device or technical process.',
-                'Worldbuilding: setting-level explanation of how the world works, including social structures, living conditions, institutions in practice, geography, climate, economy, and broad systems that are not themselves a specific law or technical mechanism.',
-                'Use the story context to interpret chronology and narrative relevance. Distinguish background about events before the story from events occurring within the story’s own timeline, including events after its opening. Do not assume that every dated entry is historical.',
-                'For each record, read the ENTIRE fullContent, including every paragraph and structured section. Identify its main subject, what the entry is explaining or recording, and its role in the setting/story. A passing mention must not control classification.',
-                'The character card establishes character identities, setting, premise and world rules. The opening message establishes the initial narrative situation and chronology. Use both as context, not as a replacement for the record itself. If either is absent, do not invent it.',
-                'Write a concise descriptive title of at most 56 characters. Never copy the full content or a long sentence into the title.',
-                'Use segments=null for one coherent memory. Split only when the entry contains multiple independently useful subjects that genuinely belong in different categories. If splitting, segments must be ordered exact verbatim portions of fullContent; concatenating every segment content must reproduce fullContent character-for-character, with no omissions, rewriting, overlap, or added text. Give every segment its own concise title and category. If exact partitioning is not possible, use segments=null.',
-                'Do not split a character profile merely because its fields cover different aspects of the same character; existing profile slicing handles its explicit relationship and secret sections.',
-                'Shared story context:',
-                JSON.stringify({ characterCard: context.characterCard || '', openingMessage: context.openingMessage || '' }),
-                'Input records:',
-                JSON.stringify(payload),
-            ].join('\\n\\n') },
-        ];
-        try {
-            const raw = await invokeBackendWithTimeout('heavy', messages, { jsonMode: true }, 120000);
-            const parsed = parseSemanticClassificationResponse(raw);
-            if (!Array.isArray(parsed?.records)) throw new Error('Semantic classifier returned no records array.');
-            const byId = new Map(parsed.records.filter(item => item && typeof item.id === 'string').map(item => [item.id, item]));
-            for (const item of batch) {
-                const decision = byId.get(item.requestId);
-                if (!decision || !SEMANTIC_WIKI_CATEGORIES.includes(decision.category)) {
-                    delete item.record.semanticCategory;
-                    delete item.record.semanticTitle;
-                    delete item.record.semanticSegments;
-                    item.record.semanticClassificationAttemptVersion = SEMANTIC_CLASSIFICATION_VERSION;
-                    item.record.semanticClassificationStatus = 'unavailable';
-                    failed++;
-                    continue;
+    const ctx = storyContext && typeof storyContext === 'object' ? storyContext : {};
+    const guide = [
+        'Return valid JSON only: {"records":[{"id":"...","category":"...","title":"...","segments":null}]}',
+        'Allowed categories: ' + SEMANTIC_WIKI_CATEGORIES.join(', ') + '.',
+        'Entity: person/character/creature/species. Location: physical place/region/building. Event: discrete occurrence/incident in story timeline. History: retrospective background before the story. Faction: organized group/order/guild. Rule: specific binding law/regulation. Schedule & Routine: recurring timetable/duty. Culture & Customs: traditions/rituals/social norms. Relationship: interpersonal bond/rivalry/kinship. Item & Artifact: distinct object/relic/tool. Magic & Tech: mechanics of magic/spells/technology. Intimate Profile: private character facets (hidden physical traits like scars/birthmarks/anatomy, private romantic/sexual orientation or preferences, personal intimate habits; keep plot secrets in Secrets). Worldbuilding: broad setting/social/economic/geographic systems.',
+        'Read the ENTIRE fullContent and use story context. Concise title <= 56 chars. Use segments=null unless multiple genuinely distinct categories appear (verbatim contiguous slices reproducing fullContent). Do not split character profiles.',
+        'Shared story context: ' + JSON.stringify({ characterCard: ctx.characterCard || '', openingMessage: ctx.openingMessage || '' }),
+    ].join('\n\n');
+    let done = 0;
+    const report = d => { if (typeof onProgress === 'function') try { onProgress({ ...d, classified: done, failed: 0 }); } catch {} };
+    const runPass = async (items, size) => {
+        const unresolved = [], totalBatches = Math.ceil(items.length / size);
+        for (let off = 0; off < items.length; off += size) {
+            const batch = items.slice(off, off + size), bNum = Math.floor(off / size) + 1;
+            report({ batch: bNum, totalBatches, completed: done, total: pending.length, status: 'request' });
+            const payload = batch.map(it => ({ id: it.requestId, sourceId: it.id, sourceType: String(it.record.type || it.record.recordType || ''), title: String(it.record.name || it.record.title || it.record.label || ''), fullContent: it.content }));
+            try {
+                const raw = await invokeBackendWithTimeout('heavy', [
+                    { role: 'system', content: 'You are a high-precision semantic archivist. Classify by central subject and purpose, never by isolated words or source type.' },
+                    { role: 'user', content: guide + '\n\nInput records:\n\n' + JSON.stringify(payload) },
+                ], { jsonMode: true, minMaxTokens: 4096 }, 120000);
+                const parsed = parseSemanticClassificationResponse(raw);
+                if (!Array.isArray(parsed?.records)) throw new Error('No records array');
+                const byReq = new Map(), bySrc = new Map(), srcCnt = new Map();
+                for (const d of parsed.records) {
+                    if (!d || typeof d !== 'object') continue;
+                    const k = String(d.id ?? d.requestId ?? '').trim(); if (k) byReq.set(k, d);
+                    const sk = String(d.sourceId ?? '').trim(); if (sk && !bySrc.has(sk)) bySrc.set(sk, d);
                 }
-                item.record.semanticCategory = decision.category;
-                if (typeof decision.title === 'string' && decision.title.trim().length <= 56
-                    && decision.title.trim() && decision.title.trim().length < item.content.length * 0.8) {
-                    item.record.semanticTitle = decision.title.trim();
+                for (const it of batch) srcCnt.set(it.id, (srcCnt.get(it.id) || 0) + 1);
+                for (let bi = 0; bi < batch.length; bi++) {
+                    const it = batch[bi];
+                    let dec = byReq.get(it.requestId) || (srcCnt.get(it.id) === 1 ? (byReq.get(it.id) || bySrc.get(it.id)) : null);
+                    if (!dec && parsed.records.length === batch.length) dec = parsed.records[bi];
+                    const cat = normalizeSemanticCategory(dec?.category);
+                    if (!dec || !cat) { unresolved.push(it); continue; }
+                    it.record.semanticCategory = cat;
+                    if (typeof dec.title === 'string' && dec.title.trim() && dec.title.trim().length <= 56 && dec.title.trim().length < it.content.length * 0.8) it.record.semanticTitle = dec.title.trim();
+                    const segs = dec.segments;
+                    if (Array.isArray(segs) && segs.length > 1 && segs.every(p => p && typeof p.content === 'string' && typeof p.title === 'string' && p.title.trim() && p.title.trim().length <= 56 && normalizeSemanticCategory(p.category)) && segs.map(p => p.content).join('') === it.content) {
+                        it.record.semanticSegments = segs.map(p => ({ title: p.title.trim(), category: normalizeSemanticCategory(p.category), content: p.content }));
+                    } else delete it.record.semanticSegments;
+                    it.record.semanticClassificationVersion = SEMANTIC_CLASSIFICATION_VERSION;
+                    it.record.semanticClassificationAttemptVersion = SEMANTIC_CLASSIFICATION_VERSION;
+                    it.record.semanticClassificationStatus = 'complete';
+                    done++;
                 }
-                const segments = decision.segments;
-                if (Array.isArray(segments) && segments.length > 1
-                    && segments.every(part => part && typeof part.content === 'string'
-                        && typeof part.title === 'string' && part.title.trim().length > 0
-                        && part.title.trim().length <= 56 && SEMANTIC_WIKI_CATEGORIES.includes(part.category))
-                    && segments.map(part => part.content).join('') === item.content) {
-                    item.record.semanticSegments = segments.map(part => ({
-                        title: part.title.trim(), category: part.category, content: part.content,
-                    }));
-                } else {
-                    delete item.record.semanticSegments;
-                }
-                item.record.semanticClassificationVersion = SEMANTIC_CLASSIFICATION_VERSION;
-                item.record.semanticClassificationAttemptVersion = SEMANTIC_CLASSIFICATION_VERSION;
-                item.record.semanticClassificationStatus = 'complete';
-                classified++;
+                report({ batch: bNum, totalBatches, completed: done, total: pending.length, status: 'complete' });
+            } catch (err) {
+                unresolved.push(...batch);
+                debugLog('Semantic batch failed (retrying smaller):', err?.message || err);
+                report({ batch: bNum, totalBatches, completed: done, total: pending.length, status: 'failed', error: err?.message || String(err) });
             }
-            reportProgress({ batch: batchNumber, totalBatches, completed: offset + batch.length, total: pending.length, status: 'complete' });
-        } catch (error) {
-            for (const item of batch) {
-                delete item.record.semanticCategory;
-                delete item.record.semanticTitle;
-                delete item.record.semanticSegments;
-                item.record.semanticClassificationAttemptVersion = SEMANTIC_CLASSIFICATION_VERSION;
-                item.record.semanticClassificationStatus = 'unavailable';
-                failed++;
-            }
-            debugLog('Semantic memory classification unavailable; entries will retain metadata-only fallback categories:', error?.message || error);
-            reportProgress({ batch: batchNumber, totalBatches, completed: offset + batch.length, total: pending.length, status: 'failed', error: error?.message || String(error) });
         }
+        return unresolved;
+    };
+    let rem = await runPass(pending, 8);
+    if (rem.length) rem = await runPass(rem, 3);
+    if (rem.length) rem = await runPass(rem, 1);
+    for (const it of rem) {
+        delete it.record.semanticCategory; delete it.record.semanticTitle; delete it.record.semanticSegments;
+        it.record.semanticClassificationAttemptVersion = SEMANTIC_CLASSIFICATION_VERSION;
+        it.record.semanticClassificationStatus = 'unavailable';
     }
-    return { records: result, classified, failed };
+    return { records: result, classified: done, failed: rem.length };
 }
-
 async function hydrateScopedStoryFromIndexedDB() {
     // SillyTavern can boot the extension before a chat is selected. That is an
     // expected idle state, not a storage failure; defer hydration until CHAT_CHANGED.
@@ -4973,7 +4957,7 @@ async function fetchWithActiveAbort(url, options) {
     }
 }
 
-async function callOpenAICompatible(cfg, messages, roleKey, { jsonMode = false, signal } = {}) {
+async function callOpenAICompatible(cfg, messages, roleKey, { jsonMode = false, signal, minMaxTokens = 0 } = {}) {
     const endpoint = normalizeOaiEndpoint(cfg.endpointUrl);
     const keys = String(cfg.apiKeys || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     const totalAttempts = Math.max(1, keys.length);
@@ -4993,7 +4977,7 @@ async function callOpenAICompatible(cfg, messages, roleKey, { jsonMode = false, 
                 model: String(cfg.model || '').trim() || 'gpt-4o-mini',
                 messages,
                 temperature: Number(cfg.temperature ?? 0.2),
-                max_tokens: Number(cfg.maxTokens || 1600),
+                max_tokens: Math.max(Number(cfg.maxTokens || 1600), Number(minMaxTokens || 0)),
                 stream: false,
             };
             if (allowExtraFlags && jsonMode) {
@@ -5041,7 +5025,7 @@ async function callOpenAICompatible(cfg, messages, roleKey, { jsonMode = false, 
     throw lastErr || new Error('All API keys exhausted on HTTP 429.');
 }
 
-async function callGeminiRest(cfg, messages, roleKey, { jsonMode = false, signal } = {}) {
+async function callGeminiRest(cfg, messages, roleKey, { jsonMode = false, signal, minMaxTokens = 0 } = {}) {
     const model = String(cfg.model || '').trim() || 'gemini-2.5-flash';
     const base = String(cfg.endpointUrl || '').trim().replace(/\/+$/, '');
     const isOaiDefault = !base || /api\.openai\.com/i.test(base) || /\/chat\/completions$/i.test(base);
@@ -5063,7 +5047,7 @@ async function callGeminiRest(cfg, messages, roleKey, { jsonMode = false, signal
             contents,
             generationConfig: {
                 temperature: Number(cfg.temperature ?? 0.2),
-                maxOutputTokens: Number(cfg.maxTokens || 1600),
+                maxOutputTokens: Math.max(Number(cfg.maxTokens || 1600), Number(minMaxTokens || 0)),
             },
         };
         if (includeExtras && jsonMode) {
@@ -5121,14 +5105,14 @@ async function callGeminiRest(cfg, messages, roleKey, { jsonMode = false, signal
     throw lastErr || new Error('All Gemini keys exhausted on HTTP 429.');
 }
 
-async function callConnectionManager(cfg, messages) {
+async function callConnectionManager(cfg, messages, opts = {}) {
     const resolved = await resolveConnectionProfile(cfg.profileId, cfg.modelOverride, false);
     const ctx = getActiveContext();
     const cmService = ctx.ConnectionManagerRequestService;
     if (!cmService || typeof cmService.sendRequest !== 'function') {
         throw new Error('ConnectionManagerRequestService unavailable in this SillyTavern version.');
     }
-    const maxTokens = Number(cfg.maxTokens || 1600);
+    const maxTokens = Math.max(Number(cfg.maxTokens || 1600), Number(opts?.minMaxTokens || 0));
     const custom = { stream: false, extractData: true, includePreset: false, includeInstruct: false };
     const overridePayload = {
         temperature: Number(cfg.temperature ?? 0.2),
@@ -5158,12 +5142,12 @@ async function callConnectionManager(cfg, messages) {
     return text;
 }
 
-async function callActiveStFallback(cfg, messages) {
+async function callActiveStFallback(cfg, messages, opts = {}) {
     const ctx = getActiveContext();
     if (typeof ctx.generateRaw === 'function') {
         const sys = messages.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
         const userPrompt = messages.filter(m => m.role !== 'system').map(m => m.content).join('\n\n');
-        const responseLength = Number(cfg.maxTokens || 1500);
+        const responseLength = Math.max(Number(cfg.maxTokens || 1500), Number(opts?.minMaxTokens || 0));
         const res = ctx.generateRaw.length >= 2
             ? await ctx.generateRaw(userPrompt, null, false, false, sys, responseLength)
             : await ctx.generateRaw({
@@ -5179,10 +5163,10 @@ async function callActiveStFallback(cfg, messages) {
 }
 
 async function executeBackendDirect(cfg, messages, roleKey, opts = {}) {
-    if (cfg.mode === 'A') return await callConnectionManager(cfg, messages);
+    if (cfg.mode === 'A') return await callConnectionManager(cfg, messages, opts);
     if (cfg.mode === 'B_OAI') return await callOpenAICompatible(cfg, messages, roleKey, opts);
     if (cfg.mode === 'B_GEMINI') return await callGeminiRest(cfg, messages, roleKey, opts);
-    if (cfg.mode === 'C_ST') return await callActiveStFallback(cfg, messages);
+    if (cfg.mode === 'C_ST') return await callActiveStFallback(cfg, messages, opts);
     throw new Error(`Unsupported backend mode: ${cfg.mode}`);
 }
 
@@ -6711,7 +6695,7 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
         trimmed: Boolean(knownSecRes.trimmed || hiddenSecRes.trimmed),
         overflow: Boolean(knownSecRes.overflow || hiddenSecRes.overflow),
     };
-    const wikiRes = budgetListToText(wikiList, w => `- ${w.secondhand ? '[Secondhand] ' : ''}${w.name} [${w.category || 'Lore'}]: ${w.content}`, effBudget('wiki'));
+    const wikiRes = budgetListToText(wikiList, w => `- ${w.secondhand ? '[Secondhand] ' : ''}${w.name} [${w.category || 'Lore'}]${w.knownBy?.length ? ` (KnownBy: ${w.knownBy.join(', ')})` : ''}: ${w.content}`, effBudget('wiki'));
 
     const staticSections = [];
     const dynamicSections = [];
@@ -6993,7 +6977,7 @@ async function scanAndExtract({ manual = false } = {}) {
                 'Resolve first names and surnames only when they identify exactly one workspace entity. Source-record keys and ICA character keys take precedence over names. Preserve ambiguity when multiple entities match; never merge them automatically.',
                 'Resolve pronouns across adjacent messages only when the antecedent is unique and supported by speaker, dialogue, and scene continuity. If two or more characters are plausible, retain the pronoun or mark the actor unresolved; never guess.',
                 'A card/scenario title is not a character. Extract people only from explicit identity metadata or narrative evidence; represent events only when the transcript supports them.',
-            ].join('\\n');
+            ].join('\n');
             let prompt = renderPromptTemplate(s.templates.extraction, {
                 CHARACTERS: knownNames.join(', ') || 'Unknown',
                 SIDE_PROMPTS: buildSidePromptText(),
@@ -7001,7 +6985,7 @@ async function scanAndExtract({ manual = false } = {}) {
                 TRANSCRIPT: transcript,
                 STATUS_TRACKERS: statusTrackersText,
             });
-            prompt += '\\n\\nIdentity grounding context (metadata, not story evidence):\\n' + identityLines;
+            prompt += '\n\nIdentity grounding context (metadata, not story evidence):\n' + identityLines;
             if (statusTrackersText && !String(s.templates.extraction || '').includes('{{STATUS_TRACKERS}}')) {
                 prompt += `\n\nOOC Status Trackers (metadata only — never spoken dialogue):\n${statusTrackersText}`;
             }
@@ -8082,7 +8066,7 @@ function clearImportedIcaForStory(scopeKey, legacyAssets = []) {
         if (!nameKey) continue;
         const list = legacyByCharacter.get(nameKey) || [];
         const path = String(asset?.path || asset?.filename || asset?.url || '');
-        const stem = path.split('/').pop().split(/[?#]/)[0].replace(/\\.[^.]+$/, '');
+        const stem = path.split('/').pop().split(/[?#]/)[0].replace(/\.[^.]+$/, '');
         list.push({ slot: asset?.assetType === 'intimacy_portrait' ? 'alt' : 'default', filename: String(asset?.label || stem) });
         legacyByCharacter.set(nameKey, list);
     }
@@ -8248,7 +8232,7 @@ function renderInspectorTierList() {
                 <div class="nm-subhead">${ed.id ? 'Edit Entry' : 'New Entry'} (${escapeHtml(TIER_LABELS[tab])})</div>
                 <input id="nm-ed-title" type="text" class="text_pole" placeholder="Title / Name / Character" value="${escapeHtml(ed.title || '')}">
                 <textarea id="nm-ed-body" rows="3" class="text_pole" placeholder="Content / Secret">${escapeHtml(ed.content || '')}</textarea>
-                ${tab === 'wiki' ? `<select id="nm-ed-category" class="text_pole" aria-label="Wiki category">${['Entity','Location','Event','Faction','Rule','Schedule & Routine','Culture & Customs','Relationship','Item & Artifact','History','Worldbuilding','Magic & Tech'].map(value => `<option value="${escapeHtml(value)}" ${(ed.category || 'Worldbuilding') === value ? 'selected' : ''}>${escapeHtml(value)}</option>`).join('')}</select>` : ''}
+                ${tab === 'wiki' ? `<select id="nm-ed-category" class="text_pole" aria-label="Wiki category">${['Entity','Location','Event','Faction','Rule','Schedule & Routine','Culture & Customs','Relationship','Item & Artifact','History','Worldbuilding','Magic & Tech','Intimate Profile'].map(value => `<option value="${escapeHtml(value)}" ${(ed.category || 'Worldbuilding') === value ? 'selected' : ''}>${escapeHtml(value)}</option>`).join('')}</select>` : ''}
                 ${tab === 'wiki' ? `<input id="nm-ed-aliases" type="text" class="text_pole" placeholder="Aliases (comma-separated)" value="${escapeHtml(ed.aliases || '')}">` : ''}
                 ${tab === 'wiki' || tab === 'secrets' ? `<input id="nm-ed-keywords" type="text" class="text_pole" placeholder="Keywords (comma-separated)" value="${escapeHtml(ed.keywords || '')}">` : ''}
                 ${tab === 'pinned' ? `<input id="nm-ed-category" type="text" class="text_pole" placeholder="Category (e.g., Canon, Rule)" value="${escapeHtml(ed.category || '')}">` : ''}
@@ -8416,7 +8400,7 @@ function renderInspectorBody() {
         return;
     }
 
-    const wikiCategories = ['All', 'Entity', 'Location', 'Event', 'Faction', 'Rule', 'Schedule & Routine', 'Culture & Customs', 'Relationship', 'Item & Artifact', 'History', 'Worldbuilding', 'Magic & Tech'];
+    const wikiCategories = ['All', 'Entity', 'Location', 'Event', 'Faction', 'Rule', 'Schedule & Routine', 'Culture & Customs', 'Relationship', 'Item & Artifact', 'History', 'Worldbuilding', 'Magic & Tech', 'Intimate Profile'];
     const wikiFilterHtml = tab === 'wiki' ? `
         <div class="nm-wiki-category-filters" role="group" aria-label="Dynamic Wiki category filters">
             ${wikiCategories.map(category => {
