@@ -398,6 +398,12 @@ export class SettingsPanel {
             help.textContent = 'Used only when AI Connection Mode is SillyTavern Connection Manager. Create and manage profiles in SillyTavern.';
             wrapper.appendChild(help);
         }
+        if (path === 'extraction.model') {
+            const help = this.document.createElement('small');
+            help.className = 'nm-next-setting-help';
+            help.textContent = 'Use the model identifier supported by the selected API. Examples: gpt-4o-mini for OpenAI-compatible APIs or gemini-2.5-flash for Gemini REST.';
+            wrapper.appendChild(help);
+        }
         if (path === 'extraction.endpointUrl') {
             const help = this.document.createElement('small');
             help.className = 'nm-next-setting-help';
