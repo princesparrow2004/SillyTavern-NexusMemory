@@ -268,6 +268,8 @@ try {
         const settingGroup = page.locator('.nm-next-settings-group').filter({ has: setting });
         await settingGroup.locator('summary').click();
         const lagSetting = page.locator('[data-setting-path="ingestion.autoExtractLagMessages"]');
+        const lagGroup = page.locator('.nm-next-settings-group').filter({ has: lagSetting });
+        if (!(await lagGroup.evaluate(element => element.open))) await lagGroup.locator('summary').click();
         assert.equal(await lagSetting.inputValue(), '4', 'automatic raw-message safety lag defaults to four turns');
         await lagSetting.fill('2');
         await lagSetting.dispatchEvent('change');
