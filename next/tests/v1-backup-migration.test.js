@@ -4,6 +4,10 @@ import { createMemoryDocument } from '../src/domain/memory-document.js';
 import { createMemoryPackageFromV1Backup, normalizeV1BackupSnapshot } from '../src/migration/v1-backup-migration.js';
 import { exportScenarioNif, importMemoryPackage, previewMemoryPackage } from '../src/application/interchange/memory-package.js';
 
+test('does not misclassify an unrelated JSON settings object as a V1 backup', () => {
+    assert.equal(normalizeV1BackupSnapshot({ settings: { theme: 'dark', arbitrary: true } }), null);
+});
+
 test('normalizes supported V1 backup envelopes without losing the original source', () => {
     const raw = { backup: { chatId: 'legacy-chat', chatMemory: { tiers: { wiki: [{ id: 'w1', name: 'The Tower', content: 'An old tower.' }] }, checkpoints: [] }, wkwData: { items: [] }, settings: { enabled: true } } };
     const normalized = normalizeV1BackupSnapshot(raw);
