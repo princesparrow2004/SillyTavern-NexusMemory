@@ -449,3 +449,52 @@ test('Dynamic Wiki filter exposes Magic & Tech and removes Scenario & Opening', 
     assert.match(indexSource, /'Magic & Tech'/);
     assert.doesNotMatch(indexSource, /Scenario & Opening/);
 });
+
+
+test('secret slices infer Known By from the owning character and explicit knowledge statements', () => {
+    const records = [{
+        id: 'julian-profile', type: 'entity', name: 'Julian Cross', entityType: 'character',
+        statement: '『PROFILE』\nName: Julian Cross\n『SECRETS』\nJulian is secretly the heir. Known by: Celeste Rothwell and Mira Voss.',
+    }];
+    const first = projectImportedRecords({ tiers: {} }, records);
+    const secret = first.memory.tiers.secrets[0];
+    assert.equal(secret.ownerCharacter, 'Julian Cross');
+    assert.deepEqual(secret.knownBy, ['Julian Cross', 'Celeste Rothwell', 'Mira Voss']);
+    const second = projectImportedRecords(first.memory, records);
+    assert.equal(second.memory.tiers.secrets.length, 1);
+    assert.equal(second.healedSecretKnowledge, 0);
+    assert.equal(second.changed, false);
+});
+
+test('load-time repair backfills Known By on existing legacy secret entries', () => {
+    const memory = { tiers: {
+        wiki: [], pinned: [], recaps: [], chapters: [], states: [],
+        secrets: [{ id: 'legacy-secret', importedRecordKey: 'legacy-profile:secrets', name: 'Julian Cross',
+            title: 'Hidden identity', secret: 'Known by: Celeste Rothwell and Mira Voss.', knownBy: [] }],
+    } };
+    const first = projectImportedRecords(memory, []);
+    assert.deepEqual(first.memory.tiers.secrets[0].knownBy, ['Julian Cross', 'Celeste Rothwell', 'Mira Voss']);
+    assert.equal(first.healedSecretKnowledge > 0, true);
+    const second = projectImportedRecords(first.memory, []);
+    assert.equal(second.changed, false);
+});
+
+test('Dynamic Wiki deduplicates normalized titles, shared source records and near-identical content across categories', () => {
+    const common = 'The old observatory stands above the eastern cliffs and contains the royal archive, a sealed map room, and the original records of the northern expedition.';
+    const records = [
+        { id: 'wiki-a', type: 'fact', name: 'Moon Temple', category: 'Location', statement: common, aliases: ['Old Observatory'], keywords: ['archive'], source_key: 'shared-wiki-source' },
+        { id: 'wiki-b', type: 'fact', name: 'moon-temple', category: 'Worldbuilding', statement: common + ' Its lower hall remains closed.', aliases: ['Moon Shrine'] },
+        { id: 'wiki-c', type: 'fact', name: 'Observatory Archive', category: 'History', statement: common, source_key: 'shared-wiki-source', keywords: ['expedition'] },
+        { id: 'wiki-d', type: 'fact', name: 'Eastern Observatory', category: 'Location', statement: common.replace('royal archive', 'royal archives') },
+    ];
+    const result = projectImportedRecords({ tiers: {} }, records);
+    assert.equal(result.memory.tiers.wiki.length, 1);
+    const [entry] = result.memory.tiers.wiki;
+    assert.equal(result.dedupedDynamicWikiEntries, 3);
+    assert.ok(entry.aliases.includes('Old Observatory'));
+    assert.ok(entry.aliases.includes('Moon Shrine'));
+    assert.ok(entry.keywords.includes('archive'));
+    assert.ok(entry.keywords.includes('expedition'));
+    assert.equal(entry.sourceRecordKeys.length >= 3, true);
+    assert.match(entry.content, /lower hall remains closed/);
+});
