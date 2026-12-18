@@ -57,3 +57,79 @@ test('V4 does not mutate transcript message fields or call transcript save APIs'
     assert.doesNotMatch(source, /getActiveChat\(\)\.(?:push|splice|pop|shift)\s*\(/);
     assert.doesNotMatch(source, /saveChatConditional/);
 });
+
+function createFakeIndexedDB() {
+    const databases = new Map();
+    class FakeStore {
+        constructor(rows, tx) { this.rows = rows; this.tx = tx; }
+        get(key) {
+            const request = {};
+            setTimeout(() => {
+                request.result = this.rows.get(key);
+                request.onsuccess?.();
+                setTimeout(() => this.tx.oncomplete?.(), 0);
+            }, 0);
+            return request;
+        }
+        put(value) {
+            this.rows.set(value.scopeKey, structuredClone(value));
+            return { result: value.scopeKey };
+        }
+        createIndex() {}
+    }
+    class FakeTransaction {
+        constructor(rows) { this.rows = rows; this.store = new FakeStore(rows, this); }
+        objectStore() { return this.store; }
+    }
+    class FakeDatabase {
+        constructor(name) {
+            this.name = name;
+            this.rows = new Map();
+            this.objectStoreNames = { contains: name => name === 'stories' && this.hasStore };
+            this.hasStore = false;
+        }
+        createObjectStore() { this.hasStore = true; return new FakeStore(this.rows, new FakeTransaction(this.rows)); }
+        transaction() { return new FakeTransaction(this.rows); }
+        close() {}
+    }
+    return {
+        open(name) {
+            const request = {};
+            setTimeout(() => {
+                let db = databases.get(name);
+                const isNew = !db;
+                if (!db) { db = new FakeDatabase(name); databases.set(name, db); }
+                request.result = db;
+                if (isNew) request.onupgradeneeded?.();
+                request.onsuccess?.();
+            }, 0);
+            return request;
+        },
+    };
+}
+
+test('legacy migration is atomic, verified, idempotent and leaves existing records intact', async () => {
+    const { migrateLegacyStory, loadStoryData, saveStoryData } = await import('../scoped-storage.js');
+    const indexedDBImpl = createFakeIndexedDB();
+    const legacy = {
+        memory: { tiers: { wiki: [{ id: 'legacy-wiki' }] } },
+        wkw: { items: [{ id: 'legacy-wkw', fact: 'legacy fact' }] },
+    };
+    const first = await migrateLegacyStory('scope:one', legacy, indexedDBImpl);
+    assert.equal(first.migrated, true);
+    assert.equal(first.reason, 'verified');
+    assert.deepEqual(first.record.memory, legacy.memory);
+    assert.deepEqual(first.record.wkw, legacy.wkw);
+
+    const second = await migrateLegacyStory('scope:one', {
+        memory: { tiers: { wiki: [{ id: 'different-data' }] } },
+    }, indexedDBImpl);
+    assert.equal(second.migrated, false);
+    assert.equal(second.reason, 'already-present');
+    assert.deepEqual(second.record.memory, legacy.memory);
+
+    await saveStoryData('scope:one', { memory: { tiers: { wiki: [{ id: 'new-data' }] } } }, indexedDBImpl);
+    const stored = await loadStoryData('scope:one', indexedDBImpl);
+    assert.deepEqual(stored.memory, { tiers: { wiki: [{ id: 'new-data' }] } });
+    assert.deepEqual(stored.wkw, legacy.wkw);
+});
