@@ -81,7 +81,7 @@ export class NextSlashCommands {
     }
 
     async handle(raw = '') {
-        const parts = normalizeArgument(raw).split(/\\s+/).filter(Boolean);
+        const parts = normalizeArgument(raw).trim().split(/\s+/).filter(Boolean);
         const command = (parts.shift() || 'help').toLowerCase();
         const argument = parts.join(' ');
         try {
