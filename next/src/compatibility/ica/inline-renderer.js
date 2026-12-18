@@ -1,3 +1,5 @@
+function normalizeMention(value) { return String(value || '').normalize('NFKC').trim().toLocaleLowerCase().replace(/\\s+/g, ' '); }
+
 import { applyAvatarDisplayPolicy, findCharacterMentions } from './matching.js';
 
 function hash(value) {
@@ -137,10 +139,13 @@ export class InlineAvatarRenderer {
             if (!character) continue;
             try {
                 const variant = chooseAvatarVariant(character, text, settings);
-                const sourcePriority = character.defaultImageSource || character.avatarSourcePriority || settings.defaultImageSource || 'character-avatar';
+                const partialCardTitle = String(character.name || '').trim().includes(' ') && normalizeMention(match.matchedText) !== normalizeMention(character.name);
+                const sourcePriority = partialCardTitle && (character.avatarId || character.nativeAvatarUrl)
+                    ? 'manual-only'
+                    : (character.defaultImageSource || character.avatarSourcePriority || settings.defaultImageSource || 'character-avatar');
                 const asset = await this.avatarRegistry.resolve(scopeId, character, variant, { sourcePriority });
                 const url = asset ? await this._imageUrl(asset) : '';
-                prepared.push({ ...match, url, character });
+                if (url) prepared.push({ ...match, url, character });
             } catch (error) {
                 this.logger?.warn?.('ICA avatar resolution failed', { characterId: match.characterId, error });
             }
@@ -153,17 +158,8 @@ export class InlineAvatarRenderer {
             if (match.start > cursor) fragment.appendChild(this.document.createTextNode(text.slice(cursor, match.start)));
             const wrapper = this.document.createElement('span');
             wrapper.className = 'nm-next-ica-wrap';
-            const placeholder = this.document.createElement('span');
-            placeholder.className = 'nm-next-ica-placeholder';
-            placeholder.textContent = '';
-            placeholder.dataset.initials = initialFor(match.characterName);
             const avatarWidth = Math.max(12, Math.min(256, Number(match.character.avatarWidth || settings.avatarWidth || settings.avatarSize) || 36));
             const avatarHeight = Math.max(12, Math.min(256, Number(match.character.avatarHeight || settings.avatarHeight || settings.avatarSize) || 36));
-            placeholder.style.width = avatarWidth + 'px';
-            placeholder.style.height = avatarHeight + 'px';
-            placeholder.setAttribute('aria-hidden', 'true');
-            wrapper.appendChild(placeholder);
-
             if (match.url) {
                 const image = this.document.createElement('img');
                 image.className = 'nm-next-ica-avatar nm-next-ica-shape-' + (['circle', 'rounded', 'square'].includes(settings.avatarShape) ? settings.avatarShape : 'circle');
@@ -175,8 +171,9 @@ export class InlineAvatarRenderer {
                 image.decoding = 'async';
                 image.referrerPolicy = 'no-referrer';
                 image.setAttribute('aria-hidden', 'true');
-                image.addEventListener('load', () => { placeholder.hidden = true; }, { once: true });
-                image.addEventListener('error', () => { image.hidden = true; placeholder.hidden = false; }, { once: true });
+                image.addEventListener('error', () => {
+                    wrapper.replaceWith(this.document.createTextNode(label.textContent || match.matchedText));
+                }, { once: true });
                 wrapper.appendChild(image);
             }
             const label = this.document.createElement('span');
