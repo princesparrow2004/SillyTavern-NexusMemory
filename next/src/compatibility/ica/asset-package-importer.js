@@ -333,7 +333,7 @@ export class IcaAssetPackageImporter {
                 === inferredCharacterName.toLocaleLowerCase());
             return {
                 ...entry,
-                defaultIncluded: isCharacterPortraitPath(entry.name),
+                defaultIncluded: isCharacterPortraitPath(entry.name) && !/\\b(?:dom|scene)\\b/i.test([manifest.assetType, manifest.category, manifest.label].join(' ')),
                 inferredCharacterName,
                 suggestedVariant,
                 suggestedCharacterId: matches.length === 1 ? String(matches[0].id) : null,
