@@ -539,7 +539,7 @@ function semanticRecordText(record) {
     if (!parts.length) {
         append('Record title', record?.name || record?.title || record?.label || record?.displayName);
     }
-    return parts.join('\\n\\n') || 'No descriptive content or semantic fields were supplied for this imported record.';
+    return parts.join('\n\n') || 'No descriptive content or semantic fields were supplied for this imported record.';
 }
 async function invokeBackendWithTimeout(roleKey, messages, opts = {}, timeoutMs = 120000) {
     let timeoutId;
@@ -1015,7 +1015,7 @@ function buildSemanticStoryContext(importedCard = null) {
             ['Scenario', readCardField(card, 'scenario')],
             ['First Message', readCardField(card, 'first_mes') || readCardField(card, 'firstMessage')],
         ].filter(([, value]) => String(value || '').trim());
-        characterCard = trim(fields.map(([label, value]) => label + ':\\n' + value).join('\\n\\n'), 12000);
+        characterCard = trim(fields.map(([label, value]) => label + ':\n' + value).join('\n\n'), 12000);
         if (!characterCard) characterCard = trim(JSON.stringify(card), 12000);
     } else {
         const active = extractActiveCardCanon();
@@ -1025,13 +1025,13 @@ function buildSemanticStoryContext(importedCard = null) {
             ['Personality', active.personality],
             ['Scenario', active.scenario],
         ].filter(([, value]) => String(value || '').trim());
-        characterCard = trim(fields.map(([label, value]) => label + ':\\n' + value).join('\\n\\n'), 12000);
+        characterCard = trim(fields.map(([label, value]) => label + ':\n' + value).join('\n\n'), 12000);
     }
     const first = getActiveChat().find(message => message
         && typeof (message.mes ?? message.content ?? message.text) === 'string'
         && String(message.mes ?? message.content ?? message.text).trim());
     const openingText = first ? String(first.mes ?? first.content ?? first.text).trim() : '';
-    const openingMessage = trim((first?.name ? String(first.name) + ':\\n' : '') + openingText, 8000);
+    const openingMessage = trim((first?.name ? String(first.name) + ':\n' : '') + openingText, 8000);
     return { characterCard, openingMessage };
 }
 
