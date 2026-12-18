@@ -157,7 +157,11 @@ test('Master Import recognizes the latest Scenario Exporter v6.1 JSON payload an
 });
 
 test('chat hydration heals existing IndexedDB NIF records and rebinds existing ICA assets', () => {
-    assert.match(indexSource, /const semantic = await classifyImportedRecordsSemantically\(\[\.\.\.storedImportedRecords, \.\.\.legacyWikiForClassification\]\)/);\n    assert.match(indexSource, /projectImportedRecords\(memoryBeforeClassification, importedRecords\)/);\n    assert.match(indexSource, /legacyWikiForClassification = \(Array\.isArray\(memoryBeforeClassification\?\.tiers\?\.wiki\)/);\n    assert.match(indexSource, /fullContent: item\.content/);\n    assert.match(indexSource, /Do not use keyword or alias metadata; none is supplied/);
+    assert.match(indexSource, /const semantic = await classifyImportedRecordsSemantically\(\[\.\.\.storedImportedRecords, \.\.\.legacyWikiForClassification\]\)/);
+    assert.match(indexSource, /projectImportedRecords\(memoryBeforeClassification, importedRecords\)/);
+    assert.match(indexSource, /legacyWikiForClassification = \(Array\.isArray\(memoryBeforeClassification\?\.tiers\?\.wiki\)/);
+    assert.match(indexSource, /fullContent: item\.content/);
+    assert.match(indexSource, /Do not use keyword or alias metadata; none is supplied/);
     assert.match(indexSource, /hydrateImportedIcaAssets\(record\?\.icaAssets \|\| \[\], importedRecords\)/);
     assert.match(indexSource, /saveStoryData\(scopeKey, \{\s*memory: projection\.memory/);
     assert.match(indexSource, /uploadPersistentImage\(bytes, ext, stem, item\.characterName\)/);
