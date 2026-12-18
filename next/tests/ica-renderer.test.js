@@ -146,3 +146,36 @@ test('does not borrow a scenario card thumbnail for a partial title mention and 
     assert.equal(element.querySelectorAll('.nm-next-ica-wrap').length, 0);
     dom.window.close();
 });
+
+
+test('group-chat rendering decorates multiple present characters and cleans up on chat switch', async () => {
+    const { dom, renderer } = setup('<div id="chat"><div class="mes" mesid="0"><div class="mes_text">Ari Voss and Mira Vale enter the archive.</div></div></div>');
+    const element = dom.window.document.querySelector('.mes');
+    const characters = [
+        { id: 'ari', name: 'Ari Voss' },
+        { id: 'mira', name: 'Mira Vale' },
+    ];
+    const rendered = await renderer.renderAll({
+        scopeId: 'group-story',
+        messages: [{ id: 'm1', index: 0, text: 'Ari Voss and Mira Vale enter the archive.', isUser: false }],
+        messageElements: [element],
+        characters,
+        settings: { enabled: true, messageScope: 'both', nameMatch: 'first-and-full', displayFrequency: 'always' },
+    });
+    assert.equal(rendered, 1);
+    assert.equal(element.querySelectorAll('.nm-next-ica-wrap').length, 2);
+    assert.equal(renderer.cleanup({ scopeId: 'other-story' }), false);
+    assert.equal(element.querySelectorAll('.nm-next-ica-wrap').length, 2);
+    assert.equal(renderer.cleanup({ scopeId: 'group-story' }), true);
+    assert.equal(element.querySelectorAll('.nm-next-ica-wrap').length, 0);
+    const rerendered = await renderer.renderAll({
+        scopeId: 'solo-story',
+        messages: [{ id: 'm2', index: 0, text: 'Ari Voss returns.', isUser: false }],
+        messageElements: [element],
+        characters: [characters[0]],
+        settings: { enabled: true, messageScope: 'both', nameMatch: 'first-and-full', displayFrequency: 'always' },
+    });
+    assert.equal(rerendered, 1);
+    assert.equal(element.querySelectorAll('.nm-next-ica-wrap').length, 1);
+    dom.window.close();
+});
