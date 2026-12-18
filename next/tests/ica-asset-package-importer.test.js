@@ -167,6 +167,23 @@ test('ZIP preview excludes scene images and card covers outside character portra
     await store.close();
 });
 
+test('default portrait selection excludes manifest-classified DOM and scene assets', () => {
+    assert.equal(icaPackageImporterInternals.isDefaultCharacterPortrait('pack/characters/ari.webp', { assetType: 'character_avatar' }), true);
+    assert.equal(icaPackageImporterInternals.isDefaultCharacterPortrait('pack/characters/scene.webp', { assetType: 'scene_image' }), false);
+    assert.equal(icaPackageImporterInternals.isDefaultCharacterPortrait('pack/characters/dom.webp', { category: 'dom_image' }), false);
+    assert.equal(icaPackageImporterInternals.isDefaultCharacterPortrait('pack/scenes/ari.webp', { assetType: 'character_avatar' }), false);
+});
+
+test('selected-only ZIP import never imports unchecked character assets', async () => {
+    const { store, registry } = makeRegistry();
+    const importer = new IcaAssetPackageImporter({ avatarRegistry: registry });
+    const zip = makeStoredZip('ica/assets/characters/Ari.png', validPng);
+    const result = await importer.importZip('story-a', zip, [], [{ id: 'ari', name: 'Ari' }], { selectedOnly: true });
+    assert.equal(result.imported, 0);
+    assert.equal((await store.listAssets('story-a')).length, 0);
+    await store.close();
+});
+
 test('character portrait path detection includes nested character folders only', () => {
     assert.equal(icaPackageImporterInternals.isCharacterPortraitPath('pack/characters/group/portrait.webp'), true);
     assert.equal(icaPackageImporterInternals.isCharacterPortraitPath('pack/scenes/portrait.webp'), false);
