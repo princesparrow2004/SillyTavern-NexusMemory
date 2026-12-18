@@ -709,7 +709,11 @@ export class SettingsPanel {
         this.extractionProgressLabel.textContent = 'Extraction progress'
             + (progress.engine ? ' · ' + String(progress.engine) : '')
             + ': ' + state;
-        this.extractionProgressDetail.textContent = completed + ' / ' + total + ' extracted'
+        this.extractionProgressDetail.textContent = completed + ' / ' + total + ' messages processed'
+            + (Number(progress.recordsExtracted) ? ' · ' + Number(progress.recordsExtracted) + ' records returned' : '')
+            + (Number(progress.recordsCreated) ? ' · ' + Number(progress.recordsCreated) + ' created' : '')
+            + (Number(progress.recordsMerged) ? ' · ' + Number(progress.recordsMerged) + ' merged' : '')
+            + (Number(progress.emptyExtractions) ? ' · ' + Number(progress.emptyExtractions) + ' messages produced no records' : '')
             + (failed ? ' · ' + failed + ' failed' : '')
             + (skipped ? ' · ' + skipped + ' skipped' : '')
             + (progress.deferred ? ' · ' + progress.deferred + ' deferred' : '');
