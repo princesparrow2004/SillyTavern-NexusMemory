@@ -296,7 +296,8 @@ export class SettingsPanel {
         wrapper.className = 'nm-next-setting';
         const caption = this.document.createElement('span');
         caption.className = 'nm-next-setting-label';
-        caption.textContent = path === 'extraction.connectionProfileId' ? 'AI Connection Profile' : titleFor(path);
+        caption.textContent = path === 'extraction.connectionMode' ? 'AI Connection Mode'
+            : path === 'extraction.connectionProfileId' ? 'Connection Manager Profile' : titleFor(path);
         wrapper.appendChild(caption);
         let input;
         if (rule.type === 'boolean') {
@@ -308,7 +309,14 @@ export class SettingsPanel {
             for (const option of rule.values) {
                 const element = this.document.createElement('option');
                 element.value = option;
-                element.textContent = titleFor(option);
+                const connectionModeLabels = {
+                    'active-platform': 'Active SillyTavern Platform',
+                    'connection-manager': 'SillyTavern Connection Manager',
+                    'openai-compatible': 'Direct OpenAI-Compatible API',
+                    'gemini-rest': 'Direct Gemini REST API',
+                };
+                element.textContent = path === 'extraction.connectionMode'
+                    ? (connectionModeLabels[option] || titleFor(option)) : titleFor(option);
                 input.appendChild(element);
             }
             input.value = value;
@@ -341,7 +349,9 @@ export class SettingsPanel {
             wrapper.appendChild(help);
         } else {
             input = this.document.createElement('input');
-            input.type = rule.type === 'integer' || rule.type === 'number' ? 'number' : 'text';
+            input.type = path === 'extraction.apiKey' ? 'password'
+                : rule.type === 'integer' || rule.type === 'number' ? 'number' : 'text';
+            if (path === 'extraction.apiKey') input.autocomplete = 'new-password';
             if (rule.min !== undefined) input.min = String(rule.min);
             if (rule.max !== undefined) input.max = String(rule.max);
             if (rule.maxLength !== undefined) input.maxLength = rule.maxLength;
@@ -351,22 +361,27 @@ export class SettingsPanel {
         }
         input.dataset.settingPath = path;
         wrapper.appendChild(input);
-        if (path === 'extraction.connectionProfileId') {
+        if (path === 'extraction.connectionMode') {
+            const help = this.document.createElement('small');
+            help.className = 'nm-next-setting-help';
+            help.textContent = 'Choose Active Platform, a SillyTavern profile, a direct OpenAI-compatible endpoint, or Gemini REST. Direct API keys are stored in Nexus Memory extension settings; use Connection Manager when you want SillyTavern to manage credentials.';
+            wrapper.appendChild(help);
             const testButton = this.document.createElement('button');
             testButton.type = 'button';
             testButton.className = 'nm-next-test-connection';
             testButton.textContent = 'Test AI connection';
-            testButton.disabled = !input.value || typeof this.actions.testConnection !== 'function';
-            const refreshTestState = () => { testButton.disabled = !input.value || typeof this.actions.testConnection !== 'function'; };
+            testButton.disabled = typeof this.actions.testConnection !== 'function';
+            const refreshTestState = () => { testButton.disabled = typeof this.actions.testConnection !== 'function'; };
             input.addEventListener('change', refreshTestState);
             this.listeners.push(() => input.removeEventListener('change', refreshTestState));
             const testHandler = async () => {
                 testButton.disabled = true;
                 this.setStatus('Testing AI connection…');
                 try {
-                    const result = await this.actions.testConnection(input.value);
-                    this.setStatus('Connection successful: ' + String(result?.profile || input.value)
-                        + (result?.model ? ' · ' + String(result.model) : ''));
+                    const result = await this.actions.testConnection();
+                    this.setStatus('Connection successful: ' + String(result?.profile || result?.mode || input.value)
+                        + (result?.model ? ' · ' + String(result.model) : '')
+                        + (result?.response ? ' · ' + String(result.response) : ''));
                 } catch (error) {
                     this.setStatus('AI connection failed: ' + String(error?.message || error));
                 } finally {
@@ -376,6 +391,12 @@ export class SettingsPanel {
             testButton.addEventListener('click', testHandler);
             this.listeners.push(() => testButton.removeEventListener('click', testHandler));
             wrapper.appendChild(testButton);
+        }
+        if (path === 'extraction.endpointUrl') {
+            const help = this.document.createElement('small');
+            help.className = 'nm-next-setting-help';
+            help.textContent = 'OpenAI-compatible: enter the full chat-completions URL or API base URL. Gemini: enter the generativelanguage.googleapis.com/v1beta base URL, or leave the default and use a Gemini model.';
+            wrapper.appendChild(help);
         }
         const handler = () => {
             let next;
