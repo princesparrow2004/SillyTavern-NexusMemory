@@ -18,10 +18,11 @@ export function planWkwBatch(snapshot, checkpoint = null, settings = {}, { force
     const prior = structuralShift ? {} : (checkpoint?.processedRevisions || {});
     const incremental = settings.incremental !== false;
     const selectedSet = Array.isArray(selectedMessageIds) ? new Set(selectedMessageIds.map(String)) : null;
-    const pending = (incremental
-        ? messages.filter(message => prior[message.id]?.revision !== message.revision)
-        : messages.slice(Math.max(0, messages.length - configuredContext)))
-        .filter(message => !selectedSet || selectedSet.has(String(message.id)));
+    const pending = selectedSet
+        ? messages.filter(message => selectedSet.has(String(message.id)))
+        : (incremental
+            ? messages.filter(message => prior[message.id]?.revision !== message.revision)
+            : messages.slice(Math.max(0, messages.length - configuredContext)));
     const ready = force || pending.length >= triggerEvery || checkpoint?.backlog === true;
     if (!ready || !pending.length) {
         return {
