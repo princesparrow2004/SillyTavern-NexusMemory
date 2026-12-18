@@ -216,7 +216,7 @@ export class RecordReconciler {
                     const names = [...new Set([canonical.title, ...(canonical.metadata?.aliases || []), candidate.title, ...(candidate.metadata?.aliases || [])].filter(Boolean))];
                     const evidence = mergeEvidence(canonical.sourceEvidence, candidate.sourceEvidence);
                     const preferredTitle = String(candidate.title || '').trim().split(/\s+/).length
-                        > String(canonical.title || '').trim().split(/\\s+/).length ? candidate.title : canonical.title;
+                        > String(canonical.title || '').trim().split(/\s+/).length ? candidate.title : canonical.title;
                     const aliases = [...new Set(names.filter(name => normalize(name) !== normalize(preferredTitle)))];
                     const changed = evidence.length !== canonical.sourceEvidence.length
                         || JSON.stringify(aliases) !== JSON.stringify(canonical.metadata?.aliases || [])
