@@ -205,8 +205,9 @@ export function createMemoryPackageFromScenarioNif(nif, {
         },
     };
     const pkg = createMemoryPackage(temporary, { sourceLabel });
+    pkg.payload.scenarioImporter = clone(temporary.metadata.scenarioImporter);
     pkg.warnings = [...pkg.warnings, ...warnings];
-    const { checksum: ignored, ...unsigned } = pkg;
+    const { checksum: ignored, warnings: ignoredWarnings, ...unsigned } = pkg;
     pkg.checksum = checksum(unsigned);
     return pkg;
 }
