@@ -334,7 +334,7 @@ test('Character States consolidates fragments per character and removes static b
     const records = [
         { id:'julian-bio',type:'entity',name:'Julian Cross',entityType:'character',statement:'『PROFILE』\nName: Julian Cross\nAppearance: Dark coat.\nHistory: Born in the north.' },
         { id:'julian-rank',type:'state',subjectName:'Julian Cross',stateType:'rank',value:'Senior Prefect',statement:'Rank: Senior Prefect' },
-        { id:'julian-money',type:'state',subjectName:'Julian Cross',stateType:'money',value:'40 crowns',statement:'Money: 40 crowns' },
+        { id:'julian-money',type:'state',subjectName:'Julian Cross',statement:'Money: 40 crowns' },
         { id:'julian-place',type:'state',subjectName:'Julian Cross',stateType:'location',value:'Crescent Hall',statement:'Current Location: Crescent Hall' },
         { id:'julian-condition',type:'state',subjectName:'Julian Cross',stateType:'physicalCondition',value:'Exhausted',statement:'Physical Condition: Exhausted' },
     ];
@@ -349,6 +349,9 @@ test('Character States consolidates fragments per character and removes static b
     assert.equal(result.memory.tiers.wiki.filter(x=>x.category==='Entity').length,1);
     assert.equal(result.memory.tiers.states.some(x=>/Appearance|History/.test(x.content)),false);
     assert.equal(result.memory.tiers.states[0].sourceRecordKeys.length,4);
+    const second = projectImportedRecords(result.memory, records);
+    assert.equal(second.memory.tiers.states.length, 1);
+    assert.equal(second.changed, false, 'a fully consolidated state entry is stable across subsequent chat loads');
 });
 
 test('legacy Character States rows consolidate to one mutable state entry per character', () => {
