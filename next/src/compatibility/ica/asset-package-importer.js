@@ -229,7 +229,7 @@ function isCharacterPortraitPath(path) {
 
 function isDefaultCharacterPortrait(path, metadata = {}) {
     const classification = [metadata.assetType, metadata.category, metadata.label].join(' ');
-    return isCharacterPortraitPath(path) && !/\b(?:dom|scene)\b/i.test(classification);
+    return isCharacterPortraitPath(path) && !/(?:^|[^a-z])(?:dom|scene)(?:$|[^a-z])/i.test(classification);
 }
 
 function safeZipPath(path) {
