@@ -66,10 +66,15 @@ export class MemoryRetriever {
     }
 
     _indexSignature(document, scopeId) {
-        return JSON.stringify((Array.isArray(document?.records) ? document.records : [])
-            .filter(record => record?.scope?.id === scopeId)
-            .map(record => [record.id, record.type, record.revision, record.updatedAt, record.lifecycle,
-                record.title, record.content, record.tags]));
+        const records = (Array.isArray(document?.records) ? document.records : [])
+            .filter(record => record?.scope?.id === scopeId);
+        // Document/record revisions are bumped by the persistence layer. Avoid
+        // serializing full memory text on every retrieval turn just to validate cache freshness.
+        return JSON.stringify([
+            document?.revision ?? null,
+            records.length,
+            records.map(record => [record.id, record.revision, record.updatedAt, record.lifecycle]),
+        ]);
     }
 
     buildIndex(document, scopeId) {
