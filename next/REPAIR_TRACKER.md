@@ -649,4 +649,5 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - Prior run **50239029483** had all 263 clean-room tests pass and emitted the E2E PASS line, but GitHub marked the E2E step failed. The exact post-test failure was not visible in the downloaded job log; this commit moves the PASS output after cleanup and reports cleanup exceptions explicitly rather than assuming that run was successful.
 - Feature parity audit now includes explicit Missing rows for the WKW index browser, snapshot comparison UI, temporal timeline browser, scene lifecycle editor and full per-character ICA override editor.
 - Files: `next/src/application/interchange/memory-package.js`, `next/tests/memory-package.test.js`, `next/tests/e2e/mobile-e2e.js`, `next/FEATURE_PARITY.md`.
+- CI run **50239455959**: all 264 clean-room tests passed. The 390×844 E2E exposed a stale Library search term from an earlier workflow step, which filtered out the newly inserted WKW fixture. The next E2E revision clears the search field before applying the WKW filter; this was a test-state issue, not a WKW editor persistence failure.
 - CI: pending run for this commit.

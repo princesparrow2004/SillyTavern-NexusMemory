@@ -413,6 +413,9 @@ try {
         await app.dashboard.refresh();
     }, mobileWkwRecord);
     const categoryFilter = page.getByLabel('Filter by memory category');
+    // Earlier mobile steps leave a search term in the Library; clear it so
+    // the newly inserted WKW fixture is not hidden by unrelated search state.
+    await page.getByLabel('Search memory records').fill('');
     await categoryFilter.selectOption('wkw');
     const wkwCard = page.locator('.nm-next-dashboard-record').filter({ hasText: 'The archive key is hidden' });
     await wkwCard.getByRole('button', { name: 'Edit WKW knowledge' }).click();
