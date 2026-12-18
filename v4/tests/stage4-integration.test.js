@@ -42,6 +42,7 @@ test('Stage 4 Dynamic Wiki category pills expose the expanded canonical category
     assert.match(source, /data-nm-wiki-category/);
     assert.match(source, /inspectorWikiCategory/);
     assert.match(source, /classifyImportedWikiCategory\(item\)/);
+    assert.match(source, /item\.category \|\| classifyImportedWikiCategory\(item\)/);
     assert.match(source, /wikiCategoryBtn/);
     for (const category of ['Schedule & Routine', 'Culture & Customs', 'Relationship', 'Item & Artifact', 'History', 'Worldbuilding', 'Magic & Tech']) {
         assert.ok(source.includes(category), 'filter/editor exposes ' + category);

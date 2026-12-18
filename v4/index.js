@@ -6223,7 +6223,7 @@ function renderInspectorTierList() {
     const selectedWikiCategory = tab === 'wiki' ? (runtime.inspectorWikiCategory || 'All') : 'All';
     const filtered = list.filter(item => {
         if (tab === 'wiki' && selectedWikiCategory !== 'All'
-            && classifyImportedWikiCategory(item) !== selectedWikiCategory) return false;
+            && (item.category || classifyImportedWikiCategory(item)) !== selectedWikiCategory) return false;
         if (!q) return true;
         return `${getEntryTitle(tab, item)} ${getEntryText(tab, item)} ${(item.aliases || []).join(' ')} ${(item.keywords || []).join(' ')} ${(item.knownBy || []).join(' ')} ${(item.unknownTo || []).join(' ')}`.toLowerCase().includes(q);
     });
@@ -6434,7 +6434,7 @@ function renderInspectorBody() {
         <div class="nm-wiki-category-filters" role="group" aria-label="Dynamic Wiki category filters">
             ${wikiCategories.map(category => {
                 const count = category === 'All' ? (mem.tiers.wiki || []).length
-                    : (mem.tiers.wiki || []).filter(item => classifyImportedWikiCategory(item) === category).length;
+                    : (mem.tiers.wiki || []).filter(item => (item.category || classifyImportedWikiCategory(item)) === category).length;
                 return `<button type="button" class="nm-wiki-filter-pill ${(runtime.inspectorWikiCategory || 'All') === category ? 'active' : ''}" data-nm-wiki-category="${category}">${category} <span>${count}</span></button>`;
             }).join('')}
         </div>` : '';
