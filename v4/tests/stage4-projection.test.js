@@ -240,11 +240,41 @@ test('secret titles use descriptive metadata and heal legacy raw record IDs', ()
     assert.equal(healed.memory.tiers.secrets[0].title, 'Hidden Truth Behind the Moths and Lumen');
 });
 
-test('Dynamic Wiki categories normalize projected and extracted entries for the six category filters', () => {
+test('Dynamic Wiki classification distinguishes knowledge domains instead of defaulting all facts to Entity', () => {
     assert.equal(classifyImportedWikiCategory({ type: 'entity', entityType: 'character' }), 'Entity');
     assert.equal(classifyImportedWikiCategory({ type: 'entity', category: 'location' }), 'Location');
     assert.equal(classifyImportedWikiCategory({ type: 'event', title: 'The Inland Doctrine' }), 'Event');
     assert.equal(classifyImportedWikiCategory({ type: 'entity', category: 'faction' }), 'Faction');
     assert.equal(classifyImportedWikiCategory({ type: 'rule', category: 'law' }), 'Rule');
-    assert.equal(classifyImportedWikiCategory({ type: 'entity', category: 'Lore' }), 'Entity');
+    assert.equal(classifyImportedWikiCategory({ type: 'entity', category: 'Lore' }), 'Worldbuilding');
+    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'Lunmere daily timetable', statement: 'Bells, meals, classes, free hours, curfew and lights-out.' }), 'Schedule & Routine');
+    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'Winter Solstice customs', statement: 'Families exchange lanterns during the annual ceremony.' }), 'Culture & Customs');
+    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'The Rothwell family', statement: 'Seraphine is the aunt of Celeste and rival of Mara.' }), 'Relationship');
+    assert.equal(classifyImportedWikiCategory({ type: 'fact', category: 'artifact', name: 'The Glass Compass' }), 'Item & Artifact');
+    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'The Veil', statement: 'A boundary separates the waking world from the spirit realm.' }), 'Worldbuilding');
+});
+
+test('Dynamic Wiki load projection repairs raw IDs, concise titles, and stale categories idempotently', () => {
+    const records = [{
+        id: 'fact_10srtp0', type: 'fact', name: 'fact_10srtp0',
+        statement: "Lunmere's daily timetable: bells, meals, classes, free hours, curfew, lights-out, gates and weekends.",
+        category: 'Lore',
+    }];
+    let hash = 2166136261;
+    for (const ch of 'fact_10srtp0') { hash ^= ch.charCodeAt(0); hash = Math.imul(hash, 16777619); }
+    const key = 'nif:' + (hash >>> 0).toString(16);
+    const oldWiki = {
+        id: 'nif_old', importedRecordKey: key, sourceRecordId: 'fact_10srtp0',
+        name: 'fact_10srtp0', category: 'Entity', content: records[0].statement, manualEdited: false,
+    };
+    const memory = { tiers: { wiki: [oldWiki], recaps: [], chapters: [], states: [], secrets: [], pinned: [] } };
+    const healed = projectImportedRecords(memory, records);
+    assert.equal(healed.healedWikiTitles, 1);
+    assert.equal(healed.reclassifiedWiki, 1);
+    assert.equal(healed.memory.tiers.wiki[0].name, "Lunmere's daily timetable");
+    assert.equal(healed.memory.tiers.wiki[0].category, 'Schedule & Routine');
+    const second = projectImportedRecords(healed.memory, records);
+    assert.equal(second.healedWikiTitles, 0);
+    assert.equal(second.reclassifiedWiki, 0);
+    assert.equal(second.changed, false);
 });
