@@ -641,12 +641,19 @@ async function hydrateScopedStoryFromIndexedDB() {
     const importedRecords = semantic.records.slice(0, importedCount);
     for (const classified of semantic.records.slice(importedCount)) {
         const target = memoryBeforeClassification.tiers.wiki.find(entry => String(entry?.id || '') === classified.semanticMemoryEntryId);
-        if (!target || classified.semanticClassificationVersion !== 1) continue;
-        target.semanticCategory = classified.semanticCategory;
-        target.semanticTitle = classified.semanticTitle;
-        target.semanticSegments = classified.semanticSegments;
-        if (classified.semanticClassificationVersion === 1) target.semanticClassificationVersion = 1;
-        target.semanticClassificationStatus = classified.semanticClassificationStatus || 'unavailable';
+        if (!target) continue;
+        if (classified.semanticClassificationVersion === 1) {
+            target.semanticCategory = classified.semanticCategory;
+            target.semanticTitle = classified.semanticTitle;
+            target.semanticSegments = classified.semanticSegments;
+            target.semanticClassificationVersion = 1;
+            target.semanticClassificationStatus = 'complete';
+        } else {
+            // Never preserve an old heuristic category when semantic analysis is
+            // unavailable. Use the neutral bucket rather than falling back to words.
+            target.semanticCategory = 'Worldbuilding';
+            target.semanticClassificationStatus = 'unavailable';
+        }
     }
     const projection = projectImportedRecords(memoryBeforeClassification, importedRecords);
     if (projection.changed || semantic.classified || semantic.failed) {
