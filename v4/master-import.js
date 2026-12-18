@@ -289,16 +289,16 @@ export function scenarioExporterPortraitsFromData(data) {
     for (const item of items) {
         if (!plainObject(item)) continue;
         const label = String(item.label || item.name || item.title || '').trim();
-        const match = label.match(/^\\s*\\[(character|intimacy)\\]\\s*(.+)$/i);
+        const match = label.match(/^\s*\[(character|intimacy)\]\s*(.+)$/i);
         if (!match) continue;
         const characterName = match[2].trim();
         const url = String(item.url || item.src || item.image || '').trim();
-        if (!characterName || !/^https?:\\/\\//i.test(url)) continue;
+        if (!characterName || !/^https?:\/\//i.test(url)) continue;
         const slotType = match[1].toLowerCase() === 'intimacy' ? 'intimacy_portrait' : 'character_avatar';
         const key = normalizeName(characterName) + '|' + slotType + '|' + url;
         if (seen.has(key)) continue;
         seen.add(key);
-        const ext = (url.split(/[?#]/)[0].match(/\\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
+        const ext = (url.split(/[?#]/)[0].match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
         portraits.push({
             id: 'scenario-exporter-image-' + stableImportHash(key),
             path: url,
@@ -426,7 +426,7 @@ export function projectImportedRecords(memory, records) {
 
 function normalizeIcaName(value) {
     return String(value || '').normalize('NFKC').toLocaleLowerCase()
-        .replace(/[_-]+/g, ' ').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+        .replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 export function planImportedIcaAssignments(existingCharacters, assets) {
     const characters = plainObject(existingCharacters) ? existingCharacters : {};
