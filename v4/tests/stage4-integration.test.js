@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../index.js', import.meta.url), 'utf8');
+const masterSource = await readFile(new URL('../master-import.js', import.meta.url), 'utf8');
 const html = await readFile(new URL('../settings.html', import.meta.url), 'utf8');
 const storage = await readFile(new URL('../scoped-storage.js', import.meta.url), 'utf8');
 const css = await readFile(new URL('../style.css', import.meta.url), 'utf8');
@@ -56,11 +57,11 @@ test('Stage 4 Dynamic Wiki category pills expose the expanded canonical category
 });
 
 test('Stage 4 strict tier separation and structured section projection are wired into load-time healing', () => {
-    assert.match(source, /splitStructuredSections/);
-    assert.match(source, /sectionValue\\(sections, \\['RELATIONSHIPS', 'CONNECTIONS'\\]\\)/);
-    assert.match(source, /sectionValue\\(sections, \\['SECRETS'\\]\\)/);
-    assert.match(source, /sourceRecordKeys/);
-    assert.match(source, /stateByCharacter/);
+    assert.match(masterSource, /splitStructuredSections/);
+    assert.match(masterSource, /sectionValue\\(sections, \\['RELATIONSHIPS', 'CONNECTIONS'\\]\\)/);
+    assert.match(masterSource, /sectionValue\\(sections, \\['SECRETS'\\]\\)/);
+    assert.match(masterSource, /sourceRecordKeys/);
+    assert.match(masterSource, /stateByCharacter/);
     assert.match(source, /Scenario & Opening/);
     assert.match(source, /History/);
 });
