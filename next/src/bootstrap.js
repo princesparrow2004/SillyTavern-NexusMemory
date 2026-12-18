@@ -21,7 +21,7 @@ import { MemoryDashboard } from './ui/memory-dashboard.js';
 import { migrateLegacyIcaSettings } from './migration/legacy-ica-migration.js';
 import { createMemoryDocument, validateMemoryDocument } from './domain/memory-document.js';
 import { SceneContextEngine } from './application/scene/scene-context-engine.js';
-import { createMemoryPackage, previewMemoryPackage, importMemoryPackage } from './application/interchange/memory-package.js';
+import { createMemoryPackage, createMemoryPackageFromScenarioNif, previewMemoryPackage, importMemoryPackage } from './application/interchange/memory-package.js';
 
 function logger(enabled) {
     return {
@@ -424,8 +424,8 @@ export async function createNexusMemoryNext({
         if (!scope?.id) throw new Error('Open a chat before importing memory');
         const input = document.createElement('input');
         input.type = 'file';
-        input.accept = 'application/json,.json';
-        const filePromise = new Promise((resolve, reject) => {
+        input.accept = '.json,.zip,application/json,application/zip';
+        const filePromise = new Promise(resolve => {
             input.addEventListener('change', () => resolve(input.files?.[0] || null), { once: true });
             input.addEventListener('cancel', () => resolve(null), { once: true });
         });
@@ -434,7 +434,8 @@ export async function createNexusMemoryNext({
         if (!file) return { cancelled: true };
         const packageLimit = getSettings().interchange?.maxPackageBytes || 134217728;
         if (file.size > packageLimit) throw new RangeError('Memory package exceeds the configured file size limit');
-        const pkg = JSON.parse(await file.text());
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const isZip = file.name.toLowerCase().endsWith('.zip') || (bytes[0] === 0x50 && bytes[1] === 0x4b);
         const destination = await loadOrCreateDocument(store, scope.id);
         const configuredMode = getSettings().interchange?.defaultImportMode || 'merge';
         const modeChoice = typeof globalThis.prompt === 'function'
@@ -442,30 +443,73 @@ export async function createNexusMemoryNext({
             : configuredMode;
         if (!modeChoice) return { cancelled: true };
         const mode = String(modeChoice).trim().toLowerCase();
+        let pkg;
+        let scenarioPackage = false;
+        let packageName = '';
+        if (isZip) {
+            const entries = await icaImporter.inspectPackageZip(bytes);
+            const byPath = new Map(entries.map(entry => [entry.name.replace(/\\\\/g, '/'), entry]));
+            const manifestEntry = byPath.get('manifest.json');
+            if (!manifestEntry) throw new TypeError('ZIP is not a supported Scenario Importer package: root manifest.json is missing');
+            const manifest = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(manifestEntry.data));
+            if (manifest.format !== 'scenario-importer-package' || manifest.formatVersion !== 2 || !Array.isArray(manifest.files)) {
+                throw new TypeError('Unsupported ZIP package. Expected a Scenario Importer v2 package.');
+            }
+            const nifFile = manifest.files.find(item => item?.kind === 'nexus-memory-v2-nif' && typeof item.path === 'string');
+            if (!nifFile) throw new TypeError('Scenario Importer ZIP does not declare its Nexus Memory NIF file');
+            const nifEntry = byPath.get(nifFile.path);
+            if (!nifEntry) throw new TypeError('Scenario Importer NIF file is missing from the ZIP: ' + nifFile.path);
+            const nif = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(nifEntry.data));
+            pkg = createMemoryPackageFromScenarioNif(nif, { sourceLabel: manifest.scenario?.name || file.name });
+            scenarioPackage = true;
+            packageName = String(manifest.scenario?.name || nif.source?.scenarioName || file.name);
+        } else {
+            pkg = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+        }
         const preview = previewMemoryPackage(pkg, destination, { mode });
-        const summary = 'Import preview\nMode: ' + mode
-            + '\nRecords: ' + preview.sourceRecords
-            + '\nNew records: ' + preview.newRecords
-            + '\nID collisions: ' + preview.idConflicts.length
-            + '\nAssets: ' + preview.assets
-            + '\n\nContinue?';
+        const summary = (scenarioPackage ? 'Scenario Importer package preview' : 'Memory package preview')
+            + '\\nScenario: ' + (packageName || pkg.payload.sourceLabel || 'Nexus Memory export')
+            + '\\nMode: ' + mode
+            + '\\nRecords: ' + preview.sourceRecords
+            + '\\nNew records: ' + preview.newRecords
+            + '\\nID collisions: ' + preview.idConflicts.length
+            + '\\nPortrait assets: ' + (scenarioPackage ? 'from ICA manifest' : preview.assets)
+            + '\\n\\nContinue?';
         if (typeof globalThis.confirm !== 'function' || !globalThis.confirm(summary)) return { cancelled: true, preview };
         const result = importMemoryPackage(pkg, destination, { mode });
+        if (scenarioPackage) {
+            result.document.extensions = {
+                ...result.document.extensions,
+                scenarioImporter: {
+                    ...(result.document.extensions.scenarioImporter || {}),
+                    packageName,
+                    importedAt: Date.now(),
+                    packageMetadata: pkg.payload.scenarioImporter || {},
+                },
+            };
+        }
         await store.saveDocument(scope.id, result.document, { revision: result.document.revision, snapshot: true });
         let assetsImported = 0;
-        for (const asset of result.assets) {
-            const character = roster().find(item => String(item.id) === String(asset.characterId)
-                || String(item.name).normalize('NFKC').toLocaleLowerCase() === String(asset.characterName).normalize('NFKC').toLocaleLowerCase());
-            if (!character || !(asset.data instanceof Uint8Array) || asset.data.byteLength > getSettings().ica.maxImageBytes) continue;
-            try {
-                await avatarRegistry.addImage(scope.id, character, asset.variant || 'default', asset.data, { filename: asset.filename || '' });
-                assetsImported += 1;
-            } catch (error) {
-                log.warn('Skipped an invalid imported avatar asset', error);
+        if (scenarioPackage) {
+            const imported = await icaImporter.importZip(scope.id, bytes, [], roster());
+            assetsImported = imported.imported;
+            const rejected = imported.results.filter(item => item.status !== 'imported');
+            if (rejected.length) log.warn('Some Scenario Importer ICA assets were skipped', rejected);
+        } else {
+            for (const asset of result.assets) {
+                const character = roster().find(item => String(item.id) === String(asset.characterId)
+                    || String(item.name).normalize('NFKC').toLocaleLowerCase() === String(asset.characterName).normalize('NFKC').toLocaleLowerCase());
+                if (!character || !(asset.data instanceof Uint8Array) || asset.data.byteLength > getSettings().ica.maxImageBytes) continue;
+                try {
+                    await avatarRegistry.addImage(scope.id, character, asset.variant || 'default', asset.data, { filename: asset.filename || '' });
+                    assetsImported += 1;
+                } catch (error) {
+                    log.warn('Skipped an invalid imported avatar asset', error);
+                }
             }
         }
         await contextInjector.refresh();
-        return { added: result.added.length, conflicts: result.conflicts.length, warnings: result.warnings, assetsImported };
+        return { added: result.added.length, conflicts: result.conflicts.length, warnings: result.warnings, assetsImported, scenarioPackage };
     };
 
     const panel = new SettingsPanel({
