@@ -37,8 +37,15 @@ export function resolveIdentityReference(candidate, entities = []) {
 
     const key = normalizeIdentityLabel(reference.name || reference.character || reference.title || '');
     if (!key) return { status: 'unresolved', reason: 'empty-reference', entity: null };
-    const exact = rows.filter(entity =>
+    const sameName = rows.filter(entity =>
         [entity.name, ...(Array.isArray(entity.aliases) ? entity.aliases : [])].some(value => normalizeIdentityLabel(value) === key));
+    if ((sourceKeys.length || icaKeys.length) && sameName.some(entity => hasConflictingIdentityKeys(
+        { sourceKeys, icaKeys }, entity))) {
+        const compatible = sameName.filter(entity => !hasConflictingIdentityKeys({ sourceKeys, icaKeys }, entity));
+        if (!compatible.length) return { status: 'ambiguous', reason: 'name-collides-with-different-stable-identity', entity: null };
+    }
+    const exact = sameName.filter(entity => !(sourceKeys.length || icaKeys.length)
+        || !hasConflictingIdentityKeys({ sourceKeys, icaKeys }, entity));
     if (exact.length === 1) return { status: 'resolved', reason: 'exact-name-or-alias', entity: exact[0] };
     if (exact.length > 1) return { status: 'ambiguous', reason: 'duplicate-exact-identity', entity: null };
     if (key.split(' ').length !== 1) return { status: 'unresolved', reason: 'no-exact-match', entity: null };
