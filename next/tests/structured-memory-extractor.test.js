@@ -233,7 +233,7 @@ test('empty generation payload reports a specific empty-response failure', async
 test('grounds a short extracted entity name in the canonical imported workspace index before saving', async () => {
     let payload;
     const providers = registryFor(args => {
-        payload = JSON.parse(args.prompt.split('\\n\\n')[1]);
+        payload = JSON.parse(args.prompt.split(String.fromCharCode(10).repeat(2))[1]);
         return JSON.stringify({ records: [{
             type: 'entity', title: 'Celeste', content: 'Celeste speaks with the librarian.',
             confidence: 0.9, sourceEvidence: [{ kind: 'direct_statement', messageId: 'm1' }],

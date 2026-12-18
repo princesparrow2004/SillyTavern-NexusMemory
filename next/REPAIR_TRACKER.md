@@ -683,3 +683,5 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - Corrected ZIP-shaped test fixture initialization and canonical-context prompt parsing before the next CI attempt.
 
 - Selector correction: field wrappers now use `data-setting-wrapper-path`, leaving `data-setting-path` exclusively on the actual form control for compatibility with existing UI consumers.
+
+- Final fixture correction: close the nested Scenario Importer object and parse the canonical JSON payload by its runtime newline delimiter.
