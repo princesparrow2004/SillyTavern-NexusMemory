@@ -2,7 +2,7 @@ import { eventSource, event_types, chat, chat_metadata, saveSettingsDebounced, s
 import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../../../extensions.js';
 import { loadWorldInfo, saveWorldInfo, createNewWorldInfo, world_names } from '../../../../world-info.js';
 import { buildStoryScopeKey, loadStoryData, migrateLegacyStory, saveStoryData } from './scoped-storage.js';
-import { inspectMasterImport, mergeImportedRecords, projectImportedRecords, scenarioExporterRecordsFromData, scenarioExporterPortraitsFromData, isScenarioExporterJson, planImportedIcaAssignments } from './master-import.js';
+import { inspectMasterImport, mergeImportedRecords, projectImportedRecords, scenarioExporterRecordsFromData, scenarioExporterPortraitsFromData, isScenarioExporterJson, planImportedIcaAssignments, classifyImportedWikiCategory, normalizeImportedSecretTitle } from './master-import.js';
 
 const MODULE_NAME = 'nexusMemory';
 function detectExtFolder() {
@@ -53,6 +53,7 @@ const runtime = {
     keyIndexMap: { fast: 0, heavy: 0, clip: 0, fallback: 0 },
     inspectorTab: 'recaps',
     inspectorSearch: '',
+    inspectorWikiCategory: 'All',
     dedupTier: 'wiki',
     dupThreshold: 0.65,
     dupCandidates: [],
@@ -523,7 +524,7 @@ async function hydrateScopedStoryFromIndexedDB() {
     // Heal older imports whose NIF records were persisted but never projected
     // into the V1 arrays consumed by Inspector, Wiki, prompts and token bars.
     const projection = projectImportedRecords(getChatMemory(), record?.importedRecords || []);
-    if (projection.imported > 0) {
+    if (projection.changed) {
         meta[MODULE_NAME] = projection.memory;
         await saveStoryData(scopeKey, {
             memory: projection.memory,
@@ -3980,7 +3981,7 @@ async function applyDiffItems(items, msgEndIdx, label = 'Extraction Apply') {
             const chapterNum = Math.max(0, ...mem.tiers.chapters.map(c => Number(c.chapterNum) || 0)) + 1;
             mem.tiers.chapters.push({ id: uid('chap'), chapterNum, title: it.title, content: it.content, tags: it.meta?.tags || [], msgStart: msgEndIdx, msgEnd: msgEndIdx, ...baseFields });
         } else if (it.tier === 'wiki') {
-            mem.tiers.wiki.push({ id: uid('wik'), name: it.title, category: it.meta?.category || 'Lore', aliases: it.meta?.aliases || [], keywords: it.meta?.keywords || [it.title], content: it.content, knownBy: it.meta?.knownBy || [], secondhand: it.meta?.secondhand || false, ...baseFields });
+            mem.tiers.wiki.push({ id: uid('wik'), name: it.title, category: classifyImportedWikiCategory({ type: 'entity', category: it.meta?.category || 'Lore' }), aliases: it.meta?.aliases || [], keywords: it.meta?.keywords || [it.title], content: it.content, knownBy: it.meta?.knownBy || [], secondhand: it.meta?.secondhand || false, ...baseFields });
         } else if (it.tier === 'states') {
             mem.tiers.states.push({ id: uid('sta'), character: it.meta?.character || it.title, location: it.meta?.location || '', mood: it.meta?.mood || '', status: it.meta?.status || '', inventory: it.meta?.inventory || '', relationships: it.meta?.relationships || '', goals: it.meta?.goals || '', content: it.content, ...baseFields });
         } else if (it.tier === 'secrets') {
@@ -6975,12 +6976,12 @@ async function commitMasterImportPreview() {
             skippedPortraitCount: preview.counts.skippedPortraits,
         },
     };
-    if (importedMemory || projection.imported > 0) patch.memory = projectedMemory;
+    if (importedMemory || projection.changed) patch.memory = projectedMemory;
     try {
         // A single story-row transaction preserves all unrelated fields, including
         // destination ingestion cursors, WKW state and existing canonical records.
         await saveStoryData(scopeKey, patch);
-        if (importedMemory || projection.imported > 0) meta[MODULE_NAME] = deepClone(projectedMemory);
+        if (importedMemory || projection.changed) meta[MODULE_NAME] = deepClone(projectedMemory);
     } catch (error) {
         if (previousMemory) meta[MODULE_NAME] = previousMemory;
         throw error;
@@ -6996,7 +6997,7 @@ async function commitMasterImportPreview() {
     // Also hydrate already-stored assets on a duplicate/retry import: duplicate
     // detection must never prevent the first successful projection into ICA.
     await hydrateImportedIcaAssets(nextAssets, merged.records);
-    if (importedMemory || projection.imported > 0) {
+    if (importedMemory || projection.changed) {
         buildInjectionPrompts({ forceRefreshStatic: true });
         injectWkwPrompt();
         refreshWkwEntryList();
