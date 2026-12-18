@@ -6515,7 +6515,7 @@ function clearImportedIcaForStory(scopeKey, legacyAssets = []) {
         clearTimeout(icaReprocessTimer);
         icaReprocessTimer = null;
     }
-    invalidateIcaRuntimeCaches();
+    invalidateIcaMatcherCache();
     clearAllIcaDecorations();
     icaRuntime.pendingZipAssets = [];
     renderInlineAvatarManagerUI();
