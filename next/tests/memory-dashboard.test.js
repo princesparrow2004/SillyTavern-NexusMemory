@@ -87,3 +87,44 @@ test('dashboard refuses to mutate if the active story changes after it was loade
     assert.equal(h.document.records[0].protection.pinned, false);
     h.dashboard.unmount();
 });
+
+test('library exposes WKW and tier filters and permits editing tier metadata', async () => {
+    const h = setup();
+    h.document.records.push(createMemoryRecord({
+        id: 'wkw-a',
+        type: 'knowledge_claim',
+        title: 'Ari knows the gate code',
+        content: 'Ari learned the gate code from Mira.',
+        confidence: 0.9,
+        sourceEvidence: [{ kind: 'direct_statement', messageId: 'm2' }],
+        knowledge: { visibility: 'character' },
+    }, h.document.scope));
+    h.document.records.push(createMemoryRecord({
+        id: 'tier-a',
+        type: 'fact',
+        title: 'Academy rule',
+        content: 'Students must register at dawn.',
+        confidence: 0.9,
+        sourceEvidence: [{ kind: 'direct_statement', messageId: 'm3' }],
+        knowledge: { visibility: 'public' },
+        metadata: { tier: 'wiki' },
+    }, h.document.scope));
+    h.dashboard.mount();
+    await h.dashboard.refresh();
+    const filter = h.dashboard.root.querySelector('select');
+    filter.value = 'wkw';
+    filter.dispatchEvent(new h.dom.window.Event('change'));
+    assert.equal(h.dashboard.listElement.querySelectorAll('.nm-next-dashboard-record').length, 1);
+    assert.match(h.dashboard.listElement.textContent, /WKW/);
+    filter.value = 'tiered';
+    filter.dispatchEvent(new h.dom.window.Event('change'));
+    assert.equal(h.dashboard.listElement.querySelectorAll('.nm-next-dashboard-record').length, 1);
+    assert.match(h.dashboard.listElement.textContent, /Tier: wiki/);
+    h.dashboard.listElement.querySelectorAll('button')[1].click();
+    const editor = h.dashboard.listElement.querySelector('.nm-next-dashboard-editor');
+    editor.querySelector('input[aria-label="Memory tier"]').value = 'chapters';
+    editor.querySelectorAll('button')[0].click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(h.document.records.find(item => item.id === 'tier-a').metadata.tier, 'chapters');
+    h.dashboard.unmount();
+});
