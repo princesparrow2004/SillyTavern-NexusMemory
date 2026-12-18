@@ -121,6 +121,14 @@ test('boots the root runtime with read-only chat access and cleans up all resour
     const ingestionState = await app.store.loadIngestionState('story-a');
     assert.equal(Object.values(ingestionState.messages).some(item => item.status === 'processed'), true);
 
+    assert.equal(app.jobRunner.handlers.has('indexing'), true, 'the durable indexing handler must be registered');
+    const indexingResult = await app.jobRunner.handlers.get('indexing')({}, { scopeId: 'story-a' });
+    assert.equal(indexingResult.scopeId, 'story-a');
+    assert.ok(indexingResult.recordsIndexed >= 0);
+    const persistedIndexStatus = await app.store.loadEngineState('story-a', 'memory-search-index');
+    assert.equal(persistedIndexStatus.version, 1);
+    assert.equal(persistedIndexStatus.recordsIndexed, indexingResult.recordsIndexed);
+
     await app.destroy();
     assert.equal(bus.count(), 0);
     assert.equal(JSON.stringify(chat), transcriptBefore);
