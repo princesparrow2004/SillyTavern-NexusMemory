@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemoryDocument, createMemoryRecord } from '../src/domain/memory-document.js';
-import { LorebookSyncService } from '../src/compatibility/lorebook/lorebook-sync-service.js';
+import { LorebookSyncService, lorebookSyncInternals } from '../src/compatibility/lorebook/lorebook-sync-service.js';
 
 function makeDocument() {
     const document = createMemoryDocument({ kind: 'chat', id: 'story-a' });
@@ -128,4 +128,102 @@ test('rejects applying a preview after the selected lorebook changes', async () 
     bookName = 'book-b';
     await assert.rejects(service.apply(preview, { confirmed: true }), /selected lorebook changed/);
     assert.equal(writes, 0);
+});
+
+
+test('bidirectional sync reports simultaneous memory and Lorebook edits as a conflict without overwriting either side', async () => {
+    const document = makeDocument();
+    const baseHash = lorebookSyncInternals.stableHash({
+        title: 'The gate is sealed', content: 'The gate was sealed last week.',
+    });
+    const writes = [];
+    const imported = [];
+    const existing = {
+        uid: 11, key: ['The gate is sealed'], comment: 'The gate is sealed',
+        content: 'The northern gate is now open.',
+        enabled: true,
+        extensions: { nexusMemoryNext: {
+            recordId: 'fact-1', recordType: 'fact', scopeId: 'story-a', managed: true, syncHash: baseHash,
+        } },
+    };
+    const service = new LorebookSyncService({
+        adapter: {
+            listEntries: async () => [existing],
+            upsertEntry: async entry => writes.push(entry),
+            getActiveScopeId: () => 'story-a',
+        },
+        onImport: async value => imported.push(value),
+        getSettings: () => ({ lorebook: { enabled: true, syncDirection: 'bidirectional', syncCategories: ['facts'], overwriteExisting: true } }),
+    });
+    const preview = await service.preview(document);
+    assert.equal(preview.conflicts.length, 1);
+    assert.equal(preview.conflicts[0].recordId, 'fact-1');
+    assert.ok(preview.actions.some(item => item.action === 'conflict'));
+    const result = await service.apply(preview, { confirmed: true });
+    assert.equal(result.conflicts, 1);
+    assert.equal(writes.length, 0);
+    assert.equal(imported.length, 0);
+});
+
+test('memory-to-Lorebook sync deletes only stale managed entries in the current story scope', async () => {
+    const document = makeDocument();
+    document.records[0].lifecycle = 'archived';
+    const deleted = [];
+    const existing = {
+        uid: 12, key: ['The gate is sealed'], comment: 'The gate is sealed',
+        content: 'The northern gate is sealed.',
+        enabled: true,
+        extensions: { nexusMemoryNext: {
+            recordId: 'fact-1', recordType: 'fact', scopeId: 'story-a', managed: true,
+            syncHash: lorebookSyncInternals.stableHash({ title: 'The gate is sealed', content: 'The northern gate is sealed.' }),
+        } },
+    };
+    const foreign = {
+        uid: 13, key: ['Foreign'], comment: 'Foreign', content: 'Keep this.',
+        extensions: { nexusMemoryNext: { recordId: 'foreign', scopeId: 'story-b', managed: true } },
+    };
+    const service = new LorebookSyncService({
+        adapter: {
+            listEntries: async () => [existing, foreign],
+            upsertEntry: async () => assert.fail('no upsert expected'),
+            deleteEntryByRecordId: async id => { deleted.push(id); return true; },
+            getActiveScopeId: () => 'story-a',
+        },
+        getSettings: () => ({ lorebook: { enabled: true, syncDirection: 'memory-to-lorebook', syncCategories: ['facts'] } }),
+    });
+    const preview = await service.preview(document);
+    assert.equal(preview.deletions, 1);
+    assert.ok(preview.actions.some(item => item.action === 'delete' && item.recordId === 'fact-1'));
+    const result = await service.apply(preview, { confirmed: true });
+    assert.deepEqual(deleted, ['fact-1']);
+    assert.equal(result.deleted, 1);
+});
+
+test('bidirectional sync protects edited Lorebook entries when their memory record is archived', async () => {
+    const document = makeDocument();
+    document.records[0].lifecycle = 'archived';
+    const existing = {
+        uid: 14, key: ['The gate is sealed'], comment: 'The gate is sealed',
+        content: 'Someone edited this Lorebook entry.',
+        extensions: { nexusMemoryNext: {
+            recordId: 'fact-1', scopeId: 'story-a', managed: true,
+            syncHash: lorebookSyncInternals.stableHash({ title: 'The gate is sealed', content: 'The northern gate is sealed.' }),
+        } },
+    };
+    let deleted = false;
+    const service = new LorebookSyncService({
+        adapter: {
+            listEntries: async () => [existing],
+            upsertEntry: async () => {},
+            deleteEntryByRecordId: async () => { deleted = true; return true; },
+            getActiveScopeId: () => 'story-a',
+        },
+        getSettings: () => ({ lorebook: { enabled: true, syncDirection: 'bidirectional', syncCategories: ['facts'] } }),
+    });
+    const preview = await service.preview(document);
+    assert.equal(preview.deletions, 0);
+    assert.ok(preview.conflicts.some(item => item.action === 'delete-conflict'));
+    const result = await service.apply(preview, { confirmed: true });
+    assert.equal(result.conflicts, 1);
+    assert.equal(deleted, false);
 });
