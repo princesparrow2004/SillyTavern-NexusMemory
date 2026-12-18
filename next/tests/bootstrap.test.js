@@ -312,7 +312,7 @@ test('Portraits top-level Import selected package persists all 279 NIF records a
             await new Promise(resolve => setImmediate(resolve));
         }
         const commit = app.icaImportPanel.previewElement.querySelector('.nm-next-ica-import-selected-package');
-        assert.ok(commit, 'top-level package commit action should appear in the preview header');
+        assert.ok(commit, 'top-level package commit action should appear in the preview header; ICA status=' + app.icaImportPanel.statusElement.textContent + '; panel status=' + app.panel.statusElement?.textContent);
         assert.match(app.icaImportPanel.previewElement.textContent, /Records in file: 279/);
         commit.click();
         for (let attempt = 0; attempt < 40 && !app.icaImportPanel.statusElement.textContent.includes('Imported 279 memory records'); attempt += 1) {
