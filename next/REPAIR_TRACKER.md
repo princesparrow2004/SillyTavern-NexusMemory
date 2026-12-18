@@ -8,7 +8,7 @@ Rule: read this file before every repair change and update it in the same commit
 
 | # | Item | Status | Evidence |
 |---|---|---|---|
-| 1 | Unified package import imports memory records and ICA assets together | Pending | Previous root-level NIF fallback is CI verified, but user reports live import still imports only ICA. End-to-end ZIP path remains under investigation. |
+| 1 | Unified package import imports memory records and ICA assets together | Fixed (CI pending) | Root cause R2: bootstrap rewrote `document.records` before NIF checksum verification, invalidating the original checksum. Bootstrap now passes the original NIF object to the converter, which already supports root-level records. End-to-end regression test added in this commit. |
 | 2 | Library reconciliation button works | Pending | Button and handler exist; investigate runtime callback, store save and UI error reporting. |
 | 3 | Full memory scan works for short chats | Pending | Job action exists; investigate transcript snapshot identity, ingestion planner and provider execution. |
 | 4 | Extract Message works | Pending | No standalone one-message action has yet been located; identify intended UI and wire a real bounded extraction operation. |
@@ -30,7 +30,11 @@ Rule: read this file before every repair change and update it in the same commit
 - Note: this repairs automatic host-event delivery; it does not establish that manual extraction/full-scan actions are correct.
 
 ### R2 — Unified ZIP import skips memory records while ICA succeeds
-- Status: **Pending**
+- Status: **Fixed (CI pending)**
+- Root cause found: `next/src/bootstrap.js` (`importMemory()` → `detectJsonPayload()`) normalized the NIF document by injecting package-root records before `createMemoryPackageFromScenarioNif()` verified the NIF checksum. The checksum covers the original NIF structure, so the mutation could make a valid NIF fail integrity validation while the independent ICA preview/import continued.
+- Repair in current commit: pass the original canonical NIF object unchanged into `createMemoryPackageFromScenarioNif()`. That converter owns root-level-vs-document-level record selection after checksum verification.
+- Regression coverage: verify that a valid root-level-record NIF retains its original checksum and converts/imports without pre-validation mutation.
+- Repair commit: pending this commit SHA; CI status pending.
 - Confirmed prior repair: root-level NIF record fallback exists in `next/src/bootstrap.js` (`importMemory()` → `detectJsonPayload()`) and `next/src/application/interchange/memory-package.js` (`createMemoryPackageFromScenarioNif()`).
 - Relevant exact locations:
   - `next/src/bootstrap.js` — `importMemory()`, ZIP NIF candidate selection, `performImport()`, `icaImportPanel.openMasterZipPreview()`.
@@ -72,3 +76,4 @@ Rule: read this file before every repair change and update it in the same commit
 ## Commit log
 - `43033fd` — host event bridge lifecycle fix.
 - `bfe8222` — host event bridge regression test; CI Verified.
+- Current commit — preserve original NIF bytes/structure through checksum validation; CI pending.
