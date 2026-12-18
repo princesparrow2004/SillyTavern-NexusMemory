@@ -72,7 +72,8 @@ Rule: read this file before every repair change and update it in the same commit
 - Regression coverage: `next/tests/bootstrap.test.js` covers a two-message full scan; `next/tests/ingestion-service.test.js` covers a forced scan queued behind incremental ingestion and per-message progress success/failure. First CI pass found a test expectation omission for the terminal progress event; corrected in `b3714cd`.
 
 ### R5 — Extract Message action does not work; accurate progress required
-- Status: **In progress (CI pending)**
+- Status: **Fixed (CI pending)**
+- Latest end-to-end test exposed and fixed a bootstrap wiring typo: `runManualExtraction()` created the selected ID list as local variable `ids` but referenced an undefined `selectedMessageIds` identifier for Dynamic Wiki/Character States and total progress. Both paths now use the selected `ids` array.
 - Manual range backend: `next/src/application/ingestion/ingestion-service.js` now accepts explicit selected message IDs, bypasses prior processed-state for those selected messages, and suppresses unrelated deletion reconciliation during a bounded manual selection. `next/src/application/extraction/structured-memory-extractor.js` accepts an enabled-category filter. `next/src/application/extraction/wkw-incremental-engine.js` accepts selected message IDs while retaining bounded contextual windows.
 - Progress root cause: `next/src/application/ingestion/ingestion-service.js` had no per-message progress callback and `next/src/ui/settings-panel.js` had no progress UI.
 - Repair: `IngestionService._run()` emits completed/attempted/total/failed/deferred progress; `SettingsPanel.setExtractionProgress()` renders a live bar and `completed / total extracted` label; bootstrap connects the callback.
@@ -92,4 +93,4 @@ Rule: read this file before every repair change and update it in the same commit
 - `b3714cd` — correct terminal progress-event expectation; CI Verified (run `50215583305`).
 - `150e2cc` / `0df3776` / `bcb4ac7` / `9f6fd05` — selected WKW reprocessing and manual extraction progress aggregation; CI Verified (runs `50215939614`, `50215944207`, `50215948871`, `50215955078`, `50215961251`).
 - `b4c6074` / `808086f` / `a6f2f2f` — queue forced full scans and selected-range jobs behind active same-scope work; CI pending.
-- Current repair batch — manual range end-to-end integration test; CI pending.
+- Current repair batch — manual range end-to-end integration test and correction of the selected-ID variable wiring defect; CI pending.
