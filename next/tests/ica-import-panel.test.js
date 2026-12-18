@@ -81,6 +81,7 @@ test('ZIP preview rows can be unchecked or removed before import', async () => {
         settingsRepository: makeRepository(),
     });
     panel.mount();
+    await panel.ready;
     panel.pending = { kind: 'zip', rows: [] };
     const webp = new Uint8Array([0x52,0x49,0x46,0x46,0,0,0,0,0x57,0x45,0x42,0x50]);
     panel._renderZipPreview([
