@@ -1,6 +1,6 @@
-# Nexus Memory Next
+# Nexus Memory V3
 
-A clean-room successor to Nexus Memory V1/V2. This implementation is independently designed; legacy code is reference-only.
+A clean-room V3 successor to Nexus Memory V1/V2. This implementation is independently designed; legacy code is reference-only.
 
 ## Status
 
