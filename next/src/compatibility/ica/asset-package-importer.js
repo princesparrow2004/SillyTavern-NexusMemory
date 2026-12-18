@@ -322,7 +322,9 @@ export class IcaAssetPackageImporter {
         const roster = Array.isArray(characters) ? characters : [];
         return entries.map(entry => {
             const inferred = inferFilenameIdentity(entry.name);
-            const manifest = allEntries.manifestAssets?.get(entry.name.split(String.fromCharCode(92)).join('/').replace(/^\\.?\\//, '')) || {};
+            const entryPath = entry.name.split(String.fromCharCode(92)).join('/');
+            const manifestPath = entryPath.startsWith('./') ? entryPath.slice(2) : entryPath;
+            const manifest = allEntries.manifestAssets?.get(manifestPath) || {};
             const manifestName = normalizeCharacterName(manifest.characterName || '');
             const inferredCharacterName = manifestName || inferred.characterName;
             const assetKind = (manifest.assetType + ' ' + manifest.category).toLocaleLowerCase();
