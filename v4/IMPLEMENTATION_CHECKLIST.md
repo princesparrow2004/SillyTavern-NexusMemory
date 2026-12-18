@@ -1,0 +1,834 @@
+# Nexus Memory V4 — Master Improvement & Implementation Checklist
+
+**Target:** Nexus Memory V4  
+**Planning branch:** `greenfield-next`  
+**Checklist path:** `v4/IMPLEMENTATION_CHECKLIST.md`  
+**Status:** Planning baseline created; V4 implementation has not started.  
+**Last researched:** 2026-12-18
+
+> This is the living master checklist for V4. Keep it in this file and update it as implementation proceeds. Do not mark an item complete because code merely exists: require an identified implementation, tests, and the appropriate acceptance evidence. Record commit/test evidence beside completed items.
+
+## 0. How to use this checklist
+
+### Status rules
+- [x] **Done** — the specific audit/planning task is complete and its evidence is recorded.
+- [ ] **Pending** — not implemented or not yet verified.
+- **CI Verified** — automated tests pass for the relevant commit; not proof of live SillyTavern acceptance.
+- **Live Verified** — exercised in an actual supported SillyTavern instance.
+- **Blocked** — waiting on a dependency, decision, fixture, or host capability.
+
+Do not change a box to checked until the acceptance criteria for that item are met. For code items, add the commit SHA, test names/run, and whether live verification is still outstanding.
+
+### Project rules
+- V4 must preserve V1's proven user-facing capabilities and behaviour wherever they are sound.
+- V1 is the functional/behavioural foundation, not a command to copy its old implementation line-for-line.
+- Selectively recover V2's richer domain semantics and modular services.
+- Retain V3's strongest safety and engineering improvements: transcript-read-only integration, extension-owned scoped persistence, bounded processing, validated settings, durable jobs, explicit import previews, and regression guards.
+- Never wholesale-merge V1, V2, or V3. Reimplement or adapt only after understanding dependencies and proving behaviour.
+- Preserve working features. No feature removal, architectural rewrite, or simplification without a documented reason and explicit acceptance.
+- No story-, character-, site-, platform-, provider-, or user's-project-specific hardcoding in universal functionality.
+- Every visible setting must have a real runtime consumer and a test.
+- Keep `main` and `archive-v1-v2` read-only. V4 planning currently lives under `v4/` on `greenfield-next`; do not change V3 runtime code as part of this checklist creation.
+- Keep the existing V3 stability/CI suite intact. V4 work must not weaken or delete V3 tests to make new tests pass.
+- Prefer small, reviewable, independently testable implementation steps.
+- Never claim live compatibility from unit tests alone.
+
+---
+
+## 1. Version inventory and research baseline
+
+### 1.1 Source versions reviewed
+- [x] Locate the original V1 core source snapshot at commit `52a09bb51b2e4650b48d351a1001c51a51f50d70`.
+- [x] Confirm the V1 snapshot contains the monolithic extension entry point, settings UI, stylesheet and manifest.
+- [x] Inspect V1's core extraction/reconciliation, WKW, persistence/checkpoint, import/export, prompt injection, lorebook and ICA-related code paths at source level.
+- [x] Confirm the archived V1/V2 branch is `archive-v1-v2` at `95a1a9bae3b09ed49faea61fa133b3f44a0a91dd`.
+- [x] Confirm the archived root entry point boots `createNexusV2()`; it is not a clean V1 checkout.
+- [x] Inspect V2's modular architecture and representative canonical, config, reconciliation and prompt services.
+- [x] Inspect V3's `greenfield-next` branch, `next/` runtime, roadmap, repair tracker, feature-parity audit, settings audit, acceptance gates and key implementation modules.
+- [x] Read V3's documented remaining parity blockers and distinguish implemented, partial and missing features.
+- [ ] Reconcile the V1 source-snapshot references: the V1 core inspected above is at `52a09bb...`, while V3's AUDIT.md identifies a separate V1 ICA reference at `0618b0a343fcf06cbdc9b2a1f7b6ee8105c016f0`. Confirm the exact V1 release snapshot and whether these are different V1 revisions.
+- [ ] Inspect the full V1 settings UI and CSS alongside every source-level control; map each visible control to its runtime consumer.
+- [ ] Complete a function-by-function V1 source map for all major subsystems, including call sites and persistence boundaries.
+- [ ] Complete a V2 module/dependency map, including modules not yet inspected directly.
+- [ ] Complete a V3 current-head audit; verify current branch HEAD, current CI result and all post-audit commits before reusing any V3 status claim.
+- [ ] Inspect every V3 repair-tracker item and identify which fixes are universal V4 requirements versus V3-specific implementation details.
+- [ ] Review all relevant feature branches for useful, unmerged improvements (ICA configuration/assets, V2 AI configuration, V1 backup import, mobile UX), without merging branches blindly.
+- [ ] Record source file paths, commit SHAs, relevant functions, tests and known limitations in a V4 source map.
+
+### 1.2 External technical research
+- [x] Review official SillyTavern UI extension documentation for context APIs, chat metadata, event listeners, prompt interceptors and generation methods.
+- [x] Review official SillyTavern World Info documentation and its activation/budget semantics.
+- [x] Review official SillyTavern API Connections documentation.
+- [x] Review official SillyTavern prompt construction documentation.
+- [ ] Verify every SillyTavern API V4 plans to call against the current supported release source, not only documentation examples.
+- [ ] Define the minimum supported SillyTavern version and a tested version matrix.
+- [ ] Verify event names, payload shapes, ordering and lifecycle for message sent/received/edited/deleted/swiped, chat changed/loaded, generation and extension disable.
+- [ ] Verify current prompt-interceptor signature and constraints, including sequential execution and ephemeral-vs-persistent chat mutation behaviour.
+- [ ] Verify native generation APIs and their failure, abort, timeout and provider-configuration behaviour.
+- [ ] Verify current extension prompt placement, role, depth, scan and clearing semantics.
+- [ ] Verify current World Info load/save APIs, chat-bound books, entry UID behaviour, ordering, recursion, budgets and concurrent edits.
+- [ ] Verify current extension-settings persistence and migration behaviour.
+- [ ] Verify current character-card and avatar asset formats, ZIP import expectations and image URL/local asset rules.
+- [ ] Verify browser support, IndexedDB quota/transaction behaviour, object URL lifecycle and mobile browser constraints.
+- [ ] Record all platform-specific code behind tested adapters; no unsupported private API assumptions.
+- [ ] Add links, access dates and the exact API/version assumptions to V4 technical notes.
+
+---
+
+## 2. Product scope and non-negotiable invariants
+
+- [ ] Define V4's intended user workflows and release scope before implementation.
+- [ ] Define the canonical feature inventory: every V1 capability, every valuable V2 capability, every V3 improvement, and every new V4 feature.
+- [ ] For each feature, record: source version, user-visible behaviour, current status, dependencies, data affected, migration implications and acceptance test.
+- [ ] Define what V4 means by a story, chat, character, scene, message revision, memory record and knowledge claim.
+- [ ] Define story isolation and whether any global/shared memory is permitted; default to no cross-story sharing.
+- [ ] Define character identity rules, including duplicate names, aliases, renamed characters and card changes.
+- [ ] Define evidence standards for facts, presence, knowledge, chronology, relationships and inferred states.
+- [ ] Define what is automatic, what requires review and what is always manual.
+- [ ] Define safe defaults for all automation, API usage, token budgets, asset handling and imports.
+- [ ] Define explicit user control over automatic extraction, WKW, recaps, chapter merging, ICA and Lorebook sync.
+- [ ] Define graceful degradation when no AI provider, no active chat, no character card, no World Info book or no IndexedDB is available.
+- [ ] Define data ownership: transcript remains SillyTavern-owned; V4 memory and assets remain extension-owned.
+- [ ] Define what V4 must never do to the transcript: mutate, replace, reorder, truncate, rewrite or save transcript messages.
+- [ ] Define the exact allowed exception surface, if any, for ephemeral prompt construction; never persist injected memory as chat history.
+- [ ] Define privacy boundaries for API keys, prompts, transcript excerpts, debug logs, exports and diagnostics.
+- [ ] Define performance targets for short, medium and very long chats on mobile and desktop.
+- [ ] Define backward-compatibility promises and what constitutes a breaking change.
+- [ ] Define the release acceptance gate; no release based only on a green unit-test suite.
+
+## 3. V4 architecture and module boundaries
+
+### 3.1 Architecture
+- [ ] Design a modular architecture with explicit domain, application, persistence, platform, provider, compatibility and UI boundaries.
+- [ ] Use V1 as the behavioural baseline; do not preserve V1's accidental coupling or known defects.
+- [ ] Recover V2's canonical domain model and specialized engines only where they add real semantic value.
+- [ ] Preserve V3's read-only transcript adapter and extension-owned persistence boundary unless research demonstrates a safer, better-tested alternative.
+- [ ] Decide whether V4 evolves V1 incrementally or uses a clean V4-native implementation with V1-compatible behaviour; document the decision before coding.
+- [ ] Create a dependency graph and prevent circular module dependencies.
+- [ ] Define stable interfaces for memory storage, settings, events, AI generation, prompt injection, jobs, assets, Lorebook and import/export.
+- [ ] Keep host-specific calls inside SillyTavern adapters.
+- [ ] Keep provider-specific request/response handling inside provider adapters.
+- [ ] Keep UI components from directly mutating domain records or storage internals.
+- [ ] Use dependency injection for platform, clock, IDs, storage, logger, provider and event bus.
+- [ ] Ensure every service has explicit startup, shutdown, cancellation and disposal behaviour.
+- [ ] Avoid global mutable state where scoped services or repositories are safer.
+- [ ] Avoid duplicated parallel implementations of the same memory engine.
+- [ ] Document all invariants and service ownership.
+
+### 3.2 Transcript safety and platform isolation
+- [ ] Build a read-only SillyTavern transcript adapter.
+- [ ] Capture immutable, normalized message snapshots with stable message IDs/revision identifiers.
+- [ ] Never retain a stale reference to chat metadata, chat arrays or mutable host objects across chat switches.
+- [ ] Use explicit active-chat scope checks before every storage read/write.
+- [ ] Keep memory persistence separate from transcript save operations.
+- [ ] Prevent memory import, migration, extraction, checkpoint restore or Lorebook sync from invoking transcript-write APIs.
+- [ ] Make prompt injection ephemeral and clear stale extension prompts on chat switch, disable and shutdown.
+- [ ] Ensure event bridge starts exactly once and stops exactly once.
+- [ ] Ensure event listeners are actually unregistered; test disable/re-enable cycles.
+- [ ] Ignore or cancel stale asynchronous work after chat switch.
+- [ ] Handle absent active chat safely during startup and settings rendering.
+- [ ] Handle missing/renamed host APIs with actionable diagnostics rather than silent failure.
+- [ ] Add static guards against transcript mutation and save APIs.
+- [ ] Add runtime tests proving transcript byte-for-byte immutability through every V4 operation.
+
+### 3.3 Storage architecture
+- [ ] Select and document the canonical V4 storage backend.
+- [ ] Prefer scoped extension-owned storage for memory, snapshots, jobs, engine state and assets.
+- [ ] Define database name, versioning, stores, indexes and upgrade strategy.
+- [ ] Partition all story data by a stable chat/story scope key.
+- [ ] Separate global extension preferences from per-story memory.
+- [ ] Define transaction boundaries for memory changes, checkpoints and imports.
+- [ ] Use atomic writes or staged commits for multi-record changes.
+- [ ] Preserve last-known-good state on failed writes.
+- [ ] Add schema migrations and rollback/recovery strategy for storage upgrades.
+- [ ] Add storage corruption detection and safe recovery.
+- [ ] Add configurable snapshot retention and storage quotas.
+- [ ] Add per-asset and per-story storage limits.
+- [ ] Handle quota exceeded, blocked upgrades, unavailable IndexedDB and private browsing gracefully.
+- [ ] Ensure concurrent tabs/windows cannot corrupt the same story.
+- [ ] Define locking/lease behaviour for jobs and write transactions.
+- [ ] Add storage inspection and diagnostic tools without exposing secrets or transcript contents.
+- [ ] Test browser reload, tab close, interrupted write, quota exhaustion and database upgrade.
+
+---
+
+## 4. Canonical memory model and data integrity
+
+- [ ] Define the V4 canonical schema and version.
+- [ ] Inventory all V1 tiers and V2 canonical record types before finalizing the schema.
+- [ ] Preserve V1's six user-facing memory views: Rolling Recaps, Chapter Archives, Dynamic Wiki, Character States, Secrets and Pinned Canon.
+- [ ] Support structured entities, facts, events, relationships, rules, character states, scenes, secrets, recaps, chapters and commitments where justified.
+- [ ] Define common record fields: stable ID, type, title, content, scope, timestamps, lifecycle, confidence, provenance, evidence, tags and extensions.
+- [ ] Define stable IDs and deterministic identity keys without accidental collisions.
+- [ ] Preserve unknown extension fields during read, update, migration and round trip.
+- [ ] Validate record types and type-specific fields.
+- [ ] Validate nested arrays and objects, not merely their outer container.
+- [ ] Reject or quarantine malformed records without destroying valid records.
+- [ ] Define record lifecycle states and allowed transitions.
+- [ ] Define revision history and immutable evidence provenance.
+- [ ] Define manual-edit, protected, pinned and locked record semantics.
+- [ ] Ensure automated extraction cannot overwrite manually protected records.
+- [ ] Define confidence and uncertainty representation; do not convert uncertainty into fact.
+- [ ] Define source message IDs, source revision IDs and source ranges.
+- [ ] Preserve source evidence through merge, supersede, archive, export and import.
+- [ ] Define temporal validity separately from when the system learned a fact.
+- [ ] Define knowledge visibility: public, character-specific, unknown, suspected, believed, concealed or other justified states.
+- [ ] Define explicit story-scope and character-scope validation.
+- [ ] Add schema fixtures for valid, invalid, legacy and forward-compatible records.
+- [ ] Add property tests for normalization, serialization, migration and round trips.
+
+## 5. Ingestion and extraction pipeline
+
+### 5.1 Incremental ingestion
+- [ ] Reproduce V1's useful automatic and manual extraction workflows.
+- [ ] Design one authoritative incremental ingestion planner.
+- [ ] Track message IDs and message revisions, not only message counts.
+- [ ] Handle append, edit, swipe, delete, regenerate and reordered/replaced messages.
+- [ ] Reprocess only affected evidence and dependent records where possible.
+- [ ] Make ingestion idempotent.
+- [ ] Maintain a durable per-story cursor/checkpoint.
+- [ ] Never advance a cursor beyond successfully committed work.
+- [ ] Keep failed/deferred batches pending for retry.
+- [ ] Support configurable trigger interval, batch size, debounce, lag and maximum backlog.
+- [ ] Avoid hardcoding a four-message extraction cycle; defaults may be sensible, but operational values must be configurable.
+- [ ] Support manual full scan, selected-range extraction and selected-message extraction.
+- [ ] Support forced rescan without duplicate creation or loss of existing records.
+- [ ] Handle short chats and chats with zero eligible messages.
+- [ ] Handle user-message inclusion/exclusion as a real setting.
+- [ ] Ensure extraction can be paused, resumed, stopped and cancelled.
+- [ ] Make chat switching cancel or safely isolate in-flight jobs.
+- [ ] Report processed, skipped, deferred, failed and remaining messages accurately.
+- [ ] Preserve backlog across bounded runs and page reloads.
+- [ ] Avoid rescanning the entire conversation on every small update.
+- [ ] Avoid repeatedly hashing the entire history; use revision-aware incremental fingerprints where safe.
+- [ ] Add configurable operational limits with validation and sensible defaults.
+- [ ] Add tests for hundreds of lightweight incremental steps using mocks/fixtures, not large repeated real-AI simulations.
+
+### 5.2 Main memory extraction
+- [ ] Preserve V1's tier-specific extraction intent and user controls.
+- [ ] Extract durable facts only when supported by source evidence.
+- [ ] Extract entities, aliases, relationships, events, rules, locations, items, character states and commitments.
+- [ ] Extract rolling recaps and chapter summaries without duplicating full transcript content.
+- [ ] Separate observation from inference and mark uncertainty.
+- [ ] Require source message IDs for every extracted record.
+- [ ] Reject invented or unknown source IDs.
+- [ ] Prevent character name mention from establishing physical presence.
+- [ ] Prevent model-generated assumptions from becoming canon without evidence.
+- [ ] Keep extraction prompt size bounded by configurable message, character and token limits.
+- [ ] Use structured output validation and safe JSON repair/normalization.
+- [ ] Reject malformed or partially valid AI responses safely.
+- [ ] Support retry/backoff and clear failure reporting.
+- [ ] Ensure provider failure never advances the ingestion cursor.
+- [ ] Ensure partial success is committed explicitly and failed portions remain retryable.
+- [ ] Add per-category enable/disable controls with actual runtime consumers.
+- [ ] Add regression fixtures for contradictions, duplicate facts, aliases, uncertain statements and narrative time jumps.
+
+### 5.3 Extraction review and manual control
+- [ ] Preserve V1's manual scan and clip extraction workflows.
+- [ ] Add preview/review before applying high-impact or ambiguous changes.
+- [ ] Show source evidence beside proposed changes.
+- [ ] Allow accept, reject, edit, protect and defer.
+- [ ] Preserve manual edits after subsequent scans.
+- [ ] Show extraction progress and current phase.
+- [ ] Show actual completed/total counts, not misleading percentages.
+- [ ] Surface errors in the UI; no silent failures or unhandled promise rejections.
+- [ ] Ensure buttons disable during work and recover on success/failure/cancel.
+- [ ] Test double-clicks and duplicate job submission.
+
+---
+
+## 6. Who Knows What (WKW) and epistemic engine
+
+### 6.1 WKW core
+- [ ] Preserve WKW as a first-class subsystem with independent settings and controls.
+- [ ] Preserve fact-level `knownBy` and `unknownTo` boundaries.
+- [ ] Add/retain `suspectedBy`, `hidingFrom`, false beliefs and public knowledge where supported.
+- [ ] Track who knows a fact, who does not know it, who suspects it and who has been misled.
+- [ ] Track evidence for each character's knowledge state.
+- [ ] Distinguish knowledge from belief, suspicion, rumor, deception and mistaken belief.
+- [ ] Track how and when knowledge was acquired.
+- [ ] Track disclosure, discovery, concealment, correction and loss of knowledge.
+- [ ] Preserve character-specific boundaries during extraction, reconciliation, retrieval, prompt construction and import/export.
+- [ ] Never infer that every character knows a fact because it exists in global memory.
+- [ ] Never infer that a character knows a fact merely because their name is mentioned.
+- [ ] Ensure remote communication can transfer knowledge only when evidence supports receipt/understanding.
+- [ ] Ensure secrets remain hidden from characters who have not learned them.
+- [ ] Add a dedicated WKW editor and knowledge-index browser.
+- [ ] Support manual correction of known/unknown/suspected/hiding relationships.
+- [ ] Protect manual WKW edits from automatic overwrites.
+- [ ] Provide explanations for why a character is considered to know a fact.
+
+### 6.2 Incremental WKW processing
+- [ ] Preserve incremental WKW processing and durable checkpoints.
+- [ ] Make trigger interval, batch size, context bound, fact cap and tracked-message cap configurable.
+- [ ] Keep bounded context; never send the entire accumulated WKW index without a configured cap.
+- [ ] Avoid repeated full-chat scans during normal automatic operation.
+- [ ] Support explicit manual full-chat scan as a separate action.
+- [ ] Persist the correct ending cursor only after a batch is successfully saved.
+- [ ] Record failed batches and report them accurately.
+- [ ] Ensure failed WKW persistence cannot be reported as successful.
+- [ ] Preserve unprocessed backlog after bounded runs.
+- [ ] Avoid duplicate facts while allowing legitimate fact revisions.
+- [ ] Track source message/revision provenance accurately for every new or updated WKW item.
+- [ ] Validate imported WKW facts and character arrays, including item-level types and overlap rules.
+- [ ] Test chat switching during WKW import and extraction.
+- [ ] Add regression tests for the V1 full-scan cursor and failed-batch reporting defects.
+- [ ] Use lightweight mocked extraction tests; do not require large repeated live-AI cycle simulations.
+
+### 6.3 Epistemic transitions
+- [ ] Port/reimplement V2's useful epistemic transitions.
+- [ ] Model disclosure and discovery.
+- [ ] Model deliberate concealment and partial disclosure.
+- [ ] Model suspicion and belief without upgrading either to confirmed knowledge.
+- [ ] Model misunderstandings and false beliefs.
+- [ ] Model correction and belief revision.
+- [ ] Model knowledge transfer through dialogue, documents, observation and indirect communication.
+- [ ] Require evidence for every transition.
+- [ ] Preserve historical knowledge states when a character later learns the truth.
+- [ ] Add transition tests for secrets, reveals, lies, mistaken assumptions and corrections.
+
+---
+
+## 7. Scene, character presence and temporal continuity
+
+### 7.1 Character and scene engine
+- [ ] Preserve V1 character-state tracking.
+- [ ] Use V2/V3 evidence-gated presence semantics.
+- [ ] Distinguish physical presence, remote communication, off-screen presence, remembered presence and mere mention.
+- [ ] Require narrative evidence for physical presence.
+- [ ] Track scene identity and location.
+- [ ] Track scene participants and their entry/exit transitions.
+- [ ] Support simultaneous or parallel scenes where the narrative supports them.
+- [ ] Track scene start/end and uncertain boundaries.
+- [ ] Reconstruct scenes from retrospective evidence without inventing transitions.
+- [ ] Track character state changes with evidence and time validity.
+- [ ] Distinguish current state from historical state.
+- [ ] Provide a scene lifecycle editor and scene history.
+- [ ] Prevent cross-scene contamination.
+- [ ] Add tests for name-only mentions, phone calls, letters, flashbacks, parallel scenes and ambiguous transitions.
+
+### 7.2 Temporal engine and chronology
+- [ ] Preserve event ordering and temporal facts.
+- [ ] Distinguish story-world time from real message timestamps.
+- [ ] Parse explicit dates, relative dates, durations and uncertain time expressions.
+- [ ] Represent time intervals and point events.
+- [ ] Track before/after/during/overlap relationships where supported.
+- [ ] Resolve contradictions without silently rewriting historical facts.
+- [ ] Close prior state intervals when evidence supports a state transition.
+- [ ] Preserve unknown or approximate dates as uncertain.
+- [ ] Build a chronology/timeline browser.
+- [ ] Allow manual timeline correction with evidence.
+- [ ] Support retrospective corrections without corrupting unrelated records.
+- [ ] Test flashbacks, time skips, parallel events, unreliable narration and contradictory dates.
+
+---
+
+## 8. Reconciliation, identity and memory maintenance
+
+- [ ] Preserve V1's reconciliation strengths and operation history.
+- [ ] Support CREATE, UPDATE, MERGE, SUPERSEDE, DISPROVE and ARCHIVE with explicit semantics.
+- [ ] Preserve evidence and revision history for every operation.
+- [ ] Detect duplicate entities using names, aliases and contextual evidence.
+- [ ] Avoid merging ambiguous identities automatically.
+- [ ] Support manual merge preview, confirmation, undo and redirect records.
+- [ ] Preserve character knowledge boundaries during merges.
+- [ ] Detect factual contradictions and distinguish true conflicts from time/context differences.
+- [ ] Preserve manual edits and pinned canon.
+- [ ] Add confidence thresholds and configurable auto-reconciliation policies.
+- [ ] Ensure disabling auto-reconcile still applies valid extracted records through a supported non-reconciliation path.
+- [ ] Never silently skip valid extracted records because an operation type is missing.
+- [ ] Never advance extraction state when records were skipped due to an application-path mismatch.
+- [ ] Make reconciliation transactional: either all intended changes commit or the previous state is restored.
+- [ ] Add conflict review UI with evidence comparison.
+- [ ] Add duplicate detection and maintenance tools.
+- [ ] Test idempotence, undo, partial failure, merge cycles and protected records.
+
+---
+
+## 9. Memory views, recaps and chapter workflows
+
+### 9.1 Six core views
+- [ ] Preserve Rolling Recaps.
+- [ ] Preserve Chapter Archives.
+- [ ] Preserve Dynamic Wiki.
+- [ ] Preserve Character States.
+- [ ] Preserve Secrets.
+- [ ] Preserve Pinned Canon.
+- [ ] Verify each view's exact V1/V2 semantics before implementation.
+- [ ] Ensure views are projections over canonical records, not competing sources of truth.
+- [ ] Add bounded caching and correct invalidation.
+- [ ] Preserve evidence and links to underlying records.
+- [ ] Support filtering, searching, sorting and pagination.
+- [ ] Support manual edit/protect/archive operations.
+- [ ] Ensure hidden/private facts do not leak into inappropriate views or prompts.
+
+### 9.2 Recaps and chapters
+- [ ] Preserve V1 recap generation and chapter archive behaviour.
+- [ ] Recover V2 recap/chapter workflow improvements where useful.
+- [ ] Support configurable recap scope and output length.
+- [ ] Support recap preview, edit, accept and regenerate.
+- [ ] Avoid duplicate or overlapping recap content.
+- [ ] Preserve chapter boundaries and source evidence.
+- [ ] Support chapter extraction and explicit chapter merge.
+- [ ] Provide merge preview and conflict report.
+- [ ] Preserve original chapters and rollback on failed merge.
+- [ ] Make merge chronology-aware.
+- [ ] Do not delete source chapters until the merged result is safely committed and user-approved.
+- [ ] Add tests for empty chapters, overlapping chapters, out-of-order messages and failed writes.
+
+---
+
+## 10. Retrieval and prompt construction
+
+- [ ] Preserve V1's static/dynamic memory injection concepts and cache-lock behaviour where beneficial.
+- [ ] Preserve V2/V3 bounded retrieval and character-aware filtering.
+- [ ] Build a deterministic retrieval pipeline with configurable ranking.
+- [ ] Rank by relevance, recency, confidence, importance, source evidence and current context.
+- [ ] Apply story, character and knowledge visibility filters before formatting prompt content.
+- [ ] Enforce per-view and total token budgets.
+- [ ] Bound recent-message context and record count.
+- [ ] Include uncertainty and evidence references where useful.
+- [ ] Avoid injecting contradictory or stale records without qualification.
+- [ ] Prevent secrets and private character knowledge from leaking to other characters.
+- [ ] Support static, dynamic and scene-aware prompt sections.
+- [ ] Support configurable prompt placement, depth, role and scan behaviour.
+- [ ] Clear stale prompt slots when memory is disabled, chat changes or extension shuts down.
+- [ ] Keep injected content clearly marked as continuity reference, not higher-priority instruction.
+- [ ] Provide prompt preview and diagnostics showing selected/excluded records and reasons.
+- [ ] Add token-budget accounting and truncation tests.
+- [ ] Test retrieval for each character in the same story and across separate stories.
+- [ ] Test no-context, low-budget, conflicting-memory and long-chat cases.
+
+---
+
+## 11. AI Connection Manager and provider routing
+
+- [ ] Design one shared V4 Connection Manager.
+- [ ] Provide one clear active profile by default.
+- [ ] Allow explicit per-operation/per-feature overrides only where useful and understandable.
+- [ ] Centralize connection validation, request construction, timeout, retry, abort, response parsing and error reporting.
+- [ ] Keep provider-specific code behind adapters.
+- [ ] Support SillyTavern's active generation connection where appropriate.
+- [ ] Support the required direct providers only after verifying their current APIs.
+- [ ] Preserve valuable V1/V2 provider support where it is still maintained and useful.
+- [ ] Ensure WKW and main memory can share connection configuration without losing independent operational settings.
+- [ ] Allow users to choose fast vs high-quality profiles where justified.
+- [ ] Do not silently switch providers or models on failure.
+- [ ] If fallback is supported, make it explicit, visible and configurable.
+- [ ] Do not route non-AI operations through an AI connection.
+- [ ] Validate endpoint, model, authentication and capability before use.
+- [ ] Never expose API keys in UI diagnostics, logs, package exports or error messages.
+- [ ] Avoid storing raw credentials in portable backups.
+- [ ] Document credential storage limitations and use the safest supported host mechanism.
+- [ ] Make provider capability differences visible rather than pretending all providers support the same features.
+- [ ] Test malformed responses, rate limits, auth failures, timeouts, cancellation and provider switching.
+- [ ] Test that a failed connection never loses or advances uncommitted work.
+
+---
+
+## 12. Inline Character Avatars (ICA) and asset management
+
+- [ ] Preserve V1's working inline-avatar experience.
+- [ ] Preserve separate ICA settings/storage namespace where migration compatibility requires it.
+- [ ] Support PNG character-card metadata.
+- [ ] Support ZIP image/asset packs with safe limits.
+- [ ] Support standalone image import.
+- [ ] Support default and alternate portraits/variants.
+- [ ] Support per-character aliases and matching settings.
+- [ ] Provide a complete per-character override editor.
+- [ ] Make image source priority configurable.
+- [ ] Support local avatar sources and imported package assets.
+- [ ] Ensure asset IDs are stable and scoped correctly.
+- [ ] Validate image type, size, dimensions and archive entry paths.
+- [ ] Reject path traversal, malformed archives and unsupported payloads.
+- [ ] Prevent remote image loading unless explicitly permitted.
+- [ ] Use safe DOM APIs; never inject untrusted imported names or metadata as HTML.
+- [ ] Ensure decoration is idempotent and does not duplicate images.
+- [ ] Prevent repeated unchanged-message processing.
+- [ ] Clean up listeners, observers, timers and object URLs on disable, chat switch and reinitialization.
+- [ ] Handle message rerender, swipe, edit, group chat and character changes.
+- [ ] Provide fallback placeholders for missing/blocked/invalid images.
+- [ ] Keep mobile image dimensions and layout usable.
+- [ ] Test all supported asset import and render paths in a real SillyTavern browser.
+
+---
+
+## 13. Lorebook / World Info integration
+
+- [ ] Preserve V1 memory-to-Lorebook sync capabilities.
+- [ ] Review V2's bidirectional sync and conflict handling before deciding the V4 direction.
+- [ ] Make the default direction explicit and safe.
+- [ ] Support preview before any cross-system write.
+- [ ] Show create/update/skip/delete counts and exact affected entries.
+- [ ] Detect external edits and conflicts.
+- [ ] Track managed entries with stable identifiers and hashes.
+- [ ] Never overwrite unrelated user-managed entries.
+- [ ] Never delete stale entries without explicit preview and confirmation.
+- [ ] Make selected memory categories configurable.
+- [ ] Preserve World Info activation settings and user ownership.
+- [ ] Handle missing books, renamed books, duplicate UIDs and concurrent edits.
+- [ ] Avoid rewriting unchanged entries.
+- [ ] Roll back or report partial failures accurately.
+- [ ] Test real SillyTavern World Info load/save and chat-bound books.
+- [ ] Ensure Lorebook sync cannot mutate transcript messages.
+
+---
+
+## 14. Import, export, NIF and migration
+
+### 14.1 V1/V2 compatibility
+- [ ] Preserve import of V1 full backups.
+- [ ] Preserve import of V1 memory-only backups.
+- [ ] Preserve all six V1 memory tiers.
+- [ ] Preserve WKW facts and knowledge boundaries.
+- [ ] Preserve settings only with explicit user confirmation.
+- [ ] Preserve ICA settings and approved assets.
+- [ ] Preserve unknown legacy fields where safe.
+- [ ] Preserve source payload for audit/recovery without importing runtime cursors.
+- [ ] Support V2 canonical records and supported extension fields.
+- [ ] Document every lossy conversion and let the user preview it.
+- [ ] Never silently discard records during migration.
+- [ ] Never import transcript messages as memory.
+- [ ] Never import source chat IDs, ingestion cursors, processed hashes, queued jobs or credentials into a destination story.
+- [ ] Test migration from multiple real V1 backup samples and V2 package samples.
+
+### 14.2 NIF and portable packages
+- [ ] Define the V4 package schema and versioning policy.
+- [ ] Preserve NIF compatibility where required.
+- [ ] Verify checksums before normalizing or mutating imported payloads.
+- [ ] Support documented root-level and document-level record layouts where applicable.
+- [ ] Validate package manifests and every nested record.
+- [ ] Support preview-first merge and replace.
+- [ ] Show conflicts, duplicates, protected records and skipped items.
+- [ ] Allow destination-safe ID remapping.
+- [ ] Support optional ICA asset inclusion.
+- [ ] Enforce file, image, ZIP entry, decompressed size and record-count limits.
+- [ ] Prevent zip bombs, path traversal and unsafe content.
+- [ ] Exclude credentials and transcript data by default.
+- [ ] Ensure imported data cannot overwrite protected manual records without explicit confirmation.
+- [ ] Verify persistence after import before reporting success.
+- [ ] Provide rollback if any stage of import fails.
+- [ ] Ensure package import does not overwrite destination ingestion state.
+- [ ] Test full export/import round trips across V1, V2, V3/NIF and V4 formats.
+- [ ] Add corrupted checksum, truncated archive, duplicate IDs and malformed schema fixtures.
+- [ ] Test original user-supplied packages in live SillyTavern, not only generated fixtures.
+
+---
+
+## 15. Jobs, queues, cancellation and automation
+
+- [ ] Use one durable job framework for extraction, WKW, recaps, chapter merge, reconciliation, indexing, maintenance and imports where appropriate.
+- [ ] Define job types, payload schemas, statuses and ownership.
+- [ ] Support bounded queue length and configurable concurrency.
+- [ ] Support leases/claims to avoid duplicate execution across tabs.
+- [ ] Support timeout, cancellation, retry and exponential backoff.
+- [ ] Preserve failed jobs for inspection/retry without looping indefinitely.
+- [ ] Distinguish retryable and permanent failures.
+- [ ] Persist progress safely.
+- [ ] Prevent a cancelled or stale job from committing after chat switch.
+- [ ] Ensure one failed subsystem does not falsely report whole-job success.
+- [ ] Expose queue status, phase, progress, retry and cancellation controls.
+- [ ] Keep automatic memory extraction and WKW extraction independently configurable.
+- [ ] Apply live settings changes where promised.
+- [ ] Avoid unnecessary AI calls when all relevant automatic engines are disabled.
+- [ ] Test page reload during jobs, duplicate events, concurrent jobs, cancellation and persistence failure.
+
+---
+
+## 16. Settings, UI and user workflows
+
+### 16.1 Settings architecture
+- [ ] Build schema-driven settings with type/range validation.
+- [ ] Migrate existing V1 and V2 settings without losing supported values.
+- [ ] Keep settings namespaces isolated where needed for backward compatibility.
+- [ ] Ensure every visible setting has a runtime consumer.
+- [ ] Ensure every setting has a test proving it changes behaviour.
+- [ ] Remove placeholders and inert controls.
+- [ ] Document defaults, ranges, units and restart requirements.
+- [ ] Propagate live changes to long-lived services where supported.
+- [ ] Keep operational limits configurable, with sensible safe defaults.
+- [ ] Keep safety invariants fixed where exposing a toggle would make behaviour unsafe.
+- [ ] Provide reset-to-default and import/export settings actions.
+- [ ] Never export secrets by default.
+
+### 16.2 Main UI
+- [ ] Preserve the useful V1 feature set and workflows.
+- [ ] Provide clear Overview, Memory, WKW, Scenes/Timeline, ICA, Jobs, Import/Export and Diagnostics surfaces as justified.
+- [ ] Provide all six memory views.
+- [ ] Provide record editor with evidence, provenance, confidence, visibility, revisions and protection.
+- [ ] Provide dedicated WKW editor and index browser.
+- [ ] Provide scene lifecycle and timeline tools.
+- [ ] Provide recap/chapter review and merge tools.
+- [ ] Provide conflict and duplicate review.
+- [ ] Provide prompt preview and retrieval explanation.
+- [ ] Provide job progress and actionable error messages.
+- [ ] Make destructive actions confirmable and reversible where possible.
+- [ ] Avoid modal stacking and inaccessible focus behaviour.
+- [ ] Ensure all controls work by keyboard and touch.
+- [ ] Prevent duplicate click handlers and duplicate actions.
+- [ ] Ensure UI always reflects persisted state, not just optimistic local state.
+- [ ] Make mobile layout a first-class requirement.
+- [ ] Test on narrow mobile viewports and actual Android browser/SillyTavern use.
+
+### 16.3 Slash commands and manual actions
+- [ ] Preserve V1 slash commands that users rely on.
+- [ ] Review V2/V3 `/nm` and `/nm-clip` commands for useful coverage.
+- [ ] Provide help and status commands.
+- [ ] Provide manual ingest, selected-message, WKW, recap, chapter merge, sync, migration, preview, reset and reconciliation commands where supported.
+- [ ] Validate command arguments and report errors clearly.
+- [ ] Ensure commands call the same application services as the UI.
+- [ ] Ensure no command bypasses preview/confirmation or story-scope protections.
+
+---
+
+## 17. Reliability, performance, security and diagnostics
+
+### 17.1 Reliability
+- [ ] Add explicit startup/shutdown lifecycle tests.
+- [ ] Test enable/disable/re-enable repeatedly.
+- [ ] Test chat switching during every asynchronous operation.
+- [ ] Test storage failures at each commit boundary.
+- [ ] Test partial provider failures and malformed AI output.
+- [ ] Test import failure after preview and during commit.
+- [ ] Test rollback and last-known-good recovery.
+- [ ] Test message edits, swipes, deletions and regenerations.
+- [ ] Test multiple browser tabs and stale jobs.
+- [ ] Test missing host APIs and absent active chat.
+- [ ] Test settings corruption and migration failures.
+- [ ] Ensure errors are visible and actionable.
+- [ ] Ensure no unhandled promise rejections or orphaned listeners.
+
+### 17.2 Performance
+- [ ] Establish baseline extraction and retrieval performance on short, medium and long chats.
+- [ ] Bound every AI prompt by configurable message/token/character limits.
+- [ ] Bound every in-memory collection, cache and job queue.
+- [ ] Avoid O(n²) repeated transcript processing where incremental alternatives exist.
+- [ ] Avoid hashing or serializing full history unnecessarily.
+- [ ] Add indexes for frequently queried records and evidence.
+- [ ] Add bounded retrieval candidate selection.
+- [ ] Add cache invalidation tests.
+- [ ] Add asset size and memory limits.
+- [ ] Ensure UI pagination does not render the entire memory database.
+- [ ] Measure mobile memory use and interaction responsiveness.
+- [ ] Provide diagnostics for slow operations without logging private transcript text.
+
+### 17.3 Security and privacy
+- [ ] Treat AI output, imported packages, PNG metadata, ZIP entries and Lorebook content as untrusted.
+- [ ] Validate all imported and AI-generated structures.
+- [ ] Prevent HTML/script injection.
+- [ ] Prevent archive path traversal and decompression abuse.
+- [ ] Avoid leaking private character knowledge in prompt construction.
+- [ ] Avoid logging API keys, credentials, full prompts or raw transcript excerpts by default.
+- [ ] Redact sensitive fields from diagnostics and bug reports.
+- [ ] Keep package exports free of secrets and runtime state.
+- [ ] Document what data is sent to each AI provider.
+- [ ] Provide a clear way to disable all automatic AI processing.
+- [ ] Ensure deletion/reset removes the intended story data and associated assets/jobs/snapshots according to user choice.
+
+---
+
+## 18. Testing strategy and regression ledger
+
+### 18.1 Test layers
+- [ ] Unit tests for domain validation, reconciliation, WKW, temporal, scene and identity logic.
+- [ ] Property tests for schema normalization, serialization, IDs and migration.
+- [ ] Integration tests for storage transactions, jobs, extraction and retrieval.
+- [ ] Provider tests using mocks/fixtures; do not require paid real-AI calls in CI.
+- [ ] SillyTavern adapter tests with realistic host event payloads.
+- [ ] Full mocked-runtime boot and shutdown tests.
+- [ ] Browser UI tests for every important button/action.
+- [ ] Mobile viewport tests.
+- [ ] Import/export and migration round-trip tests.
+- [ ] Transcript immutability tests for all workflows.
+- [ ] Live SillyTavern acceptance tests on a clean installation.
+- [ ] Real-story acceptance tests with long conversations and multiple characters.
+- [ ] Cross-story isolation tests.
+- [ ] Failure injection tests for storage, provider, host and import errors.
+
+### 18.2 Required regression cases from V1 audit
+- [ ] Fix and test V1 event unregistration: current V1 `onDisable()` clears registration flags before unregister helpers, causing those helpers to return early; prove all listeners are removed.
+- [ ] Fix and test V1 Auto-Reconcile disabled path: ordinary diff items must not be sent to an operation-based reconciler that skips unknown operations; prove records persist and cursor advances only after commit.
+- [ ] Fix and test V1 WKW manual full-scan cursor persistence: persisted checkpoint must reflect the successfully committed batch end.
+- [ ] Fix and test V1 WKW failed-batch reporting: save failures must remain failed/deferred and must never produce a false success result.
+- [ ] Fix and test WKW context growth with large existing knowledge indexes.
+- [ ] Fix and test WKW source-message provenance; source indices must refer to the correct processed batch/message revision.
+- [ ] Fix and test name-mention vs physical-presence inference.
+- [ ] Fix and test repeated full-history hashing/performance on long chats.
+- [ ] Fix and test chapter merge rollback after failed persistence.
+- [ ] Fix and test Lorebook no-op sync; unchanged entries should not be rewritten.
+- [ ] Strengthen checkpoint/import validation for nested entries and malformed values.
+- [ ] Review plaintext credential storage and ensure portable exports/diagnostics never include credentials.
+- [ ] Review implicit provider fallback; no invisible provider/model switch.
+- [ ] Test that disable/stop actually halts both main memory and WKW work.
+
+### 18.3 Required V3 regression cases to retain
+- [ ] Preserve all V3 transcript-write static guards.
+- [ ] Preserve V3 mocked full-runtime transcript immutability tests.
+- [ ] Preserve chat/story scope isolation tests.
+- [ ] Preserve durable job retry/timeout/cancellation tests.
+- [ ] Preserve WKW incremental bounded-context tests.
+- [ ] Preserve V3 NIF checksum validation order and root-level record compatibility.
+- [ ] Preserve scenario import destination-ingestion-state isolation.
+- [ ] Preserve ICA asset package import and selected portrait persistence tests.
+- [ ] Preserve extraction progress and short-chat/full-scan tests.
+- [ ] Preserve UI feedback/error handling tests for real button actions.
+- [ ] Preserve all existing CI suites; add V4 tests rather than deleting or weakening old ones.
+
+### 18.4 Regression ledger process
+- [ ] Create a V4 regression ledger with ID, severity, reproduction, root cause, affected versions, fix, tests and acceptance status.
+- [ ] Reproduce before fixing.
+- [ ] Add a failing regression test before or alongside the fix.
+- [ ] Keep the original failing fixture.
+- [ ] Record the commit and CI run that proves the fix.
+- [ ] Keep live-host verification separate from CI verification.
+- [ ] Re-run the relevant regression suite after any change to shared services.
+- [ ] Do not close issues based only on code inspection.
+
+---
+
+## 19. Live acceptance and release gates
+
+### 19.1 Clean installation and upgrade
+- [ ] Install V4 from a clean SillyTavern instance.
+- [ ] Upgrade from supported V1 installation/data.
+- [ ] Upgrade from supported V2 data.
+- [ ] Upgrade/import from V3 packages where supported.
+- [ ] Verify no old extension listeners or prompt slots remain.
+- [ ] Verify no duplicate extension UI or settings panels.
+- [ ] Verify disable/re-enable and browser reload.
+- [ ] Verify uninstall/reinstall does not silently destroy exported user data.
+
+### 19.2 Real-world workflows
+- [ ] Test a brand-new story from the first message.
+- [ ] Test a long-running story with many characters and locations.
+- [ ] Test several stories with overlapping character names.
+- [ ] Test group chats and multiple active character cards.
+- [ ] Test secrets revealed to only some characters.
+- [ ] Test false beliefs, suspicion, deception and later correction.
+- [ ] Test remote communications and off-screen character references.
+- [ ] Test scene transitions, time skips and flashbacks.
+- [ ] Test message edit, swipe, delete and regeneration.
+- [ ] Test manual extraction, automatic extraction and forced full scan.
+- [ ] Test WKW incremental and manual full scan.
+- [ ] Test recap generation and chapter merge.
+- [ ] Test retrieval and prompt injection with each responding character.
+- [ ] Test ICA with local avatars, PNG cards, ZIP packs, alternate portraits and missing images.
+- [ ] Test Lorebook preview, sync, conflict and rollback.
+- [ ] Test V1 backup import, V2/NIF import, V4 export and re-import.
+- [ ] Test storage recovery after simulated interrupted writes.
+- [ ] Test actual mobile use, including Android viewport, scroll, touch, modal and image behaviour.
+- [ ] Verify transcript content is unchanged after every workflow.
+
+### 19.3 Release criteria
+- [ ] All release-blocking regression cases are fixed.
+- [ ] All supported migration paths pass.
+- [ ] All visible settings are wired and tested.
+- [ ] All critical user workflows pass live SillyTavern acceptance.
+- [ ] No known data-loss, cross-story leakage or transcript-mutation defect remains.
+- [ ] Long-session processing remains bounded and configurable.
+- [ ] Mobile UI and ICA are usable.
+- [ ] Security/privacy review passes.
+- [ ] Release notes and known limitations are accurate.
+- [ ] Installation, backup, migration and rollback instructions are tested.
+- [ ] V4 version number and manifest metadata are correct.
+- [ ] V4 release candidate is tagged only after all gates pass.
+- [ ] Keep V1/V2/V3 references recoverable; do not delete archives after V4 release.
+
+---
+
+## 20. Documentation deliverables
+
+- [ ] `v4/README.md` — V4 scope, status, setup and links to project documents.
+- [ ] `v4/ARCHITECTURE.md` — module boundaries, data flow and dependency map.
+- [ ] `v4/DATA_MODEL.md` — canonical schema, evidence, lifecycle and knowledge semantics.
+- [ ] `v4/MIGRATION.md` — V1/V2/V3 to V4 migration and compatibility.
+- [ ] `v4/CONNECTIONS.md` — shared Connection Manager, providers, fallbacks and credential handling.
+- [ ] `v4/TEST_PLAN.md` — unit, integration, browser, live-host and release acceptance.
+- [ ] `v4/REGRESSION_LEDGER.md` — issue reproduction, fixes and evidence.
+- [ ] `v4/DECISIONS.md` — dated architectural decisions and rationale.
+- [ ] `v4/RELEASE_CHECKLIST.md` — final release gate and rollback instructions.
+- [ ] Update this master checklist in the same commit as each meaningful milestone.
+
+---
+
+## 21. Initial V1 audit findings to carry into V4
+
+These are source-level findings from the V1 snapshot, not all live-reproduced. Keep them open until reproduced and tested in V4.
+
+1. **Event teardown:** V1 `onDisable()` sets registration flags false before calling unregister functions that return early when flags are false. Verify exact call order and fix listener lifecycle.
+2. **Auto-Reconcile off:** V1's ordinary diff path can feed non-operation records to an operation-based apply function; unknown operations are skipped. Verify cursor advancement and data loss risk.
+3. **WKW manual full scan:** checkpoint persistence appears to occur before the in-memory cursor is advanced to the current batch end. Verify save ordering.
+4. **WKW failed batches:** save errors are surfaced but may not be included in the final failed-batch accounting. Verify reported success counts.
+5. **WKW context:** existing WKW facts are included without a distinct hard bound in the reviewed prompt builder. Add configurable bounded context.
+6. **WKW provenance:** incremental source message indexing appears to use a prior cursor value in at least one path. Verify and correct evidence attribution.
+7. **Presence inference:** name mentions are used too loosely as evidence of physical presence. Use narrative evidence and distinguish remote/off-screen mentions.
+8. **Long-chat cost:** chat content hashing is called repeatedly across processing and checkpoint paths. Profile before replacing with incremental fingerprints.
+9. **Chapter merge atomicity:** failure rollback is weaker than the main reconciliation path. Make multi-step merges transactional.
+10. **Lorebook no-op writes:** sync may rewrite/save unchanged entries. Add stable diffing and avoid unnecessary host writes.
+11. **Checkpoint validation:** top-level shape checks do not guarantee every nested record is valid. Validate recursively.
+12. **Credentials/fallback:** direct credentials are stored in extension settings and fallback can change provider behaviour. Improve protection and transparency.
+
+---
+
+## 22. Version comparison: what V4 should take from each generation
+
+### V1 — behavioural foundation
+- [x] Confirm V1 includes the six memory tiers/views.
+- [x] Confirm V1 includes incremental extraction, reconciliation, manual protection and checkpoints.
+- [x] Confirm V1 includes a separate WKW subsystem.
+- [x] Confirm V1 includes chapter merging, Lorebook sync, import/export, prompt injection and ICA.
+- [ ] Revalidate each V1 behaviour against real user workflows before treating it as required parity.
+- [ ] Preserve useful UI and feature semantics while replacing defective internals.
+- [ ] Keep V1 backup import compatibility.
+
+### V2 — richer domain and modular service reference
+- [x] Confirm V2 contains canonical record/schema modules and modular services.
+- [x] Confirm V2 contains specialized WKW, epistemic, temporal, scene, identity and reconciliation modules.
+- [x] Confirm V2 contains jobs, retrieval, prompt services, NIF/interchange, migration and SillyTavern compatibility layers.
+- [ ] Port only the semantics V4 can validate and support.
+- [ ] Compare V2 identity/epistemic/temporal/scene transitions against V1 behaviour and V3 implementation.
+- [ ] Avoid V2 complexity that does not materially improve user-visible correctness or maintainability.
+
+### V3 — safety, storage and implementation lessons
+- [x] Confirm V3's read-only transcript adapter and static transcript-write guard.
+- [x] Confirm V3's extension-owned IndexedDB storage, snapshots, assets and durable jobs.
+- [x] Confirm V3's bounded ingestion/WKW configuration and validated settings.
+- [x] Confirm V3's memory package, V1 backup migration, NIF support and ICA importer/rendering work are documented.
+- [x] Confirm V3's feature-parity and release blockers are documented in `next/FEATURE_PARITY.md`, `next/ROADMAP.md` and `next/ACCEPTANCE.md`.
+- [ ] Verify the latest V3 code and CI state before porting each component.
+- [ ] Retain V3's transcript safety and data isolation invariants in V4.
+- [ ] Reuse V3 modules only after code review, dependency review and V4-specific tests.
+
+---
+
+## 23. Suggested implementation order
+
+This is the recommended sequence. Reorder only when a dependency or verified finding justifies it.
+
+- [ ] **Stage 0 — Freeze references:** confirm V1 source snapshot, keep V1/V2/V3 references read-only, capture V3 current CI and repository state.
+- [ ] **Stage 1 — Complete audits:** finish V1 function map, V2 module map, V3 current-head/repair audit and live API research.
+- [ ] **Stage 2 — Requirements and architecture:** approve feature inventory, safety invariants, storage model, schema and module boundaries.
+- [ ] **Stage 3 — Data foundation:** canonical schema, validation, storage, snapshots, migrations and rollback.
+- [ ] **Stage 4 — Host foundation:** read-only transcript adapter, lifecycle, events, prompt integration and transcript immutability.
+- [ ] **Stage 5 — Main extraction:** incremental ingestion, bounded AI extraction, reconciliation and manual review.
+- [ ] **Stage 6 — WKW/epistemic:** incremental WKW, knowledge index, evidence and epistemic transitions.
+- [ ] **Stage 7 — Scene/temporal:** presence, scene lifecycle, character states and chronology.
+- [ ] **Stage 8 — Views/recaps/chapters:** six views, recap generation, chapter archive and transactional merge.
+- [ ] **Stage 9 — Retrieval/injection:** bounded character-aware retrieval, prompt slots, budgets and preview.
+- [ ] **Stage 10 — Connections/jobs:** shared Connection Manager, provider adapters, durable jobs, retries and cancellation.
+- [ ] **Stage 11 — ICA/Lorebook:** avatar assets/rendering, per-character settings and safe World Info sync.
+- [ ] **Stage 12 — Interchange/UI:** V1/V2/V3 migration, NIF/package round trips, dashboard, editors, slash commands and diagnostics.
+- [ ] **Stage 13 — Hardening:** security, performance, mobile, accessibility, recovery and regression suite.
+- [ ] **Stage 14 — Live acceptance:** clean SillyTavern install, real stories, long sessions, migration and transcript immutability.
+- [ ] **Stage 15 — Release candidate:** docs, release notes, rollback, version metadata and final acceptance sign-off.
+
+---
+
+## 24. Progress log
+
+| Date | Stage / item | Change | Evidence (commit, tests, live check) |
+|---|---|---|---|
+| 2026-12-18 | Planning baseline | Created V4 master checklist after first-pass V1/V2/V3 source and documentation review. | Checklist commit to be recorded here after creation. |
+
+**Current overall status:** Planning baseline created. V4 code implementation: **not started**.  
+**Current release status:** Not applicable; no V4 release candidate exists.
