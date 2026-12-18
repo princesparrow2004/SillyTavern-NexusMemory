@@ -145,6 +145,7 @@ export class MemoryDashboard {
         const pageRecords = visible.slice(this.page * pageSize, (this.page + 1) * pageSize);
         this.listElement.replaceChildren();
         this._renderIdentityHistory();
+        this._renderEntityConflicts();
         if (!pageRecords.length) {
             this.listElement.appendChild(textNode(this.document, 'p', 'No matching memory records.', 'nm-next-dashboard-empty'));
         }
@@ -175,25 +176,19 @@ export class MemoryDashboard {
             'nm-next-dashboard-evidence');
         const actions = this.document.createElement('div');
         actions.className = 'nm-next-dashboard-actions';
-        const inspect = textNode(this.document, 'button', 'Inspect');
         const edit = textNode(this.document, 'button', 'Edit');
         const pin = textNode(this.document, 'button', record.protection?.pinned ? 'Unpin' : 'Pin');
         const archive = textNode(this.document, 'button', record.lifecycle === 'active' ? 'Archive' : 'Restore');
-        for (const button of [inspect, edit, pin, archive]) button.type = 'button';
+        const inspect = textNode(this.document, 'button', 'Inspect JSON');
+        for (const button of [edit, pin, archive, inspect]) button.type = 'button';
         const onInspect = () => {
             const detail = this.document.createElement('pre');
             detail.className = 'nm-next-dashboard-detail';
-            detail.textContent = JSON.stringify({
-                id: record.id,
-                confidence: record.confidence,
-                knowledge: record.knowledge,
-                temporalValidity: record.temporalValidity,
-                sourceEvidence: record.sourceEvidence,
-                metadata: record.metadata,
-                protection: record.protection,
-            }, null, 2);
-            card.querySelector('.nm-next-dashboard-detail')?.remove();
-            card.appendChild(detail);
+            detail.textContent = JSON.stringify(record, null, 2);
+            const existing = card.querySelector('.nm-next-dashboard-detail');
+            if (existing) existing.remove();
+            else card.appendChild(detail);
+            inspect.setAttribute('aria-expanded', String(!existing));
         };
         const onEdit = () => this._editRecord(record, card);
         const onPin = () => this._mutate(record.id, draft => {
@@ -208,15 +203,15 @@ export class MemoryDashboard {
             item.updatedAt = Date.now();
             item.revision += 1;
         });
-        inspect.addEventListener('click', onInspect);
         edit.addEventListener('click', onEdit);
         pin.addEventListener('click', onPin);
         archive.addEventListener('click', onArchive);
-        this.renderListeners.push(() => inspect.removeEventListener('click', onInspect));
+        inspect.addEventListener('click', onInspect);
         this.renderListeners.push(() => edit.removeEventListener('click', onEdit));
         this.renderListeners.push(() => pin.removeEventListener('click', onPin));
         this.renderListeners.push(() => archive.removeEventListener('click', onArchive));
-        actions.append(inspect, edit, pin, archive);
+        this.renderListeners.push(() => inspect.removeEventListener('click', onInspect));
+        actions.append(edit, pin, archive);
         if (record.type === 'entity' && this.identityResolver) {
             const matches = textNode(this.document, 'button', 'Find identity matches');
             matches.type = 'button';
@@ -225,8 +220,9 @@ export class MemoryDashboard {
             this.renderListeners.push(() => matches.removeEventListener('click', onMatches));
             actions.appendChild(matches);
         }
+        actions.appendChild(inspect);
         summary.appendChild(heading);
-        card.append(summary, content, evidence, actions);
+        card.append(summary, actions, content, evidence);
         return card;
     }
 
@@ -267,6 +263,71 @@ export class MemoryDashboard {
         this.renderListeners.push(() => cancel.removeEventListener('click', onCancel));
         editor.append(title, tier, content, save, cancel);
         card.appendChild(editor);
+    }
+
+    _renderEntityConflicts() {
+        this.root?.querySelector('.nm-next-dashboard-entity-conflicts')?.remove();
+        const conflicts = (this.currentDocument?.metadata?.conflicts || [])
+            .filter(item => item.reason === 'ambiguous-entity-identity' && item.status === 'pending-review'
+                && item.candidateEntity && Array.isArray(item.possibleEntityIds));
+        if (!conflicts.length) return;
+        const section = this.document.createElement('section');
+        section.className = 'nm-next-dashboard-entity-conflicts';
+        section.appendChild(textNode(this.document, 'strong', 'Ambiguous character identities'));
+        section.appendChild(textNode(this.document, 'p', 'Choose the canonical character for each observation. No merge has been made yet.'));
+        for (const conflict of conflicts) {
+            const row = this.document.createElement('div');
+            row.className = 'nm-next-dashboard-identity-row';
+            row.appendChild(textNode(this.document, 'span', 'Observed: ' + conflict.candidateEntity.title));
+            for (const entityId of conflict.possibleEntityIds) {
+                const entity = this.currentDocument.records.find(item => item.id === entityId && item.type === 'entity');
+                if (!entity) continue;
+                const button = textNode(this.document, 'button', 'Merge into ' + entity.title);
+                button.type = 'button';
+                const handler = () => void this._resolveEntityConflict(conflict.id, entity.id);
+                button.addEventListener('click', handler);
+                this.renderListeners.push(() => button.removeEventListener('click', handler));
+                row.appendChild(button);
+            }
+            section.appendChild(row);
+        }
+        this.listElement.before(section);
+    }
+
+    async _resolveEntityConflict(conflictId, canonicalId) {
+        const scopeId = this.getScope?.();
+        if (!scopeId || scopeId !== this.currentDocument?.scope?.id) throw new Error('Active chat changed; no entity was reconciled');
+        const latest = await this.store.loadDocument(scopeId);
+        const conflict = latest?.metadata?.conflicts?.find(item => item.id === conflictId && item.status === 'pending-review');
+        const canonical = latest?.records?.find(item => item.id === canonicalId && item.type === 'entity' && item.lifecycle === 'active');
+        const candidate = conflict?.candidateEntity;
+        if (!conflict || !canonical || !candidate || !conflict.possibleEntityIds.includes(canonicalId)) {
+            throw new Error('The identity conflict or selected entity is no longer available');
+        }
+        if (JSON.stringify(canonical.knowledge || {}) !== JSON.stringify(candidate.knowledge || {})) {
+            throw new Error('Character knowledge boundaries differ; these entities cannot be merged');
+        }
+        if (canonical.protection?.manual || canonical.protection?.pinned) {
+            throw new Error('The selected canonical entity is manually protected or pinned');
+        }
+        const aliases = [...new Set([canonical.title, ...(canonical.metadata?.aliases || []), candidate.title,
+            ...(candidate.metadata?.aliases || [])].filter(Boolean))];
+        const preferredTitle = String(candidate.title || '').split(/\\s+/).length > String(canonical.title || '').split(/\\s+/).length
+            ? candidate.title : canonical.title;
+        canonical.title = preferredTitle;
+        canonical.metadata = { ...(canonical.metadata || {}), aliases: aliases.filter(name => normalize(name) !== normalize(preferredTitle)) };
+        const evidence = new Map([...(canonical.sourceEvidence || []), ...(candidate.sourceEvidence || [])]
+            .map(item => [JSON.stringify(item), item]));
+        canonical.sourceEvidence = [...evidence.values()];
+        canonical.updatedAt = Date.now();
+        canonical.revision += 1;
+        conflict.status = 'resolved';
+        conflict.resolvedTo = canonicalId;
+        latest.revision += 1;
+        latest.updatedAt = Date.now();
+        await this.store.saveDocument(scopeId, latest, { revision: latest.revision, snapshot: true });
+        this.onStatus({ action: 'entity-conflict-resolved', conflictId, canonicalId });
+        await this.refresh();
     }
 
     async _showIdentityMatches(record, card) {
