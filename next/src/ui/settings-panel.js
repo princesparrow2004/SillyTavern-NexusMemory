@@ -296,7 +296,7 @@ export class SettingsPanel {
         wrapper.className = 'nm-next-setting';
         const caption = this.document.createElement('span');
         caption.className = 'nm-next-setting-label';
-        caption.textContent = titleFor(path);
+        caption.textContent = path === 'extraction.connectionProfileId' ? 'AI Connection Profile' : titleFor(path);
         wrapper.appendChild(caption);
         let input;
         if (rule.type === 'boolean') {
@@ -335,6 +335,10 @@ export class SettingsPanel {
                 input.appendChild(missing);
             }
             input.value = value || '';
+            const help = this.document.createElement('small');
+            help.className = 'nm-next-setting-help';
+            help.textContent = 'Create or edit API profiles in SillyTavern Connection Manager, then select one here. API credentials stay in SillyTavern.';
+            wrapper.appendChild(help);
         } else {
             input = this.document.createElement('input');
             input.type = rule.type === 'integer' || rule.type === 'number' ? 'number' : 'text';
