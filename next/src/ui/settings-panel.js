@@ -32,6 +32,7 @@ export class SettingsPanel {
         actions = {},
         onStatus = () => {},
         getTranscriptCount = () => 0,
+        getConnectionProfiles = () => [],
         mountSelector = '#extensions_settings',
     } = {}) {
         if (!document) throw new Error('A document is required for the settings panel');
@@ -43,6 +44,7 @@ export class SettingsPanel {
         this.actions = actions;
         this.onStatus = onStatus;
         this.getTranscriptCount = getTranscriptCount;
+        this.getConnectionProfiles = getConnectionProfiles;
         this.mountSelector = mountSelector;
         this.root = null;
         this.mountRoot = null;
@@ -310,6 +312,29 @@ export class SettingsPanel {
                 input.appendChild(element);
             }
             input.value = value;
+        } else if (path === 'extraction.connectionProfileId') {
+            input = this.document.createElement('select');
+            input.setAttribute('aria-label', 'AI connection profile');
+            const active = this.document.createElement('option');
+            active.value = '';
+            active.textContent = 'Use active SillyTavern connection';
+            input.appendChild(active);
+            const profiles = Array.isArray(this.getConnectionProfiles()) ? this.getConnectionProfiles() : [];
+            for (const profile of profiles) {
+                const option = this.document.createElement('option');
+                option.value = String(profile.id);
+                option.textContent = String(profile.name || profile.id)
+                    + (profile.model ? ' · ' + String(profile.model) : '')
+                    + (profile.api ? ' (' + String(profile.api) + ')' : '');
+                input.appendChild(option);
+            }
+            if (value && !profiles.some(profile => String(profile.id) === String(value))) {
+                const missing = this.document.createElement('option');
+                missing.value = String(value);
+                missing.textContent = 'Unavailable profile (' + String(value) + ')';
+                input.appendChild(missing);
+            }
+            input.value = value || '';
         } else {
             input = this.document.createElement('input');
             input.type = rule.type === 'integer' || rule.type === 'number' ? 'number' : 'text';
@@ -322,6 +347,32 @@ export class SettingsPanel {
         }
         input.dataset.settingPath = path;
         wrapper.appendChild(input);
+        if (path === 'extraction.connectionProfileId') {
+            const testButton = this.document.createElement('button');
+            testButton.type = 'button';
+            testButton.className = 'nm-next-test-connection';
+            testButton.textContent = 'Test AI connection';
+            testButton.disabled = !input.value || typeof this.actions.testConnection !== 'function';
+            const refreshTestState = () => { testButton.disabled = !input.value || typeof this.actions.testConnection !== 'function'; };
+            input.addEventListener('change', refreshTestState);
+            this.listeners.push(() => input.removeEventListener('change', refreshTestState));
+            const testHandler = async () => {
+                testButton.disabled = true;
+                this.setStatus('Testing AI connection…');
+                try {
+                    const result = await this.actions.testConnection(input.value);
+                    this.setStatus('Connection successful: ' + String(result?.profile || input.value)
+                        + (result?.model ? ' · ' + String(result.model) : ''));
+                } catch (error) {
+                    this.setStatus('AI connection failed: ' + String(error?.message || error));
+                } finally {
+                    refreshTestState();
+                }
+            };
+            testButton.addEventListener('click', testHandler);
+            this.listeners.push(() => testButton.removeEventListener('click', testHandler));
+            wrapper.appendChild(testButton);
+        }
         const handler = () => {
             let next;
             if (rule.type === 'boolean') next = input.checked;
