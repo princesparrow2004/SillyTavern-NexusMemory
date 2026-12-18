@@ -4800,6 +4800,8 @@ function applyReconcileOperation(tier, mem, operation, existing, candidate, msgE
             updated.character = candidate.meta?.character || candidate.title;
             for (const k of STATE_FIELDS) { if (candidate.meta && candidate.meta[k] !== undefined) updated[k] = candidate.meta[k]; }
             updated.content = candidate.content;
+            if (candidate.meta?.sourceRecordKeys?.length) updated.sourceRecordKeys = candidate.meta.sourceRecordKeys;
+            if (candidate.meta?.icaCharacterKeys?.length) updated.icaCharacterKeys = candidate.meta.icaCharacterKeys;
         }
         else if (tier === 'secrets') { updated.title = normalizeImportedSecretTitle({ title: candidate.title, name: candidate.meta?.name, keys: candidate.meta?.keys || candidate.meta?.keywords, summary: candidate.meta?.summary }, candidate.content); updated.secret = candidate.content; if (candidate.meta) { updated.knownBy = candidate.meta.knownBy || updated.knownBy; updated.unknownTo = candidate.meta.unknownTo || updated.unknownTo; updated.severity = candidate.meta.severity || updated.severity; updated.keywords = candidate.meta.keywords || updated.keywords; } }
         else { updated.title = candidate.title; updated.content = candidate.content; }
@@ -4850,6 +4852,8 @@ function applyReconcileOperation(tier, mem, operation, existing, candidate, msgE
             merged.suspectedBy = [...new Set([...(merged.suspectedBy || []), ...(candidate.meta?.suspectedBy || [])])];
         } else if (tier === 'states') {
             for (const k of STATE_FIELDS) { if (candidate.meta && candidate.meta[k]) merged[k] = candidate.meta[k]; }
+            merged.sourceRecordKeys = [...new Set([...(merged.sourceRecordKeys || []), ...(candidate.meta?.sourceRecordKeys || [])])];
+            merged.icaCharacterKeys = [...new Set([...(merged.icaCharacterKeys || []), ...(candidate.meta?.icaCharacterKeys || [])])];
             merged.content = [existing.content, candidate.content].filter(Boolean).join(' \n').trim();
         } else {
             merged.content = [existing.content, candidate.content].filter(Boolean).join(' \n').trim();
@@ -4926,7 +4930,7 @@ function reconcileDiffItems(diffItems, msgEndIdx, presentChars, mem) {
         if (it.existingId) {
             existing = mem.tiers[tier] && mem.tiers[tier].find(e => e && e.id === it.existingId);
         }
-        if (!existing) {
+        if (!existing && !candidate.meta?.identityAmbiguous) {
             existing = findReconcileMatch(tier, candidate, mem);
         }
         // Automatic pinned-eligibility gate: ordinary scene details must not be
@@ -5518,7 +5522,8 @@ async function scanAndExtract({ manual = false } = {}) {
                 'character_card_title (metadata only, never an entity): ' + (identityContext.character_card_title || '(none)'),
                 'scenario_title (metadata only, never an entity): ' + (identityContext.scenario_title || '(none)'),
                 'explicit character-card identity: ' + (identityContext.character_card_identity || '(none)'),
-                'Resolve first names and surnames only when they identify exactly one workspace entity. Preserve ambiguity when multiple entities match; never merge them automatically.',
+                'Resolve first names and surnames only when they identify exactly one workspace entity. Source-record keys and ICA character keys take precedence over names. Preserve ambiguity when multiple entities match; never merge them automatically.',
+                'Resolve pronouns across adjacent messages only when the antecedent is unique and supported by speaker, dialogue, and scene continuity. If two or more characters are plausible, retain the pronoun or mark the actor unresolved; never guess.',
                 'A card/scenario title is not a character. Extract people only from explicit identity metadata or narrative evidence; represent events only when the transcript supports them.',
             ].join('\\n');
             let prompt = renderPromptTemplate(s.templates.extraction, {
