@@ -270,8 +270,8 @@ export function importMemoryPackage(pkg, destinationDocument, {
             } else {
                 next.records.push(record);
                 byId.set(record.id, next.records.length - 1);
+                added.push(record.id);
             }
-            added.push(record.id);
         } else {
             const existing = next.records[existingIndex];
             const same = existing.type === record.type && existing.title === record.title
@@ -289,10 +289,14 @@ export function importMemoryPackage(pkg, destinationDocument, {
             }
         }
     }
+    let entityReconciliation = { created: 0, merged: 0, conflicts: 0 };
     if (entityCandidates.length) {
         const reconciled = new RecordReconciler({ now }).reconcile(next, entityCandidates);
         next.records = reconciled.document.records;
         next.metadata = { ...next.metadata, ...reconciled.document.metadata };
+        entityReconciliation = reconciled.stats;
+        const createdIds = new Set(reconciled.document.records.filter(record => record.type === 'entity').map(record => record.id));
+        for (const candidate of entityCandidates) if (createdIds.has(candidate.id)) added.push(candidate.id);
         warnings.push(...(reconciled.conflicts.length
             ? [reconciled.conflicts.length + ' ambiguous entity identity match(es) require review.'] : []));
     }
@@ -323,6 +327,7 @@ export function importMemoryPackage(pkg, destinationDocument, {
         preview,
         added,
         conflicts,
+        entityReconciliation,
         warnings,
         assets: payload.assets.map(asset => ({
             ...asset,
