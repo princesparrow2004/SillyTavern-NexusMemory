@@ -361,63 +361,98 @@ function sectionValue(sections, names) {
     }
     return '';
 }
-function recordPrimaryText(record) {
-    return [record?.name, record?.title, record?.label, record?.category,
-        record?.entityType, record?.attributes?.sourceCategory].filter(Boolean).join(' ').toLowerCase();
+function recordPrimaryText(record, content = normalizeImportedText(record)) {
+    const { main, sections } = splitStructuredSections(content);
+    const opening = String(record?.summary || '').trim()
+        || String(main || '').split(/\n\s*\n/u)[0]?.slice(0, 900) || '';
+    return [record?.name, record?.title, record?.label, opening,
+        [...sections.keys()].join(' ')].filter(Boolean).join(' ').toLowerCase();
+}
+function recordSourceCategory(record) {
+    const projected = Boolean(record?.importedRecordKey || record?.sourceRecordId);
+    return String(record?.entityType || record?.attributes?.sourceCategory
+        || (!projected ? record?.category : '') || '').trim().toLowerCase();
+}
+function isScenarioGreetingTemplate(record, content = normalizeImportedText(record)) {
+    const title = String(record?.name || record?.title || record?.label || '').toLowerCase();
+    const opening = String(content || '').slice(0, 1800).toLowerCase();
+    return /choose your start|choose a starting point|select your start|pick your start|start menu|scenario greeting|greeting (?:template|prompt)|interactive (?:start|opening) menu|select one of the following|choose one of the following starts/.test(title + ' ' + opening);
+}
+export function isNonLoreCardMetadata(record, content = normalizeImportedText(record)) {
+    if (isScenarioGreetingTemplate(record, content)) return true;
+    const title = String(record?.name || record?.title || record?.label || '').trim().toLowerCase();
+    const opening = String(content || '').slice(0, 2200);
+    const titleSignals = /(?:^|[\s:_-])(?:readme|card description|front page|character sheet template|usage guide|card instructions)(?:$|[\s:_-])/.test(title);
+    const oocSignals = /\b(?:OOC|out of character)\b|recommended model|model recommendation|model settings|prompt(?:ing)? tips|usage tips|how to use (?:this )?(?:card|character)|instructions for (?:the )?(?:model|user)|roleplay instructions|author instructions/i.test(opening);
+    const templateLines = [...opening.matchAll(/^\s*(?:Name|Age|Appearance|Personality|Biography|History|Skills|Background|Scenario|Goals|Personality Traits)\s*:\s*(.*?)\s*$/gim)];
+    const placeholderValues = templateLines.filter(match => !match[1]
+        || /^(?:\[.*\]|\{.*\}|<.*>|tbd|todo|n\/a|insert\b|fill in\b|your .*)$/i.test(match[1].trim()));
+    const blankTemplate = templateLines.length >= 3
+        && placeholderValues.length >= Math.max(2, Math.ceil(templateLines.length * 0.6))
+        && (/\b(?:template|blank sheet|character sheet|fill in|placeholder)\b/i.test(title + ' ' + opening)
+            || titleSignals);
+    if (blankTemplate) return true;
+    if (oocSignals && (titleSignals || /recommended model|model recommendation|model settings|usage tips|prompt(?:ing)? tips|how to use|instructions for the model|roleplay instructions|author instructions/i.test(opening))) return true;
+    if (titleSignals && /(?:recommended model|model recommendation|OOC|out of character|prompt tips|usage tips|blank character sheet)/i.test(opening)) return true;
+    return false;
 }
 function isCharacterProfile(record, content = normalizeImportedText(record)) {
-    const primary = recordPrimaryText(record);
+    const sourceCategory = recordSourceCategory(record);
     const headings = String(content || '').toUpperCase();
-    const explicitProfile = /『\s*(PROFILE|APPEARANCE)\s*』/u.test(headings)
-        || /(?:^|\n)\s*(?:Name|Age|Appearance|Personality|Biography|History|Skills|Affinity|Focus|Hall)\s*:/im.test(content);
+    const profileFields = [...String(content || '').matchAll(/(?:^|\n)\s*(?:Name|Age|Appearance|Personality|Biography|History|Skills|Affinity|Focus|Hall)\s*:\s*(.+?)\s*$/gim)];
+    const explicitProfile = /『\s*(PROFILE|APPEARANCE)\s*』/u.test(headings) || profileFields.length >= 2;
     const relationshipSlice = /relationship/.test(String(record?.category || '').toLowerCase())
         || /—\s*relationships$/i.test(String(record?.name || record?.title || ''));
     if (relationshipSlice && !explicitProfile) return false;
-    return /character|npc|person|creature|protagonist|antagonist/.test(primary) || explicitProfile;
+    return /^(?:character|characters|npc|npcs|person|people|individual|protagonist|antagonist)$/.test(sourceCategory)
+        || explicitProfile;
 }
 export function classifyImportedWikiCategory(record) {
     const type = String(record?.type || record?.recordType || '').toLowerCase();
     const primary = recordPrimaryText(record);
     const title = String(record?.name || record?.title || record?.label || '').toLowerCase();
-    const category = String(record?.category || record?.entityType || record?.attributes?.sourceCategory || '').toLowerCase();
+    const category = recordSourceCategory(record);
     const content = normalizeImportedText(record);
     const upper = content.toUpperCase();
-    // Primary structure and explicit source metadata always outrank body keywords.
+    if (isNonLoreCardMetadata(record, content)) return null;
     if (isCharacterProfile(record, content)) return 'Entity';
-    if (/scenario|opening|intro|introduction|warning|start option/.test(primary)
-        || /⚠️|choose your start|scenario introduction|content warning|opening scene/.test(title)
-        || /『\s*(SCENARIO|OPENING|INTRODUCTION|WARNING)\s*』/u.test(upper)) return 'Scenario & Opening';
-    if (type === 'event' || /event|timeline|incident|battle|treaty/.test(category)
-        || /what happened|news|chronicle/.test(title)
-        || /\b(?:19|18|17|20)\d{2}\b/.test(title) && /may|june|july|august|september|october|november|december|january|february|march|april/.test(title)) return 'Event';
-    if (/history|historical|era|age|alternate history|chronology/.test(primary)
-        || /『\s*(HISTORY|THE STARFALL|HISTORICAL LORE|ERAS?)\s*』/u.test(upper)
-        || /alternate history|from the \d{3,4}.*to.*\d{3,4}|starfall/.test(title)) return 'History';
-    if (/location|place|region|city|town|country|building|landmark|district|continent|academy|hall|church|temple|school/.test(category)
-        || /^(?:the )?(?:crescent hall|lighthouse church)\b/.test(title)
-        || /^(?:the )?(?:.+ )?(?:hall|church|academy|temple|castle|tower|library|school|inn|station)$/i.test(String(record?.name || record?.title || ''))) return 'Location';
-    if (/faction|guild|organization|organisation|clan|house|religion|faith|order|alliance|coalition|syndicate/.test(category)
-        || /^house\s|faith$|religion$/.test(title)) return 'Faction';
-    if (type === 'rule' || /rule|law|policy|protocol|doctrine|regulation|restriction/.test(category)) return 'Rule';
-    if (/item|artifact|artefact|weapon|relic|equipment|object|tool/.test(category)) return 'Item & Artifact';
+
+    const categoryIs = pattern => new RegExp('(?:^|[\\s/_-])(?:' + pattern + ')(?:$|[\\s/_-])', 'i').test(category);
     const sectioned = splitStructuredSections(content);
-    if (sectionValue(sectioned.sections, ['RELATIONSHIPS', 'CONNECTIONS'])) return 'Relationship';
-    if (/schedule|timetable|time table|routine|operating hours|opening hours|class schedule|bell schedule|curfew/.test(primary)
-        || /\b(schedule|timetable|time table|routine|operating hours|opening hours|class schedule|bell schedule|curfew|daily timetable)\b/i.test(content)) return 'Schedule & Routine';
-    if (/culture|custom|tradition|ritual|ceremony|festival|etiquette|holiday|celebration/.test(primary)
-        || /\b(culture|customs?|traditions?|rituals?|ceremonies|festivals|etiquette|holidays|celebrations)\b/i.test(content)) return 'Culture & Customs';
-    if (type === 'relationship' || /relationship|kinship|family ties|marriage|friendship|rivalry|romance/.test(category)
-        || /\b(relationship between|is married to|married to|siblings?|parent of|child of|friends? with|rivals? with|is related to|aunt|uncle|cousin|niece|nephew|mother|father|daughter|son|brother|sister|rival|enemy|ally|mentor|protégé)\b/.test(content.toLowerCase())) return 'Relationship';
-    if (/\b(schedule|timetable|time table|routine|daily routine|weekly routine|operating hours|opening hours|class schedule|bell schedule|curfew|daily timetable)\b/i.test(primary)) return 'Schedule & Routine';
-    if (/\b(culture|custom|tradition|ritual|ceremony|festival|etiquette|holiday|celebration)\b/i.test(primary)) return 'Culture & Customs';
-    if (/faction|guild|organization|organisation|clan|house|order|alliance|coalition|syndicate/.test(category)) return 'Faction';
-    if (/location|place|region|city|town|country|building|landmark|geography|district|continent|kingdom|empire/.test(category)) return 'Location';
-    if (/item|artifact|artefact|weapon|relic|equipment|object|tool/.test(category)) return 'Item & Artifact';
-    if (/worldbuilding|world building|lore|setting|magic system|power system|cosmology|history|geopolitics|economy|world fact|general fact/.test(category)
-        || type === 'fact') return 'Worldbuilding';
-    if (type === 'entity' || /character|person|people|npc|creature|species|entity|individual|protagonist|antagonist|cast/.test(category)) return 'Entity';
+    const sectionHeadings = [...sectioned.sections.keys()].join(' ').toLowerCase();
+    const subject = primary + ' ' + sectionHeadings;
+
+    if (type === 'event' || categoryIs('event|timeline|incident|battle|treaty|chronicle')
+        || /\b(?:event|timeline|incident|battle|treaty|chronicle)\b/i.test(title)) return 'Event';
+    if (type === 'rule' || categoryIs('rule|rules|law|laws|policy|protocol|doctrine|regulation|restriction')
+        || /\b(?:rules?|laws?|policies|protocols|regulations|restrictions)\b/i.test(title + ' ' + String(sectioned.main || '').slice(0, 260))) return 'Rule';
+    if (categoryIs('faction|guild|organization|organisation|clan|house|religion|faith|order|alliance|coalition|syndicate')
+        || /\b(?:house|faith|religion|guild|faction|clan|alliance|syndicate)\b/i.test(title)) return 'Faction';
+    if (categoryIs('item|artifact|artefact|weapon|relic|equipment|object|tool')) return 'Item & Artifact';
+    if (categoryIs('relationship|relationships|kinship|family|marriage|friendship|rivalry|romance')
+        || sectioned.sections.has('RELATIONSHIPS') || sectioned.sections.has('CONNECTIONS')
+        || /\b(?:relationship between|is married to|married to|siblings?|parent of|child of|friends? with|rivals? with|is related to|aunt|uncle|cousin|niece|nephew|mother|father|daughter|son|brother|sister|rival|enemy|ally|mentor|protégé)\b/i.test(subject)) return 'Relationship';
+    if (/\b(?:schedule|timetable|time table|routine|operating hours|opening hours|class schedule|bell schedule|curfew|daily timetable)\b/i.test(subject)) return 'Schedule & Routine';
+    if (/\b(?:culture|customs?|traditions?|rituals?|ceremonies|festivals|etiquette|holidays|celebrations)\b/i.test(subject)) return 'Culture & Customs';
+
+    const physicalTitle = /^(?:the )?.+\b(?:hall|church|academy|temple|castle|tower|library|school|inn|station|fortress|palace|city|town|village|region|island|forest|mountain|river|lake|continent|district|quarter|kingdom|empire|estate|manor|campus|harbor|harbour|port|valley|province)$/i.test(String(record?.name || record?.title || '').trim());
+    const magicSystemCue = /\b(?:magic (?:rules?|systems?|ranks?|licen[cs]ing|licen[cs]es?)|licen[cs]ing ranks?|spell(?:s|casting)?|mana|arcane|enchantments?|alchemy|technology|technologies|tech(?:nology)? systems?|creature biology|creature treatment|biology|physiology|anatomy|treatment|healing system|power system|supernatural system)\b/i.test(subject);
+    const magicGeneralCue = /\bmagic\b/i.test(subject);
+    if (categoryIs('magic|technology|tech|spell|spells|alchemy|power system|biology|physiology|anatomy|treatment')) return 'Magic & Tech';
+    if (magicSystemCue || (magicGeneralCue && !physicalTitle)) return 'Magic & Tech';
+
+    if (categoryIs('history|historical|chronology|past events|historical lore')
+        || /\b(?:history|historical|chronology|chronicle|historical lore|alternate history|the starfall|starfall|founding|past era|ancient era|former age)\b/i.test(title + ' ' + sectionHeadings)
+        || /\b(?:historically|in the distant past|centuries ago|formerly ruled|the founding of|the fall of)\b/i.test(String(sectioned.main || '').slice(0, 900))) return 'History';
+
+    if (categoryIs('location|place|region|city|town|country|building|landmark|district|continent|geography|physical place')
+        || physicalTitle) return 'Location';
+
+    if (type === 'entity' && (categoryIs('entity|character|characters|npc|npcs|person|people|creature|creatures|species|individual|protagonist|antagonist|cast')
+        || /\b(?:character|npc|person|individual|protagonist|antagonist)\b/i.test(title))) return 'Entity';
     return 'Worldbuilding';
 }
+
 function conciseImportedTitle(value, maxLength = 64) {
     let title = String(value || '').replace(/^\s*(?:fact|lore|entry|information|details?)\s*[:—-]\s*/i, '').replace(/\s+/g, ' ').trim();
     title = title.replace(/[.!?]+$/u, '').trim();
@@ -469,6 +504,15 @@ export function projectImportedRecords(memory, records) {
     }
     const recordsByKey = new Map((records || []).filter(plainObject).map(record => [normalizeImportedKey(record), record]));
     const sourceFor = entry => entry?.importedRecordKey ? recordsByKey.get(String(entry.importedRecordKey)) : null;
+    let removedNonLore = 0;
+    next.tiers.wiki = next.tiers.wiki.filter(entry => {
+        if (!plainObject(entry) || entry.manualEdited) return true;
+        const source = sourceFor(entry);
+        const content = normalizeImportedText(source || entry) || String(entry.content || '');
+        if (!isNonLoreCardMetadata(source || entry, content)) return true;
+        removedNonLore++;
+        return false;
+    });
     const makeDerived = (entry, suffix, fields) => ({
         ...structuredClone(entry), ...fields,
         id: String(entry.id || 'nif_entry') + '_' + suffix,
@@ -477,7 +521,7 @@ export function projectImportedRecords(memory, records) {
         manualEdited: false,
     });
     let movedEvents = 0, healedSecrets = 0, healedWikiTitles = 0, reclassifiedWiki = 0;
-    let splitRelationships = 0, splitSecrets = 0, consolidatedStates = 0, removedStateBio = 0, dedupedSecrets = 0;
+    let splitRelationships = 0, splitSecrets = 0, consolidatedStates = 0, removedStateBio = 0, dedupedSecrets = 0, dedupedEntityBiographies = 0;
     const secretsBeforeProjection = next.tiers.secrets.length;
     // Split legacy character cards into independently-owned sections. The base Wiki
     // entry keeps biography only; derived entries receive stable section-specific keys.
@@ -584,6 +628,7 @@ export function projectImportedRecords(memory, records) {
         if (!plainObject(state)) continue;
         const source = sourceFor(state);
         const raw = normalizeImportedText(source || state) || String(state.content || '');
+        if (!state.manualEdited && isNonLoreCardMetadata(source || state, raw)) { removedNonLore++; continue; }
         if (isCharacterProfile(source || state, raw) || /『\s*(?:PROFILE|APPEARANCE|BIOGRAPHY)\s*』/u.test(raw.toUpperCase())) {
             // Move legacy full biographies out of Character States and into their proper Wiki slice.
             const { main, sections } = splitStructuredSections(raw);
@@ -657,6 +702,7 @@ export function projectImportedRecords(memory, records) {
         if (!plainObject(record)) { skipped++; continue; }
         const tier = importedRecordTier(record);
         const originalContent = normalizeImportedText(record);
+        if (isNonLoreCardMetadata(record, originalContent)) { skipped++; continue; }
         const { main, sections } = splitStructuredSections(originalContent);
         const character = isCharacterProfile(record, originalContent);
         const relationships = character ? sectionValue(sections, ['RELATIONSHIPS', 'CONNECTIONS']) : '';
@@ -664,6 +710,7 @@ export function projectImportedRecords(memory, records) {
         const profileSection = sectionValue(sections, ['PROFILE', 'APPEARANCE', 'BIOGRAPHY']);
         const content = character ? originalContent.split(/『\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\s*』/u)[0].trim() : originalContent;
         if (!tier || (!originalContent && tier !== 'states')) { skipped++; continue; }
+        if (tier === 'wiki' && classifyImportedWikiCategory(record) === null) { skipped++; continue; }
         const key = normalizeImportedKey(record);
         if (projected.has(key)) { alreadyProjected++; continue; }
         const title = normalizeImportedTitle(record, content);
@@ -729,11 +776,73 @@ export function projectImportedRecords(memory, records) {
         projected.add(key);
         imported++;
     }
+    const entityDedupe = dedupeImportedEntityBiographies(next.tiers.wiki);
+    next.tiers.wiki = entityDedupe.entries;
+    dedupedEntityBiographies = entityDedupe.deduped;
     return { memory: next, imported, alreadyProjected, skipped, movedEvents, healedSecrets, healedWikiTitles, reclassifiedWiki,
-        splitRelationships, splitSecrets, consolidatedStates, removedStateBio, dedupedSecrets,
+        splitRelationships, splitSecrets, consolidatedStates, removedStateBio, dedupedSecrets, dedupedEntityBiographies, removedNonLore,
         changed: imported > 0 || movedEvents > 0 || healedSecrets > 0 || healedWikiTitles > 0 || reclassifiedWiki > 0
-            || splitRelationships > 0 || splitSecrets > 0 || consolidatedStates > 0 || removedStateBio > 0 || dedupedSecrets > 0 };
+            || splitRelationships > 0 || splitSecrets > 0 || consolidatedStates > 0 || removedStateBio > 0 || dedupedSecrets > 0 || dedupedEntityBiographies > 0 || removedNonLore > 0 };
 }
+
+function dedupeImportedEntityBiographies(entries) {
+    const output = [];
+    const byIdentity = new Map();
+    let deduped = 0;
+    const appendUniqueText = (left, right) => {
+        const parts = [];
+        const seen = new Set();
+        for (const block of [left, right].flatMap(value => String(value || '').split(/\n\s*\n/u))) {
+            const clean = block.trim();
+            const key = normalizeName(clean);
+            if (!clean || !key || seen.has(key)) continue;
+            seen.add(key);
+            parts.push(clean);
+        }
+        return parts.join('\n\n');
+    };
+    const mergeArray = (left, right) => {
+        const result = Array.isArray(left) ? [...left] : [];
+        const seen = new Set(result.map(value => normalizeName(value)));
+        for (const value of Array.isArray(right) ? right : []) {
+            const key = normalizeName(value);
+            if (key && !seen.has(key)) { result.push(value); seen.add(key); }
+        }
+        return result;
+    };
+    for (const entry of entries || []) {
+        if (!plainObject(entry) || entry.category !== 'Entity' || entry.manualEdited
+            || !(entry.importedRecordKey || entry.sourceRecordId || entry.source_key || /^nif_/i.test(String(entry.id || '')))) {
+            output.push(entry);
+            continue;
+        }
+        const rawName = String(entry.name || entry.title || '').replace(/\s+(?:biography|profile)$/i, '').trim();
+        const identity = normalizeName(rawName);
+        if (!identity) { output.push(entry); continue; }
+        const existing = byIdentity.get(identity);
+        if (!existing) {
+            const copy = { ...entry, name: rawName };
+            byIdentity.set(identity, copy);
+            output.push(copy);
+            continue;
+        }
+        existing.content = appendUniqueText(existing.content, entry.content);
+        existing.aliases = mergeArray(existing.aliases, entry.aliases);
+        existing.keywords = mergeArray(existing.keywords, entry.keywords);
+        existing.knownBy = mergeArray(existing.knownBy, entry.knownBy);
+        existing.sourceRecordKeys = mergeArray(existing.sourceRecordKeys,
+            [...(entry.sourceRecordKeys || []), entry.importedRecordKey].filter(Boolean));
+        existing.sourceRecordIds = mergeArray(existing.sourceRecordIds, [entry.sourceRecordId].filter(Boolean));
+        existing.sourceKeys = mergeArray(existing.sourceKeys, [entry.source_key].filter(Boolean));
+        const provenance = entry.provenance;
+        if (provenance && JSON.stringify(provenance) !== JSON.stringify(existing.provenance)) {
+            existing.provenanceSources = mergeArray(existing.provenanceSources, [JSON.stringify(provenance)]);
+        }
+        deduped++;
+    }
+    return { entries: output, deduped };
+}
+
 function normalizeIcaName(value) {
     return String(value || '').normalize('NFKC').toLocaleLowerCase()
         .replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();

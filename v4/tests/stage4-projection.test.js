@@ -289,8 +289,8 @@ test('primary structure wins over body keywords for characters, places, factions
     assert.equal(classifyImportedWikiCategory({ type: 'entity', name: 'Lantern Faith', entityType: 'religion', statement: 'The faith has many traditions and family relationships.' }), 'Faction');
     assert.equal(classifyImportedWikiCategory({ type: 'event', name: 'What happened on Lunmere and in the war in May 1913', statement: 'Daily schedule and curfew changes.' }), 'Event');
     assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'Alternate history from the 1840 Starfall to 1912', statement: '『THE STARFALL』\nThe era changed the world.' }), 'History');
-    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'Lunmere Magic Academy ⚠️ 18+', statement: 'A scenario opening.' }), 'Scenario & Opening');
-    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: '📅 Mon, 2 Sep 1912... 🎯 Choose your start', statement: 'Choose your start.' }), 'Scenario & Opening');
+    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'Lunmere Magic Academy ⚠️ 18+', statement: 'A scenario opening.' }), 'Location');
+    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: '📅 Mon, 2 Sep 1912... 🎯 Choose your start', statement: 'Choose your start.' }), null);
 });
 
 test('character card sections are sliced into Entity, Relationship and Secrets without whole-card duplication', () => {
@@ -378,4 +378,74 @@ test('legacy static biography stored in Character States is moved to Entity rath
     assert.equal(result.memory.tiers.wiki.find(x=>x.category==='Relationship').content,'Friends with Kaito.');
     assert.equal(result.memory.tiers.secrets.length,1);
     assert.equal(result.memory.tiers.secrets[0].secret,'Knows the hidden oath.');
+});
+
+
+test('primary-subject classification separates Worldbuilding, Magic & Tech, History and physical Locations', () => {
+    const classify = (name, statement, extra = {}) => classifyImportedWikiCategory({ type: 'fact', name, statement, ...extra });
+    assert.equal(classify("Lunmere's climate through the year", 'The seasons shape the region; Crescent Hall is mentioned as a landmark.'), 'Worldbuilding');
+    assert.equal(classify('The Lunmere Hierarchy', 'The social order defines civic responsibilities and authority.'), 'Worldbuilding');
+    assert.equal(classify('State of the war against the Moths in 1912', 'The conflict remains active across the northern territories.'), 'Worldbuilding');
+    assert.equal(classify('The natural course of the world', 'The world follows a stable cycle of seasons and natural change.'), 'Worldbuilding');
+    assert.equal(classify('Magic rules in 1912', 'The rules govern spell use and magical practice.'), 'Magic & Tech');
+    assert.equal(classify('Magic licensing ranks', 'Licensing ranks determine who may practice the arcane arts.'), 'Magic & Tech');
+    assert.equal(classify('Creature biology and treatment', 'Species physiology and healing protocols.'), 'Magic & Tech');
+    assert.equal(classify('The academy communication technology', 'A technical system used across the setting.'), 'Magic & Tech');
+    assert.equal(classify('The Starfall', 'A past catastrophe reshaped the old kingdoms.'), 'History');
+    assert.equal(classify('The Crescent Hall', 'A physical building in the capital.', { entityType: 'building' }), 'Location');
+    assert.equal(classify('Rules of Crescent Hall', 'Rules govern access to the hall.'), 'Rule');
+    assert.equal(classify('The war in 1912', 'A current state of conflict; not a historical account.'), 'Worldbuilding');
+});
+
+test('duplicate imported character biographies merge in Entity during import and repeated load projection', () => {
+    const records = [
+        { id: 'julian-bio-a', type: 'entity', name: 'Julian Cross', entityType: 'character',
+            statement: '『PROFILE』\nName: Julian Cross\nAppearance: Dark coat and silver eyes.' },
+        { id: 'julian-bio-b', type: 'entity', name: 'Julian Cross', entityType: 'character',
+            statement: '『PROFILE』\nName: Julian Cross\nPersonality: Reserved and observant.' },
+    ];
+    const first = projectImportedRecords({ tiers: {} }, records);
+    const entities = first.memory.tiers.wiki.filter(entry => entry.category === 'Entity');
+    assert.equal(entities.length, 1);
+    assert.match(entities[0].content, /Appearance: Dark coat/);
+    assert.match(entities[0].content, /Personality: Reserved/);
+    assert.equal(entities[0].sourceRecordKeys.length, 2);
+    assert.equal(first.dedupedEntityBiographies, 1);
+    const second = projectImportedRecords(first.memory, records);
+    assert.equal(second.memory.tiers.wiki.filter(entry => entry.category === 'Entity').length, 1);
+    assert.equal(second.dedupedEntityBiographies, 0);
+    assert.equal(second.changed, false);
+});
+
+test('OOC card metadata and interactive greeting templates are excluded on import and load hydration', () => {
+    const records = [
+        { id: 'readme-ooc', type: 'entity', name: 'Character Card README', entityType: 'character',
+            statement: 'OOC usage tips: recommended model settings and instructions for using this card. This is not story lore.' },
+        { id: 'blank-sheet', type: 'entity', name: 'Blank Character Sheet Template', entityType: 'character',
+            statement: 'Name: [Character Name]\nAge: [Age]\nAppearance: [Describe appearance]\nPersonality: [Describe personality]' },
+        { id: 'greeting-menu', type: 'entity', name: 'Choose your start', entityType: 'character',
+            statement: 'Choose your start: select one of the following opening prompts.' },
+        { id: 'julian-real', type: 'entity', name: 'Julian Cross', entityType: 'character',
+            statement: '『PROFILE』\nName: Julian Cross\nAppearance: Dark coat.' },
+    ];
+    const imported = projectImportedRecords({ tiers: {} }, records);
+    assert.deepEqual(imported.memory.tiers.wiki.map(entry => entry.name), ['Julian Cross']);
+    assert.equal(imported.skipped, 3);
+
+    const legacy = structuredClone(imported.memory);
+    legacy.tiers.wiki.push(
+        { id: 'legacy-readme', importedRecordKey: 'legacy-readme', name: 'README', category: 'Entity',
+            content: 'OOC: Recommended model and usage tips for this character card.', manualEdited: false },
+        { id: 'legacy-greeting', importedRecordKey: 'legacy-greeting', name: 'Scenario greeting',
+            category: 'Entity', content: 'Choose your start: select an opening prompt.', manualEdited: false },
+    );
+    const healed = projectImportedRecords(legacy, []);
+    assert.equal(healed.removedNonLore, 2);
+    assert.deepEqual(healed.memory.tiers.wiki.map(entry => entry.name), ['Julian Cross']);
+    assert.equal(healed.changed, true);
+});
+
+test('Dynamic Wiki filter exposes Magic & Tech and removes Scenario & Opening', () => {
+    assert.match(indexSource, /'Magic & Tech'/);
+    assert.doesNotMatch(indexSource, /Scenario & Opening/);
 });
