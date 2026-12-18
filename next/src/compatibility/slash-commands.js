@@ -6,7 +6,7 @@ function normalizeArgument(value) {
     return Array.isArray(value) ? value.join(' ').trim() : String(value ?? '').trim();
 }
 
-const HELP = 'Nexus Memory commands: /nm help | status | ingest | wkw | recap | sync | preview [query] | reset (not supported); /nm-clip <text>';
+const HELP = 'Nexus Memory commands: /nm help | status | ingest | wkw | recap | sync | migrate | preview [query] | reset | reconcile <recordId> [json]; /nm-clip <text>';
 
 export class NextSlashCommands {
     constructor({ getHostContext, getStatus = () => ({}), actions = {}, notify = () => {} } = {}) {
@@ -96,7 +96,22 @@ export class NextSlashCommands {
                 case 'sync':
                 case 'lorebook': return JSON.stringify(await this._run('sync'));
                 case 'preview': return JSON.stringify(await this._run('preview', argument));
-                case 'reset': return 'Error: Reset is intentionally unavailable as a slash command; use the confirmed Settings action.';
+                case 'migrate': return JSON.stringify(await this._run('migrate'));
+                case 'reset': return JSON.stringify(await this._run('reset'));
+                case 'reconcile': {
+                    const recordId = parts.shift();
+                    if (!recordId) throw new Error('Usage: /nm reconcile <recordId> [json proposed fields]');
+                    const rawJson = parts.join(' ');
+                    let proposed = {};
+                    if (rawJson) {
+                        try { proposed = JSON.parse(rawJson); }
+                        catch (error) { throw new Error('Invalid reconciliation JSON: ' + String(error?.message || error)); }
+                    }
+                    if (!proposed || typeof proposed !== 'object' || Array.isArray(proposed)) {
+                        throw new Error('Reconciliation proposed fields must be a JSON object');
+                    }
+                    return JSON.stringify(await this._run('reconcile', recordId, proposed));
+                }
                 default: return HELP;
             }
         } catch (error) {
