@@ -104,3 +104,51 @@ test('injects the nested Greenfield stylesheet into document.head with a cache-b
     assert.equal(dom.window.document.head.querySelectorAll('#nexus-memory-next-stylesheet').length, 1);
     dom.window.close();
 });
+
+
+test('full memory scan processes a two-message chat through the durable job and persists extracted records', async () => {
+    const dom = new JSDOM('<!doctype html><body><div id="extensions_settings"></div><div id="chat"></div></body>');
+    const bus = eventBus();
+    const chat = [
+        { id: 'message-a', mes: 'Ari keeps the archive key.', name: 'Ari', is_user: false, send_date: 1 },
+        { id: 'message-b', mes: 'The archive opens at dawn.', name: 'Ari', is_user: false, send_date: 2 },
+    ];
+    const context = {
+        chat, characters: [{ avatar: 'ari.png', name: 'Ari' }], groups: [], characterId: 0, groupId: null,
+        chatId: 'short-scan-story', extensionSettings: {}, eventSource: bus,
+        eventTypes: {
+            MESSAGE_RECEIVED: 'MESSAGE_RECEIVED', MESSAGE_SENT: 'MESSAGE_SENT', MESSAGE_EDITED: 'MESSAGE_EDITED',
+            MESSAGE_DELETED: 'MESSAGE_DELETED', MESSAGE_SWIPED: 'MESSAGE_SWIPED',
+            USER_MESSAGE_RENDERED: 'USER_MESSAGE_RENDERED', CHARACTER_MESSAGE_RENDERED: 'CHARACTER_MESSAGE_RENDERED',
+            CHAT_CHANGED: 'CHAT_CHANGED', CHAT_LOADED: 'CHAT_LOADED', CHAT_CREATED: 'CHAT_CREATED',
+            CHAT_DELETED: 'CHAT_DELETED', CHARACTER_EDITED: 'CHARACTER_EDITED',
+            WORLDINFO_UPDATED: 'WORLDINFO_UPDATED', SETTINGS_UPDATED: 'SETTINGS_UPDATED',
+        },
+        getCurrentChatId: () => 'short-scan-story',
+        getThumbnailUrl: (_type, avatar) => '/thumbnail/' + avatar,
+        saveSettingsDebounced() {},
+        async generateRaw(args) {
+            const payloadText = String(args.prompt).split('\n\n')[1].split('\n\nReturn JSON only')[0];
+            const payload = JSON.parse(payloadText);
+            const message = payload.messages[0];
+            return JSON.stringify({ records: [{
+                type: 'fact', title: 'Extracted ' + message.id, content: message.text, confidence: 0.95,
+                sourceEvidence: [{ kind: 'direct_statement', messageId: message.id, excerpt: message.text }],
+                knowledge: { visibility: 'public', knownBy: [] },
+            }] });
+        },
+        async getTokenCountAsync(value) { return String(value).length; },
+        setExtensionPrompt() {},
+        async loadWorldInfo() { return null; },
+        async saveWorldInfo() {},
+    };
+    const app = await createNexusMemoryNext({ sillyTavern: { getContext: () => context }, document: dom.window.document, indexedDB });
+    const result = await app.panel.actions.fullScan();
+    const memory = await app.store.loadDocument('short-scan-story');
+    assert.equal(result.added, 2);
+    assert.equal(memory.records.length, 2);
+    assert.equal(memory.records[0].content, 'Ari keeps the archive key.');
+    assert.equal(memory.records[1].content, 'The archive opens at dawn.');
+    await app.destroy();
+    dom.window.close();
+});
