@@ -681,3 +681,5 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - Follow-up CI correction: wrapper-level setting selectors now use a separate data attribute so existing consumers/tests continue to resolve the actual input controls. Added a direct extractor test proving canonical context injection and pre-save Celeste title normalization.
 
 - Corrected ZIP-shaped test fixture initialization and canonical-context prompt parsing before the next CI attempt.
+
+- Selector correction: field wrappers now use `data-setting-wrapper-path`, leaving `data-setting-path` exclusively on the actual form control for compatibility with existing UI consumers.

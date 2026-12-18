@@ -297,7 +297,7 @@ export class SettingsPanel {
         const value = this.repository.get(path);
         const wrapper = this.document.createElement('label');
         wrapper.className = 'nm-next-setting';
-        wrapper.dataset.settingPath = path;
+        wrapper.dataset.settingWrapperPath = path;
         const modeAtRender = String(this.repository.get('extraction.connectionMode') || 'active-platform');
         if (path === 'extraction.connectionProfileId') wrapper.hidden = modeAtRender !== 'connection-manager';
         if (['extraction.endpointUrl','extraction.model','extraction.apiKey'].includes(path)) wrapper.hidden = !['openai-compatible','gemini-rest'].includes(modeAtRender);
@@ -426,7 +426,7 @@ export class SettingsPanel {
                 'extraction.apiKey': ['openai-compatible','gemini-rest'].includes(selected),
             };
             for (const [path, show] of Object.entries(fields)) {
-                const field = this.tabContainers?.settings?.querySelector('[data-setting-path="' + path + '"]');
+                const field = this.tabContainers?.settings?.querySelector('[data-setting-wrapper-path="' + path + '"]');
                 if (field) field.hidden = !show;
             }
         };
