@@ -27,6 +27,7 @@ test('custom-only and include-last matching modes are configurable', () => {
     assert.equal(findCharacterMentions('Voss arrived.', roster, { nameMatch: 'first-and-full' }).length, 0);
     assert.equal(findCharacterMentions('Voss arrived.', roster, { nameMatch: 'first-and-last' }).length, 1);
     assert.equal(findCharacterMentions('Captain arrived.', roster, { nameMatch: 'aliases-only' }).length, 1);
+    assert.equal(findCharacterMentions('Captain arrived.', [{ id: 'ari', name: 'Ari Voss', customNames: ['Captain'] }], { nameMatch: 'custom' }).length, 1);
 });
 
 test('matching supports case-sensitive mode and excluded aliases', () => {
