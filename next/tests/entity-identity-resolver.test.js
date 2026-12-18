@@ -181,7 +181,7 @@ test('keeps identity candidates isolated to their own story scope', () => {
 test('reconciles NIF imported Celeste with empty aliases and source_key only', () => {
  const imported=entity('nif-celeste','Celeste Rothwell',{excerpt:'Celeste Rothwell is the younger daughter.',messageId:'nif-entry'});
  imported.metadata={...imported.metadata,aliases:[],sourceKeys:['celeste'],sourceScope:'Lunmere Magic Academy'};
- imported.extensions={scenarioImporter:{originalNifRecord:{id:'nif-celeste',type:'entity',title:'Celeste Rothwell',aliases:[],source_key:'celeste',entity_references:[],participants:[],scope:'Lunmere Magic Academy'}};
+ imported.extensions={scenarioImporter:{originalNifRecord:{id:'nif-celeste',type:'entity',title:'Celeste Rothwell',aliases:[],source_key:'celeste',entity_references:[],participants:[],scope:'Lunmere Magic Academy'}}};
  const short=entity('chat-celeste','Celeste',{excerpt:'Celeste speaks with the librarian.',messageId:'chat-14'});
  const result=new EntityIdentityResolver().reconcileDuplicates(documentWith([imported,short]));
  assert.equal(result.merged.length,1); assert.equal(result.merged[0].canonicalId,'nif-celeste');
