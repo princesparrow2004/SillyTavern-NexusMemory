@@ -1,0 +1,185 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { createMemoryDocument, createMemoryRecord } from '../../src/domain/memory-document.js';
+import { exportScenarioNif } from '../../src/application/interchange/memory-package.js';
+
+const root = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const server = createServer(async (request, response) => {
+    try {
+        const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+        const file = resolve(root, '.' + pathname);
+        if (file !== root && !file.startsWith(root + sep)) throw new Error('Invalid path');
+        const data = await readFile(file);
+        response.writeHead(200, { 'content-type': mime[extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
+        response.end(data);
+    } catch {
+        response.writeHead(404); response.end('Not found');
+    }
+});
+
+function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (const byte of bytes) {
+        crc ^= byte;
+        for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+}
+function storedZip(entries) {
+    const local = []; const central = []; let offset = 0;
+    for (const [name, value] of entries) {
+        const filename = Buffer.from(name, 'utf8');
+        const data = Buffer.isBuffer(value) ? value : Buffer.from(value);
+        const crc = crc32(data);
+        const header = Buffer.alloc(30);
+        header.writeUInt32LE(0x04034b50, 0); header.writeUInt16LE(20, 4);
+        header.writeUInt16LE(0x0800, 6); header.writeUInt16LE(0, 8);
+        header.writeUInt32LE(crc, 14); header.writeUInt32LE(data.length, 18); header.writeUInt32LE(data.length, 22);
+        header.writeUInt16LE(filename.length, 26);
+        local.push(header, filename, data);
+        const directory = Buffer.alloc(46);
+        directory.writeUInt32LE(0x02014b50, 0); directory.writeUInt16LE(20, 4); directory.writeUInt16LE(20, 6);
+        directory.writeUInt16LE(0x0800, 8); directory.writeUInt16LE(0, 10);
+        directory.writeUInt32LE(crc, 16); directory.writeUInt32LE(data.length, 20); directory.writeUInt32LE(data.length, 24);
+        directory.writeUInt16LE(filename.length, 28); directory.writeUInt32LE(offset, 42);
+        central.push(directory, filename);
+        offset += header.length + filename.length + data.length;
+    }
+    const centralBytes = Buffer.concat(central);
+    const localBytes = Buffer.concat(local);
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
+    end.writeUInt32LE(centralBytes.length, 12); end.writeUInt32LE(localBytes.length, 16);
+    return Buffer.concat([localBytes, centralBytes, end]);
+}
+function makeNif(count, prefix) {
+    const document = createMemoryDocument({ kind: 'chat', id: prefix }, { now: () => 100 });
+    for (let i = 0; i < count; i += 1) {
+        document.records.push(createMemoryRecord({
+            id: prefix + '-record-' + i,
+            type: 'fact',
+            title: prefix + ' fact ' + i,
+            content: 'A portable fixture fact number ' + i + '.',
+            confidence: 0.9,
+            sourceEvidence: [{ kind: 'direct_statement', messageId: 'fixture-message-' + i }],
+            knowledge: { visibility: 'public' },
+        }, document.scope, { now: () => 100 }));
+    }
+    return exportScenarioNif(document, { now: 200 });
+}
+
+const zipNif = makeNif(279, 'zip-fixture');
+const standaloneNif = makeNif(1, 'nif-fixture');
+const v1 = {
+    chatId: 'v1-fixture',
+    chatMemory: { tiers: {
+        wiki: [{ id: 'v1-wiki-1', name: 'Old tower', content: 'The old tower stands.' }],
+        states: [{ id: 'v1-state-1', character: 'Ari', mood: 'calm', content: 'Ari is calm.' }],
+        secrets: [{ id: 'v1-secret-1', content: 'The vault is sealed.', knownBy: ['Ari'] }],
+        pinned: [{ id: 'v1-pin-1', title: 'No entry', content: 'The vault is sealed.' }],
+        recaps: [{ id: 'v1-recap-1', title: 'Arrival', summary: 'Ari arrives.' }],
+        chapters: [{ id: 'v1-chapter-1', title: 'Chapter one', content: 'Ari arrives.' }],
+    }, checkpoints: [] },
+    wkwData: { items: [{ id: 'v1-wkw-1', fact: 'Ari knows the vault is sealed.', knownBy: ['Ari'], unknownTo: ['Mira'] }] },
+    settings: { enabled: true },
+    lorebook: { entries: {} },
+};
+const zip = storedZip([
+    ['memory.nif.json', JSON.stringify(zipNif)],
+    ['portraits/Ari.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6WQAAAAASUVORK5CYII=', 'base64')],
+]);
+
+let browser;
+let exitCode = 0;
+const consoleErrors = [];
+try {
+    await new Promise(resolveListen => server.listen(4173, '127.0.0.1', resolveListen));
+    browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
+    page.on('pageerror', error => consoleErrors.push(error.message));
+    await page.goto('http://127.0.0.1:4173/next/tests/e2e/harness.html', { waitUntil: 'networkidle' });
+    await page.waitForSelector('#nexus-memory-next-extension');
+    await page.locator('.nm-next-drawer-header').click();
+    for (const tab of ['overview', 'memories', 'settings', 'portraits']) {
+        await page.locator('#nm-next-tab-button-' + tab).click();
+        assert.equal(await page.locator('#nm-next-tab-' + tab).isVisible(), true, tab + ' tab should be visible');
+        const width = await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth }));
+        assert.ok(width.document <= width.viewport, 'horizontal overflow after opening ' + tab + ': ' + JSON.stringify(width));
+    }
+
+    await page.locator('#nm-next-tab-button-portraits').click();
+    const [zipChooser] = await Promise.all([
+        page.waitForEvent('filechooser'),
+        page.locator('.nm-next-ica-master-import').click(),
+    ]);
+    await zipChooser.setFiles({ name: 'memory-and-portraits.zip', mimeType: 'application/zip', buffer: zip });
+    await page.getByText('Package import preview', { exact: false }).waitFor();
+    await page.locator('#nm-next-ica-import-selected-package').waitFor({ state: 'visible' });
+    await page.locator('#nm-next-ica-import-selected-package').click();
+    await page.locator('.nm-next-settings-status').filter({ hasText: 'Imported 279 memory records' }).waitFor({ timeout: 15000 });
+    assert.match(await page.locator('.nm-next-settings-status').innerText(), /1 character portraits?/i);
+
+    await page.locator('#nm-next-tab-button-overview').click();
+    const importButton = page.locator('#nm-next-tab-overview button', { hasText: 'Import package / backup' });
+    const [nifChooser] = await Promise.all([page.waitForEvent('filechooser'), importButton.click()]);
+    await nifChooser.setFiles({ name: 'standalone.nif.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(standaloneNif)) });
+    await page.locator('.nm-next-settings-status').filter({ hasText: 'Imported 1 memory records' }).waitFor({ timeout: 15000 });
+
+    const [v1Chooser] = await Promise.all([page.waitForEvent('filechooser'), importButton.click()]);
+    await v1Chooser.setFiles({ name: 'legacy-v1.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(v1)) });
+    await page.locator('.nm-next-settings-status').filter({ hasText: 'Imported 7 memory records' }).waitFor({ timeout: 15000 });
+
+    await page.locator('#nm-next-tab-button-memories').click();
+    await page.getByRole('button', { name: 'Reconcile duplicate entities' }).click();
+    await page.locator('.nm-next-dashboard-action-status').waitFor();
+
+    await page.locator('#nm-next-tab-button-overview').click();
+    await page.getByRole('button', { name: 'Manual Memory Extraction' }).click();
+    await page.getByRole('button', { name: 'Start Extraction' }).click();
+    await page.locator('.nm-next-extraction-progress-bar').waitFor();
+    await page.waitForFunction(() => {
+        const label = document.querySelector('.nm-next-extraction-progress-label')?.textContent || '';
+        return /completed|failed|running/i.test(label);
+    }, { timeout: 15000 });
+
+    await page.locator('#nm-next-tab-button-settings').click();
+    const setting = page.locator('[data-setting-path="general.debugLogging"]');
+    if (await setting.count()) {
+        await setting.check().catch(async () => { await setting.fill('true'); });
+        await setting.dispatchEvent('change');
+    }
+    await page.evaluate(() => window.__nmContext.SlashCommandParser.commands.get('nm').callback({}, 'status'));
+    const clipResult = await page.evaluate(() => window.__nmContext.SlashCommandParser.commands.get('nm-clip').callback({}, 'Ari remembers that the archive is sealed.'));
+    assert.ok(String(clipResult).includes('extracted'), 'slash clip command should return extraction summary');
+
+    const beforeReload = await page.evaluate(async () => {
+        const doc = await window.__nmApp.store.loadDocument('mobile-e2e-chat');
+        return { records: doc?.records?.length || 0, portraits: (await window.__nmApp.store.listAssets('mobile-e2e-chat')).length };
+    });
+    assert.ok(beforeReload.records >= 287, 'all archive records should persist before reload: ' + JSON.stringify(beforeReload));
+    assert.ok(beforeReload.portraits >= 1, 'selected portrait should persist before reload');
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForSelector('#nexus-memory-next-extension');
+    const afterReload = await page.evaluate(async () => {
+        const doc = await window.__nmApp.store.loadDocument('mobile-e2e-chat');
+        return { records: doc?.records?.length || 0, portraits: (await window.__nmApp.store.listAssets('mobile-e2e-chat')).length };
+    });
+    assert.deepEqual(afterReload, beforeReload, 'IndexedDB data must survive page reload');
+    const dimensions = await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth }));
+    assert.ok(dimensions.document <= dimensions.viewport, 'horizontal overflow after reload: ' + JSON.stringify(dimensions));
+    assert.deepEqual(consoleErrors, [], 'browser console/page errors must remain empty');
+    console.log('PASS: 390x844 mobile E2E; ZIP 279-record + portrait import, standalone NIF, V1 migration, Library reconciliation, manual extraction progress, settings, slash commands, reload persistence, no console errors or horizontal overflow.');
+} catch (error) {
+    exitCode = 1;
+    console.error(error);
+} finally {
+    if (browser) await browser.close();
+    await new Promise(resolveClose => server.close(resolveClose));
+}
+process.exitCode = exitCode;
