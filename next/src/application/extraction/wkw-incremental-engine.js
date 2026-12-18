@@ -3,7 +3,7 @@ function positiveInteger(value, fallback, max = Number.MAX_SAFE_INTEGER) {
     return Number.isFinite(number) && number > 0 ? Math.min(max, number) : fallback;
 }
 
-export function planWkwBatch(snapshot, checkpoint = null, settings = {}, { force = false } = {}) {
+export function planWkwBatch(snapshot, checkpoint = null, settings = {}, { force = false, selectedMessageIds = null } = {}) {
     const scopeId = String(snapshot?.scope?.id ?? '').trim();
     if (!scopeId) throw new TypeError('WKW requires an explicit chat scope');
     const messages = Array.isArray(snapshot.messages) ? snapshot.messages : [];
@@ -17,9 +17,11 @@ export function planWkwBatch(snapshot, checkpoint = null, settings = {}, { force
         && checkpoint.structuralSignature !== snapshot.structuralSignature);
     const prior = structuralShift ? {} : (checkpoint?.processedRevisions || {});
     const incremental = settings.incremental !== false;
-    const pending = incremental
+    const selectedSet = Array.isArray(selectedMessageIds) ? new Set(selectedMessageIds.map(String)) : null;
+    const pending = (incremental
         ? messages.filter(message => prior[message.id]?.revision !== message.revision)
-        : messages.slice(Math.max(0, messages.length - configuredContext));
+        : messages.slice(Math.max(0, messages.length - configuredContext)))
+        .filter(message => !selectedSet || selectedSet.has(String(message.id)));
     const ready = force || pending.length >= triggerEvery || checkpoint?.backlog === true;
     if (!ready || !pending.length) {
         return {
@@ -93,7 +95,7 @@ export class WkwIncrementalEngine {
         this.running = new Map();
     }
 
-    async run({ scopeId = null, force = false, characterContext = null } = {}) {
+    async run({ scopeId = null, force = false, characterContext = null, selectedMessageIds = null } = {}) {
         const snapshot = this.platform.getTranscriptSnapshot();
         const scope = String(scopeId || snapshot?.scope?.id || '').trim();
         if (!scope || snapshot?.scope?.id !== scope) {
@@ -102,12 +104,12 @@ export class WkwIncrementalEngine {
             throw error;
         }
         if (this.running.has(scope)) return this.running.get(scope);
-        const operation = this._run(scope, snapshot, force, characterContext).finally(() => this.running.delete(scope));
+        const operation = this._run(scope, snapshot, force, characterContext, selectedMessageIds).finally(() => this.running.delete(scope));
         this.running.set(scope, operation);
         return operation;
     }
 
-    async _run(scopeId, snapshot, force, characterContext) {
+    async _run(scopeId, snapshot, force, characterContext, selectedMessageIds) {
         const rootSettings = this.getSettings();
         const settings = rootSettings.wkw || {};
         if (settings.enabled === false && !force) return { scopeId, skipped: 'disabled', processed: 0 };
@@ -118,7 +120,7 @@ export class WkwIncrementalEngine {
             processedRevisions: {},
             backlog: false,
         };
-        const plan = planWkwBatch(snapshot, checkpoint, settings, { force });
+        const plan = planWkwBatch(snapshot, checkpoint, settings, { force, selectedMessageIds });
         if (!plan.ready) return { scopeId, processed: 0, pending: plan.pendingCount, waitingForThreshold: true };
 
         const extraction = await this.extract(plan.context, {
