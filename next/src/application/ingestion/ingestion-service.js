@@ -180,6 +180,10 @@ export class IngestionService {
             skippedUserMessages: plan.skippedUserMessages.length,
             skippedDeletions: plan.skippedDeletions.length,
             deferred: plan.deferredLagMessages?.length || 0,
+            recordsExtracted: 0,
+            recordsCreated: 0,
+            recordsMerged: 0,
+            emptyExtractions: 0,
             failed: [],
         };
 
@@ -207,7 +211,12 @@ export class IngestionService {
         const reportProgress = (state, currentMessageId = null) => {
             const progress = {
                 state, scopeId, completed, attempted, total: progressTotal,
-                failed: stats.failed.length, failureReasons: stats.failed.map(item => ({ messageId: item.id, stage: item.stage, reason: item.message })), skipped, deferred: stats.deferred, currentMessageId,
+                failed: stats.failed.length,
+                recordsExtracted: stats.recordsExtracted,
+                recordsCreated: stats.recordsCreated,
+                recordsMerged: stats.recordsMerged,
+                emptyExtractions: stats.emptyExtractions,
+                failureReasons: stats.failed.map(item => ({ messageId: item.id, stage: item.stage, reason: item.message })), skipped, deferred: stats.deferred, currentMessageId,
                 percentage: progressTotal ? Math.round((attempted / progressTotal) * 100) : 100,
             };
             try { this.onProgress(progress); } catch { /* observers must not interrupt extraction */ }
@@ -226,12 +235,17 @@ export class IngestionService {
                         reason: item.reason,
                         enabledCategories,
                     });
-                    await this.applyExtraction(extraction, message, {
+                    const extractedRecords = Array.isArray(extraction?.records) ? extraction.records.length : 0;
+                    const application = await this.applyExtraction(extraction, message, {
                         scopeId,
                         revision: message.revision,
                         previous: item.previous,
                         reason: item.reason,
                     });
+                    stats.recordsExtracted += extractedRecords;
+                    stats.recordsCreated += Math.max(0, Number(application?.created) || 0);
+                    stats.recordsMerged += Math.max(0, Number(application?.merged) || 0);
+                    if (extractedRecords === 0) stats.emptyExtractions += 1;
                     nextState.messages[message.id] = {
                         revision: message.revision,
                         swipeId: message.swipeId || '',
