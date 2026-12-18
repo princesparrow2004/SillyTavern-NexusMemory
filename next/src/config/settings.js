@@ -23,7 +23,7 @@ const DEFAULT_SETTINGS = {
         enabled: true,
         providerId: 'active-platform',
         temperature: 0.2,
-        maxOutputTokens: 2400,
+        maxOutputTokens: 1600,
         maxInputTokens: 12000,
         maxInputMessages: 50,
         maxRecordsPerRun: 100,
