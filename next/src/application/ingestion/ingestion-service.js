@@ -188,13 +188,17 @@ export class IngestionService {
         const batchSize = Math.max(1, Math.min(maxPending, Math.trunc(Number(settings.ingestion?.batchSize) || 20)));
         const selected = candidates.slice(0, maxPending);
         stats.deferred = Math.max(0, candidates.length - selected.length);
+        const progressTotal = Array.isArray(selectedMessageIds)
+            ? new Set(selectedMessageIds.map(String)).size
+            : (plan.fullScan ? plan.total : candidates.length);
+        const skipped = plan.skippedUserMessages.length;
         let completed = 0;
-        let attempted = 0;
+        let attempted = (plan.fullScan || Array.isArray(selectedMessageIds)) ? skipped : 0;
         const reportProgress = (state, currentMessageId = null) => {
             const progress = {
-                state, scopeId, completed, attempted, total: candidates.length,
-                failed: stats.failed.length, deferred: stats.deferred, currentMessageId,
-                percentage: candidates.length ? Math.round((attempted / candidates.length) * 100) : 100,
+                state, scopeId, completed, attempted, total: progressTotal,
+                failed: stats.failed.length, skipped, deferred: stats.deferred, currentMessageId,
+                percentage: progressTotal ? Math.round((attempted / progressTotal) * 100) : 100,
             };
             try { this.onProgress(progress); } catch { /* observers must not interrupt extraction */ }
         };
