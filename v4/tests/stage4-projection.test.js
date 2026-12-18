@@ -58,7 +58,11 @@ test('all stored NIF record types project idempotently into the V1 visible memor
     const visible = first.memory.tiers.wiki.find(item => item.sourceRecordId === 'nif-record-0');
     assert.equal(visible.source_key, 'source-0');
     assert.deepEqual(visible.evidence, { source: 'fixture', index: 0 });
-    assert.deepEqual(visible.provenance, { source: 'Scenario Importer', index: 0 });\n    assert.equal(first.memory.tiers.wiki.find(item => item.sourceRecordId === 'nif-record-5').source_key, 'entry-5');\n    assert.deepEqual(first.memory.tiers.wiki.find(item => item.sourceRecordId === 'nif-record-10').evidence, [{ kind: 'scenario_export', excerpt: 'Preserved NIF evidence.' }]);\n    assert.equal(first.memory.tiers.states.find(item => item.sourceRecordId === 'nif-record-4').character, 'Imported entity 0');\n    assert.equal(first.memory.tiers.states.find(item => item.sourceRecordId === 'nif-record-4').location, 'North Hall');
+    assert.deepEqual(visible.provenance, { source: 'Scenario Importer', index: 0 });
+    assert.equal(first.memory.tiers.wiki.find(item => item.sourceRecordId === 'nif-record-5').source_key, 'entry-5');
+    assert.deepEqual(first.memory.tiers.wiki.find(item => item.sourceRecordId === 'nif-record-10').evidence, [{ kind: 'scenario_export', excerpt: 'Preserved NIF evidence.' }]);
+    assert.equal(first.memory.tiers.states.find(item => item.sourceRecordId === 'nif-record-4').character, 'Imported entity 0');
+    assert.equal(first.memory.tiers.states.find(item => item.sourceRecordId === 'nif-record-4').location, 'North Hall');
 
     const second = projectImportedRecords(first.memory, records);
     assert.equal(second.imported, 0, 'chat-load healing does not duplicate already projected records');
@@ -123,7 +127,10 @@ test('Master Import recognizes the latest Scenario Exporter v6.1 JSON payload an
     const preview = inspectMasterImport([jsonEntry('scenario-exporter-v6.1.json', exporter)], 'scenario-exporter-v6.1.json');
     assert.equal(preview.packageKind, 'scenario-exporter');
     assert.ok(preview.detected.includes('Scenario Exporter v6.1 JSON'));
-    assert.equal(preview.records.length, 5);\n    assert.equal(preview.portraits.length, 2, 'v6.1 resolvedImages are imported as character-owned ICA references');\n    assert.deepEqual(preview.portraits.map(asset => asset.assetType).sort(), ['character_avatar', 'intimacy_portrait']);\n    assert.ok(preview.portraits.every(asset => asset.characterName === 'Seraphine Rothwell'));
+    assert.equal(preview.records.length, 5);
+    assert.equal(preview.portraits.length, 2, 'v6.1 resolvedImages are imported as character-owned ICA references');
+    assert.deepEqual(preview.portraits.map(asset => asset.assetType).sort(), ['character_avatar', 'intimacy_portrait']);
+    assert.ok(preview.portraits.every(asset => asset.characterName === 'Seraphine Rothwell'));
     assert.ok(preview.records.some(record => record.id === 'char-1' && record.type === 'entity'));
     assert.ok(preview.records.some(record => record.id === 'rule-1' && record.type === 'rule'));
     assert.ok(preview.records.some(record => record.id === 'secret-1' && record.protection.level === 'secret'));
