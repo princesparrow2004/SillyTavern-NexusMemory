@@ -763,7 +763,7 @@ export class SettingsPanel {
         this.extractionProgressDetail.textContent = progress.detail ? String(progress.detail)
             : progress.unit === 'steps' ? completed + ' / ' + total + ' steps completed'
                 : completed + ' / ' + total + ' messages processed'
-            + (Number(progress.recordsExtracted) ? ' · ' + Number(progress.recordsExtracted) + ' records returned' : '')
+            + (progress.recordsExtracted !== undefined ? ' · ' + Math.max(0, Number(progress.recordsExtracted) || 0) + ' records returned' : '')
             + (Number(progress.recordsCreated) ? ' · ' + Number(progress.recordsCreated) + ' created' : '')
             + (Number(progress.recordsMerged) ? ' · ' + Number(progress.recordsMerged) + ' merged' : '')
             + (Number(progress.emptyExtractions) ? ' · ' + Number(progress.emptyExtractions) + ' messages produced no records' : '')
