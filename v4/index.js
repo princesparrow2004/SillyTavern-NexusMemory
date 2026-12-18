@@ -22,6 +22,7 @@ const LS_BACKUP_KEY = 'nm_settings_backup';
 const WKW_MODULE_NAME = 'whoKnowsWhat';
 let scopedStorageReady = Promise.resolve();
 let pendingMasterImportPreview = null;
+let settingsMountObserver = null;
 
 // Debounce delay (ms) for automatic WKW extraction. The timer restarts on every
 // qualifying message event so extraction only starts after the conversation has
@@ -500,6 +501,7 @@ async function hydrateImportedIcaAssets(assets, importedRecords = []) {
     return { assigned, failed, skipped: plan.skipped.length };
 }
 
+const SEMANTIC_CLASSIFICATION_VERSION = 2;
 const SEMANTIC_WIKI_CATEGORIES = [
     'Entity', 'Location', 'Event', 'Faction', 'Rule', 'Schedule & Routine',
     'Culture & Customs', 'Relationship', 'Item & Artifact', 'History',
@@ -523,8 +525,9 @@ async function classifyImportedRecordsSemantically(records, { retryUnclassified 
     for (let i = 0; i < result.length; i++) {
         const record = result[i];
         if (!record || typeof record !== 'object' || !['fact', 'entity'].includes(String(record.type || record.recordType || '').toLowerCase())) continue;
-        if (record.semanticClassificationVersion === 1) continue;
-        if (!retryUnclassified && record.semanticClassificationStatus === 'unavailable') continue;
+        if (Number(record.semanticClassificationVersion || 0) >= SEMANTIC_CLASSIFICATION_VERSION) continue;
+        if (!retryUnclassified && record.semanticClassificationStatus === 'unavailable'
+            && Number(record.semanticClassificationAttemptVersion || 0) >= SEMANTIC_CLASSIFICATION_VERSION) continue;
         const content = semanticRecordText(record);
         if (!content) continue;
         pending.push({ index: i, record, content, id: String(record.id || record.source_key || ('record-' + i)) });
@@ -564,6 +567,10 @@ async function classifyImportedRecordsSemantically(records, { retryUnclassified 
             for (const item of batch) {
                 const decision = byId.get(item.id);
                 if (!decision || !SEMANTIC_WIKI_CATEGORIES.includes(decision.category)) {
+                    delete item.record.semanticCategory;
+                    delete item.record.semanticTitle;
+                    delete item.record.semanticSegments;
+                    item.record.semanticClassificationAttemptVersion = SEMANTIC_CLASSIFICATION_VERSION;
                     item.record.semanticClassificationStatus = 'unavailable';
                     failed++;
                     continue;
@@ -585,12 +592,17 @@ async function classifyImportedRecordsSemantically(records, { retryUnclassified 
                 } else {
                     delete item.record.semanticSegments;
                 }
-                item.record.semanticClassificationVersion = 1;
+                item.record.semanticClassificationVersion = SEMANTIC_CLASSIFICATION_VERSION;
+                item.record.semanticClassificationAttemptVersion = SEMANTIC_CLASSIFICATION_VERSION;
                 item.record.semanticClassificationStatus = 'complete';
                 classified++;
             }
         } catch (error) {
             for (const item of batch) {
+                delete item.record.semanticCategory;
+                delete item.record.semanticTitle;
+                delete item.record.semanticSegments;
+                item.record.semanticClassificationAttemptVersion = SEMANTIC_CLASSIFICATION_VERSION;
                 item.record.semanticClassificationStatus = 'unavailable';
                 failed++;
             }
@@ -632,7 +644,9 @@ async function hydrateScopedStoryFromIndexedDB() {
     const memoryBeforeClassification = getChatMemory();
     const legacyWikiForClassification = (Array.isArray(memoryBeforeClassification?.tiers?.wiki) ? memoryBeforeClassification.tiers.wiki : [])
         .filter(entry => entry && typeof entry === 'object' && !entry.manualEdited
-            && !entry.importedRecordKey && entry.semanticClassificationVersion !== 1)
+            && !entry.importedRecordKey
+            && Number(entry.semanticClassificationVersion || 0) < SEMANTIC_CLASSIFICATION_VERSION
+            && Number(entry.semanticClassificationAttemptVersion || 0) < SEMANTIC_CLASSIFICATION_VERSION)
         .map(entry => ({
             id: String(entry.id || ''),
             semanticMemoryEntryId: String(entry.id || ''),
@@ -650,13 +664,17 @@ async function hydrateScopedStoryFromIndexedDB() {
             target.semanticCategory = classified.semanticCategory;
             target.semanticTitle = classified.semanticTitle;
             target.semanticSegments = classified.semanticSegments;
-            target.semanticClassificationVersion = 1;
+            target.semanticClassificationVersion = SEMANTIC_CLASSIFICATION_VERSION;
+            target.semanticClassificationAttemptVersion = SEMANTIC_CLASSIFICATION_VERSION;
             target.semanticClassificationStatus = 'complete';
         } else {
             // Never preserve an old heuristic category when semantic analysis is
             // unavailable. Use the neutral bucket rather than falling back to words.
             delete target.semanticCategory;
-            target.category = 'Lore';
+            delete target.semanticTitle;
+            delete target.semanticSegments;
+            target.category = 'Worldbuilding';
+            target.semanticClassificationAttemptVersion = SEMANTIC_CLASSIFICATION_VERSION;
             target.semanticClassificationStatus = 'unavailable';
         }
     }
@@ -3099,6 +3117,32 @@ function updateStatusPill() {
             ? '<i class="fa-solid fa-play"></i> Resume Queue'
             : '<i class="fa-solid fa-pause"></i> Pause Queue';
     }
+}
+
+function refreshMountedSettingsUI() {
+    if (typeof document === 'undefined' || !document.getElementById('nexus-memory-settings')) return false;
+    // The extension settings template can be mounted after the extension module
+    // starts. Bind and render only after its actual controls exist.
+    registerSettingsUI();
+    bindInlineAvatarUIEvents();
+    syncInlineAvatarSettingsToUI();
+    renderInlineAvatarManagerUI();
+    renderIcaZipTrayUI();
+    refreshWkwEntryList();
+    updateTokenBarUI();
+    updateStatusPill();
+    return true;
+}
+
+function observeSettingsMount() {
+    if (refreshMountedSettingsUI()) return;
+    if (settingsMountObserver || typeof MutationObserver === 'undefined' || !document.body) return;
+    settingsMountObserver = new MutationObserver(() => {
+        if (!refreshMountedSettingsUI()) return;
+        settingsMountObserver?.disconnect();
+        settingsMountObserver = null;
+    });
+    settingsMountObserver.observe(document.body, { childList: true, subtree: true });
 }
 
 function updateTokenBarUI() {
@@ -7760,6 +7804,8 @@ function registerEvents() {
         refreshWkwEntryList();
         updateStatusPill();
         updateTokenBarUI();
+        renderInlineAvatarManagerUI();
+        renderIcaZipTrayUI();
         if (document.getElementById('nm-inspector-modal')?.style.display === 'flex') {
             renderInspectorTabs();
             renderInspectorBody();
@@ -7781,7 +7827,11 @@ function registerEvents() {
 
     for (const evName of ['SETTINGS_UPDATED', 'EXTENSION_SETTINGS_LOADED', 'APP_READY', 'CONNECTION_PROFILE_LOADED']) {
         if (evTypes[evName]) {
-            const handler = () => { if (__nmActive) populateProfileDropdowns(); };
+            const handler = () => {
+                if (!__nmActive) return;
+                populateProfileDropdowns();
+                refreshMountedSettingsUI();
+            };
             evSource.on(evTypes[evName], handler);
             nmEventHandlers.push([evTypes[evName], handler]);
         }
@@ -9424,6 +9474,8 @@ async function bootExtension() {
     registerEvents();
     registerWkwEvents();
     initInlineAvatars();
+    observeSettingsMount();
+    refreshMountedSettingsUI();
     updateTokenBarUI();
     refreshWkwEntryList();
     showSuccessBanner('Nexus Memory v4.0.0 loaded.');
@@ -9448,6 +9500,7 @@ export async function onDisable() {
     wkwRuntime.busy = false;
     wkwRuntime.pendingScan = false;
     if (wkwRuntime.scanTimer) { clearTimeout(wkwRuntime.scanTimer); wkwRuntime.scanTimer = null; }
+    if (settingsMountObserver) { settingsMountObserver.disconnect(); settingsMountObserver = null; }
     runtime.rescanQueued = false;
     runtime.pendingDiff = null;
     wkwPromptCache = { text: '', itemsSig: '', presentSig: '', settingsSig: '', depth: 0, role: 0 };
