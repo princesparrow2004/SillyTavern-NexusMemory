@@ -127,8 +127,8 @@ test('token budget is never exceeded and explanations are optional', async () =>
 
 test('durable indexing job primes a reusable lexical index and content changes rebuild it', async () => {
     const doc = document({ kind: 'chat', id: 'story-index' }, [
-        record('dragon', { text: 'The dragon guards the northern gate', updatedAt: 1000 }),
-        record('library', { text: 'The library contains old maps', updatedAt: 1000 }),
+        record('dragon', { scope: { kind: 'chat', id: 'story-index' }, text: 'The dragon guards the northern gate', updatedAt: 1000 }),
+        record('library', { scope: { kind: 'chat', id: 'story-index' }, text: 'The library contains old maps', updatedAt: 1000 }),
     ]);
     const retriever = new MemoryRetriever({ now: () => 2000 });
     const built = retriever.buildIndex(doc, 'story-index');
