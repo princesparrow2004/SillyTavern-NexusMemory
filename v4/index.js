@@ -435,7 +435,7 @@ function getScopedStoryKey() {
     return key;
 }
 
-async function hydrateImportedIcaAssets(assets, importedRecords = []) {
+async function hydrateImportedIcaAssets(assets, importedRecords = [], sourceStoryKey = '') {
     const settings = getInlineAvatarSettings();
     const plan = planImportedIcaAssignments(settings.characters || {}, assets || []);
     let assigned = 0, failed = 0;
@@ -459,6 +459,12 @@ async function hydrateImportedIcaAssets(assets, importedRecords = []) {
         }
         const char = upsertIcaCharacter(item.characterName);
         if (!char) { failed++; continue; }
+        if (sourceStoryKey) {
+            const owners = new Set(Array.isArray(char.entry.importedStoryKeys) ? char.entry.importedStoryKeys : []);
+            owners.add(sourceStoryKey);
+            char.entry.importedStoryKeys = [...owners];
+            if (char.created) char.entry.importedOnly = true;
+        }
         const sourceEntity = recordByName.get(normalizeCharacterMatchKey(item.characterName));
         if (sourceEntity && Array.isArray(sourceEntity.aliases)) {
             const aliases = new Set(parseCommaList(char.entry.aliases || '').map(normalizeCharacterMatchKey));
@@ -487,7 +493,7 @@ async function hydrateImportedIcaAssets(assets, importedRecords = []) {
                 });
                 continue;
             }
-            await assignImageToCharacterSlot(char.id, item.slot, uploaded, { manual: false, confirmOverwrite: false });
+            await assignImageToCharacterSlot(char.id, item.slot, uploaded, { manual: false, confirmOverwrite: false, sourceStoryKey });
             assigned++;
         } catch (error) {
             failed++;
@@ -699,6 +705,7 @@ async function hydrateScopedStoryFromIndexedDB() {
         }
         throw err;
     }
+    const hydrationEpoch = runtime.chatEpoch;
     const meta = getActiveChatMetadata();
     const legacy = {
         memory: isPlainObj(meta[MODULE_NAME]) ? deepClone(meta[MODULE_NAME]) : null,
@@ -733,6 +740,7 @@ async function hydrateScopedStoryFromIndexedDB() {
     const semantic = await classifyImportedRecordsSemantically([...storedImportedRecords, ...legacyWikiForClassification], {
         storyContext: buildSemanticStoryContext(),
     });
+    if (hydrationEpoch !== runtime.chatEpoch) return { scopeKey, cancelled: true, hasRecord: Boolean(record) };
     const importedRecords = semantic.records.slice(0, importedCount);
     for (const classified of semantic.records.slice(importedCount)) {
         const target = memoryBeforeClassification.tiers.wiki.find(entry => String(entry?.id || '') === classified.semanticMemoryEntryId);
@@ -774,7 +782,8 @@ async function hydrateScopedStoryFromIndexedDB() {
 
     // Stored portrait bytes are authoritative for this chat. Bind them to the
     // existing ICA character manager without replacing manually assigned slots.
-    await hydrateImportedIcaAssets(record?.icaAssets || [], importedRecords);
+    if (hydrationEpoch !== runtime.chatEpoch) return { scopeKey, cancelled: true, hasRecord: Boolean(record) };
+    await hydrateImportedIcaAssets(record?.icaAssets || [], importedRecords, scopeKey);
     refreshWkwEntryList();
     injectWkwPrompt();
     return { scopeKey, migrated: Boolean(record?.migration?.verified), hasRecord: Boolean(record),
@@ -1071,7 +1080,7 @@ function getPlayerSheetField(pairs, keys) {
 
 function seedInitialCanonFromActiveCard(mem = null) {
     const m = mem && isPlainObj(mem) ? mem : getChatMemory();
-    if (!isPlainObj(m.tiers)) return false;
+    if (!isPlainObj(m.tiers) || m.initialCanonSeeded === true) return false;
     if (Number(m.lastProcessedMsgIdx ?? -1) >= 0) return false;
     const canon = extractActiveCardCanon();
     if (!canon.hasCard && !canon.hasPlayerSheet) return false;
@@ -1439,6 +1448,7 @@ function clearWkwStatus() {
 function getDefaultChatMemory() {
     return {
         version: 1,
+        initialCanonSeeded: false,
         lastProcessedMsgIdx: -1,
         lastProcessedMsgHash: 'empty',
         lastContentHash: 'empty',
@@ -6534,10 +6544,18 @@ async function resetChatMemory() {
     const mem = getChatMemory();
     createCheckpoint('Pre-Reset Chat Memory');
     const keptCheckpoints = mem.checkpoints;
-    getActiveChatMetadata()[MODULE_NAME] = {
-        ...getDefaultChatMemory(),
-        checkpoints: keptCheckpoints,
-    };
+    const resetMemory = { ...getDefaultChatMemory(), initialCanonSeeded: true, checkpoints: keptCheckpoints };
+    const scopeKey = getScopedStoryKey();
+    const storyRecord = await loadStoryData(scopeKey) || {};
+    getActiveChatMetadata()[MODULE_NAME] = resetMemory;
+    await saveStoryData(scopeKey, {
+        memory: resetMemory,
+        importedRecords: [],
+        icaAssets: [],
+        importedProjection: null,
+        masterImport: null,
+    });
+    clearImportedIcaForStory(scopeKey, storyRecord.icaAssets || []);
     runtime.editingItem = null;
     runtime.dupCandidates = [];
     runtime.aiConflicts = [];
