@@ -548,6 +548,9 @@ export class SettingsPanel {
         container.className = 'nm-next-settings-actions';
         const actions = [
             ['manualExtraction', 'Manual Memory Extraction'],
+            ['ingestNow', 'Process new messages'],
+            ['fullScan', 'Run full memory scan'],
+            ['wkwNow', 'Run WKW extraction'],
             ['generateRecap', 'Generate recap'],
             ['mergeChapters', 'Merge chapters by record ID'],
             ['indexMemory', 'Rebuild memory search index'],
