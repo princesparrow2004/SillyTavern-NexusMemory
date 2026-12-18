@@ -943,6 +943,7 @@ export async function createNexusMemoryNext({
                 const recordIds = String(raw).split(',').map(value => value.trim()).filter(Boolean);
                 return runDurableJob('chapter-merge', { recordIds });
             },
+            indexMemory: () => runDurableJob('indexing'),
             inspectJobs: async () => {
                 const scopeId = platform.getActiveScope()?.id;
                 if (!scopeId) throw new Error('Open a chat before inspecting memory jobs');
@@ -1013,6 +1014,20 @@ export async function createNexusMemoryNext({
         const settings = getSettings().jobs || {};
         const pruned = await store.pruneCompletedJobs(context.scopeId, Math.max(0, Math.trunc(Number(settings.maxCompletedJobs) || 200)));
         return { pruned, scopeId: context.scopeId };
+    });
+    jobRunner.register('indexing', async (_payload, context) => {
+        if (platform.getActiveScope()?.id !== context.scopeId) throw new Error('Active story changed before search indexing started');
+        const document = await loadOrCreateDocument(store, context.scopeId);
+        const result = retriever.buildIndex(document, context.scopeId);
+        await store.saveEngineState(context.scopeId, 'memory-search-index', {
+            version: 1,
+            ...result,
+            documentRevision: document.revision,
+        });
+        return {
+            ...result,
+            summary: 'Search index rebuilt: ' + result.recordsIndexed + ' records and ' + result.termsIndexed + ' search terms.',
+        };
     });
 
     await migrateLegacyIcaSettings({
