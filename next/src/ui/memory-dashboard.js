@@ -57,8 +57,9 @@ export class MemoryDashboard {
         search.setAttribute('aria-label', 'Search memory records');
         const type = this.document.createElement('select');
         type.setAttribute('aria-label', 'Filter by memory category');
-        for (const value of ['all', 'entity', 'fact', 'event', 'relationship', 'knowledge_claim', 'state', 'rule', 'recap', 'chapter']) {
-            const option = textNode(this.document, 'option', value === 'all' ? 'All categories' : value.replace(/_/g, ' '));
+        for (const value of ['all', 'entity', 'fact', 'event', 'relationship', 'wkw', 'tiered', 'knowledge_claim', 'state', 'rule', 'recap', 'chapter']) {
+            const labels = { all: 'All memories', wkw: 'WKW entries', tiered: 'Tiered entries' };
+            const option = textNode(this.document, 'option', labels[value] || value.replace(/_/g, ' '));
             option.value = value;
             type.appendChild(option);
         }
@@ -113,7 +114,9 @@ export class MemoryDashboard {
         const records = Array.isArray(this.currentDocument?.records) ? this.currentDocument.records : [];
         const query = normalize(this.filter);
         return records.filter(record => {
-            if (this.typeFilter !== 'all' && record.type !== this.typeFilter) return false;
+            if (this.typeFilter === 'wkw' && record.type !== 'knowledge_claim') return false;
+            if (this.typeFilter === 'tiered' && !(record.tier || record.metadata?.tier)) return false;
+            if (!['all', 'wkw', 'tiered'].includes(this.typeFilter) && record.type !== this.typeFilter) return false;
             if (!query) return true;
             return normalize([record.title, recordText(record), ...(record.tags || [])].join(' ')).includes(query);
         }).sort((a, b) => Number(b.protection?.pinned) - Number(a.protection?.pinned)
@@ -156,6 +159,9 @@ export class MemoryDashboard {
         const title = textNode(this.document, 'strong', record.title || record.id);
         const type = textNode(this.document, 'span', record.type.replace(/_/g, ' '), 'nm-next-dashboard-type');
         heading.append(title, type);
+        const tier = record.tier || record.metadata?.tier;
+        if (tier) heading.appendChild(textNode(this.document, 'span', 'Tier: ' + tier, 'nm-next-dashboard-tag'));
+        if (record.type === 'knowledge_claim') heading.appendChild(textNode(this.document, 'span', 'WKW', 'nm-next-dashboard-tag'));
         if (record.protection?.pinned) heading.appendChild(textNode(this.document, 'span', 'Pinned', 'nm-next-dashboard-tag'));
         if (record.lifecycle !== 'active') heading.appendChild(textNode(this.document, 'span', record.lifecycle, 'nm-next-dashboard-tag'));
         const content = textNode(this.document, 'p', recordText(record), 'nm-next-dashboard-content');
@@ -225,6 +231,10 @@ export class MemoryDashboard {
         const title = this.document.createElement('input');
         title.value = record.title || '';
         title.setAttribute('aria-label', 'Memory record title');
+        const tier = this.document.createElement('input');
+        tier.value = String(record.tier || record.metadata?.tier || '');
+        tier.placeholder = 'Tier (optional)';
+        tier.setAttribute('aria-label', 'Memory tier');
         const content = this.document.createElement('textarea');
         content.value = recordText(record);
         content.rows = 4;
@@ -236,6 +246,10 @@ export class MemoryDashboard {
             const item = draft.records.find(entry => entry.id === record.id);
             item.title = title.value.trim().slice(0, 500);
             item.content = content.value;
+            if (tier.value.trim()) {
+                if (Object.hasOwn(item, 'tier')) item.tier = tier.value.trim();
+                else item.metadata = { ...(item.metadata || {}), tier: tier.value.trim() };
+            }
             item.protection.manual = true;
             item.updatedAt = Date.now();
             item.revision += 1;
@@ -245,7 +259,7 @@ export class MemoryDashboard {
         cancel.addEventListener('click', onCancel);
         this.renderListeners.push(() => save.removeEventListener('click', onSave));
         this.renderListeners.push(() => cancel.removeEventListener('click', onCancel));
-        editor.append(title, content, save, cancel);
+        editor.append(title, tier, content, save, cancel);
         card.appendChild(editor);
     }
 
