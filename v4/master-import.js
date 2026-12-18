@@ -404,10 +404,20 @@ export function projectImportedRecords(memory, records) {
         return false;
     });
     for (const secret of next.tiers.secrets) {
-        if (!secret?.importedRecordKey || !isRawImportedId(secret.title)) continue;
-        const source = recordsByKey.get(String(secret.importedRecordKey));
-        if (!source) continue;
-        secret.title = normalizeImportedSecretTitle(source, secret.secret || normalizeImportedText(source));
+        if (!secret || !isRawImportedId(secret.title)) continue;
+        const source = secret.importedRecordKey
+            ? recordsByKey.get(String(secret.importedRecordKey)) : null;
+        const titleSource = source ? {
+            ...source,
+            title: undefined, name: undefined, displayName: undefined, label: undefined,
+            keywords: Array.isArray(secret.keywords) && secret.keywords.length ? secret.keywords : source.keywords,
+            keys: Array.isArray(source.keys) && source.keys.length ? source.keys : secret.keywords,
+            summary: source.summary,
+        } : {
+            keys: secret.keywords, keywords: secret.keywords,
+            summary: secret.summary,
+        };
+        secret.title = normalizeImportedSecretTitle(titleSource, secret.secret || normalizeImportedText(source || {}));
         healedSecrets++;
     }
     const projected = new Set();
@@ -489,7 +499,8 @@ export function projectImportedRecords(memory, records) {
         projected.add(key);
         imported++;
     }
-    return { memory: next, imported, alreadyProjected, skipped, movedEvents, healedSecrets };
+    return { memory: next, imported, alreadyProjected, skipped, movedEvents, healedSecrets,
+        changed: imported > 0 || movedEvents > 0 || healedSecrets > 0 };
 }
 
 function normalizeIcaName(value) {
