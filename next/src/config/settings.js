@@ -138,6 +138,7 @@ const DEFAULT_SETTINGS = {
         enabled: false,
         worldName: '',
         syncDirection: 'memory-to-lorebook',
+        autoSync: false,
         requirePreview: true,
         overwriteExisting: false,
         syncCategories: ['entities', 'facts', 'rules', 'recaps'],
@@ -252,6 +253,8 @@ const RULES = {
     'interchange.defaultImportMode': { type: 'enum', values: ['merge', 'replace'] },
     'interchange.maxPackageBytes': { type: 'integer', min: 1024, max: 536870912 },
     'lorebook.enabled': { type: 'boolean' },
+    'lorebook.syncDirection': { type: 'enum', values: ['memory-to-lorebook', 'lorebook-to-memory', 'bidirectional'] },
+    'lorebook.autoSync': { type: 'boolean' },
     'lorebook.worldName': { type: 'string', maxLength: 200 },
     'lorebook.overwriteExisting': { type: 'boolean' },
     'ui.pageSize': { type: 'integer', min: 5, max: 500 },
@@ -330,7 +333,6 @@ export function normalizeSettings(input = {}) {
         }
     }
     if (!Array.isArray(result.lorebook.syncCategories)) result.lorebook.syncCategories = [...DEFAULT_SETTINGS.lorebook.syncCategories];
-    result.lorebook.syncDirection = 'memory-to-lorebook';
     result.lorebook.requirePreview = true;
     if (result.retrieval.staticTokens + result.retrieval.dynamicTokens > result.retrieval.maxTokens) {
         const total = result.retrieval.staticTokens + result.retrieval.dynamicTokens;
