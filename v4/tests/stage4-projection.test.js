@@ -169,7 +169,11 @@ test('chat hydration heals existing IndexedDB NIF records and rebinds existing I
     assert.match(indexSource, /const validSegments = Array\.isArray\(w\.segments\)/);
     assert.match(indexSource, /w\.segments\.map\(part => part\.content\)\.join\(''\) === fullContent/);
     assert.match(indexSource, /const parts = validSegments \? w\.segments : \[w\]/);
-    assert.match(indexSource, /semanticClassificationVersion: 1, semanticClassificationStatus: 'complete'/);
+    assert.match(indexSource, /semanticClassificationVersion = SEMANTIC_CLASSIFICATION_VERSION/);
+    assert.match(indexSource, /const SEMANTIC_CLASSIFICATION_VERSION = 2/);
+    assert.match(indexSource, /semanticClassificationAttemptVersion = SEMANTIC_CLASSIFICATION_VERSION/);
+    assert.match(indexSource, /Number\\(record\\.semanticClassificationVersion \\|\\| 0\\) >= SEMANTIC_CLASSIFICATION_VERSION/);
+    assert.match(indexSource, /Number\\(entry\\.semanticClassificationVersion \\|\\| 0\\) < SEMANTIC_CLASSIFICATION_VERSION/);
 });
 
 test('Scenario Exporter import action persists normalized records and visible V1 memory to IndexedDB', () => {
@@ -650,4 +654,13 @@ test('ICA ZIP filename-only secondary assets retain alt-slot classification with
     assert.equal(preview.portraits.length, 1);
     assert.equal(preview.portraits[0].characterName, 'Seraphine Rothwell');
     assert.equal(preview.portraits[0].assetType, 'intimacy_portrait');
+});
+
+
+test('settings UI mounting refreshes token and ICA displays without opening the Inspector', () => {
+    assert.match(indexSource, /function refreshMountedSettingsUI\\(\\)/);
+    assert.match(indexSource, /function observeSettingsMount\\(\\)/);
+    assert.match(indexSource, /new MutationObserver\\(\\(\\) =>/);
+    assert.match(indexSource, /renderInlineAvatarManagerUI\\(\\);\\s*renderIcaZipTrayUI\\(\\);\\s*refreshWkwEntryList\\(\\);\\s*updateTokenBarUI\\(\\);/);
+    assert.match(indexSource, /observeSettingsMount\\(\\);\\s*refreshMountedSettingsUI\\(\\);/);
 });
