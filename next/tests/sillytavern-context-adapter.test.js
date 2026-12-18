@@ -207,3 +207,24 @@ test('generation adapter can test the selected Connection Manager profile', asyn
         ok: true, profile: 'Story API', model: 'story-model',
     });
 });
+
+
+test('Connection Manager profile retries once when JSON response-format overrides are unsupported', async () => {
+    const calls = [];
+    const { context } = makeContext({
+        extensionSettings: { connectionManager: { profiles: [{ id: 'profile-1', name: 'Story API' }] } },
+        ConnectionManagerRequestService: {
+            async sendRequest(profileId, messages, maxTokens, options, overrides) {
+                calls.push({ profileId, overrides: structuredClone(overrides) });
+                if (overrides.response_format) throw new Error('response_format is unsupported');
+                return '{"records":[]}';
+            },
+        },
+    });
+    const adapter = createSillyTavernGenerationAdapter({ sillyTavern: { getContext: () => context } });
+    const result = await adapter.generateWithConnectionProfile('profile-1', { prompt: 'Return records.' });
+    assert.equal(result, '{"records":[]}');
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[0].overrides.response_format, { type: 'json_object' });
+    assert.equal(Object.hasOwn(calls[1].overrides, 'response_format'), false);
+});
