@@ -139,3 +139,34 @@ test('disabled WKW can only run when explicitly forced', async () => {
     await engine.run({ force: true });
     assert.equal(calls, 1);
 });
+
+
+test('manual WKW selection reprocesses explicitly selected messages even when their checkpoint is current', async () => {
+    const messages = [msg('m1', 0), msg('m2', 1)];
+    const checkpoint = {
+        version: 1, scopeId: 'story-a', structuralSignature: 'm1|m2',
+        processedRevisions: {
+            m1: { revision: 'r1', identityQuality: 'timestamp', processedAt: 10 },
+            m2: { revision: 'r1', identityQuality: 'timestamp', processedAt: 10 },
+        },
+        backlog: false,
+    };
+    let calls = 0;
+    const plan = planWkwBatch(snap(messages), checkpoint, {
+        enabled: true, triggerEveryMessages: 4, batchSize: 2, maxContextMessages: 4,
+    }, { force: true, selectedMessageIds: ['m1'] });
+    assert.deepEqual(plan.selected.map(item => item.id), ['m1']);
+    const engine = new WkwIncrementalEngine({
+        platform: { getTranscriptSnapshot: () => snap(messages) },
+        store: {
+            async loadEngineState() { return structuredClone(checkpoint); },
+            async saveEngineState() {},
+        },
+        async extract(_context, options) { calls += 1; assert.deepEqual(options.selectedMessageIds, ['m1']); return []; },
+        async apply() {},
+        getSettings: () => ({ wkw: { enabled: true, triggerEveryMessages: 4, batchSize: 2, maxContextMessages: 4 } }),
+    });
+    const result = await engine.run({ force: true, selectedMessageIds: ['m1'] });
+    assert.equal(result.processed, 1);
+    assert.equal(calls, 1);
+});
