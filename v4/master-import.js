@@ -401,7 +401,8 @@ export function classifyImportedWikiCategory(record) {
     if (sectionValue(sectioned.sections, ['RELATIONSHIPS', 'CONNECTIONS'])) return 'Relationship';
     if (/schedule|timetable|time table|routine|operating hours|opening hours|class schedule|bell schedule|curfew/.test(primary)) return 'Schedule & Routine';
     if (/culture|custom|tradition|ritual|ceremony|festival|etiquette|holiday|celebration/.test(primary)) return 'Culture & Customs';
-    if (type === 'relationship' || /relationship|kinship|family ties|marriage|friendship|rivalry|romance/.test(category)) return 'Relationship';
+    if (type === 'relationship' || /relationship|kinship|family ties|marriage|friendship|rivalry|romance/.test(category)
+        || /\b(relationship between|is married to|married to|siblings?|parent of|child of|friends? with|rivals? with|is related to|aunt|uncle|cousin|niece|nephew|mother|father|daughter|son|brother|sister|rival|enemy|ally|mentor|protégé)\b/.test(content.toLowerCase())) return 'Relationship';
     if (/\b(schedule|timetable|time table|routine|daily routine|weekly routine|operating hours|opening hours|class schedule|bell schedule|curfew|daily timetable)\b/i.test(primary)) return 'Schedule & Routine';
     if (/\b(culture|custom|tradition|ritual|ceremony|festival|etiquette|holiday|celebration)\b/i.test(primary)) return 'Culture & Customs';
     if (/faction|guild|organization|organisation|clan|house|order|alliance|coalition|syndicate/.test(category)) return 'Faction';
