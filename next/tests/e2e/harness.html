@@ -41,8 +41,8 @@
       ConnectionManagerRequestService: {
         async sendRequest(profileId, messages, maxTokens, options, overrides) {
           context.__connectionManagerCalls += 1;
-          const isTest = messages.some(message => String(message.content || '').includes('Connection test'));
-          return { choices: [{ message: { content: isTest ? '{"ok":true}' : '{"records":[]}' } }] };
+          const isTest = messages.some(message => String(message.content || '').trim() === 'PING');
+          return { choices: [{ message: { content: isTest ? 'PONG' : '{"records":[]}' } }] };
         },
       },
       chatMetadata: { world_info: 'E2E World' },
