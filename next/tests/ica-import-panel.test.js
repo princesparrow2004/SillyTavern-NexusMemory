@@ -212,3 +212,36 @@ test('Portraits master import reports asynchronous picker/import errors visibly'
     await store.close();
     dom.window.close();
 });
+
+
+test('ICA portrait imports publish running and completed shared progress states', async () => {
+    const store = new IndexedDbMemoryStore({ indexedDB, dbName: 'ica-progress-' + (++sequence) });
+    const dom = new JSDOM('<div id="portraits"></div>');
+    const progress = [];
+    const importer = {
+        avatarRegistry: { assetStore: store },
+        inspectZip() {},
+        inspectPngCard() {},
+        async importStandaloneImage() { return { status: 'imported' }; },
+    };
+    const panel = new IcaImportPanel({
+        document: dom.window.document,
+        container: dom.window.document.getElementById('portraits'),
+        importer,
+        getScope: () => 'story-a',
+        getCharacters: () => [],
+        onProgress: value => progress.push(value),
+    });
+    panel.mount();
+    await panel.ready;
+    panel.pending = {
+        kind: 'image', scopeId: 'story-a', bytes: new Uint8Array([1]),
+        name: { value: 'Ari' }, variant: { value: 'default' }, filename: 'ari.png',
+    };
+    await panel._import();
+    assert.deepEqual(progress.map(item => item.state), ['running', 'completed']);
+    assert.equal(progress[0].operation, 'ICA portrait import');
+    panel.unmount();
+    await store.close();
+    dom.window.close();
+});
