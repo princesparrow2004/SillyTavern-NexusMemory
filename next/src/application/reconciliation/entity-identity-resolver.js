@@ -84,6 +84,53 @@ export class EntityIdentityResolver {
             .slice(0, Math.max(1, Math.min(100, Math.trunc(Number(limit) || 10))));
     }
 
+    findUnambiguousDuplicates(document) {
+        validateMemoryDocument(document);
+        const entities = document.records.filter(record => record.type === 'entity' && record.lifecycle === 'active');
+        const pairs = [];
+        const claimed = new Set();
+        for (const shortEntity of entities) {
+            const shortNames = aliases(shortEntity).filter(name => name.split(' ').length === 1);
+            if (!shortNames.length) continue;
+            const candidates = entities.filter(other => other.id !== shortEntity.id
+                && boundaryKey(other) === boundaryKey(shortEntity)
+                && aliases(other).some(name => name.split(' ').length > 1
+                    && shortNames.some(shortName => name.split(' ')[0] === shortName)));
+            if (candidates.length !== 1) continue;
+            const fullEntity = candidates[0];
+            const allMatches = entities.filter(other => other.id !== shortEntity.id
+                && boundaryKey(other) === boundaryKey(shortEntity)
+                && aliases(other).some(name => name.split(' ').length > 1
+                    && shortNames.some(shortName => name.split(' ')[0] === shortName)));
+            if (allMatches.length !== 1) continue;
+            const key = [shortEntity.id, fullEntity.id].sort().join('|');
+            if (claimed.has(key)) continue;
+            claimed.add(key);
+            pairs.push({
+                canonicalId: fullEntity.id,
+                duplicateId: shortEntity.id,
+                canonicalTitle: fullEntity.title,
+                duplicateTitle: shortEntity.title,
+            });
+        }
+        return pairs;
+    }
+
+    reconcileDuplicates(document) {
+        let next = clone(document);
+        const merged = [];
+        for (const pair of this.findUnambiguousDuplicates(next)) {
+            try {
+                const result = this.merge(next, pair.canonicalId, pair.duplicateId, { confirmed: true });
+                next = result.document;
+                merged.push(pair);
+            } catch {
+                // Protected, changed, or otherwise unsafe pairs remain untouched.
+            }
+        }
+        return { document: next, merged };
+    }
+
     resolveId(document, entityId) {
         const redirects = document?.metadata?.identityRedirects || {};
         let current = String(entityId);
