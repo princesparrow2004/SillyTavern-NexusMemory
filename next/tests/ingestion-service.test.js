@@ -218,3 +218,28 @@ test('forced full scans queue behind an in-flight incremental ingestion instead 
     assert.equal(fullScanResult.fullScan, true);
     assert.equal(extractionCalls, 3);
 });
+
+
+test('full-scan progress uses the complete transcript count and reports excluded user messages', async () => {
+    const events = [];
+    const messages = [message('user-message','r1',{isUser:true}), message('assistant-message','r1')];
+    const service = new IngestionService({
+        platform: { getTranscriptSnapshot: () => snapshot(messages) },
+        store: {
+            async loadIngestionState() { return null; },
+            async saveIngestionState() {},
+        },
+        async extractMessage(item) { return { messageId:item.id }; },
+        async applyExtraction() {},
+        getSettings: () => ({ ingestion: { includeUserMessages:false, batchSize:4, maxPendingMessages:10 } }),
+        onProgress: event => events.push(event),
+    });
+    const result = await service.ingest({ forceFullScan:true });
+    const final = events.at(-1);
+    assert.equal(result.added,1);
+    assert.equal(final.total,2);
+    assert.equal(final.completed,1);
+    assert.equal(final.skipped,1);
+    assert.equal(final.attempted,2);
+    assert.equal(final.percentage,100);
+});
