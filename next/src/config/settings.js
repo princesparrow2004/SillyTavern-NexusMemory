@@ -373,7 +373,13 @@ export class SettingsRepository {
 
     async load() {
         const stored = await this.adapter.read();
-        this.current = normalizeSettings(merge(this.defaults, stored));
+        const combined = merge(this.defaults, stored);
+        if (isObject(stored?.extraction)
+            && !Object.prototype.hasOwnProperty.call(stored.extraction, 'connectionMode')
+            && String(stored.extraction.connectionProfileId || '').trim()) {
+            combined.extraction.connectionMode = 'connection-manager';
+        }
+        this.current = normalizeSettings(combined);
         return clone(this.current);
     }
 
