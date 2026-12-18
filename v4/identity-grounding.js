@@ -50,6 +50,7 @@ export function resolveIdentityReference(candidate, entities = []) {
         || !hasConflictingIdentityKeys({ sourceKeys, icaKeys }, entity));
     if (exact.length === 1) return { status: 'resolved', reason: 'exact-name-or-alias', entity: exact[0] };
     if (exact.length > 1) return { status: 'ambiguous', reason: 'duplicate-exact-identity', entity: null };
+    if (sourceKeys.length || icaKeys.length) return { status: 'unresolved', reason: 'stable-key-not-found', entity: null };
     if (key.split(' ').length !== 1) return { status: 'unresolved', reason: 'no-exact-match', entity: null };
     const partial = rows.filter(entity =>
         [entity.name, ...(Array.isArray(entity.aliases) ? entity.aliases : [])].some(value => {
