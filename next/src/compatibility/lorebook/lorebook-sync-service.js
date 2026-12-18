@@ -109,6 +109,12 @@ export class LorebookSyncService {
                 const lorebookHash = stableHash({ title: String(current.comment || current.key?.[0] || ''), content: String(current.content || '') });
                 const baseHash = String(metadata.syncHash || '');
                 if (baseHash && memoryHash === baseHash && lorebookHash !== baseHash) return null;
+                if (memoryHash === lorebookHash && baseHash !== memoryHash) {
+                    return {
+                        action: 'update', recordId: record.id,
+                        entry: toLorebookEntry(record, current), metadataOnly: true,
+                    };
+                }
             }
             const next = toLorebookEntry(record, current);
             const unchanged = current && current.content === next.content
