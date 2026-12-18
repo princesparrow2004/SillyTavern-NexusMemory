@@ -102,6 +102,14 @@ export class LorebookSyncService {
         const outgoingActions = direction === 'lorebook-to-memory' ? [] : records.map(record => {
             if (conflictIds.has(String(record.id))) return null;
             const current = byRecordId.get(record.id) || null;
+            if (direction === 'bidirectional' && current) {
+                const metadata = current?.extensions?.nexusMemoryNext || {};
+                const memoryText = typeof record.content === 'string' ? record.content : JSON.stringify(record.content ?? {});
+                const memoryHash = stableHash({ title: record.title, content: memoryText });
+                const lorebookHash = stableHash({ title: String(current.comment || current.key?.[0] || ''), content: String(current.content || '') });
+                const baseHash = String(metadata.syncHash || '');
+                if (baseHash && memoryHash === baseHash && lorebookHash !== baseHash) return null;
+            }
             const next = toLorebookEntry(record, current);
             const unchanged = current && current.content === next.content
                 && JSON.stringify(current.key || []) === JSON.stringify(next.key || [])
@@ -129,7 +137,7 @@ export class LorebookSyncService {
                     }
                 }
                 const unchanged = current && current.title === title && current.content === content;
-                return { action: unchanged ? 'unchanged' : current ? 'update' : 'create', recordId, title, content, uid: entry.uid, managedId };
+                return { action: unchanged ? 'unchanged' : current ? 'update' : 'create', recordId, title, content, uid: entry.uid, managedId, entry };
             }).filter(item => item && item.action !== 'unchanged');
 
         const deletions = [];
@@ -240,6 +248,10 @@ export class LorebookSyncService {
                     metadata: { importedFromLorebook: stored.bookName || '' },
                 }, importedDocument.scope, { now: this.now }));
                 results.push({ recordId: action.recordId, direction: 'lorebook-to-memory', status: 'created' });
+            }
+            if (action.managedId && typeof this.adapter.upsertEntry === 'function') {
+                const syncedRecord = importedDocument.records.find(record => String(record.id) === String(action.recordId));
+                if (syncedRecord) await this.adapter.upsertEntry(toLorebookEntry(syncedRecord, action.entry || null));
             }
         }
         if ((stored.incomingActions || []).length) {
