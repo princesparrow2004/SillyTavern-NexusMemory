@@ -330,26 +330,34 @@ test('settings panel selects and tests a SillyTavern Connection Manager profile'
         repository,
         getConnectionProfiles: () => [{ id: 'profile-1', name: 'Story API', api: 'openai', model: 'story-model' }],
         actions: {
-            testConnection: async profileId => {
-                calls.push(profileId);
+            testConnection: async () => {
+                calls.push('tested');
                 return { ok: true, profile: 'Story API', model: 'story-model' };
             },
         },
     });
     const root = panel.mount();
+    const mode = root.querySelector('[data-setting-path="extraction.connectionMode"]');
+    assert.ok(mode);
+    assert.deepEqual([...mode.options].map(option => option.value), ['active-platform', 'connection-manager', 'openai-compatible', 'gemini-rest']);
+    const apiKey = root.querySelector('[data-setting-path="extraction.apiKey"]');
+    assert.equal(apiKey.type, 'password', 'direct API keys should be masked in the settings UI');
     const select = root.querySelector('[data-setting-path="extraction.connectionProfileId"]');
     assert.ok(select, 'connection profile selector should be visible in Settings');
     assert.equal(select.options[0].textContent, 'Use active SillyTavern connection');
     assert.equal([...select.options].some(option => option.value === 'profile-1' && /Story API/.test(option.textContent)), true);
+    mode.value = 'connection-manager';
+    mode.dispatchEvent(new dom.window.Event('change'));
     select.value = 'profile-1';
     select.dispatchEvent(new dom.window.Event('change'));
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(repository.current().extraction.connectionProfileId, 'profile-1');
+    assert.equal(repository.current().extraction.connectionMode, 'connection-manager');
     const testButton = root.querySelector('.nm-next-test-connection');
     assert.equal(testButton.disabled, false);
     testButton.click();
     await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(calls, ['profile-1']);
+    assert.deepEqual(calls, ['tested']);
     assert.match(root.querySelector('.nm-next-settings-status').textContent, /Connection successful: Story API/);
     panel.unmount();
     dom.window.close();
