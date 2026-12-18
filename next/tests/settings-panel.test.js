@@ -103,6 +103,23 @@ test('only available action handlers are rendered and actions report completion'
     dom.window.close();
 });
 
+test('Overview exposes one master import action and displays its completion summary', async () => {
+    const dom = new JSDOM('<div id="extensions_settings"></div>');
+    const panel = new SettingsPanel({
+        document: dom.window.document,
+        repository: makeRepository(),
+        actions: { importMemory: async () => ({ summary: 'Imported 12 memory records and 4 character portraits.' }) },
+    });
+    const root = panel.mount();
+    const button = [...root.querySelectorAll('.nm-next-settings-actions button')].find(item => item.textContent === 'Import package / backup');
+    assert.ok(button);
+    button.click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(panel.statusElement.textContent, 'Imported 12 memory records and 4 character portraits.');
+    panel.unmount();
+    dom.window.close();
+});
+
 test('Lorebook sync action is rendered only when a real handler is supplied', async () => {
     const dom = new JSDOM('<div id="extensions_settings"></div>');
     const repository = makeRepository();
