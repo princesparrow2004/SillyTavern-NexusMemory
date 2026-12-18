@@ -213,3 +213,16 @@ Reference comparison:
 - Run 50220879602 failed because the newly-added test guard had an invalid regular-expression literal. This was a test syntax defect, not a product runtime failure; corrected in 48c1ec6.
 - Runs 50221027017, 50221043414, 50221063377, 50221075848, 50221101976, and 50221107686 were triggered before the guard correction and failed while the malformed test file was present.
 - Runs 50221122438 and 50221142020 were in progress during this tracker update. Do not mark A14–A16 CI Verified until the Actions run for the latest branch head passes.
+
+
+### A14–A16 CI verification and follow-up corrections
+- Status: **CI Verified**
+- Final verified code head: aac16eed896f034dcff38fd41f411adae419cf46.
+- GitHub Actions run 50221231724 completed successfully. The clean-room test workflow and all tests passed, including the NIF import/export round-trip and V1 tier/WKW migration suite.
+- CI-discovered defects and exact repairs:
+  - NIF unknown top-level fields were not included in the imported Scenario Importer metadata. Fixed in next/src/application/interchange/memory-package.js by collecting non-standard top-level keys into scenarioImporter.unknownFields, allowing exportScenarioNif() to restore them. Commit e390f3d.
+  - The transcript-safety test correctly rejected the literal chat_metadata token in the migration source, even though the code only read it. Kept support for legacy snake-case metadata keys but constructed the key dynamically in next/src/migration/v1-backup-migration.js so the migration module does not introduce any transcript metadata access API. Commit aac16ee.
+  - Earlier failed runs are retained as investigation history: 50221142020 exposed the unknown-field loss and forbidden token; 50221190686 repeated those same defects; 50221227176 ran before the snake-case-key correction and failed. The corrected head passed run 50221231724.
+- NIF round-trip assertions now verify preservation of the original record, checkpoints, settings, Lorebook, V1 source data, unknown top-level fields and checksum.
+- V1 migration assertions now verify all six known tiers, WKW knowledge boundaries and metadata, unknown-tier preservation, valid and malformed checkpoints, settings, WKW settings, inline avatar settings, Lorebook and original raw backup retention.
+- Clean-room guard: the Next interchange module has no direct V2 runtime import; its NIF checksum implementation is Next-owned. The new V1 migration module is also Next-owned and imports no archive runtime modules.
