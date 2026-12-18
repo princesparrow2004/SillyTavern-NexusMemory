@@ -873,12 +873,24 @@
 }
 .nm-next-app-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 20px;
-    padding: 8px 4px 22px;
+    gap: 10px 20px;
+    padding: 8px 4px 14px;
     border-bottom: 1px solid var(--nm-border);
-    margin-bottom: 20px;
+    margin-bottom: 16px;
+    position: sticky;
+    top: 0;
+    z-index: 8;
+    background: var(--nm-app-bg);
+}
+.nm-next-app-identity { flex: 1 1 55%; }
+.nm-next-app-header .nm-next-extraction-progress {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
 }
 .nm-next-app-identity { min-width: 0; }
 .nm-next-app-identity .nm-next-brand { padding: 0 0 5px; }
