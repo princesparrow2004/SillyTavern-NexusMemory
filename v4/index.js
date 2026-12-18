@@ -4848,7 +4848,9 @@ function applyReconcileOperation(tier, mem, operation, existing, candidate, msgE
             merged.content = [existing.content, candidate.content].filter(Boolean).join(' \n').trim();
             merged.aliases = [...new Set([...(merged.aliases || []), ...(candidate.meta?.aliases || [])])];
             merged.keywords = [...new Set([...(merged.keywords || []), ...(candidate.meta?.keywords || [])])];
-            merged.knownBy = [...new Set([...(merged.knownBy || []), ...(candidate.meta?.knownBy || [])])];\n            merged.sourceRecordKeys = [...new Set([...(merged.sourceRecordKeys || []), ...(candidate.meta?.sourceRecordKeys || [])])];\n            merged.icaCharacterKeys = [...new Set([...(merged.icaCharacterKeys || []), ...(candidate.meta?.icaCharacterKeys || [])])];
+            merged.knownBy = [...new Set([...(merged.knownBy || []), ...(candidate.meta?.knownBy || [])])];
+            merged.sourceRecordKeys = [...new Set([...(merged.sourceRecordKeys || []), ...(candidate.meta?.sourceRecordKeys || [])])];
+            merged.icaCharacterKeys = [...new Set([...(merged.icaCharacterKeys || []), ...(candidate.meta?.icaCharacterKeys || [])])];
         } else if (tier === 'secrets') {
             merged.secret = [existing.secret || existing.content, candidate.content].filter(Boolean).join(' \n').trim();
             merged.knownBy = [...new Set([...(merged.knownBy || []), ...(candidate.meta?.knownBy || [])])];
