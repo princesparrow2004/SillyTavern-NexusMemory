@@ -3,7 +3,7 @@ function positiveInteger(value, fallback, max = Number.MAX_SAFE_INTEGER) {
     return Number.isFinite(number) && number > 0 ? Math.min(max, number) : fallback;
 }
 
-export function planWkwBatch(snapshot, checkpoint = null, settings = {}, { force = false, selectedMessageIds = null } = {}) {
+export function planWkwBatch(snapshot, checkpoint = null, settings = {}, { force = false, selectedMessageIds = null, automatic = false, rawMessageLag = 0 } = {}) {
     const scopeId = String(snapshot?.scope?.id ?? '').trim();
     if (!scopeId) throw new TypeError('WKW requires an explicit chat scope');
     const messages = Array.isArray(snapshot.messages) ? snapshot.messages : [];
@@ -18,11 +18,14 @@ export function planWkwBatch(snapshot, checkpoint = null, settings = {}, { force
     const prior = structuralShift ? {} : (checkpoint?.processedRevisions || {});
     const incremental = settings.incremental !== false;
     const selectedSet = Array.isArray(selectedMessageIds) ? new Set(selectedMessageIds.map(String)) : null;
+    const lagCount = selectedSet || !automatic ? 0 : Math.max(0, Math.min(100, Math.trunc(Number(rawMessageLag) || 0)));
+    const eligibleEnd = Math.max(0, messages.length - lagCount);
+    const eligibleMessages = lagCount ? messages.slice(0, eligibleEnd) : messages;
     const pending = selectedSet
         ? messages.filter(message => selectedSet.has(String(message.id)))
         : (incremental
-            ? messages.filter(message => prior[message.id]?.revision !== message.revision)
-            : messages.slice(Math.max(0, messages.length - configuredContext)));
+            ? eligibleMessages.filter(message => prior[message.id]?.revision !== message.revision)
+            : eligibleMessages.slice(Math.max(0, eligibleMessages.length - configuredContext)));
     const ready = force || pending.length >= triggerEvery || checkpoint?.backlog === true;
     if (!ready || !pending.length) {
         return {
@@ -30,6 +33,7 @@ export function planWkwBatch(snapshot, checkpoint = null, settings = {}, { force
             scopeId,
             structuralShift,
             pendingCount: pending.length,
+            deferredLagCount: lagCount,
             selected: [],
             context: [],
             remainingPendingCount: pending.length,
@@ -96,7 +100,7 @@ export class WkwIncrementalEngine {
         this.running = new Map();
     }
 
-    async run({ scopeId = null, force = false, characterContext = null, selectedMessageIds = null } = {}) {
+    async run({ scopeId = null, force = false, characterContext = null, selectedMessageIds = null, automatic = false } = {}) {
         const snapshot = this.platform.getTranscriptSnapshot();
         const scope = String(scopeId || snapshot?.scope?.id || '').trim();
         if (!scope || snapshot?.scope?.id !== scope) {
@@ -108,18 +112,19 @@ export class WkwIncrementalEngine {
             const active = this.running.get(scope);
             if (force || Array.isArray(selectedMessageIds)) {
                 await active.catch(() => {});
-                return this.run({ scopeId: scope, force, characterContext, selectedMessageIds });
+                return this.run({ scopeId: scope, force, characterContext, selectedMessageIds, automatic });
             }
             return active;
         }
-        const operation = this._run(scope, snapshot, force, characterContext, selectedMessageIds).finally(() => this.running.delete(scope));
+        const operation = this._run(scope, snapshot, force, characterContext, selectedMessageIds, automatic).finally(() => this.running.delete(scope));
         this.running.set(scope, operation);
         return operation;
     }
 
-    async _run(scopeId, snapshot, force, characterContext, selectedMessageIds) {
+    async _run(scopeId, snapshot, force, characterContext, selectedMessageIds, automatic = false) {
         const rootSettings = this.getSettings();
         const settings = rootSettings.wkw || {};
+        const rawMessageLag = rootSettings.ingestion?.autoExtractLagMessages ?? 4;
         if (settings.enabled === false && !force) return { scopeId, skipped: 'disabled', processed: 0 };
         const checkpoint = await this.store.loadEngineState(scopeId, 'wkw') || {
             version: 1,
@@ -128,7 +133,7 @@ export class WkwIncrementalEngine {
             processedRevisions: {},
             backlog: false,
         };
-        const plan = planWkwBatch(snapshot, checkpoint, settings, { force, selectedMessageIds });
+        const plan = planWkwBatch(snapshot, checkpoint, settings, { force, selectedMessageIds, automatic, rawMessageLag });
         if (!plan.ready) return { scopeId, processed: 0, pending: plan.pendingCount, waitingForThreshold: true };
 
         const extraction = await this.extract(plan.context, {
