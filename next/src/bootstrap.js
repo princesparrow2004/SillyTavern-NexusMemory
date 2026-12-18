@@ -209,6 +209,9 @@ export async function createNexusMemoryNext({
         onStatus: status => {
             log.debug('Ingestion status', status);
             if (status.state === 'completed') void dashboard?.refresh().catch(error => log.warn('Dashboard refresh failed', error));
+            if (status.state === 'completed' && getSettings().lorebook?.enabled === true && getSettings().lorebook?.autoSync === true) {
+                void syncLorebook({ automatic: true }).catch(error => log.warn('Automatic Lorebook sync failed', error));
+            }
             if (status.state === 'completed' && wkwEngine && getSettings().wkw?.enabled !== false) {
                 const scopeId = status.scopeId;
                 if (jobRunner && scopeId) {
@@ -389,6 +392,11 @@ export async function createNexusMemoryNext({
     const lorebook = new LorebookSyncService({
         adapter: createSillyTavernLorebookAdapter({ sillyTavern, getSettings }),
         getSettings,
+        onImport: async (nextDocument, scopeId) => {
+            await store.saveDocument(scopeId, nextDocument, { revision: nextDocument.revision, snapshot: true });
+            await dashboard?.refresh();
+            await contextInjector.refresh();
+        },
     });
 
     const context = () => sillyTavern.getContext();
@@ -469,15 +477,16 @@ export async function createNexusMemoryNext({
     const chatElement = document.querySelector('#chat');
     if (observer && chatElement) observer.observe(chatElement, { childList: true, subtree: true });
 
-    const syncLorebook = async () => {
+    const syncLorebook = async ({ automatic = false } = {}) => {
         const scope = platform.getActiveScope();
         if (!scope?.id) throw new Error('Open a chat before syncing the lorebook');
         const doc = await loadOrCreateDocument(store, scope.id);
         const preview = await lorebook.preview(doc, { scopeId: scope.id });
         if (preview.disabled) throw new Error('Lorebook synchronization is disabled in settings');
         if (preview.unsupported) throw new Error(preview.warnings?.join(' ') || 'This lorebook sync mode is not supported');
+        if (automatic && getSettings().lorebook?.autoSync !== true) return { skipped: true, reason: 'Automatic Lorebook sync is disabled' };
         const summary = 'Lorebook: ' + preview.bookName + '\nChanges: ' + preview.actions.length + '\nUnchanged: ' + preview.unchanged + '\n\nApply these changes?';
-        if (typeof globalThis.confirm !== 'function' || !globalThis.confirm(summary)) return { cancelled: true, preview };
+        if (!automatic && (typeof globalThis.confirm !== 'function' || !globalThis.confirm(summary))) return { cancelled: true, preview };
         return lorebook.apply(preview, { confirmed: true });
     };
 
