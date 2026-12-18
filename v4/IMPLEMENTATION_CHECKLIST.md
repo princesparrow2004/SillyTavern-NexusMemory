@@ -1,9 +1,9 @@
 # Nexus Memory V4 — Master Improvement & Implementation Checklist
 
 **Target:** Nexus Memory V4  
-**Planning branch:** `greenfield-next`  
+**Active branch:** `main` (development mirror: `greenfield-next`)  
 **Checklist path:** `v4/IMPLEMENTATION_CHECKLIST.md`  
-**Status:** Stages 1–3 complete and live-verified; Stage 4 administratively closed by explicit user override (not live-verified); Stages 5–6 in progress together. Stage 1: commit 12b1ae6; CI Run 50254450550. Stage 2: implementation commit 8462ad1; CI Run 50258089115; user-confirmed live migration of the Lunmere Magic Academy chat into IndexedDB.  
+**Status:** Stages 1–3 complete and live-verified; Stage 4 administratively closed by explicit user override (not live-verified); Stage 5 complete and CI-verified; Stage 6 automated suite passed 87/87, live acceptance outstanding. Stage 1: commit 12b1ae6; CI Run 50254450550. Stage 2: implementation commit 8462ad1; CI Run 50258089115; user-confirmed live migration of the Lunmere Magic Academy chat into IndexedDB.  
 **Last researched:** 2026-12-18
 
 > This is the living master checklist for V4. Keep it in this file and update it as implementation proceeds. Do not mark an item complete because code merely exists: require an identified implementation, tests, and the appropriate acceptance evidence. Record commit/test evidence beside completed items.
@@ -28,7 +28,7 @@ Do not change a box to checked until the acceptance criteria for that item are m
 - Preserve working features. No feature removal, architectural rewrite, or simplification without a documented reason and explicit acceptance.
 - No story-, character-, site-, platform-, provider-, or user's-project-specific hardcoding in universal functionality.
 - Every visible setting must have a real runtime consumer and a test.
-- Keep `main` and `archive-v1-v2` read-only. V4 planning currently lives under `v4/` on `greenfield-next`; do not change V3 runtime code as part of this checklist creation.
+- Keep V4 runtime changes under `v4/`. `main` is the active V4 branch; `greenfield-next` remains the development branch. The former main head is preserved on `archive/main-before-v4-promotion`; `archive-v1-v2` remains historical. Do not weaken V3 safeguards.
 - Keep the existing V3 stability/CI suite intact. V4 work must not weaken or delete V3 tests to make new tests pass.
 - Prefer small, reviewable, independently testable implementation steps.
 - Never claim live compatibility from unit tests alone.
