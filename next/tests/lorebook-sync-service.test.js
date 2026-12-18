@@ -64,14 +64,51 @@ test('rejects a stale or fabricated preview token', async () => {
 });
 
 
-test('does not pretend bidirectional sync is supported', async () => {
+test('Lorebook-to-memory preview imports enabled entries only after explicit confirmation', async () => {
+    const imported = [];
     const service = new LorebookSyncService({
-        adapter: { listEntries: async () => [], upsertEntry: async () => assert.fail('must not write') },
-        getSettings: () => ({ lorebook: { enabled: true, syncDirection: 'bidirectional' } }),
+        adapter: {
+            listEntries: async () => [
+                { uid: 4, key: ['sealed gate'], comment: 'Gate status', content: 'The north gate is sealed.', enabled: true },
+                { uid: 5, key: ['disabled'], comment: 'Disabled entry', content: 'Ignore me.', enabled: false },
+            ],
+            upsertEntry: async () => assert.fail('reverse sync must not write lorebook entries'),
+            getActiveScopeId: () => 'story-a',
+            getBookName: () => 'Story Book',
+        },
+        onImport: async document => imported.push(document),
+        getSettings: () => ({ lorebook: { enabled: true, syncDirection: 'lorebook-to-memory', syncCategories: ['facts'], overwriteExisting: true } }),
     });
     const preview = await service.preview(makeDocument());
-    assert.equal(preview.unsupported, true);
-    assert.match(preview.warnings[0], /Only memory-to-lorebook/);
+    assert.equal(preview.actions.length, 1);
+    assert.equal(preview.actions[0].direction, 'lorebook-to-memory');
+    assert.equal(imported.length, 0);
+    const result = await service.apply(preview, { confirmed: true });
+    assert.equal(result.written, 1);
+    assert.equal(imported.length, 1);
+    assert.ok(imported[0].records.some(record => record.title === 'Gate status' && record.content === 'The north gate is sealed.'));
+});
+
+test('bidirectional preview includes both memory writes and Lorebook imports', async () => {
+    const writes = [];
+    const imported = [];
+    const service = new LorebookSyncService({
+        adapter: {
+            listEntries: async () => [{ uid: 7, key: ['old note'], comment: 'Old note', content: 'An imported note.', enabled: true }],
+            upsertEntry: async entry => writes.push(entry),
+            getActiveScopeId: () => 'story-a',
+            getBookName: () => 'Story Book',
+        },
+        onImport: async document => imported.push(document),
+        getSettings: () => ({ lorebook: { enabled: true, syncDirection: 'bidirectional', syncCategories: ['facts'], overwriteExisting: true } }),
+    });
+    const preview = await service.preview(makeDocument());
+    assert.ok(preview.actions.some(item => item.direction === 'memory-to-lorebook'));
+    assert.ok(preview.actions.some(item => item.direction === 'lorebook-to-memory'));
+    const result = await service.apply(preview, { confirmed: true });
+    assert.equal(writes.length, 1);
+    assert.equal(imported.length, 1);
+    assert.equal(result.written, 2);
 });
 
 
