@@ -54,14 +54,14 @@ export class SettingsPanel {
         const root = this.document.createElement('section');
         root.id = 'nexus-memory-next-settings';
         root.className = 'nm-next-settings';
-        root.setAttribute('aria-label', 'Nexus Memory settings');
+        root.setAttribute('aria-label', 'Nexus Memory');
 
         const heading = this.document.createElement('h3');
         heading.textContent = 'Nexus Memory';
         root.appendChild(heading);
         const intro = this.document.createElement('p');
         intro.className = 'nm-next-settings-intro';
-        intro.textContent = 'Configure memory capture, extraction, retrieval, character portraits and storage behaviour.';
+        intro.textContent = 'Memory capture, searchable story library, character portraits and storage.';
         root.appendChild(intro);
 
         const status = this.document.createElement('div');
@@ -71,11 +71,45 @@ export class SettingsPanel {
         root.appendChild(status);
         this.statusElement = status;
 
+        const nav = this.document.createElement('nav');
+        nav.className = 'nm-next-tabs';
+        nav.setAttribute('aria-label', 'Nexus Memory sections');
+        const tabs = [
+            ['overview', 'Overview'],
+            ['memories', 'Memories / Library'],
+            ['settings', 'Settings'],
+            ['portraits', 'Portraits / ICA'],
+        ];
+        this.tabContainers = {};
+        this.tabButtons = {};
+        for (const [id, label] of tabs) {
+            const button = this.document.createElement('button');
+            button.type = 'button';
+            button.className = 'nm-next-tab';
+            button.textContent = label;
+            button.setAttribute('aria-controls', 'nm-next-tab-' + id);
+            button.setAttribute('aria-selected', id === 'overview' ? 'true' : 'false');
+            const panel = this.document.createElement('div');
+            panel.id = 'nm-next-tab-' + id;
+            panel.className = 'nm-next-tab-panel';
+            panel.dataset.tabPanel = id;
+            panel.hidden = id !== 'overview';
+            const handler = () => this.activateTab(id);
+            button.addEventListener('click', handler);
+            this.listeners.push(() => button.removeEventListener('click', handler));
+            nav.appendChild(button);
+            root.appendChild(panel);
+            this.tabContainers[id] = panel;
+            this.tabButtons[id] = button;
+        }
+        root.insertBefore(nav, root.children[3]);
+
         const groups = groupByRoot(settingsRules);
+        const settingsPanel = this.tabContainers.settings;
         for (const [groupName, fields] of groups) {
             const details = this.document.createElement('details');
             details.className = 'nm-next-settings-group';
-            details.open = ['general', 'ingestion', 'retrieval', 'ica'].includes(groupName);
+            details.open = false;
             const summary = this.document.createElement('summary');
             summary.textContent = titleFor(groupName);
             details.appendChild(summary);
@@ -83,16 +117,34 @@ export class SettingsPanel {
             body.className = 'nm-next-settings-fields';
             for (const [path, rule] of fields) body.appendChild(this._makeField(path, rule));
             details.appendChild(body);
-            root.appendChild(details);
+            settingsPanel.appendChild(details);
         }
+        settingsPanel.append(this._makeCategoryFields(), this._makeLorebookCategoryFields(), this._makePromptFields());
 
-        root.appendChild(this._makeCategoryFields());
-        root.appendChild(this._makeLorebookCategoryFields());
-        root.appendChild(this._makePromptFields());
-        root.appendChild(this._makeActions());
+        const actionHeading = this.document.createElement('h4');
+        actionHeading.textContent = 'Quick actions';
+        this.tabContainers.overview.append(actionHeading, this._makeActions());
+        const overviewNote = this.document.createElement('p');
+        overviewNote.className = 'nm-next-settings-intro';
+        overviewNote.textContent = 'Open Memories / Library to search and edit saved records. Portraits / ICA contains the visible image file picker and character assignment tools.';
+        this.tabContainers.overview.appendChild(overviewNote);
+
         target.appendChild(root);
         this.root = root;
         return root;
+    }
+
+    activateTab(id) {
+        if (!this.tabContainers?.[id]) return false;
+        for (const [key, panel] of Object.entries(this.tabContainers)) {
+            panel.hidden = key !== id;
+            this.tabButtons[key]?.setAttribute('aria-selected', key === id ? 'true' : 'false');
+        }
+        return true;
+    }
+
+    getTabContainer(id) {
+        return this.tabContainers?.[id] || null;
     }
 
     _makeField(path, rule) {
