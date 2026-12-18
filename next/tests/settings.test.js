@@ -86,3 +86,12 @@ test('Lorebook direction supports memory-only, reverse and bidirectional modes',
     assert.equal(normalizeSettings({ lorebook: { syncDirection: 'lorebook-to-memory' } }).lorebook.syncDirection, 'lorebook-to-memory');
     assert.equal(normalizeSettings({ lorebook: { syncDirection: 'bidirectional' } }).lorebook.syncDirection, 'bidirectional');
 });
+
+
+test('settings migration preserves profiles selected before connection modes were introduced', () => {
+    const settings = normalizeSettings({
+        extraction: { connectionProfileId: 'legacy-profile-id' },
+    });
+    assert.equal(settings.extraction.connectionMode, 'connection-manager');
+    assert.equal(settings.extraction.connectionProfileId, 'legacy-profile-id');
+});
