@@ -10,6 +10,7 @@ export class IngestionPlanner {
         processSwipes = true,
         processDeletions = true,
         includeUserMessages = false,
+        selectedMessageIds = null,
     } = {}) {
         const scopeId = String(snapshot?.scope?.id ?? '').trim();
         if (!scopeId) throw new TypeError('Snapshot must have an explicit chat scope');
@@ -17,6 +18,7 @@ export class IngestionPlanner {
         const state = validState(previousState, scopeId) ? previousState : null;
         const previous = state?.messages || {};
         const currentIds = new Set(messages.map(message => String(message.id)));
+        const selectedIds = Array.isArray(selectedMessageIds) ? new Set(selectedMessageIds.map(String)) : null;
         const hasPositionalIdentity = messages.some(message => message.identityQuality === 'position')
             || Object.values(previous).some(message => message?.identityQuality === 'position');
         const structuralShift = Boolean(state && hasPositionalIdentity
@@ -32,11 +34,14 @@ export class IngestionPlanner {
         for (const message of messages) {
             const id = String(message.id);
             const prior = previous[id];
+            if (selectedIds && !selectedIds.has(id)) continue;
             if (message.isUser && !includeUserMessages) {
                 skippedUserMessages.push({ message, previous: prior || null });
                 continue;
             }
-            if (prior?.status === 'skipped-user-message' && includeUserMessages) {
+            if (selectedIds?.has(id)) {
+                added.push({ message, previous: prior || null, reason: 'manual-selection' });
+            } else if (prior?.status === 'skipped-user-message' && includeUserMessages) {
                 added.push({ message, previous: prior, reason: 'user-message-enabled' });
             } else if (fullScan || !prior) {
                 added.push({ message, previous: prior || null, reason: fullScan ? 'full-scan' : 'new-message' });
@@ -57,7 +62,7 @@ export class IngestionPlanner {
         const deletedCandidates = Object.entries(previous)
             .filter(([id]) => !currentIds.has(id))
             .map(([id, previousEntry]) => ({ id, previous: previousEntry }));
-        const deleted = processDeletions ? deletedCandidates : [];
+        const deleted = processDeletions && !selectedIds ? deletedCandidates : [];
         const skippedDeletions = processDeletions ? [] : deletedCandidates;
 
         return {
@@ -98,7 +103,7 @@ export class IngestionService {
         this.running = new Map();
     }
 
-    async ingest({ scopeId = null, forceFullScan = false } = {}) {
+    async ingest({ scopeId = null, forceFullScan = false, selectedMessageIds = null, enabledCategories = null } = {}) {
         const snapshot = this.platform.getTranscriptSnapshot();
         const scope = String(scopeId || snapshot?.scope?.id || '').trim();
         if (!scope || snapshot?.scope?.id !== scope) {
@@ -107,12 +112,12 @@ export class IngestionService {
             throw error;
         }
         if (this.running.has(scope)) return this.running.get(scope);
-        const operation = this._run(scope, snapshot, forceFullScan).finally(() => this.running.delete(scope));
+        const operation = this._run(scope, snapshot, forceFullScan, { selectedMessageIds, enabledCategories }).finally(() => this.running.delete(scope));
         this.running.set(scope, operation);
         return operation;
     }
 
-    async _run(scopeId, snapshot, forceFullScan) {
+    async _run(scopeId, snapshot, forceFullScan, { selectedMessageIds = null, enabledCategories = null } = {}) {
         const settings = this.getSettings();
         const state = await this.store.loadIngestionState(scopeId) || {
             version: 1,
@@ -127,6 +132,7 @@ export class IngestionService {
             processSwipes: settings.ingestion?.processSwipes !== false,
             processDeletions: settings.ingestion?.processDeletions !== false,
             includeUserMessages: settings.ingestion?.includeUserMessages === true,
+            selectedMessageIds,
         });
         const nextState = {
             ...state,
@@ -197,6 +203,7 @@ export class IngestionService {
                         revision: message.revision,
                         previous: item.previous,
                         reason: item.reason,
+                        enabledCategories,
                     });
                     await this.applyExtraction(extraction, message, {
                         scopeId,
