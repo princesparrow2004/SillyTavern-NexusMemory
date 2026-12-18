@@ -642,7 +642,9 @@ export function projectImportedRecords(memory, records) {
         const source = sourceFor(secret);
         const secretText = String(secret.secret || secret.content || normalizeImportedText(source || {}) || '');
         const owner = secret.ownerCharacter || source?.ownerCharacter || source?.characterName || source?.subjectName
-            || source?.subject || source?.owner || source?.character || '';
+            || source?.subject || source?.owner || source?.character
+            || (source && isCharacterProfile(source, secretText) ? source.name : '')
+            || (/:secrets$/i.test(String(secret.importedRecordKey || '')) ? secret.name : '');
         const inferred = inferImportedSecretKnownBy(source || secret, secretText, owner);
         const prior = Array.isArray(secret.knownBy) ? secret.knownBy : [];
         const mergedKnownBy = [...new Map([...prior, ...inferred].map(name => [normalizeName(name), name])).values()];
@@ -904,6 +906,93 @@ function stripIcaOwnerPrefix(value) {
         .replace(/^(?:(?:intimacy|alternate|secondary|alt|character|portrait|avatar)[ _-]+)+/i, '')
         .replace(/\s+/g, ' ').trim();
 }
+function dedupeImportedWikiEntries(entries) {
+    const output = [];
+    const candidates = [];
+    let deduped = 0;
+    const arrayFields = ['aliases', 'keywords', 'knownBy', 'sourceRecordKeys', 'sourceRecordIds', 'sourceKeys'];
+    const addUnique = (left, right) => {
+        const values = Array.isArray(left) ? [...left] : [];
+        const seen = new Set(values.map(value => normalizeName(value)));
+        for (const value of Array.isArray(right) ? right : []) {
+            const key = normalizeName(value);
+            if (key && !seen.has(key)) { values.push(value); seen.add(key); }
+        }
+        return values;
+    };
+    const contentKey = entry => normalizeName(entry?.content || '');
+    const titleKey = entry => normalizeName(entry?.name || entry?.title || '');
+    const tokens = value => new Set(normalizeName(value).split(' ').filter(token => token.length > 2));
+    const similarity = (left, right) => {
+        const a = tokens(left), b = tokens(right);
+        if (a.size < 8 || b.size < 8) return 0;
+        let overlap = 0;
+        for (const token of a) if (b.has(token)) overlap++;
+        return overlap / (a.size + b.size - overlap);
+    };
+    const imported = entry => !entry?.manualEdited && Boolean(entry?.importedRecordKey || entry?.sourceRecordId
+        || entry?.source_key || /^nif_/i.test(String(entry?.id || '')));
+    const sourceKeys = entry => new Set([
+        entry?.importedRecordKey, entry?.sourceRecordId, entry?.source_key,
+        ...(Array.isArray(entry?.sourceRecordKeys) ? entry.sourceRecordKeys : []),
+        ...(Array.isArray(entry?.sourceRecordIds) ? entry.sourceRecordIds : []),
+        ...(Array.isArray(entry?.sourceKeys) ? entry.sourceKeys : []),
+    ].filter(value => value !== undefined && value !== null && String(value).trim()).map(String));
+    const mergeInto = (keep, duplicate) => {
+        const oldContent = String(keep.content || '').trim();
+        const newContent = String(duplicate.content || '').trim();
+        if (newContent.length > oldContent.length && !oldContent.includes(newContent)) {
+            keep.content = [oldContent, newContent].filter(Boolean).join('\n\n');
+        } else if (newContent && !oldContent.includes(newContent)) {
+            keep.content = [oldContent, newContent].filter(Boolean).join('\n\n');
+        }
+        if (String(duplicate.name || '').length > String(keep.name || '').length && !keep.name) keep.name = duplicate.name;
+        for (const field of arrayFields) keep[field] = addUnique(keep[field], duplicate[field]);
+        if ((!keep.evidence || (Array.isArray(keep.evidence) && !keep.evidence.length)) && duplicate.evidence) keep.evidence = structuredClone(duplicate.evidence);
+        else if (duplicate.evidence && JSON.stringify(keep.evidence) !== JSON.stringify(duplicate.evidence)) {
+            keep.evidenceSources = addUnique(keep.evidenceSources, [JSON.stringify(duplicate.evidence)]);
+        }
+        if (!keep.provenance && duplicate.provenance) keep.provenance = structuredClone(duplicate.provenance);
+        else if (duplicate.provenance && JSON.stringify(keep.provenance) !== JSON.stringify(duplicate.provenance)) {
+            keep.provenanceSources = addUnique(keep.provenanceSources, [JSON.stringify(duplicate.provenance)]);
+        }
+        if (!keep.scope && duplicate.scope) keep.scope = structuredClone(duplicate.scope);
+        if (!keep.sourceRecordId && duplicate.sourceRecordId) keep.sourceRecordId = duplicate.sourceRecordId;
+        if (!keep.source_key && duplicate.source_key) keep.source_key = duplicate.source_key;
+        const generic = new Set(['Worldbuilding', 'Lore', 'General']);
+        if (generic.has(String(keep.category || '')) && duplicate.category && !generic.has(String(duplicate.category))) keep.category = duplicate.category;
+        keep.pinned = Boolean(keep.pinned || duplicate.pinned);
+        keep.status = keep.status || duplicate.status;
+    };
+    for (const entry of entries || []) {
+        if (!plainObject(entry) || !imported(entry) || entry.category === 'Relationship') {
+            output.push(entry);
+            continue;
+        }
+        const title = titleKey(entry), body = contentKey(entry), keys = sourceKeys(entry);
+        let match = null;
+        for (const candidate of candidates) {
+            const sameSource = [...keys].some(key => candidate.keys.has(key));
+            const sameTitle = title.length >= 5 && title === candidate.title;
+            const sameContent = body.length >= 20 && body === candidate.body;
+            const nearContent = body.length >= 60 && candidate.body.length >= 60 && similarity(entry.content, candidate.entry.content) >= 0.92;
+            if (sameSource || sameTitle || sameContent || nearContent) { match = candidate; break; }
+        }
+        if (!match) {
+            const copy = structuredClone(entry);
+            output.push(copy);
+            candidates.push({ entry: copy, title, body, keys });
+            continue;
+        }
+        mergeInto(match.entry, entry);
+        for (const key of keys) match.keys.add(key);
+        match.title = titleKey(match.entry);
+        match.body = contentKey(match.entry);
+        deduped++;
+    }
+    return { entries: output, deduped };
+}
+
 function normalizeIcaName(value) {
     return stripIcaOwnerPrefix(value).toLocaleLowerCase()
         .replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
