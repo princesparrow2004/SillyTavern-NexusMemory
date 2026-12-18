@@ -36,7 +36,7 @@ test('all stored NIF record types project idempotently into the V1 visible memor
         if (i === 1 || i === 2) record.protection = { level: 'canon' };
         records.push(record);
     }
-    records[3].protection = { level: 'secret' };
+    records[3].protection = { level: 'secret' };\n    records[4].subjectId = 'nif-record-0';\n    records[4].stateType = 'location';\n    records[4].value = 'North Hall';\n    records[5].source_key = undefined;\n    records[10].source_key = undefined;\n    records[10].sourceEvidence = [{ kind: 'scenario_export', excerpt: 'Preserved NIF evidence.' }];
 
     const first = projectImportedRecords({ tiers: {} }, records);
     assert.equal(first.imported, 279);
@@ -52,7 +52,7 @@ test('all stored NIF record types project idempotently into the V1 visible memor
     const visible = first.memory.tiers.wiki.find(item => item.sourceRecordId === 'nif-record-0');
     assert.equal(visible.source_key, 'source-0');
     assert.deepEqual(visible.evidence, { source: 'fixture', index: 0 });
-    assert.deepEqual(visible.provenance, { source: 'Scenario Importer', index: 0 });
+    assert.deepEqual(visible.provenance, { source: 'Scenario Importer', index: 0 });\n    assert.equal(first.memory.tiers.wiki.find(item => item.sourceRecordId === 'nif-record-5').source_key, 'entry-5');\n    assert.deepEqual(first.memory.tiers.wiki.find(item => item.sourceRecordId === 'nif-record-10').evidence, [{ kind: 'scenario_export', excerpt: 'Preserved NIF evidence.' }]);\n    assert.equal(first.memory.tiers.states.find(item => item.sourceRecordId === 'nif-record-4').character, 'Imported entity 0');\n    assert.equal(first.memory.tiers.states.find(item => item.sourceRecordId === 'nif-record-4').location, 'North Hall');
 
     const second = projectImportedRecords(first.memory, records);
     assert.equal(second.imported, 0, 'chat-load healing does not duplicate already projected records');
