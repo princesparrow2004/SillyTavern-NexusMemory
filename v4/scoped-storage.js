@@ -83,34 +83,36 @@ export async function migrateLegacyStory(scopeKey, legacyData, indexedDBImpl = g
         return { migrated: false, reason: existing ? 'already-present' : 'no-legacy-data', record: existing };
     }
 
-    // Use one read-write transaction so two tabs cannot both observe a missing
-    // record and overwrite each other's first migration.
+    // One read-write transaction prevents two tabs from overwriting each other's
+    // first migration and fills only missing V1 sections in an existing V4 row.
     const db = await openScopedDatabase(indexedDBImpl);
-    let inserted = false;
+    let changed = false;
+    let record = null;
     try {
         const tx = db.transaction(STORY_STORE, 'readwrite');
         const store = tx.objectStore(STORY_STORE);
-        let record = null;
         const getRequest = store.get(scopeKey);
         getRequest.onsuccess = () => {
-            if (getRequest.result) {
-                record = getRequest.result;
-                return;
+            const current = getRequest.result || {};
+            record = { ...current, scopeKey, schemaVersion: SCHEMA_VERSION };
+            if (!record.memory && legacyData.memory) {
+                record.memory = legacyData.memory;
+                changed = true;
             }
-            record = {
-                scopeKey,
-                schemaVersion: SCHEMA_VERSION,
-                memory: legacyData.memory || null,
-                wkw: legacyData.wkw || null,
-                migration: {
+            if (!record.wkw && legacyData.wkw) {
+                record.wkw = legacyData.wkw;
+                changed = true;
+            }
+            if (changed) {
+                record.migration = {
+                    ...(current.migration || {}),
                     source: 'v1-chat-metadata-or-backup',
                     completedAt: Date.now(),
-                    verified: true,
-                },
-                updatedAt: Date.now(),
-            };
-            store.put(record);
-            inserted = true;
+                    verified: false,
+                };
+                record.updatedAt = Date.now();
+                store.put(record);
+            }
         };
         await new Promise((resolve, reject) => {
             tx.oncomplete = resolve;
@@ -118,18 +120,26 @@ export async function migrateLegacyStory(scopeKey, legacyData, indexedDBImpl = g
             tx.onabort = () => reject(tx.error || new Error('Legacy memory migration transaction was aborted.'));
             getRequest.onerror = () => reject(getRequest.error || new Error('Unable to inspect the existing story record.'));
         });
-        if (!inserted) return { migrated: false, reason: 'already-present', record };
     } finally {
         db.close();
     }
 
+    if (!changed) return { migrated: false, reason: 'already-present', record };
     const verified = await loadStoryData(scopeKey, indexedDBImpl);
     if (!verified || verified.scopeKey !== scopeKey
         || (legacyData.memory && !verified.memory)
         || (legacyData.wkw && !verified.wkw)) {
         throw new Error('Legacy memory migration could not be verified. The original chat_metadata data was left untouched.');
     }
-    return { migrated: true, reason: 'verified', record: verified };
+    const finalRecord = await saveStoryData(scopeKey, {
+        migration: {
+            ...(verified.migration || {}),
+            source: 'v1-chat-metadata-or-backup',
+            completedAt: verified.migration?.completedAt || Date.now(),
+            verified: true,
+        },
+    }, indexedDBImpl);
+    return { migrated: true, reason: 'verified', record: finalRecord };
 }
 
 export function buildStoryScopeKey(context = {}, metadata = {}) {
