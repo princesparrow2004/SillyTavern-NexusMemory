@@ -110,6 +110,7 @@ try {
     for (const tab of ['overview', 'memories', 'settings', 'portraits']) {
         await page.locator('#nm-next-tab-button-' + tab).click();
         assert.equal(await page.locator('#nm-next-tab-' + tab).isVisible(), true, tab + ' tab should be visible');
+        assert.equal(await page.locator('.nm-next-extraction-progress').isVisible(), true, 'global progress must remain visible on ' + tab);
         const width = await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth }));
         assert.ok(width.document <= width.viewport, 'horizontal overflow after opening ' + tab + ': ' + JSON.stringify(width));
     }
