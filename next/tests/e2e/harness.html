@@ -20,6 +20,10 @@
       groupId: null,
       groups: [],
       extensionSettings: saved,
+      chatMetadata: { world_info: 'E2E World' },
+      __worldInfo: {},
+      async loadWorldInfo(name) { return this.__worldInfo[name] || { entries: {} }; },
+      async saveWorldInfo(name, data) { this.__worldInfo[name] = structuredClone(data); },
       eventTypes: {
         MESSAGE_RECEIVED: 'MESSAGE_RECEIVED', MESSAGE_SENT: 'MESSAGE_SENT',
         MESSAGE_EDITED: 'MESSAGE_EDITED', MESSAGE_DELETED: 'MESSAGE_DELETED',
