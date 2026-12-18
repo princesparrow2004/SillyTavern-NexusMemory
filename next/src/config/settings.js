@@ -251,8 +251,6 @@ const RULES = {
     'interchange.maxPackageBytes': { type: 'integer', min: 1024, max: 536870912 },
     'lorebook.enabled': { type: 'boolean' },
     'lorebook.worldName': { type: 'string', maxLength: 200 },
-    'lorebook.syncDirection': { type: 'enum', values: ['memory-to-lorebook'] },
-    'lorebook.requirePreview': { type: 'boolean' },
     'lorebook.overwriteExisting': { type: 'boolean' },
     'ui.pageSize': { type: 'integer', min: 5, max: 500 },
 };
@@ -330,6 +328,8 @@ export function normalizeSettings(input = {}) {
         }
     }
     if (!Array.isArray(result.lorebook.syncCategories)) result.lorebook.syncCategories = [...DEFAULT_SETTINGS.lorebook.syncCategories];
+    result.lorebook.syncDirection = 'memory-to-lorebook';
+    result.lorebook.requirePreview = true;
     if (result.retrieval.staticTokens + result.retrieval.dynamicTokens > result.retrieval.maxTokens) {
         const total = result.retrieval.staticTokens + result.retrieval.dynamicTokens;
         const scale = result.retrieval.maxTokens / total;
