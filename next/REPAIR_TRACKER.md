@@ -471,3 +471,53 @@ Execution rule: proceed through Stages 1–5 without treating a partial implemen
   - Stage 3: implemented and unit/mobile-setting tests pass; manual-vs-automatic lag behavior is covered by unit tests.
   - Stage 4: the requested workflow categories now have initial Next-owned implementations and tests, but **full V2 semantic parity and live acceptance remain incomplete** (notably six-view evidence/epistemic semantics, indexing handler, Lorebook deletion/conflict parity, and full ICA alternate/group/native message decoration acceptance).
   - Stage 5: unit and mobile E2E suites pass in Actions for run `50227088936`; do not equate simulated-host CI with the unavailable local live SillyTavern test.
+
+
+## 2026-12-18 — Live mobile retest recovery (starting from e66297f)
+
+User retest clarified that manual extraction does not immediately throw: it begins processing but produces no visible records. The user also identified the missing API Connection Profile selector.
+
+### M1 — Contextual extraction progress visibility
+- Status: **Implemented; CI Verified**
+- Idle progress is now hidden so it does not permanently occupy the workspace header.
+- Running and terminal states remain visible; an explicit return to idle hides the card again.
+- The regression test now verifies hidden-idle, visible-running, visible-terminal and hidden-reset states across workspace tabs.
+- Commit: `6a6fcd5`.
+- GitHub Actions: run **50229030336**, conclusion **success**.
+
+### M2 — Mobile Manual Memory Extraction dialog positioning
+- Status: **Implemented; CI verification pending**
+- The dialog is now a viewport-positioned, bounded-height surface with internal scrolling and keyboard focus when opened.
+- It is constrained to the mobile viewport instead of being rendered below the Overview content.
+- CSS and UI changes: commits `3e4d8f2` and `155263b`.
+- The Playwright 390x844 viewport-fit assertion is included in commit `e1ef1a9`.
+
+### M3 — Mobile navigation/header collision
+- Status: **Implemented; CI verification pending**
+- Added a final mobile override that forces sidebar navigation and its tab bar into normal document flow, disables sticky/inset positioning, and keeps the app header non-sticky.
+- Playwright checks that the navigation starts below the workspace header at 390px width.
+- CSS commit: `155263b`; E2E coverage: `e1ef1a9`.
+
+### M4 — Native Next Connection Profile support
+- Status: **Implemented; CI verification pending**
+- Added `extraction.connectionProfileId` as a persisted Next setting. The default empty value preserves the existing Active Platform behavior.
+- Next now discovers SillyTavern Connection Manager profiles from the host context/settings, displays a profile selector in Settings, and offers a Test AI Connection action.
+- Extraction routes through the selected profile using SillyTavern's ConnectionManagerRequestService. Profile credentials remain owned by SillyTavern; Next stores only the selected profile ID and does not copy API keys/secrets.
+- Requests include non-streaming extraction settings, model/temperature/token overrides and JSON response-format preference, with a retry without the optional JSON mode when the backend rejects it.
+- Missing profiles, unavailable Connection Manager service and empty responses now produce explicit errors rather than silently falling back to Active Platform.
+- This is a Next-owned adapter/UI/config implementation using the earlier Connection Manager behavior as a reference; no V1 runtime source was copied or imported.
+- Implementation commits: `4b79100`, `eedd9f2`, `bf92c9c`, `e65e4d1`, `0c9797c`.
+- Unit/UI tests: `82799fb`, `c328f16`.
+- Simulated-host profile selector, connection test and extraction routing E2E: `e5a3819`, `e1ef1a9`.
+- Current CI run for the E2E commit: **50229349841**, pending at tracker update time.
+
+### M5 — Manual extraction "processing but no records" live diagnosis
+- Status: **Pending live acceptance**
+- Connection Profile selection is now available and manual extraction uses the selected profile through the same Next provider registry.
+- Automated tests must establish that profile selection reaches Connection Manager and that empty provider responses are surfaced.
+- The exact cause of the user's original live no-record result is not yet established. Do not claim it is fixed until the user selects/tests the intended profile and repeats the same two-message live extraction. Capture per-engine counts, failures, response-normalization stage and persistence result.
+
+### Remaining Stage 4 parity and live acceptance
+- Evidence-aware V2 projection caching, indexing job handler, Lorebook conflict/deletion parity, and ICA alternate-portrait/message-decoration acceptance remain outstanding unless separately verified.
+- Existing CI success on simulated SillyTavern does not prove the live host at `127.0.0.1:8000` works.
+- `archive-v1-v2` remains read-only; all changes above are confined to `/next/`.
