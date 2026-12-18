@@ -296,3 +296,35 @@ test('bidirectional sync propagates a one-sided Lorebook edit and advances the s
         title: 'The gate is sealed', content: 'The northern gate is now open.',
     }));
 });
+
+
+test('bidirectional sync protects an edited Lorebook entry when its memory record was deleted', async () => {
+    const document = makeDocument();
+    document.records = [];
+    const baseHash = lorebookSyncInternals.stableHash({
+        title: 'The gate is sealed', content: 'The northern gate is sealed.',
+    });
+    const existing = {
+        uid: 31, key: ['The gate is sealed'], comment: 'The gate is sealed',
+        content: 'A Lorebook-only edit after the memory record was deleted.',
+        extensions: { nexusMemoryNext: {
+            recordId: 'fact-1', scopeId: 'story-a', managed: true, syncHash: baseHash,
+        } },
+    };
+    let deleted = false;
+    const service = new LorebookSyncService({
+        adapter: {
+            listEntries: async () => [existing],
+            upsertEntry: async () => {},
+            deleteEntryByRecordId: async () => { deleted = true; return true; },
+            getActiveScopeId: () => 'story-a',
+        },
+        getSettings: () => ({ lorebook: { enabled: true, syncDirection: 'bidirectional', syncCategories: ['facts'] } }),
+    });
+    const preview = await service.preview(document);
+    assert.equal(preview.deletions, 0);
+    assert.ok(preview.conflicts.some(item => item.action === 'delete-conflict'));
+    const result = await service.apply(preview, { confirmed: true });
+    assert.equal(result.conflicts, 1);
+    assert.equal(deleted, false);
+});
