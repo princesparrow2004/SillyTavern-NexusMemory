@@ -448,54 +448,75 @@ function isCharacterProfile(record, content = normalizeImportedText(record)) {
     return /^(?:character|characters|npc|npcs|person|people|individual|protagonist|antagonist)$/.test(sourceCategory)
         || explicitProfile;
 }
+const WIKI_CATEGORY_SET = new Set([
+    'Entity', 'Location', 'Event', 'Faction', 'Rule', 'Schedule & Routine',
+    'Culture & Customs', 'Relationship', 'Item & Artifact', 'History',
+    'Worldbuilding', 'Magic & Tech',
+]);
+function canonicalWikiCategory(value) {
+    const raw = String(value || '').trim().toLocaleLowerCase();
+    return [...WIKI_CATEGORY_SET].find(category => category.toLocaleLowerCase() === raw) || '';
+}
+function categoryFromStructuredMetadata(record) {
+    const type = String(record?.type || record?.recordType || '').trim().toLowerCase();
+    if (type === 'event') return 'Event';
+    if (type === 'rule') return 'Rule';
+    const source = recordSourceCategory(record);
+    const exact = {
+        character: 'Entity', characters: 'Entity', npc: 'Entity', npcs: 'Entity',
+        person: 'Entity', people: 'Entity', individual: 'Entity', protagonist: 'Entity', antagonist: 'Entity',
+        creature: 'Entity', creatures: 'Entity', species: 'Entity', cast: 'Entity',
+        location: 'Location', place: 'Location', region: 'Location', city: 'Location', town: 'Location',
+        country: 'Location', building: 'Location', landmark: 'Location', district: 'Location',
+        continent: 'Location', geography: 'Location', 'physical place': 'Location',
+        faction: 'Faction', guild: 'Faction', organization: 'Faction', organisation: 'Faction',
+        clan: 'Faction', house: 'Faction', religion: 'Faction', faith: 'Faction', order: 'Faction',
+        alliance: 'Faction', coalition: 'Faction', syndicate: 'Faction',
+        rule: 'Rule', rules: 'Rule', law: 'Rule', laws: 'Rule', policy: 'Rule', policies: 'Rule',
+        protocol: 'Rule', doctrine: 'Rule', regulation: 'Rule', restriction: 'Rule',
+        item: 'Item & Artifact', artifact: 'Item & Artifact', artefact: 'Item & Artifact',
+        weapon: 'Item & Artifact', relic: 'Item & Artifact', equipment: 'Item & Artifact',
+        object: 'Item & Artifact', tool: 'Item & Artifact',
+        history: 'History', historical: 'History', chronology: 'History',
+        'past events': 'History', 'historical lore': 'History',
+        magic: 'Magic & Tech', technology: 'Magic & Tech', tech: 'Magic & Tech',
+        spell: 'Magic & Tech', spells: 'Magic & Tech', alchemy: 'Magic & Tech',
+        biology: 'Magic & Tech', physiology: 'Magic & Tech', anatomy: 'Magic & Tech',
+        treatment: 'Magic & Tech', 'power system': 'Magic & Tech',
+        relationship: 'Relationship', relationships: 'Relationship', kinship: 'Relationship',
+        family: 'Relationship', marriage: 'Relationship', friendship: 'Relationship',
+        rivalry: 'Relationship', romance: 'Relationship',
+        schedule: 'Schedule & Routine', routine: 'Schedule & Routine',
+        timetable: 'Schedule & Routine', 'schedule & routine': 'Schedule & Routine',
+        culture: 'Culture & Customs', customs: 'Culture & Customs',
+        'culture & customs': 'Culture & Customs',
+    };
+    return exact[source] || '';
+}
 export function classifyImportedWikiCategory(record) {
-    const type = String(record?.type || record?.recordType || '').toLowerCase();
-    const primary = recordPrimaryText(record);
-    const title = String(record?.name || record?.title || record?.label || '').toLowerCase();
-    const category = recordSourceCategory(record);
     const content = normalizeImportedText(record);
     if (isNonLoreCardMetadata(record, content)) return null;
+
+    // A semantic decision produced by the full-entry classifier is authoritative.
+    const semantic = canonicalWikiCategory(record?.semanticCategory);
+    if (semantic) return semantic;
+
+    // Source schema types and explicit category metadata are structured provenance,
+    // not words mined from the title, body, aliases or keyword list.
+    const sourceCategory = categoryFromStructuredMetadata(record);
+    if (sourceCategory) return sourceCategory;
+
+    const explicit = canonicalWikiCategory(record?.category);
+    if (explicit) return explicit;
+
+    // Character profile layout is structural evidence. The contents of its fields
+    // (including a field named History) do not change the profile's category.
     if (isCharacterProfile(record, content)) return 'Entity';
 
-    const categoryIs = pattern => new RegExp('(?:^|[\\s/_-])(?:' + pattern + ')(?:$|[\\s/_-])', 'i').test(category);
-    const sectioned = splitStructuredSections(content);
-    const sectionHeadings = [...sectioned.sections.keys()].join(' ').toLowerCase();
-    const subject = primary + ' ' + sectionHeadings;
-    const physicalTitleText = String(record?.name || record?.title || '').replace(/\s*(?:⚠️|18\+|16\+|21\+).*$/u, '').replace(/[.!?]+$/u, '').trim();
-    const physicalTitle = /^(?:the )?.+\b(?:hall|church|academy|temple|castle|tower|library|school|inn|station|fortress|palace|city|town|village|region|island|forest|mountain|river|lake|continent|district|quarter|kingdom|empire|estate|manor|campus|harbor|harbour|port|valley|province)$/i.test(physicalTitleText);
-    const magicSystemCue = /\b(?:magic (?:rules?|systems?|ranks?|licen[cs]ing|licen[cs]es?)|licen[cs]ing ranks?|spell(?:s|casting)?|mana|arcane|enchantments?|alchemy|technology|technologies|tech(?:nology)? systems?|creature biology|creature treatment|biology|physiology|anatomy|treatment|healing system|power system|supernatural system)\b/i.test(subject);
-    const magicGeneralCue = /\bmagic\b/i.test(subject);
+    const { sections } = splitStructuredSections(content);
+    if (sections.has('RELATIONSHIPS') || sections.has('CONNECTIONS')) return 'Relationship';
 
-    if (type === 'event' || categoryIs('event|timeline|incident|battle|treaty|chronicle')
-        || /\b(?:event|timeline|incident|battle|treaty|chronicle)\b/i.test(title)) return 'Event';
-
-    // Domain-specific magic/system content outranks generic "rule" labels.
-    if (categoryIs('magic|technology|tech|spell|spells|alchemy|power system|biology|physiology|anatomy|treatment')
-        || magicSystemCue) return 'Magic & Tech';
-    if (categoryIs('history|historical|chronology|past events|historical lore')
-        || /\b(?:history|historical|chronology|chronicle|historical lore|alternate history|the starfall|starfall|founding|past era|ancient era|former age)\b/i.test(title + ' ' + sectionHeadings)
-        || /\b(?:historically|in the distant past|centuries ago|formerly ruled|the founding of|the fall of)\b/i.test(String(sectioned.main || '').slice(0, 900))) return 'History';
-    if (magicGeneralCue && !physicalTitle) return 'Magic & Tech';
-
-    if (type === 'rule' || categoryIs('rule|rules|law|laws|policy|protocol|doctrine|regulation|restriction')
-        || /\b(?:rules?|laws?|policies|protocols|regulations|restrictions)\b/i.test(title + ' ' + String(sectioned.main || '').slice(0, 260))) return 'Rule';
-    if (categoryIs('faction|guild|organization|organisation|clan|house|religion|faith|order|alliance|coalition|syndicate')
-        || /\b(?:house|faith|religion|guild|faction|clan|alliance|syndicate)\b/i.test(title)) return 'Faction';
-    if (categoryIs('item|artifact|artefact|weapon|relic|equipment|object|tool')) return 'Item & Artifact';
-
-    // Explicit physical-place metadata and place-like titles outrank incidental
-    // schedule/relationship/culture words in a building's description.
-    if (categoryIs('location|place|region|city|town|country|building|landmark|district|continent|geography|physical place')
-        || physicalTitle) return 'Location';
-
-    if (categoryIs('relationship|relationships|kinship|family|marriage|friendship|rivalry|romance')
-        || sectioned.sections.has('RELATIONSHIPS') || sectioned.sections.has('CONNECTIONS')
-        || /\b(?:relationship between|is married to|married to|siblings?|parent of|child of|friends? with|rivals? with|is related to|aunt|uncle|cousin|niece|nephew|mother|father|daughter|son|brother|sister|rival|enemy|ally|mentor|protégé)\b/i.test(subject)) return 'Relationship';
-    if (/\b(?:schedule|timetable|time table|routine|operating hours|opening hours|class schedule|bell schedule|curfew|daily timetable)\b/i.test(subject)) return 'Schedule & Routine';
-    if (/\b(?:culture|customs?|traditions?|rituals?|ceremonies|festivals|etiquette|holidays|celebrations)\b/i.test(subject)) return 'Culture & Customs';
-
-    if (type === 'entity' && (categoryIs('entity|character|characters|npc|npcs|person|people|creature|creatures|species|individual|protagonist|antagonist|cast')
-        || /\b(?:character|npc|person|individual|protagonist|antagonist)\b/i.test(title))) return 'Entity';
+    // No reliable semantic decision is available. Never guess from isolated words.
     return 'Worldbuilding';
 }
 function conciseImportedTitle(value, maxLength = 64) {
@@ -507,19 +528,29 @@ function conciseImportedTitle(value, maxLength = 64) {
     return (boundary >= Math.floor(maxLength * 0.55) ? clipped.slice(0, boundary) : clipped.slice(0, maxLength)).replace(/[,:;—-]+$/u, '').trim();
 }
 function normalizeImportedTitle(record, content) {
+    const semanticTitle = typeof record?.semanticTitle === 'string' ? record.semanticTitle.trim() : '';
+    if (semanticTitle && !isRawImportedId(semanticTitle)) return conciseImportedTitle(semanticTitle, 56) || 'Imported Knowledge';
+
+    const text = String(content || '').trim();
     const candidates = [record?.name, record?.title, record?.label, record?.displayName, record?.attributes?.name];
     if (importedRecordTier(record) === 'secrets') return normalizeImportedSecretTitle(record, content);
     for (const candidate of candidates) {
-        if (typeof candidate === 'string' && candidate.trim() && !isRawImportedId(candidate)
-            && !/^(?:fact|lore|entry|imported record|unknown|untitled)$/i.test(candidate.trim())) {
-            return conciseImportedTitle(candidate);
-        }
+        if (typeof candidate !== 'string') continue;
+        const value = candidate.trim();
+        if (!value || isRawImportedId(value) || /^(?:fact|lore|entry|imported record|unknown|untitled)$/i.test(value)) continue;
+        const normalizedCandidate = value.toLocaleLowerCase().replace(/\s+/g, ' ');
+        const normalizedBody = text.toLocaleLowerCase().replace(/\s+/g, ' ');
+        const duplicatesBody = normalizedBody && (normalizedCandidate === normalizedBody
+            || (normalizedCandidate.length > 100 && normalizedBody.startsWith(normalizedCandidate.slice(0, 100))));
+        if (!duplicatesBody && value.length <= 72) return conciseImportedTitle(value, 56);
     }
-    const text = String(content || '').trim();
-    const firstSentence = text.split(/(?<=[.!?])\s+/u)[0]?.trim() || text;
-    const colonLead = firstSentence.split(/:\s+/u)[0]?.trim() || '';
-    const derived = colonLead.length >= 8 && colonLead.length <= 90 ? colonLead : firstSentence;
-    return conciseImportedTitle(derived) || 'Imported Knowledge';
+
+    // Do not turn a long opening sentence into a pseudo-title. A short lead before
+    // a colon is useful; otherwise use a neutral label until semantic naming runs.
+    const firstLine = text.split(/\n/u)[0]?.trim() || '';
+    const colonLead = firstLine.split(/:\s+/u)[0]?.trim() || '';
+    if (colonLead.length >= 8 && colonLead.length <= 56) return conciseImportedTitle(colonLead, 56);
+    return 'Imported Knowledge';
 }
 function normalizeImportedKey(record) {
     const raw = record?.id !== undefined && record?.id !== null && String(record.id).trim()
