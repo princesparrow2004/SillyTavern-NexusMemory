@@ -457,7 +457,7 @@ function isCharacterProfile(record, content = normalizeImportedText(record)) {
         || profileFields.length >= 2
         || Boolean(characterProfileOwner(record, content));
     const leadLine = String(content || '').split(/\n|(?<=[.!?])\s+/u).map(line => line.trim()).find(Boolean) || '';
-    const personalLead = /^(?:[A-Z][\p{L}'’-]+(?:\s+[A-Z][\p{L}'’-]+){0,3}|she|he|they)\s+(?:is|has|prefers?|likes?|dislikes?|enjoys?|stands?|appears?)\b/i.test(leadLine)
+    const personalLead = /^(?:[A-Z][\p{L}'’-]+(?:\s+[A-Z][\p{L}'’-]+){0,3}|she|he|they)\s+(?:is|has|prefers?|likes?|dislikes?|enjoys?|stands?|appears?)\b/iu.test(leadLine)
         && /\b(?:reserved|outgoing|quiet|shy|confident|patient|curious|kind|stern|tall|short|slim|broad|dark hair|light hair|blue eyes|green eyes|favors?|prefers?|likes?|dislikes?|enjoys?)\b/i.test(leadLine);
     const relationshipSlice = /relationship/.test(String(record?.category || '').toLowerCase())
         || /—\s*relationships$/i.test(title);
