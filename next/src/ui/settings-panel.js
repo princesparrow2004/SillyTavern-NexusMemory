@@ -148,7 +148,7 @@ export class SettingsPanel {
             details.appendChild(body);
             settingsPanel.appendChild(details);
         }
-        settingsPanel.append(this._makeCategoryFields(), this._makeLorebookCategoryFields(), this._makePromptFields());
+        settingsPanel.append(this._makeCategoryFields(), this._makeLorebookCategoryFields(), this._makePromptFields(), this._makeDataManagement());
 
         const overviewHero = this.document.createElement('section');
         overviewHero.className = 'nm-next-overview-hero';
@@ -425,6 +425,51 @@ export class SettingsPanel {
         }
         details.appendChild(body);
         return details;
+    }
+
+    _makeDataManagement() {
+        const section = this.document.createElement('section');
+        section.className = 'nm-next-data-management';
+        const heading = this.document.createElement('h3');
+        heading.textContent = 'Storage & data';
+        const description = this.document.createElement('p');
+        description.textContent = 'Remove saved memory records, ICA portraits, snapshots and background jobs. Extension settings are kept.';
+        section.append(heading, description);
+        const current = this.document.createElement('button');
+        current.type = 'button';
+        current.className = 'nm-next-danger-action';
+        current.textContent = 'Clear current chat data';
+        current.dataset.action = 'clear-current-chat';
+        const all = this.document.createElement('button');
+        all.type = 'button';
+        all.className = 'nm-next-danger-action nm-next-danger-action-all';
+        all.textContent = 'Clear all stories data';
+        all.dataset.action = 'clear-all-stories';
+        const note = this.document.createElement('small');
+        note.textContent = 'Clearing all stories cannot be undone. Export a backup first if you may need this data.';
+        section.append(current, all, note);
+        const bind = (button, key, label) => {
+            const handler = async () => {
+                if (typeof this.actions[key] !== 'function') return;
+                button.disabled = true;
+                this.setStatus(label + '…');
+                try {
+                    const result = await this.actions[key]();
+                    this.setStatus(result?.summary || label + ' completed');
+                    this.onStatus({ action: key, result });
+                } catch (error) {
+                    this.setStatus(label + ' failed: ' + String(error?.message || error));
+                    this.onStatus({ action: key, error });
+                } finally {
+                    button.disabled = false;
+                }
+            };
+            button.addEventListener('click', handler);
+            this.listeners.push(() => button.removeEventListener('click', handler));
+        };
+        bind(current, 'clearCurrentChat', 'Clear current chat data');
+        bind(all, 'clearAllStories', 'Clear all stories data');
+        return section;
     }
 
     _makeActions() {
