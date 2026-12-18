@@ -87,7 +87,7 @@ export class IndexedDbMemoryStore {
         this.now = now;
         this.maxSnapshots = Math.max(1, Math.min(100, Math.trunc(Number(maxSnapshots) || 8)));
         this.maxAssetBytes = Math.max(1024, Math.trunc(Number(maxAssetBytes) || 33554432));
-        this.maxTotalAssetBytes = Math.max(this.maxAssetBytes, Math.trunc(Number(maxTotalAssetBytes) || 268435456));
+        this.maxTotalAssetBytes = Math.max(1024, Math.trunc(Number(maxTotalAssetBytes) || 268435456));
         this.databasePromise = null;
     }
 
@@ -209,7 +209,11 @@ export class IndexedDbMemoryStore {
         };
         const currentTotal = values.filter(value => value?.scopeId === scope).reduce((sum, value) => sum + storedBytes(value), 0);
         const nextTotal = currentTotal - storedBytes(existing) + byteLength;
-        if (nextTotal > this.maxTotalAssetBytes) throw new RangeError('Assets exceed the configured per-chat storage quota');
+        if (nextTotal > this.maxTotalAssetBytes) {
+            transaction.abort();
+            await done.catch(() => {});
+            throw new RangeError('Assets exceed the configured per-chat storage quota');
+        }
         assetStore.put({
             ...clone(asset),
             scopeId: scope,
