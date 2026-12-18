@@ -837,6 +837,10 @@ export async function createNexusMemoryNext({
         let completedWork = 0;
         let failedWork = 0;
         let skippedWork = 0;
+        let recordsExtracted = 0;
+        let recordsCreated = 0;
+        let recordsMerged = 0;
+        let emptyExtractions = 0;
         const totalWork = ids.length * chosen.length;
         for (const engine of chosen) {
             currentManualEngine = engine;
@@ -855,11 +859,19 @@ export async function createNexusMemoryNext({
                         if (!result.backlog) break;
                     }
                     results[engine] = { processed, result };
+                    recordsExtracted += Math.max(0, Number(result?.recordsExtracted) || 0);
+                    recordsCreated += Math.max(0, Number(result?.recordsCreated) || 0);
+                    recordsMerged += Math.max(0, Number(result?.recordsMerged) || 0);
+                    emptyExtractions += Math.max(0, Number(result?.emptyExtractions) || 0);
                     engineCompleted = Math.min(ids.length, processed);
                     engineSkipped = Math.max(0, ids.length - engineCompleted);
                 } else {
                     const result = await ingestion.ingest({ scopeId:scope.id, selectedMessageIds:ids, enabledCategories:categoryMap[engine] });
                     results[engine] = result;
+                    recordsExtracted += Math.max(0, Number(result.recordsExtracted) || 0);
+                    recordsCreated += Math.max(0, Number(result.recordsCreated) || 0);
+                    recordsMerged += Math.max(0, Number(result.recordsMerged) || 0);
+                    emptyExtractions += Math.max(0, Number(result.emptyExtractions) || 0);
                     engineCompleted = Math.min(ids.length, Number(result.added || 0) + Number(result.edited || 0));
                     engineFailed = Math.min(ids.length - engineCompleted, Array.isArray(result.failed) ? result.failed.length : 0);
                     results[engine].failureReasons = (Array.isArray(result.failed) ? result.failed : []).map(item => ({ messageId: item.id, stage: item.stage, reason: item.message }));
@@ -877,6 +889,7 @@ export async function createNexusMemoryNext({
                 completed: completedWork,
                 attempted: Math.min(totalWork, completedWork + failedWork + skippedWork),
                 total: totalWork, failed: failedWork, skipped: skippedWork,
+                recordsExtracted, recordsCreated, recordsMerged, emptyExtractions,
             });
         }
         currentManualEngine = null;
@@ -888,7 +901,10 @@ export async function createNexusMemoryNext({
             const failed = Array.isArray(result.failed) ? result.failed.length : 0;
             const reasons = Array.isArray(result.failureReasons) ? result.failureReasons : (Array.isArray(result.failed) ? result.failed : []).map(item => ({ messageId: item.id, stage: item.stage, reason: item.message }));
             const detail = reasons.length ? ' — ' + reasons.map(item => [item.messageId ? 'message ' + item.messageId : '', item.stage || '', item.reason || 'Unknown failure'].filter(Boolean).join(' / ')).join('; ') : '';
-            return labels[engine] + ': ' + count + ' messages processed' + (failed ? ', ' + failed + ' failed' + detail : '');
+            const recordDetail = engine === 'wkw' ? '' : '; ' + Number(result.recordsExtracted || 0) + ' records returned, '
+                + Number(result.recordsCreated || 0) + ' created, ' + Number(result.recordsMerged || 0) + ' merged'
+                + (Number(result.emptyExtractions || 0) ? '; ' + Number(result.emptyExtractions) + ' messages produced no records' : '');
+            return labels[engine] + ': ' + count + ' messages processed' + recordDetail + (failed ? ', ' + failed + ' failed' + detail : '');
         });
         const failedEngines = chosen.filter(engine => results[engine]?.error || results[engine]?.failed?.length);
         panel?.setExtractionProgress({
@@ -899,6 +915,7 @@ export async function createNexusMemoryNext({
             total: totalWork,
             failed: failedWork,
             skipped: skippedWork,
+            recordsExtracted, recordsCreated, recordsMerged, emptyExtractions,
             failureReasons: chosen.flatMap(engine => {
                 const result = results[engine] || {};
                 if (result.error) return [{ engine, reason: result.error }];
