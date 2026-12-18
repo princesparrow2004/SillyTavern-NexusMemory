@@ -327,7 +327,7 @@ test('legacy whole-card projections are split and repaired on load without repea
     const second = projectImportedRecords(first.memory,[card]);
     assert.equal(second.splitRelationships,0);
     assert.equal(second.splitSecrets,0);
-    assert.equal(second.changed,false);
+    assert.equal(second.changed,false, JSON.stringify({ movedEvents: second.movedEvents, healedSecrets: second.healedSecrets, healedWikiTitles: second.healedWikiTitles, reclassifiedWiki: second.reclassifiedWiki, splitRelationships: second.splitRelationships, splitSecrets: second.splitSecrets, consolidatedStates: second.consolidatedStates, removedStateBio: second.removedStateBio, dedupedSecrets: second.dedupedSecrets }));
 });
 
 test('Character States consolidates fragments per character and removes static biography cards', () => {
