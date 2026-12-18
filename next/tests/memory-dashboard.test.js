@@ -47,6 +47,19 @@ test('dashboard renders scoped memory and supports search and category filters',
     h.dashboard.unmount();
 });
 
+test('dashboard reports live counts to Overview whenever scoped records refresh', async () => {
+    const h = setup();
+    const snapshots = [];
+    h.dashboard.onStats = stats => snapshots.push(stats);
+    h.dashboard.mount();
+    await h.dashboard.refresh();
+    assert.deepEqual(snapshots.at(-1), { records: 1, active: 1, pinned: 0, conflicts: 0 });
+    h.document.records[0].protection.pinned = true;
+    await h.dashboard.refresh();
+    assert.equal(snapshots.at(-1).pinned, 1);
+    h.dashboard.unmount();
+});
+
 test('dashboard refresh reloads records saved by an external package import', async () => {
     const h = setup();
     h.dashboard.mount();
