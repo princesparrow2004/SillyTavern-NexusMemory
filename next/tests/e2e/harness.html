@@ -6,6 +6,20 @@
   <div id="chat"><div class="mes"><div class="mes_text">The northern archive is sealed.</div></div></div>
   <script type="module">
     import { createNexusMemoryNext } from '/next/src/bootstrap.js';
+    const nativeFetch = window.fetch.bind(window);
+    window.__nmDirectApiCalls = 0;
+    window.fetch = async (input, init = {}) => {
+      if (String(input).startsWith('https://api.example.test/')) {
+        window.__nmDirectApiCalls += 1;
+        const body = JSON.parse(init.body || '{}');
+        const isPing = (body.messages || []).some(message => String(message.content || '').trim() === 'PING');
+        const content = isPing ? 'PONG' : '{"records":[]}';
+        return new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
+          status: 200, headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return nativeFetch(input, init);
+    };
     const events = new Map();
     const saved = JSON.parse(localStorage.getItem('nm-e2e-extension-settings') || '{}');
     const context = {
