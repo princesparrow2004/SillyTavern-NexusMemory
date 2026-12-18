@@ -505,7 +505,10 @@ export function projectImportedRecords(memory, records) {
             }
             if (secretText) {
                 const derivedKey = String(entry.importedRecordKey || entry.id) + ':secrets';
-                if (!secretKeys.has(derivedKey)) {
+                const alreadySlicedSecret = next.tiers.secrets.some(item =>
+                    String(item?.importedRecordKey || '') === derivedKey
+                    || (entry.sourceRecordId && item?.sourceRecordId === entry.sourceRecordId && String(item?.secret || '').trim() === secretText));
+                if (!secretKeys.has(derivedKey) && !alreadySlicedSecret) {
                     next.tiers.secrets.push(makeDerived(entry, 'secrets', {
                         title: normalizeImportedSecretTitle({ name: source?.name || entry.name }, secretText),
                         secret: secretText, content: undefined,
@@ -553,6 +556,8 @@ export function projectImportedRecords(memory, records) {
     // imported state rows into one row per character, combining only mutable fields.
     const stateByCharacter = new Map();
     const retainedStates = [];
+    const stateRowsBefore = next.tiers.states.length;
+    let stateMetadataHealed = 0;
     const stateFieldNames = ['rank', 'status', 'money', 'resources', 'location', 'currentLocation', 'physicalCondition', 'condition', 'mood', 'inventory', 'goals'];
     const stateLabel = value => String(value || '').normalize('NFKC').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     for (const state of next.tiers.states) {
@@ -614,11 +619,13 @@ export function projectImportedRecords(memory, records) {
         const nextFragment = fragments.join('\n').trim();
         if (nextFragment && !current.includes(nextFragment)) target.content = [current, nextFragment].filter(Boolean).join('\n\n');
         const keys = [...(state.sourceRecordKeys || []), ...(state.importedRecordKey ? [state.importedRecordKey] : [])];
-        target.sourceRecordKeys = [...new Set([...(target.sourceRecordKeys || []), ...keys])];
-        if (!target.importedRecordKey && state.importedRecordKey) target.importedRecordKey = state.importedRecordKey;
-        consolidatedStates++;
+        const priorSourceKeys = target.sourceRecordKeys || [];
+        target.sourceRecordKeys = [...new Set([...priorSourceKeys, ...keys])];
+        if (target.sourceRecordKeys.length !== priorSourceKeys.length) stateMetadataHealed++;
+        if (!target.importedRecordKey && state.importedRecordKey) { target.importedRecordKey = state.importedRecordKey; stateMetadataHealed++; }
     }
     next.tiers.states = retainedStates;
+    consolidatedStates = Math.max(0, stateRowsBefore - retainedStates.length) + stateMetadataHealed;
     const projected = new Set();
     for (const list of Object.values(next.tiers)) for (const entry of Array.isArray(list) ? list : []) {
         if (entry?.importedRecordKey) projected.add(String(entry.importedRecordKey));
