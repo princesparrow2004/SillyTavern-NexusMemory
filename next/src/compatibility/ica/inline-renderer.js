@@ -94,7 +94,7 @@ export class InlineAvatarRenderer {
             text,
             settings,
             characters: characters.map(character => [
-                character.id, character.name, character.aliases, character.enabled,
+                character.id, character.name, character.aliases, character.customNames, character.enabled, character.nameMatch,
             ]),
             active: [...(sceneContext?.activeCharacterIds || [])].sort(),
         }));
