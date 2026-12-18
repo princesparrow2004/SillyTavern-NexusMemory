@@ -1201,7 +1201,7 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null) {
     const start = Math.max(0, maxIdx - lookback + 1);
     const allChars = getKnownChatCharacters(ctx);
     const presence = {};
-    const physicalAction = /\\b(?:walk(?:s|ed|ing)?|run(?:s|ning)?|stand(?:s|ing)?|sit(?:s|ting)?|enter(?:s|ed|ing)?|leave(?:s|ing)?|arrive(?:s|d)?|approach(?:es|ed|ing)?|attack(?:s|ed|ing)?|throw(?:s|n|ing)?|grab(?:s|bed|bing)?|touch(?:es|ed|ing)?|hold(?:s|ing)?|speak(?:s|ing)?|say(?:s|ing)?|shout(?:s|ing)?|look(?:s|ing)?|turn(?:s|ing)?|smile(?:s|d)?|frown(?:s|ed)?|nod(?:s|ding)?|fall(?:s|en|ing)?)\\b/i;
+    const physicalAction = /\b(?:walk(?:s|ed|ing)?|run(?:s|ning)?|stand(?:s|ing)?|sit(?:s|ting)?|enter(?:s|ed|ing)?|leave(?:s|ing)?|arrive(?:s|d)?|approach(?:es|ed|ing)?|attack(?:s|ed|ing)?|throw(?:s|n|ing)?|grab(?:s|bed|bing)?|touch(?:es|ed|ing)?|hold(?:s|ing)?|speak(?:s|ing)?|say(?:s|ing)?|shout(?:s|ing)?|look(?:s|ing)?|turn(?:s|ing)?|smile(?:s|d)?|frown(?:s|ed)?|nod(?:s|ding)?|fall(?:s|en|ing)?)\b/i;
     for (let i = start; i <= maxIdx; i++) {
         const m = msgs[i];
         if (!m) continue;
