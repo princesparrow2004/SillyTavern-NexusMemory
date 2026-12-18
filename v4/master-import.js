@@ -127,7 +127,7 @@ export function inspectMasterImport(entries, fileName = 'package.zip') {
     }
     const nifResult = nif ? recordsFromNif(nif) : { accepted: [], skipped: [] };
     const importedRecords = [...nifResult.accepted, ...exporterRecords];
-    const characters = importedRecords.filter(record => record.type === 'entity' && (record.entityType === 'character' || record.attributes?.role === 'player' || record.attributes?.role === 'character'));
+    const characters = importedRecords.filter(record => record.type === 'entity' && (/^(character|characters|npc|npcs|person|people|creature|creatures)$/.test(String(record.entityType || record.attributes?.sourceCategory || '').toLowerCase()) || ['player', 'character'].includes(String(record.attributes?.role || '').toLowerCase())));
     const ica = collectIcaAssets(normalized, icaManifest, characters);
     const allPortraits = [...ica.mapped, ...exporterPortraits];
     const importerExtension = nif?.document?.extensions?.scenarioImporter || nif?.extensions?.scenarioImporter || {};
