@@ -468,13 +468,13 @@ export async function createNexusMemoryNext({
         }
         const preview = previewMemoryPackage(pkg, destination, { mode });
         const summary = (scenarioPackage ? 'Scenario Importer package preview' : 'Memory package preview')
-            + '\\nScenario: ' + (packageName || pkg.payload.sourceLabel || 'Nexus Memory export')
-            + '\\nMode: ' + mode
-            + '\\nRecords: ' + preview.sourceRecords
-            + '\\nNew records: ' + preview.newRecords
-            + '\\nID collisions: ' + preview.idConflicts.length
-            + '\\nPortrait assets: ' + (scenarioPackage ? 'from ICA manifest' : preview.assets)
-            + '\\n\\nContinue?';
+            + '\nScenario: ' + (packageName || pkg.payload.sourceLabel || 'Nexus Memory export')
+            + '\nMode: ' + mode
+            + '\nRecords: ' + preview.sourceRecords
+            + '\nNew records: ' + preview.newRecords
+            + '\nID collisions: ' + preview.idConflicts.length
+            + '\nPortrait assets: ' + (scenarioPackage ? 'from ICA manifest' : preview.assets)
+            + '\n\nContinue?';
         if (typeof globalThis.confirm !== 'function' || !globalThis.confirm(summary)) return { cancelled: true, preview };
         const result = importMemoryPackage(pkg, destination, { mode });
         if (scenarioPackage) {
@@ -489,6 +489,10 @@ export async function createNexusMemoryNext({
             };
         }
         await store.saveDocument(scope.id, result.document, { revision: result.document.revision, snapshot: true });
+        const persistedDocument = await store.loadDocument(scope.id);
+        if (!persistedDocument || persistedDocument.records.length !== result.document.records.length) {
+            throw new Error('Memory import was not fully persisted; the active story library was left unchanged in the UI.');
+        }
         let assetsImported = 0;
         if (scenarioPackage) {
             const imported = await icaImporter.importZip(scope.id, bytes, [], roster());
@@ -508,8 +512,9 @@ export async function createNexusMemoryNext({
                 }
             }
         }
+        await dashboard?.refresh();
         await contextInjector.refresh();
-        return { added: result.added.length, conflicts: result.conflicts.length, warnings: result.warnings, assetsImported, scenarioPackage };
+        return { added: result.added.length, conflicts: result.conflicts.length, warnings: result.warnings, assetsImported, scenarioPackage, persistedRecords: persistedDocument.records.length };
     };
 
     const panel = new SettingsPanel({
