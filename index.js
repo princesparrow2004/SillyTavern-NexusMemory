@@ -6682,8 +6682,18 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
         wiki: 'static',
     }, s.injectionZone || {});
 
+    // Include the underlying data for every statically routed tier. This
+    // catches edits/imports even when a mutation path forgets to invalidate
+    // the cache, and also survives reloads where the refreshed snapshot itself
+    // may not yet have been persisted.
+    const staticMemorySig = hashString(JSON.stringify(Object.fromEntries(
+        Object.keys(zones)
+            .filter(tierKey => zones[tierKey] === 'static')
+            .map(tierKey => [tierKey, Array.isArray(mem.tiers[tierKey]) ? mem.tiers[tierKey] : []]),
+    )));
     const settingsSig = hashString(JSON.stringify({
         zones,
+        staticMemorySig,
         kb: Boolean(s.knowledgeBoundaries),
         budgets: s.budgets,
         autoTune: Boolean(s.autoTuneBudgets),
