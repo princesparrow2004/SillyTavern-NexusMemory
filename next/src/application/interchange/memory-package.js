@@ -113,9 +113,12 @@ export function createMemoryPackage(document, {
 export function createMemoryPackageFromScenarioNif(nif, {
     sourceLabel = 'Scenario Importer v2',
 } = {}) {
+    const documentRecords = Array.isArray(nif?.document?.records) && nif.document.records.length
+        ? nif.document.records
+        : (Array.isArray(nif?.records) ? nif.records : null);
     if (!nif || typeof nif !== 'object' || Array.isArray(nif)
         || nif.format !== 'nexus-interchange' || nif.formatVersion !== 1
-        || !nif.document || !Array.isArray(nif.document.records)) {
+        || !nif.document || !documentRecords) {
         throw new TypeError('Unsupported Scenario Importer NIF format');
     }
     const integrity = nif.integrity;
@@ -126,11 +129,11 @@ export function createMemoryPackageFromScenarioNif(nif, {
         error.code = 'NIF_CHECKSUM_FAILURE';
         throw error;
     }
-    if (nif.document.records.length > 100000) throw new RangeError('NIF contains too many memory records');
+    if (documentRecords.length > 100000) throw new RangeError('NIF contains too many memory records');
     const sourceScope = nif.document.metadata?.scenarioName || nif.source?.scenarioName || sourceLabel;
     const temporary = createMemoryDocument({ kind: 'story', id: 'scenario-import-staging' });
     const warnings = [];
-    for (const raw of nif.document.records) {
+    for (const raw of documentRecords) {
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)
             || typeof raw.id !== 'string' || !raw.id.trim()
             || typeof raw.type !== 'string') {
@@ -191,7 +194,7 @@ export function createMemoryPackageFromScenarioNif(nif, {
             warnings.push('Skipped NIF record ' + String(raw.id) + ': ' + String(error?.message || error));
         }
     }
-    if (!temporary.records.length && nif.document.records.length) {
+    if (!temporary.records.length && documentRecords.length) {
         throw new TypeError('Scenario Importer NIF contained no records compatible with Nexus Memory');
     }
     temporary.metadata = {
