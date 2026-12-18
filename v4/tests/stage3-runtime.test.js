@@ -19,7 +19,7 @@ test('no selected chat is a neutral idle state, not a storage error', () => {
     assert.match(hydrate, /return \{ scopeKey: null, migrated: false, hasRecord: false, idle: true \}/);
     assert.ok(hydrate.indexOf('if (/Cannot determine') < hydrate.indexOf('migrateLegacyStory('));
     const boot = between('async function bootExtension()', 'export async function onDisable()');
-    assert.match(boot, /catch \(err\)[\s\S]*showErrorBanner\('Scoped storage unavailable:'/);
+    assert.match(boot, /catch \(err\)[\s\S]*showErrorBanner\('Scoped storage unavailable:/);
     assert.match(boot, /await scopedStorageReady/);
 });
 
