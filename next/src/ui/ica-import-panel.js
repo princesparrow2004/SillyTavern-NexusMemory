@@ -23,6 +23,7 @@ export class IcaImportPanel {
         this.onStatus = onStatus;
         this.listeners = [];
         this.objectUrls = new Set();
+        this.savedObjectUrls = new Set();
         this.pending = null;
         this.root = null;
     }
@@ -192,9 +193,9 @@ export class IcaImportPanel {
         this._status('Image ready. Assign any story character by typing their name.');
     }
 
-    _previewImage(data, mimeType = 'image/webp') {
+    _previewImage(data, mimeType = 'image/webp', urlSet = this.objectUrls) {
         const url = URL.createObjectURL(new Blob([data], { type: mimeType }));
-        this.objectUrls.add(url);
+        urlSet.add(url);
         const image = this._element('img', '', 'nm-next-ica-preview-image');
         image.src = url; image.alt = 'Portrait preview'; image.loading = 'lazy';
         return image;
@@ -294,6 +295,8 @@ export class IcaImportPanel {
         if (!this.savedListElement) return [];
         const scope = this.getScope?.();
         this.savedListElement.replaceChildren();
+        for (const url of this.savedObjectUrls) URL.revokeObjectURL(url);
+        this.savedObjectUrls.clear();
         if (!scope) {
             this.savedListElement.append(this._element('p', 'Open a chat to view its saved portraits.', 'nm-next-ica-saved-empty'));
             return [];
@@ -338,7 +341,7 @@ export class IcaImportPanel {
             for (const asset of character.assets) {
                 const variantRow = this._element('div', '', 'nm-next-ica-saved-variant');
                 const mime = asset.mimeType || 'image/webp';
-                if (asset.data) variantRow.append(this._previewImage(asset.data, mime));
+                if (asset.data) variantRow.append(this._previewImage(asset.data, mime, this.savedObjectUrls));
                 const detail = this._element('span', String(asset.variant || 'default').replace(/^mapped:/, '') + (asset.filename ? ' · ' + asset.filename.split('/').pop() : ''));
                 variantRow.append(detail);
                 const remove = this._element('button', 'Delete'); remove.type = 'button';
@@ -375,6 +378,8 @@ export class IcaImportPanel {
     unmount() {
         for (const remove of this.listeners.splice(0)) { try { remove(); } catch { /* cleanup */ } }
         this._clearPreview();
+        for (const url of this.savedObjectUrls) URL.revokeObjectURL(url);
+        this.savedObjectUrls.clear();
         this.root?.remove();
         this.root = null;
         this.pending = null;
