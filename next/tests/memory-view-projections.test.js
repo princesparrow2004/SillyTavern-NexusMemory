@@ -17,10 +17,10 @@ test('all six projections are story-scoped and classify their canonical record t
     add('pinned', 'fact', { protection: { pinned: true } });
     const views = projectMemoryViews(doc, 'story-a');
     assert.deepEqual(Object.keys(views), [...MEMORY_VIEW_NAMES]);
-    assert.deepEqual(views.rolling_recaps.entries.map(item => item.id).sort(), ['fact','recap','state'].sort());
+    assert.deepEqual(views.rolling_recaps.entries.map(item => item.id).sort(), ['fact','pinned','recap','secret','state'].sort());
     assert.deepEqual(views.chapter_archives.entries.map(item => item.id), ['recap','chapter']);
-    assert.deepEqual(views.dynamic_wiki.entries.map(item => item.id), ['fact']);
-    assert.deepEqual(views.character_states.entries.map(item => item.id), ['state']);
+    assert.deepEqual(views.dynamic_wiki.entries.map(item => item.id).sort(), ['fact','pinned'].sort());
+    assert.deepEqual(views.character_states.entries.map(item => item.id).sort(), ['secret','state'].sort());
     assert.deepEqual(views.secrets.entries.map(item => item.id), ['secret']);
     assert.deepEqual(views.pinned_canon.entries.map(item => item.id), ['pinned']);
 });
