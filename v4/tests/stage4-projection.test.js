@@ -362,3 +362,16 @@ test('legacy Character States rows consolidate to one mutable state entry per ch
     assert.equal(result.memory.tiers.states[0].money,'40 crowns');
     assert.equal(result.memory.tiers.states[0].location,'Crescent Hall');
 });
+
+test('legacy static biography stored in Character States is moved to Entity rather than discarded', () => {
+    const legacy={tiers:{wiki:[],recaps:[],chapters:[],secrets:[],pinned:[],states:[
+        {id:'julian-old-bio',character:'Julian Cross',name:'Julian Cross',content:'『PROFILE』\nName: Julian Cross\nAppearance: Dark coat.\n『RELATIONSHIPS』\nFriends with Kaito.\n『SECRETS』\nKnows the hidden oath.'}
+    ]}};
+    const result=projectImportedRecords(legacy,[]);
+    assert.equal(result.memory.tiers.states.length,0);
+    assert.equal(result.memory.tiers.wiki.length,2);
+    assert.equal(result.memory.tiers.wiki.find(x=>x.category==='Entity').content.includes('Appearance: Dark coat.'),true);
+    assert.equal(result.memory.tiers.wiki.find(x=>x.category==='Relationship').content,'Friends with Kaito.');
+    assert.equal(result.memory.tiers.secrets.length,1);
+    assert.equal(result.memory.tiers.secrets[0].secret,'Knows the hidden oath.');
+});
