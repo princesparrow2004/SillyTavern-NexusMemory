@@ -213,3 +213,33 @@ test('workspace mounts collapsed in a native SillyTavern extension drawer and to
     assert.equal(dom.window.document.getElementById('nexus-memory-next-extension'), null);
     dom.window.close();
 });
+
+
+test('storage section exposes distinct wired current-chat and all-stories reset actions', async () => {
+    const dom = new JSDOM('<div id="extensions_settings"></div>');
+    const repository = makeRepository();
+    const calls = [];
+    const panel = new SettingsPanel({
+        document: dom.window.document,
+        repository,
+        actions: {
+            clearCurrentChat: async () => { calls.push('current'); return { summary: 'Current chat cleared.' }; },
+            clearAllStories: async () => { calls.push('all'); return { summary: 'All stories cleared.' }; },
+        },
+    });
+    const root = panel.mount();
+    const section = root.querySelector('.nm-next-data-management');
+    assert.ok(section);
+    assert.match(section.textContent, /Extension settings are kept/);
+    const current = section.querySelector('[data-action="clear-current-chat"]');
+    const all = section.querySelector('[data-action="clear-all-stories"]');
+    assert.ok(current);
+    assert.ok(all);
+    current.click();
+    all.click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, ['current', 'all']);
+    assert.match(panel.statusElement.textContent, /All stories cleared/);
+    panel.unmount();
+    dom.window.close();
+});
