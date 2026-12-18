@@ -213,9 +213,9 @@ export class RecordReconciler {
                 }
                 if (matches.length === 1 && canUpdateField(matches[0], 'metadata.aliases', config)) {
                     const canonical = matches[0];
-                    const names = [...identityNames(canonical), ...identityNames(candidate)];
+                    const names = [...new Set([canonical.title, ...(canonical.metadata?.aliases || []), candidate.title, ...(candidate.metadata?.aliases || [])].filter(Boolean))];
                     const evidence = mergeEvidence(canonical.sourceEvidence, candidate.sourceEvidence);
-                    const preferredTitle = String(candidate.title || '').trim().split(/\\s+/).length
+                    const preferredTitle = String(candidate.title || '').trim().split(/\s+/).length
                         > String(canonical.title || '').trim().split(/\\s+/).length ? candidate.title : canonical.title;
                     const aliases = [...new Set(names.filter(name => normalize(name) !== normalize(preferredTitle)))];
                     const changed = evidence.length !== canonical.sourceEvidence.length
