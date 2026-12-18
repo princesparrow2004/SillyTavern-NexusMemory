@@ -2,7 +2,7 @@ import { eventSource, event_types, chat, chat_metadata, saveSettingsDebounced, s
 import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../../../extensions.js';
 import { loadWorldInfo, saveWorldInfo, createNewWorldInfo, world_names } from '../../../../world-info.js';
 import { buildStoryScopeKey, loadStoryData, migrateLegacyStory, saveStoryData } from './scoped-storage.js';
-import { inspectMasterImport, mergeImportedRecords, projectImportedRecords, scenarioExporterRecordsFromData, scenarioExporterPortraitsFromData, isScenarioExporterJson, planImportedIcaAssignments, classifyImportedWikiCategory, normalizeImportedSecretTitle } from './master-import.js';
+import { inspectMasterImport, mergeImportedRecords, projectImportedRecords, scenarioExporterRecordsFromData, scenarioExporterPortraitsFromData, isScenarioExporterJson, planImportedIcaAssignments, pruneIcaSecondaryCharacterEntries, classifyImportedWikiCategory, normalizeImportedSecretTitle } from './master-import.js';
 
 const MODULE_NAME = 'nexusMemory';
 function detectExtFolder() {
@@ -7826,36 +7826,7 @@ function applyIcaAvatarSizeToDom(size) {
 }
 
 function pruneIcaSecondaryCharacterDuplicates(characters) {
-    if (!isPlainObj(characters)) return false;
-    let changed = false;
-    const cleanOwner = value => String(value || '').normalize('NFKC').trim()
-        .replace(/^(?:(?:intimacy|alternate|secondary|alt)[ _-]+)+/i, '')
-        .replace(/\s+/g, ' ').trim();
-    const normalize = value => normalizeCharacterMatchKey(cleanOwner(value));
-    for (const [duplicateId, duplicate] of Object.entries({ ...characters })) {
-        if (!isPlainObj(duplicate)) continue;
-        const cleanName = cleanOwner(duplicate.name);
-        if (!cleanName || cleanName === String(duplicate.name || '').trim()) continue;
-        const target = Object.entries(characters).find(([id, entry]) => id !== duplicateId
-            && normalize(entry?.name) === normalize(cleanName));
-        if (target) {
-            const base = target[1];
-            const secondary = duplicate.altAvatar?.url ? duplicate.altAvatar : duplicate.defaultAvatar?.url ? duplicate.defaultAvatar : null;
-            if (secondary && !base.altAvatar?.url) base.altAvatar = deepClone(secondary);
-            if (duplicate.altAvatar?.url && duplicate.defaultAvatar?.url && !base.defaultAvatar?.url) base.defaultAvatar = deepClone(duplicate.altAvatar);
-            base.aliases = [...new Set([...parseCommaList(base.aliases || ''), ...parseCommaList(duplicate.aliases || '')]
-                .filter(alias => normalize(alias) !== normalize(duplicate.name)))].join(', ');
-            delete characters[duplicateId];
-        } else {
-            duplicate.name = cleanName;
-            if (duplicate.defaultAvatar?.url && !duplicate.altAvatar?.url) {
-                duplicate.altAvatar = deepClone(duplicate.defaultAvatar);
-                duplicate.defaultAvatar = null;
-            }
-        }
-        changed = true;
-    }
-    return changed;
+    return pruneIcaSecondaryCharacterEntries(characters) > 0;
 }
 
 function hydrateInlineAvatarSettings() {
