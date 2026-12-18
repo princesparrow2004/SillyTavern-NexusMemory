@@ -177,3 +177,39 @@ Reference comparison:
 - Do not remove `next/REPAIR_TRACKER.md` until the final release audit is signed off and the merge decision is made. The tracker must remain during repair work.
 - Before merge: resolve A8–A12 or explicitly descope and document accepted differences; pass all Actions runs for the exact final head; run real ZIP import acceptance and verify records + portraits after reload; test .nif.json round-trip if retained; test V1 tier/WKW migration if retained; test all UI tabs/actions and mobile layout in SillyTavern; verify no V1/V2 runtime imports from Next; inspect console; then remove the tracker in a final cleanup commit and merge only after final CI.
 - No changes have been made to `main` or `archive-v1-v2`.
+
+
+## 2026-12-18 — Item 1 clean-room, NIF and V1/WKW implementation pass
+
+### A14 — Remove V2 runtime checksum dependency from Next NIF import
+- Status: **Fixed; CI verification pending**
+- Before: next/src/application/interchange/memory-package.js imported computeNifChecksum from ../../../../v2/interchange/nif.js, despite the local package checksum helper.
+- Repair: added Next-owned stableNifStringify() and computeNextNifChecksum() implementing the NIF v1 FNV-1a checksum payload (formatVersion, schemaVersion, document, checkpoints, settings, lorebook, v1) and replaced the runtime call.
+- Test: next/tests/memory-package.test.js now computes NIF fixtures locally and includes a guard asserting that the interchange module has no V2 runtime import.
+- Commits: 39b9309 (runtime decoupling), 9dcf4e3 (test fixture/guard; first CI attempt exposed a malformed test regex), 48c1ec6 (corrected guard assertion).
+- Exact locations: next/src/application/interchange/memory-package.js — stableNifStringify(), computeNextNifChecksum(), createMemoryPackageFromScenarioNif(); next/tests/memory-package.test.js — local NIF checksum fixture and clean-room import guard.
+
+### A15 — NIF export and import/export round-trip
+- Status: **Fixed; CI verification pending**
+- Repair: added exportScenarioNif(document, options) in next/src/application/interchange/memory-package.js. It exports NIF v1 fields and an integrity checksum using the Next-owned checksum implementation. Original imported NIF record payloads are restored from extensions.scenarioImporter.originalNifRecord; imported scenario metadata, settings, checkpoints, Lorebook, V1 data and unknown top-level fields are retained in package metadata and reconstructed on export.
+- Bootstrap: next/src/bootstrap.js adds a separate exportNif action that downloads a .nif.json file without replacing the existing Nexus package export. next/src/ui/settings-panel.js adds the Export .nif.json backup action.
+- Tests: next/tests/memory-package.test.js verifies a NIF import/export round-trip preserving record data, checkpoints, settings, Lorebook, V1 data, unknown top-level fields and checksum.
+- Commits: ff99581 (NIF exporter and metadata retention), 502a923 (round-trip test), ed2ec65 (persist NIF metadata through package import), e9c37ca (bootstrap export action), 98fe62e (Settings UI action).
+- Exact locations: next/src/application/interchange/memory-package.js — createMemoryPackageFromScenarioNif(), exportScenarioNif(), importMemoryPackage(); next/src/bootstrap.js — exportNif(), detectJsonPayload(), SettingsPanel action wiring; next/src/ui/settings-panel.js — export action list; next/tests/memory-package.test.js — NIF round-trip test.
+
+### A16 — V1 tier and WKW backup migration
+- Status: **Implemented; CI verification pending**
+- New Next-owned module: next/src/migration/v1-backup-migration.js.
+- Supports legacy backup envelope normalization, all six known V1 tiers (wiki, states, secrets, pinned, recaps, chapters), WKW items, settings, WKW settings, inline avatar settings, Lorebook, valid checkpoints, malformed checkpoint preservation, unknown tier preservation and the original raw backup snapshot.
+- WKW migration retains knownBy, unknownTo, suspectedBy, hidingFrom, falseBeliefs, acquisition method and the original V1 item. V1 records retain original legacy entries in extensions.v1.
+- Bootstrap import detection in next/src/bootstrap.js routes recognized V1 backup JSON through createMemoryPackageFromV1Backup(); unrecognized generic JSON still uses the existing legacy-record path.
+- next/src/application/interchange/memory-package.js persists the migration payload on import and includes migration settings/checkpoints/Lorebook/raw source when exporting NIF.
+- Test: next/tests/v1-backup-migration.test.js covers envelope normalization, every supported tier, WKW, unknown tier, valid/invalid checkpoints, settings, inline avatars, Lorebook, raw backup preservation and NIF export.
+- Commits: 443de08 (migration module), 73a43ce (bootstrap route), 28a8e97 (guard generic JSON imports), cd86ada (recompute package checksum after adding migration metadata), fbd1e9c (migration integration tests).
+- Exact locations: next/src/migration/v1-backup-migration.js — normalizeV1BackupSnapshot(), mapLegacyEntry(), createMemoryPackageFromV1Backup(); next/src/bootstrap.js — detectJsonPayload(); next/src/application/interchange/memory-package.js — importMemoryPackage(), exportScenarioNif(); next/tests/v1-backup-migration.test.js.
+
+### CI findings for this pass
+- Run 50220865488 passed for the initial runtime decoupling commit.
+- Run 50220879602 failed because the newly-added test guard had an invalid regular-expression literal. This was a test syntax defect, not a product runtime failure; corrected in 48c1ec6.
+- Runs 50221027017, 50221043414, 50221063377, 50221075848, 50221101976, and 50221107686 were triggered before the guard correction and failed while the malformed test file was present.
+- Runs 50221122438 and 50221142020 were in progress during this tracker update. Do not mark A14–A16 CI Verified until the Actions run for the latest branch head passes.
