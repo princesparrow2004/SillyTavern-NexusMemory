@@ -322,7 +322,8 @@ export const icaPackageImporterInternals = Object.freeze({ safeZipPath, findEocd
 test('infers story character names and variants from nested ZIP filenames', async () => {
     const { store, registry } = makeRegistry();
     const importer = new IcaAssetPackageImporter({ avatarRegistry: registry });
-    const zip = makeStoredZip('ica/assets/characters/intimacy_celeste_rothwell.webp', validPng);
+    const webpBytes = new Uint8Array([0x52,0x49,0x46,0x46,0,0,0,0,0x57,0x45,0x42,0x50]);
+    const zip = makeStoredZip('ica/assets/characters/intimacy_celeste_rothwell.webp', webpBytes);
     const preview = await importer.previewZip(zip, [{ id: 'scenario', name: 'Lunmere Magic Academy' }]);
     assert.equal(preview[0].inferredCharacterName, 'Celeste Rothwell');
     assert.equal(preview[0].suggestedCharacterName, 'Celeste Rothwell');
