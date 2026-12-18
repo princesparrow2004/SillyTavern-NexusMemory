@@ -163,6 +163,7 @@ export async function createNexusMemoryNext({
     const roster = () => platform.getCharacterRoster();
     let dashboard = null;
 
+    let currentManualEngine = null;
     const ingestion = new IngestionService({
         platform,
         store,
@@ -174,7 +175,7 @@ export async function createNexusMemoryNext({
             characterRoster: roster(),
         }),
         applyExtraction: async (extraction, message, context) => applyCandidates(context.scopeId, extraction.records),
-        onProgress: progress => panel?.setExtractionProgress(progress),
+        onProgress: progress => panel?.setExtractionProgress({ ...progress, engine: currentManualEngine }),
         retractMessage: async (messageId, context) => {
             const document = await store.loadDocument(context.scopeId);
             if (!document) return;
@@ -721,10 +722,67 @@ export async function createNexusMemoryNext({
         };
     };
 
+    const runManualExtraction = async ({ engines = [], selection = {} } = {}) => {
+        const scope = platform.getActiveScope();
+        if (!scope?.id) throw new Error('Open a chat before manual extraction');
+        const messages = platform.getTranscriptSnapshot().messages || [];
+        let selected = [];
+        if (selection.mode === 'first') selected = messages.slice(0, Math.max(0, Math.trunc(Number(selection.count) || 0)));
+        else if (selection.mode === 'last') selected = messages.slice(-Math.max(0, Math.trunc(Number(selection.count) || 0)));
+        else if (selection.mode === 'custom') {
+            const first = Math.max(1, Math.trunc(Number(selection.start) || 1));
+            const last = Math.min(messages.length, Math.trunc(Number(selection.end) || 0));
+            selected = last >= first ? messages.slice(first - 1, last) : [];
+        }
+        const ids = selected.map(message => message.id);
+        if (!ids.length) throw new Error('The selected message range is empty');
+        const chosen = [...new Set(engines.map(String))];
+        const valid = new Set(['dynamicWiki','characterStates','wkw']);
+        if (!chosen.length || chosen.some(item => !valid.has(item))) throw new TypeError('Choose valid extraction engines');
+        const categoryMap = {
+            dynamicWiki: ['entities','facts','events','relationships','rules','chapters','recaps'],
+            characterStates: ['characterStates'],
+        };
+        const results = {};
+        for (const engine of chosen) {
+            currentManualEngine = engine;
+            try {
+                if (engine === 'wkw') {
+                    let processed = 0; let result = null;
+                    const maxPasses = Math.ceil(ids.length / Math.max(1, Number(getSettings().wkw?.batchSize) || 4)) + 1;
+                    for (let pass = 0; pass < maxPasses; pass += 1) {
+                        result = await wkw.run({ scopeId: scope.id, force: true, selectedMessageIds: ids });
+                        if (!result?.processed) break;
+                        processed += result.processed;
+                        panel?.setExtractionProgress({ state:'running', engine, completed:processed, attempted:processed, total:ids.length, failed:0 });
+                        if (!result.backlog) break;
+                    }
+                    results[engine] = { processed, result };
+                } else {
+                    results[engine] = await ingestion.ingest({ scopeId:scope.id, selectedMessageIds:ids, enabledCategories:categoryMap[engine] });
+                }
+            } catch (error) { results[engine] = { error:String(error?.message || error) }; }
+        }
+        currentManualEngine = null;
+        const labels = { dynamicWiki:'Dynamic Wiki', characterStates:'Character States', wkw:'WKW' };
+        const summaries = chosen.map(engine => {
+            const result = results[engine] || {};
+            if (result.error) return labels[engine] + ': failed (' + result.error + ')';
+            const count = engine === 'wkw' ? Number(result.processed || 0) : Number(result.added || 0) + Number(result.edited || 0);
+            const failed = Array.isArray(result.failed) ? result.failed.length : 0;
+            return labels[engine] + ': ' + count + ' messages processed' + (failed ? ', ' + failed + ' failed' : '');
+        });
+        const failedEngines = chosen.filter(engine => results[engine]?.error || results[engine]?.failed?.length);
+        panel?.setExtractionProgress({ state:failedEngines.length?'completed-with-errors':'completed', engine:'Manual extraction', completed:ids.length, attempted:ids.length, total:ids.length, failed:failedEngines.length });
+        return { results, summary:'Manual extraction finished. ' + summaries.join('; ') + '.' };
+    };
+
     const panel = new SettingsPanel({
         document,
         repository: settingsRepository,
+        getTranscriptCount: () => platform.getTranscriptSnapshot().messages.length,
         actions: {
+            manualExtraction: runManualExtraction,
             ingestNow: () => runDurableJob('ingestion', { forceFullScan: false }),
             fullScan: () => runDurableJob('ingestion', { forceFullScan: true }),
             wkwNow: () => runDurableJob('wkw', { force: true }),
