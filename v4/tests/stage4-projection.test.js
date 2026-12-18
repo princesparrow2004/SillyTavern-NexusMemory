@@ -157,8 +157,8 @@ test('Master Import recognizes the latest Scenario Exporter v6.1 JSON payload an
 });
 
 test('chat hydration heals existing IndexedDB NIF records and rebinds existing ICA assets', () => {
-    assert.match(indexSource, /projectImportedRecords\(getChatMemory\(\), record\?\.importedRecords \|\| \[\]\)/);
-    assert.match(indexSource, /hydrateImportedIcaAssets\(record\?\.icaAssets \|\| \[\], record\?\.importedRecords \|\| \[\]\)/);
+    assert.match(indexSource, /const semantic = await classifyImportedRecordsSemantically\(record\?\.importedRecords \|\| \[\]\)/);\n    assert.match(indexSource, /projectImportedRecords\(getChatMemory\(\), importedRecords\)/);
+    assert.match(indexSource, /hydrateImportedIcaAssets\(record\?\.icaAssets \|\| \[\], importedRecords\)/);
     assert.match(indexSource, /saveStoryData\(scopeKey, \{\s*memory: projection\.memory/);
     assert.match(indexSource, /uploadPersistentImage\(bytes, ext, stem, item\.characterName\)/);
     assert.match(indexSource, /assignImageToCharacterSlot\(char\.id, item\.slot, uploaded/);
