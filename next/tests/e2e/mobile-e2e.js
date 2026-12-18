@@ -159,6 +159,7 @@ try {
         if (!mode) throw new Error('AI connection mode selector is missing');
         mode.value = 'connection-manager';
         mode.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise(resolve => setTimeout(resolve, 25));
         const select = document.querySelector('[data-setting-path="extraction.connectionProfileId"]');
         if (!select) throw new Error('Connection profile selector is missing');
         select.closest('details').open = true;
