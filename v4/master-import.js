@@ -634,7 +634,8 @@ export function projectImportedRecords(memory, records) {
         const character = isCharacterProfile(record, originalContent);
         const relationships = character ? sectionValue(sections, ['RELATIONSHIPS', 'CONNECTIONS']) : '';
         const secretText = character ? sectionValue(sections, ['SECRETS']) : '';
-        const content = character ? (main || originalContent) : originalContent;
+        const profileSection = sectionValue(sections, ['PROFILE', 'APPEARANCE', 'BIOGRAPHY']);
+        const content = character ? (main || (profileSection ? '『PROFILE』\n' + profileSection : originalContent.split(/『\\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\\s*』/u)[0].trim())) : originalContent;
         if (!tier || (!originalContent && tier !== 'states')) { skipped++; continue; }
         const key = normalizeImportedKey(record);
         if (projected.has(key)) { alreadyProjected++; continue; }
