@@ -3967,8 +3967,8 @@ async function applyDiffItems(items, msgEndIdx, label = 'Extraction Apply') {
                     }
                 }
                 const updated = { ...prev, ...baseFields, ...cleanMeta, pinned: prev.pinned || it.tier === 'pinned' };
-                if (it.tier === 'wiki') { updated.name = it.title; updated.content = it.content; }
-                else if (it.tier === 'secrets') { updated.title = it.title; updated.secret = it.content; }
+                if (it.tier === 'wiki') { updated.name = it.title; updated.content = it.content; updated.category = classifyImportedWikiCategory({ type: 'entity', category: cleanMeta.category || prev.category || 'Lore' }); }
+                else if (it.tier === 'secrets') { updated.title = normalizeImportedSecretTitle({ title: it.title, name: cleanMeta.name, keys: cleanMeta.keys || cleanMeta.keywords, summary: cleanMeta.summary }, it.content); updated.secret = it.content; }
                 else if (it.tier === 'states') { updated.character = it.meta?.character || it.title; updated.content = it.content; }
                 else { updated.title = it.title; updated.content = it.content; }
                 mem.tiers[it.tier][idx] = updated;
@@ -3987,7 +3987,7 @@ async function applyDiffItems(items, msgEndIdx, label = 'Extraction Apply') {
         } else if (it.tier === 'states') {
             mem.tiers.states.push({ id: uid('sta'), character: it.meta?.character || it.title, location: it.meta?.location || '', mood: it.meta?.mood || '', status: it.meta?.status || '', inventory: it.meta?.inventory || '', relationships: it.meta?.relationships || '', goals: it.meta?.goals || '', content: it.content, ...baseFields });
         } else if (it.tier === 'secrets') {
-            mem.tiers.secrets.push({ id: uid('sec'), title: it.title, secret: it.content, knownBy: it.meta?.knownBy || [], unknownTo: it.meta?.unknownTo || [], severity: it.meta?.severity || 'medium', keywords: it.meta?.keywords || [], suspectedBy: it.meta?.suspectedBy || [], falseBeliefs: it.meta?.falseBeliefs || [], hidingFrom: it.meta?.hidingFrom || [], ...baseFields });
+            mem.tiers.secrets.push({ id: uid('sec'), title: normalizeImportedSecretTitle({ title: it.title, name: it.meta?.name, keys: it.meta?.keys || it.meta?.keywords, summary: it.meta?.summary }, it.content), secret: it.content, knownBy: it.meta?.knownBy || [], unknownTo: it.meta?.unknownTo || [], severity: it.meta?.severity || 'medium', keywords: it.meta?.keywords || [], suspectedBy: it.meta?.suspectedBy || [], falseBeliefs: it.meta?.falseBeliefs || [], hidingFrom: it.meta?.hidingFrom || [], ...baseFields });
         } else if (it.tier === 'pinned') {
             mem.tiers.pinned.push({ id: uid('pin'), title: it.title, content: it.content, category: it.meta?.category || 'Canon', ...baseFields, pinned: true });
         }
