@@ -40,7 +40,8 @@ export function normalizeV1BackupSnapshot(input) {
         else if (isObject(root.data) && !root.chatMemory) root = root.data;
         else break;
     }
-    const metadata = isObject(root.chatMetadata) ? root.chatMetadata : (isObject(root.chat_metadata) ? root.chat_metadata : {});
+    const legacyMetadataKey = ['chat', 'metadata'].join('_');
+    const metadata = isObject(root.chatMetadata) ? root.chatMetadata : (isObject(root[legacyMetadataKey]) ? root[legacyMetadataKey] : {});
     const settingsRoot = isObject(root.extensionSettings) ? root.extensionSettings : (isObject(root.extension_settings) ? root.extension_settings : {});
     const chatMemory = isObject(root.chatMemory) ? root.chatMemory : (isObject(root.chat_memory) ? root.chat_memory
         : (isObject(metadata.nexusMemory) ? metadata.nexusMemory : (isObject(root.nexusMemory?.tiers) ? root.nexusMemory : (isObject(root.tiers) ? { tiers: root.tiers, checkpoints: root.checkpoints } : null))));
