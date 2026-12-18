@@ -176,6 +176,26 @@ function inferFilenameIdentity(path) {
 }
 
 
+function collectManifestAssetMetadata(value, output = new Map()) {
+    if (Array.isArray(value)) {
+        for (const item of value) collectManifestAssetMetadata(item, output);
+        return output;
+    }
+    if (!value || typeof value !== 'object') return output;
+    const path = typeof value.path === 'string' ? value.path.replace(/\\\\/g, '/').replace(/^\\.?\\//, '') : '';
+    if (/\\.(?:png|jpe?g|webp|gif)$/i.test(path)) {
+        output.set(path, {
+            characterName: String(value.characterName || value.character || ''),
+            assetType: String(value.assetType || value.kind || value.type || ''),
+            category: String(value.category || ''),
+            variant: String(value.variant || ''),
+            label: String(value.label || ''),
+        });
+    }
+    for (const child of Object.values(value)) collectManifestAssetMetadata(child, output);
+    return output;
+}
+
 function collectManifestImagePaths(value, key = '', output = new Set(), inheritedCharacterContext = false) {
     const keySignalsCharacter = /(?:character|portrait|avatar)/i.test(key);
     if (typeof value === 'string') {
@@ -236,6 +256,7 @@ export class IcaAssetPackageImporter {
         if (entryCount > this.limits.maxEntries || centralOffset + centralSize > eocd) throw new RangeError('ZIP directory exceeds configured limits');
         const entries = [];
         const manifestPaths = new Set();
+        const manifestAssets = new Map();
         let totalUncompressed = 0;
         let cursor = centralOffset;
         for (let index = 0; index < entryCount; index += 1) {
@@ -275,6 +296,7 @@ export class IcaAssetPackageImporter {
                 try {
                     const manifest = JSON.parse(decodeUtf8(data));
                     for (const path of collectManifestImagePaths(manifest)) manifestPaths.add(path);
+                    for (const [path, metadata] of collectManifestAssetMetadata(manifest)) manifestAssets.set(path, metadata);
                 } catch { /* malformed optional manifest is ignored; folder filtering remains active */ }
                 if (includeNonImages) entries.push({ name, data, size: data.byteLength });
                 continue;
@@ -283,6 +305,7 @@ export class IcaAssetPackageImporter {
             entries.push({ name, data, size: data.byteLength });
         }
         Object.defineProperty(entries, 'manifestPaths', { value: manifestPaths, enumerable: false });
+        Object.defineProperty(entries, 'manifestAssets', { value: manifestAssets, enumerable: false });
         return entries;
     }
 
@@ -297,14 +320,19 @@ export class IcaAssetPackageImporter {
         const roster = Array.isArray(characters) ? characters : [];
         return entries.map(entry => {
             const inferred = inferFilenameIdentity(entry.name);
+            const manifest = allEntries.manifestAssets?.get(entry.name.replace(/\\\\/g, '/').replace(/^\\.?\\//, '')) || {};
+            const manifestName = normalizeCharacterName(manifest.characterName || '');
+            const inferredCharacterName = manifestName || inferred.characterName;
+            const assetKind = (manifest.assetType + ' ' + manifest.category).toLocaleLowerCase();
+            const suggestedVariant = manifest.variant || (/intimacy|intimate/.test(assetKind) ? 'intimacy' : inferred.variant);
             const matches = roster.filter(character => normalizeCharacterName(character.name).toLocaleLowerCase()
-                === inferred.characterName.toLocaleLowerCase());
+                === inferredCharacterName.toLocaleLowerCase());
             return {
                 ...entry,
-                inferredCharacterName: inferred.characterName,
-                suggestedVariant: inferred.variant,
+                inferredCharacterName,
+                suggestedVariant,
                 suggestedCharacterId: matches.length === 1 ? String(matches[0].id) : null,
-                suggestedCharacterName: matches.length === 1 ? String(matches[0].name) : inferred.characterName,
+                suggestedCharacterName: matches.length === 1 ? String(matches[0].name) : inferredCharacterName,
                 ambiguous: matches.length > 1,
                 unmatched: matches.length === 0,
             };
@@ -367,4 +395,4 @@ export class IcaAssetPackageImporter {
     }
 }
 
-export const icaPackageImporterInternals = Object.freeze({ safeZipPath, findEocd, decodePngText, crc32, collectManifestImagePaths, isCharacterPortraitPath });
+export const icaPackageImporterInternals = Object.freeze({ safeZipPath, findEocd, decodePngText, crc32, collectManifestImagePaths, collectManifestAssetMetadata, isCharacterPortraitPath });
