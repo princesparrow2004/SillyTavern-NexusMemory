@@ -63,7 +63,7 @@ export class SettingsPanel {
         const brandMark = this.document.createElement('span');
         brandMark.className = 'nm-next-brand-mark';
         brandMark.setAttribute('aria-hidden', 'true');
-        brandMark.textContent = 'N';
+        brandMark.textContent = '✦';
         const brandCopy = this.document.createElement('div');
         brandCopy.className = 'nm-next-brand-copy';
         heading.textContent = 'Nexus Memory';
@@ -90,20 +90,27 @@ export class SettingsPanel {
         nav.setAttribute('aria-label', 'Nexus Memory sections');
         nav.setAttribute('role', 'tablist');
         const tabs = [
-            ['overview', 'Overview'],
-            ['memories', 'Memories / Library'],
-            ['settings', 'Settings'],
-            ['portraits', 'Portraits / ICA'],
+            ['overview', 'Overview', '⌂'],
+            ['memories', 'Library', '▤'],
+            ['settings', 'Settings', '⚙'],
+            ['portraits', 'Portraits', '▧'],
         ];
         this.tabContainers = {};
         this.tabButtons = {};
-        for (const [id, label] of tabs) {
+        for (const [id, label, glyph] of tabs) {
             const button = this.document.createElement('button');
             button.type = 'button';
             button.className = 'nm-next-tab';
             button.setAttribute('role', 'tab');
             button.id = 'nm-next-tab-button-' + id;
-            button.textContent = label;
+            const icon = this.document.createElement('span');
+            icon.className = 'nm-next-tab-icon';
+            icon.setAttribute('aria-hidden', 'true');
+            icon.textContent = glyph;
+            const caption = this.document.createElement('span');
+            caption.className = 'nm-next-tab-label';
+            caption.textContent = label;
+            button.append(icon, caption);
             button.setAttribute('aria-controls', 'nm-next-tab-' + id);
             button.setAttribute('aria-selected', id === 'overview' ? 'true' : 'false');
             button.tabIndex = id === 'overview' ? 0 : -1;
@@ -150,13 +157,16 @@ export class SettingsPanel {
         heroTitle.textContent = 'Memory overview';
         const heroDescription = this.document.createElement('p');
         heroDescription.textContent = 'A focused workspace for story continuity, character knowledge and persistent memory.';
-        overviewHero.append(eyebrow, heroTitle, heroDescription);
+        const heroMeta = this.document.createElement('span');
+        heroMeta.className = 'nm-next-hero-meta';
+        heroMeta.textContent = 'CONTINUITY · KNOWLEDGE · CONTEXT';
+        overviewHero.append(eyebrow, heroTitle, heroDescription, heroMeta);
         const metrics = this.document.createElement('div');
         metrics.className = 'nm-next-overview-metrics';
         metrics.setAttribute('aria-live', 'polite');
         for (const [key, label] of [['records', 'MEMORY RECORDS'], ['active', 'ACTIVE'], ['pinned', 'PINNED'], ['conflicts', 'CONFLICTS']]) {
             const card = this.document.createElement('div');
-            card.className = 'nm-next-metric';
+            card.className = 'nm-next-metric nm-next-metric-' + key;
             const value = this.document.createElement('strong');
             value.dataset.metric = key;
             value.textContent = '—';
@@ -167,11 +177,11 @@ export class SettingsPanel {
         }
         const actionHeading = this.document.createElement('h4');
         actionHeading.className = 'nm-next-section-heading';
-        actionHeading.textContent = 'Quick actions';
+        actionHeading.textContent = 'Workspace actions';
         this.tabContainers.overview.append(overviewHero, metrics, actionHeading, this._makeActions());
         this.overviewMetrics = metrics;
         const overviewNote = this.document.createElement('p');
-        overviewNote.className = 'nm-next-settings-intro';
+        overviewNote.className = 'nm-next-overview-note';
         overviewNote.textContent = 'Open Memories / Library to search and edit saved records. Portraits / ICA contains saved portrait management; use Import package / backup on Overview for all imports.';
         this.tabContainers.overview.appendChild(overviewNote);
 
@@ -179,6 +189,7 @@ export class SettingsPanel {
         // Moving the original nodes preserves their event handlers and references.
         const brandHeader = this.document.createElement('header');
         brandHeader.className = 'nm-next-app-header';
+        brandHeader.setAttribute('aria-label', 'Nexus Memory workspace header');
         const brandIdentity = this.document.createElement('div');
         brandIdentity.className = 'nm-next-app-identity';
         brandIdentity.append(brand, intro);
@@ -191,6 +202,10 @@ export class SettingsPanel {
         sidebar.className = 'nm-next-sidebar';
         sidebar.setAttribute('aria-label', 'Workspace navigation');
         sidebar.appendChild(nav);
+        const sidebarFoot = this.document.createElement('div');
+        sidebarFoot.className = 'nm-next-sidebar-foot';
+        sidebarFoot.textContent = 'STORY WORKSPACE';
+        sidebar.appendChild(sidebarFoot);
         const main = this.document.createElement('main');
         main.className = 'nm-next-main';
         for (const panelElement of Object.values(this.tabContainers)) main.appendChild(panelElement);
