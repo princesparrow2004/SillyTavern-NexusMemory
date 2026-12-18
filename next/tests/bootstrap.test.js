@@ -236,6 +236,9 @@ test('manual extraction applies only the requested inclusive message range', asy
     });
     const memory=await app.store.loadDocument('manual-range-story');
     assert.match(result.summary,/Dynamic Wiki: 2 messages processed/);
+    assert.equal(app.panel.extractionProgressDetail.textContent, '2 / 2 extracted');
+    assert.equal(app.panel.extractionProgressElement.value, 100);
+    assert.equal(app.panel.extractionProgressLabel.textContent, 'Extraction progress · Manual extraction: completed');
     assert.equal(memory.records.length,2);
     const contents=memory.records.map(record=>record.content).sort();
     assert.deepEqual(contents,['Second message selected.','Third message selected.']);
