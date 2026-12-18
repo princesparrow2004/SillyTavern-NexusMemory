@@ -537,6 +537,8 @@ async function hydrateScopedStoryFromIndexedDB() {
     // Stored portrait bytes are authoritative for this chat. Bind them to the
     // existing ICA character manager without replacing manually assigned slots.
     await hydrateImportedIcaAssets(record?.icaAssets || [], record?.importedRecords || []);
+    refreshWkwEntryList();
+    injectWkwPrompt();
     return { scopeKey, migrated: Boolean(record?.migration?.verified), hasRecord: Boolean(record),
         projectedRecords: projection.imported, alreadyProjectedRecords: projection.alreadyProjected };
 }
@@ -5875,6 +5877,8 @@ async function importExporterJsonData(data) {
         throw error;
     }
     buildInjectionPrompts({ forceRefreshStatic: true });
+    injectWkwPrompt();
+    refreshWkwEntryList();
     updateTokenBarUI();
     if (document.getElementById('nm-inspector-modal')?.style.display === 'flex') {
         renderInspectorTabs();
@@ -6993,6 +6997,8 @@ async function commitMasterImportPreview() {
     await hydrateImportedIcaAssets(nextAssets, merged.records);
     if (importedMemory || projection.imported > 0) {
         buildInjectionPrompts({ forceRefreshStatic: true });
+        injectWkwPrompt();
+        refreshWkwEntryList();
         updateTokenBarUI();
         if (document.getElementById('nm-inspector-modal')?.style.display === 'flex') {
             renderInspectorTabs();
