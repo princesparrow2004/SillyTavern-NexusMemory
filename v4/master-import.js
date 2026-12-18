@@ -779,7 +779,9 @@ export function projectImportedRecords(memory, records) {
                 name: String(record.name || title) + ' — Relationships', category: 'Relationship', entityType: undefined, content: relationships, aliases: [], keywords: [], pinned: false });
             if (secretText) next.tiers.secrets.push({ ...common, id: common.id + '_secrets', importedRecordKey: key + ':secrets',
                 title: normalizeImportedSecretTitle({ name: record.name }, secretText), secret: secretText, content: undefined,
-                knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [], unknownTo: Array.isArray(record.unknownTo) ? structuredClone(record.unknownTo) : [],
+                ownerCharacter: String(record.name || title),
+                knownBy: inferImportedSecretKnownBy(record, secretText, record.name || title),
+                unknownTo: Array.isArray(record.unknownTo) ? structuredClone(record.unknownTo) : [],
                 severity: record.severity || 'medium', suspectedBy: [], falseBeliefs: [], hidingFrom: [] });
         } else if (tier === 'wiki') {
             next.tiers.wiki.push({ ...common, name: title, category: classifyImportedWikiCategory(record), content,
@@ -971,7 +973,7 @@ function dedupeImportedWikiEntries(entries) {
         const title = titleKey(entry), body = contentKey(entry), keys = sourceKeys(entry);
         let match = null;
         for (const candidate of candidates) {
-            const sameSource = [...keys].some(key => candidate.keys.has(key));
+            const sameSource = candidate.entry.category === entry.category && [...keys].some(key => candidate.keys.has(key));
             const sameTitle = title.length >= 5 && title === candidate.title;
             const sameContent = body.length >= 20 && body === candidate.body;
             const nearContent = body.length >= 60 && candidate.body.length >= 60 && similarity(entry.content, candidate.entry.content) >= 0.92;
