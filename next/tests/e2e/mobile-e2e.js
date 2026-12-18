@@ -378,6 +378,7 @@ try {
         const label = document.querySelector('.nm-next-extraction-progress-label')?.textContent || '';
         return /completed|failed|running/i.test(label);
     }, { timeout: 15000 });
+    await page.locator('.nm-next-extraction-progress-detail').filter({ hasText: /0 records returned/ }).waitFor({ timeout: 15000 });
 
     await page.locator('#nm-next-tab-button-settings').click();
     const setting = page.locator('[data-setting-path="general.debugLogging"]');
