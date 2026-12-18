@@ -3,6 +3,7 @@ import { extension_settings, getContext, renderExtensionTemplateAsync } from '..
 import { loadWorldInfo, saveWorldInfo, createNewWorldInfo, world_names } from '../../../../world-info.js';
 import { buildStoryScopeKey, loadStoryData, migrateLegacyStory, saveStoryData } from './scoped-storage.js';
 import { inspectMasterImport, mergeImportedRecords, projectImportedRecords, scenarioExporterRecordsFromData, scenarioExporterPortraitsFromData, isScenarioExporterJson, planImportedIcaAssignments, pruneIcaSecondaryCharacterEntries, classifyImportedWikiCategory, normalizeImportedSecretTitle, normalizeImportedTitle } from './master-import.js';
+import { assessCharacterIdentityCandidate, buildWorkspaceIdentityContext, resolveIdentityReference } from './identity-grounding.js';
 
 const MODULE_NAME = 'nexusMemory';
 function detectExtFolder() {
@@ -1037,12 +1038,24 @@ function buildSemanticStoryContext(importedCard = null) {
         ].filter(([, value]) => String(value || '').trim());
         characterCard = trim(fields.map(([label, value]) => label + ':\n' + value).join('\n\n'), 12000);
     }
+    const activeContext = getActiveContext();
+    const activeCanon = extractActiveCardCanon();
+    const characterCardTitle = trim(readCardField(card, 'title') || activeContext.characterCardTitle || activeContext.character_card_title || '', 180);
+    const scenarioTitle = trim(activeContext.scenarioTitle || activeContext.scenario_title
+        || activeContext.chatMetadata?.scenarioTitle || activeContext.chatMetadata?.scenario_title || '', 180);
+    const workspaceEntities = buildWorkspaceIdentityContext(getChatMemory(), getInlineAvatarSettings());
     const first = getActiveChat().find(message => message
         && typeof (message.mes ?? message.content ?? message.text) === 'string'
         && String(message.mes ?? message.content ?? message.text).trim());
     const openingText = first ? String(first.mes ?? first.content ?? first.text).trim() : '';
     const openingMessage = trim((first?.name ? String(first.name) + ':\n' : '') + openingText, 8000);
-    return { characterCard, openingMessage };
+    return {
+        characterCard, openingMessage,
+        character_card_title: characterCardTitle,
+        scenario_title: scenarioTitle,
+        character_card_identity: trim(readCardField(card, 'name') || activeCanon.name, 180),
+        workspaceEntities,
+    };
 }
 
 function extractActiveCardCanon() {
@@ -4102,8 +4115,24 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
         });
     }
 
+    const identityContext = buildSemanticStoryContext();
+    const explicitIdentity = identityContext.character_card_identity;
     for (const w of (parsedData.wiki || [])) {
         if (!w?.name && !w?.content) continue;
+        if (String(w.category || '').toLowerCase() === 'entity') {
+            const identityCheck = assessCharacterIdentityCandidate(w.name, {
+                character_card_title: identityContext.character_card_title,
+                scenario_title: identityContext.scenario_title,
+                explicitCharacterIdentity: Boolean(explicitIdentity)
+                    && String(w.name || '').trim().toLocaleLowerCase() === explicitIdentity.trim().toLocaleLowerCase(),
+            });
+            if (!identityCheck.accepted) {
+                debugLog('Rejected title-only entity candidate:', w.name, identityCheck.reason);
+                continue;
+            }
+            const resolution = resolveIdentityReference(w.name, identityContext.workspaceEntities);
+            if (resolution.status === 'ambiguous') debugLog('Preserving ambiguous entity identity:', w.name, resolution.reason);
+        }
         const fullContent = String(w.content || '');
         const validSegments = Array.isArray(w.segments) && w.segments.length > 1
             && w.segments.every(part => part && typeof part.content === 'string'
@@ -4137,6 +4166,18 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
 
     for (const st of (parsedData.states || [])) {
         if (!st?.character) continue;
+        const stateIdentityCheck = assessCharacterIdentityCandidate(st.character, {
+            character_card_title: identityContext.character_card_title,
+            scenario_title: identityContext.scenario_title,
+            explicitCharacterIdentity: Boolean(explicitIdentity)
+                && String(st.character || '').trim().toLocaleLowerCase() === explicitIdentity.trim().toLocaleLowerCase(),
+        });
+        if (!stateIdentityCheck.accepted) {
+            debugLog('Rejected title-only character state:', st.character, stateIdentityCheck.reason);
+            continue;
+        }
+        const stateResolution = resolveIdentityReference(st.character, identityContext.workspaceEntities);
+        if (stateResolution.status === 'ambiguous') debugLog('Preserving ambiguous character state identity:', st.character, stateResolution.reason);
         const summary = [
             st.location ? `Location: ${st.location}` : '',
             st.mood ? `Mood: ${st.mood}` : '',
@@ -5403,13 +5444,33 @@ async function scanAndExtract({ manual = false } = {}) {
             }
 
             const chars = getKnownChatCharacters();
+            const identityContext = buildSemanticStoryContext();
+            const identityNames = identityContext.workspaceEntities.map(entity => entity.name);
+            const knownNames = [...new Set([...chars, ...identityNames])];
+            const identityLines = [
+                'Workspace entities (canonical names; aliases are valid only when uniquely grounded):',
+                ...identityContext.workspaceEntities.map(entity => {
+                    const details = [
+                        entity.aliases.length ? 'aliases=' + entity.aliases.join(', ') : '',
+                        entity.sourceKeys.length ? 'source_keys=' + entity.sourceKeys.join(', ') : '',
+                        entity.icaKeys.length ? 'ica_keys=' + entity.icaKeys.join(', ') : '',
+                    ].filter(Boolean).join('; ');
+                    return '- ' + entity.name + (details ? ' (' + details + ')' : '');
+                }),
+                'character_card_title (metadata only, never an entity): ' + (identityContext.character_card_title || '(none)'),
+                'scenario_title (metadata only, never an entity): ' + (identityContext.scenario_title || '(none)'),
+                'explicit character-card identity: ' + (identityContext.character_card_identity || '(none)'),
+                'Resolve first names and surnames only when they identify exactly one workspace entity. Preserve ambiguity when multiple entities match; never merge them automatically.',
+                'A card/scenario title is not a character. Extract people only from explicit identity metadata or narrative evidence; represent events only when the transcript supports them.',
+            ].join('\\n');
             let prompt = renderPromptTemplate(s.templates.extraction, {
-                CHARACTERS: chars.join(', ') || 'Unknown',
+                CHARACTERS: knownNames.join(', ') || 'Unknown',
                 SIDE_PROMPTS: buildSidePromptText(),
                 EXISTING_MEMORY: buildExistingMemorySummary(mem),
                 TRANSCRIPT: transcript,
                 STATUS_TRACKERS: statusTrackersText,
             });
+            prompt += '\\n\\nIdentity grounding context (metadata, not story evidence):\\n' + identityLines;
             if (statusTrackersText && !String(s.templates.extraction || '').includes('{{STATUS_TRACKERS}}')) {
                 prompt += `\n\nOOC Status Trackers (metadata only — never spoken dialogue):\n${statusTrackersText}`;
             }
