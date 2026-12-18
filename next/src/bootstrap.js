@@ -666,6 +666,52 @@ export async function createNexusMemoryNext({
         return performImport([]);
     };
 
+    const refreshAfterWorkspaceClear = async () => {
+        contextInjector.clear();
+        await dashboard?.refresh();
+        await icaImportPanel?.refreshSavedPortraits?.();
+        await renderIca();
+        await contextInjector.refresh().catch(error => log.warn('Context refresh after data reset failed', error));
+    };
+    const clearCurrentChat = async () => {
+        const scope = platform.getActiveScope();
+        if (!scope?.id) throw new Error('Open a chat before clearing its Nexus Memory data');
+        const confirmed = typeof globalThis.confirm === 'function'
+            && globalThis.confirm('Permanently clear all Nexus Memory records, ICA portraits, snapshots and queued jobs for the currently open chat? Other chats and extension settings will be kept.');
+        if (!confirmed) return { cancelled: true, summary: 'Clear current chat cancelled.' };
+        scheduler.stop();
+        const result = await store.clearWorkspaceData({ scopeId: scope.id });
+        syncSchedulerState(getSettings());
+        await refreshAfterWorkspaceClear();
+        return {
+            ...result,
+            summary: 'Cleared current chat: ' + result.counts.documents + ' memory documents, '
+                + result.counts.assets + ' ICA assets, ' + result.counts.snapshots + ' snapshots and '
+                + result.counts.jobs + ' jobs. Extension settings were kept.',
+        };
+    };
+    const clearAllStories = async () => {
+        const confirmed = typeof globalThis.confirm === 'function'
+            && globalThis.confirm('DANGER: This will permanently delete Nexus Memory data for EVERY chat, including memory documents, ICA portraits, snapshots, jobs and stored engine metadata. Extension settings and SillyTavern chat transcripts will NOT be deleted. Continue?');
+        if (!confirmed) return { cancelled: true, summary: 'Clear all stories cancelled.' };
+        const phrase = typeof globalThis.prompt === 'function'
+            ? globalThis.prompt('To confirm permanent deletion, type CLEAR ALL STORIES exactly.')
+            : null;
+        if (phrase !== 'CLEAR ALL STORIES') return { cancelled: true, summary: 'Confirmation phrase did not match; no data was deleted.' };
+        scheduler.stop();
+        const result = await store.clearWorkspaceData();
+        syncSchedulerState(getSettings());
+        await refreshAfterWorkspaceClear();
+        return {
+            ...result,
+            summary: 'Cleared all stories: ' + result.scopeCount + ' chat scopes, '
+                + result.counts.documents + ' memory documents, ' + result.counts.assets
+                + ' ICA assets, ' + result.counts.snapshots + ' snapshots, '
+                + result.counts.jobs + ' jobs and ' + result.counts.metadata
+                + ' metadata entries. Extension settings and chat transcripts were kept.',
+        };
+    };
+
     const panel = new SettingsPanel({
         document,
         repository: settingsRepository,
@@ -677,6 +723,8 @@ export async function createNexusMemoryNext({
             exportMemory,
             importMemory,
             syncLorebook,
+            clearCurrentChat,
+            clearAllStories,
         },
     });
     panel.mount();
