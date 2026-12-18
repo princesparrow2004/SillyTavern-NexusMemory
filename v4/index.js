@@ -2549,8 +2549,19 @@ async function importWkwFromExporter(data) {
     mem.items = nextItems;
     refreshWkwEntryList();
     injectWkwPrompt();
-    setWkwStatus(`Imported ${imported} secret(s) from Scenario Exporter${skipped ? ` (${skipped} skipped)` : ''}.`, false);
-    return { imported, skipped };
+    let visibleMemoryImport = null;
+    try {
+        // The Scenario Exporter import path also feeds the same V1 visible tiers
+        // and scoped IndexedDB record store used by Master Import Package.
+        visibleMemoryImport = await importExporterJsonData(data);
+    } catch (error) {
+        debugLog('Scenario Exporter V1 memory projection warning:', error?.message || error);
+    }
+    const projectionNote = visibleMemoryImport
+        ? `; ${visibleMemoryImport.projection.imported} visible V1 memory record(s) projected`
+        : '; V1 memory projection needs attention (see extension log)';
+    setWkwStatus(`Imported ${imported} secret(s) from Scenario Exporter${skipped ? ` (${skipped} skipped)` : ''}${projectionNote}.`, !visibleMemoryImport);
+    return { imported, skipped, visibleMemoryImport };
 }
 
 function getChatMemory() {
