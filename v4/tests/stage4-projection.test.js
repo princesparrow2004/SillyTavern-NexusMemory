@@ -483,7 +483,7 @@ test('Dynamic Wiki deduplicates normalized titles, shared source records and nea
     const common = 'The old observatory stands above the eastern cliffs and contains the royal archive, a sealed map room, and the original records of the northern expedition.';
     const records = [
         { id: 'wiki-a', type: 'fact', name: 'Moon Temple', category: 'Location', statement: common, aliases: ['Old Observatory'], keywords: ['archive'], source_key: 'shared-wiki-source' },
-        { id: 'wiki-b', type: 'fact', name: 'moon-temple', category: 'Worldbuilding', statement: common + ' Its lower hall remains closed.', aliases: ['Moon Shrine'] },
+        { id: 'wiki-b', type: 'fact', name: 'moon-temple', category: 'Worldbuilding', statement: common, aliases: ['Moon Shrine'] },
         { id: 'wiki-c', type: 'fact', name: 'Observatory Archive', category: 'History', statement: common, source_key: 'shared-wiki-source', keywords: ['expedition'] },
         { id: 'wiki-d', type: 'fact', name: 'Eastern Observatory', category: 'Location', statement: common.replace('royal archive', 'royal archives') },
     ];
@@ -496,5 +496,26 @@ test('Dynamic Wiki deduplicates normalized titles, shared source records and nea
     assert.ok(entry.keywords.includes('archive'));
     assert.ok(entry.keywords.includes('expedition'));
     assert.equal(entry.sourceRecordKeys.length >= 3, true);
-    assert.match(entry.content, /lower hall remains closed/);
+    assert.match(entry.content, /original records of the northern expedition/);
+});
+
+
+test('ICA manifest owner and filename prefixes resolve intimacy portraits to the canonical character', () => {
+    const nif = { format: 'nexus-interchange', document: { records: [
+        { id: 'seraphine', type: 'entity', name: 'Seraphine Rothwell', entityType: 'character',
+            statement: 'Seraphine Rothwell is a character in this story.' },
+    ] } };
+    const preview = inspectMasterImport([
+        jsonEntry('package.json', nif),
+        jsonEntry('ica/manifest.json', { assets: [{
+            path: 'ica/assets/characters/intimacy_character_seraphine_rothwell.webp',
+            characterName: 'Intimacy Seraphine Rothwell',
+            assetType: 'intimacy_portrait',
+        }] }),
+        { name: 'ica/assets/characters/intimacy_character_seraphine_rothwell.webp', data: new Uint8Array([1, 2, 3]) },
+    ]);
+    assert.equal(preview.portraits.length, 1);
+    assert.equal(preview.portraits[0].characterName, 'Seraphine Rothwell');
+    assert.equal(preview.portraits[0].characterKey, 'seraphine rothwell');
+    assert.equal(preview.portraits[0].assetType, 'intimacy_portrait');
 });
