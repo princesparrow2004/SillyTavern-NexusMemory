@@ -70,3 +70,14 @@ test('empty scope IDs are rejected instead of falling back to a shared bucket', 
     await assert.rejects(store.saveDocument('', { records: [] }), /non-empty chat scope ID/);
     await store.close();
 });
+
+test('asset storage enforces per-asset and per-chat quotas, including replacement accounting', async () => {
+    const store = makeStore({ maxAssetBytes: 4, maxTotalAssetBytes: 5 });
+    await store.putAsset('story-a', 'one', { mimeType: 'image/png', data: new Uint8Array([1, 2, 3, 4]) });
+    await assert.rejects(store.putAsset('story-a', 'two', { mimeType: 'image/png', data: new Uint8Array([5, 6]) }), /per-chat storage quota/);
+    await assert.rejects(store.putAsset('story-a', 'large', { mimeType: 'image/png', data: new Uint8Array([1, 2, 3, 4, 5]) }), /per-asset storage limit/);
+    await store.putAsset('story-a', 'one', { mimeType: 'image/png', data: new Uint8Array([9, 8]) });
+    await store.putAsset('story-a', 'two', { mimeType: 'image/png', data: new Uint8Array([5, 6, 7]) });
+    assert.equal((await store.listAssets('story-a')).length, 2);
+    await store.close();
+});
