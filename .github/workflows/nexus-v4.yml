@@ -1,0 +1,27 @@
+name: Nexus Memory V4 checks
+on:
+  push:
+    branches: [greenfield-next]
+    paths:
+      - "v4/**"
+      - ".github/workflows/nexus-v4.yml"
+  pull_request:
+    branches: [greenfield-next]
+    paths:
+      - "v4/**"
+      - ".github/workflows/nexus-v4.yml"
+  workflow_dispatch:
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check V4 JavaScript syntax
+        working-directory: v4
+        run: npm run check:syntax
+      - name: Run V4 Stage 1 regression guards
+        working-directory: v4
+        run: npm test

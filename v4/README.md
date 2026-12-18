@@ -29,4 +29,4 @@ V4 starts from the exact V1 source snapshot:
 
 ## Current status
 
-V1 files have been restored into V4 and initial Stage 1 targeted fixes have been applied. Automated tests and live SillyTavern verification have not yet been completed. V4 is not release-ready.
+V1 files have been restored into V4 and initial Stage 1 targeted fixes have been applied. A focused static regression-guard suite and separate V4 CI workflow have been added; CI execution and live SillyTavern verification have not yet been completed. V4 is not release-ready.

@@ -818,7 +818,9 @@ Execute these stages in order. Do not create a parallel clean-room V4. Keep all 
 
 ## 24. Progress log
 
-- 2026-12-18 — V1 baseline restored directly from 52a09bb51b2e4650b48d351a1001c51a51f50d70 into v4/. Initial Stage 1 patches: teardown ordering, explicit add/update operations when auto-reconcile is disabled, bounded WKW existing-knowledge context, action-evidence presence, streamed full-history hashing, WKW cursor+facts atomic save and save-failure retry, chapter merge rollback, Lorebook no-op suppression, modal body portal and mobile layout. Automated test and live SillyTavern verification remain pending.
+- 2026-12-18 — Added v4/tests/stage1-regressions.test.js, v4/package.json and a separate nexus-v4.yml workflow. These are static source-regression guards plus JavaScript syntax checking; they are not substitutes for behavioural tests or live host acceptance. CI has not yet been observed.
+
+- 2026-12-18 — V1 baseline restored directly from 52a09bb51b2e4650b48d351a1001c51a51f50d70 into v4/. Initial Stage 1 patches: teardown ordering, explicit add/update operations when auto-reconcile is disabled, bounded WKW existing-knowledge context, action-evidence presence, streamed full-history hashing, WKW cursor+facts atomic save and save-failure retry, chapter merge rollback, Lorebook no-op suppression, modal body portal and mobile layout. A focused Node-based Stage 1 static regression-guard suite and separate V4 CI workflow have been added; CI execution and live SillyTavern verification remain pending.
 
 | Date | Stage / item | Change | Evidence (commit, tests, live check) |
 |---|---|---|---|
