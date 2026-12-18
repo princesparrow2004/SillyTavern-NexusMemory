@@ -1,4 +1,5 @@
 import { ReadOnlySillyTavernAdapter } from './read-only-adapter.js';
+import { runWithGenerationConfigGuard } from '../../compatibility/generation-config-guard.js';
 
 const EVENT_KEYS = Object.freeze([
     'messageReceived',
@@ -138,7 +139,7 @@ export function createSillyTavernGenerationAdapter({ sillyTavern = globalThis.Si
         async generateRaw(args) {
             const context = sillyTavern.getContext();
             if (typeof context.generateRaw !== 'function') throw new Error('SillyTavern raw generation API is unavailable');
-            return context.generateRaw(args);
+            return runWithGenerationConfigGuard(context, () => context.generateRaw(args));
         },
         async countTokens(text) {
             const context = sillyTavern.getContext();
