@@ -20,4 +20,4 @@ Nexus Memory Next must never mutate, replace, reorder, truncate or save SillyTav
 
 ## Validation
 
-See next/ROADMAP.md for implementation progress and next/ACCEPTANCE.md for release-blocking gates. A passing unit-test workflow alone does not mean the extension is ready for everyday use.
+See next/ROADMAP.md for implementation progress, next/FEATURE_PARITY.md for the V1/V2 comparison, next/SETTINGS_AUDIT.md for settings wiring, and next/ACCEPTANCE.md for release-blocking gates. A passing unit-test workflow alone does not mean the extension is ready for everyday use.
