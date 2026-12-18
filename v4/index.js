@@ -6216,7 +6216,10 @@ function renderInspectorTierList() {
     const tab = runtime.inspectorTab || 'recaps';
     const list = mem.tiers[tab] || [];
     const q = (runtime.inspectorSearch || '').trim().toLowerCase();
+    const selectedWikiCategory = tab === 'wiki' ? (runtime.inspectorWikiCategory || 'All') : 'All';
     const filtered = list.filter(item => {
+        if (tab === 'wiki' && selectedWikiCategory !== 'All'
+            && classifyImportedWikiCategory(item) !== selectedWikiCategory) return false;
         if (!q) return true;
         return `${getEntryTitle(tab, item)} ${getEntryText(tab, item)} ${(item.aliases || []).join(' ')} ${(item.keywords || []).join(' ')} ${(item.knownBy || []).join(' ')} ${(item.unknownTo || []).join(' ')}`.toLowerCase().includes(q);
     });
@@ -6422,11 +6425,21 @@ function renderInspectorBody() {
         return;
     }
 
+    const wikiCategories = ['All', 'Entity', 'Location', 'Event', 'Faction', 'Rule'];
+    const wikiFilterHtml = tab === 'wiki' ? `
+        <div class="nm-wiki-category-filters" role="group" aria-label="Dynamic Wiki category filters">
+            ${wikiCategories.map(category => {
+                const count = category === 'All' ? (mem.tiers.wiki || []).length
+                    : (mem.tiers.wiki || []).filter(item => classifyImportedWikiCategory(item) === category).length;
+                return `<button type="button" class="nm-wiki-filter-pill ${(runtime.inspectorWikiCategory || 'All') === category ? 'active' : ''}" data-nm-wiki-category="${category}">${category} <span>${count}</span></button>`;
+            }).join('')}
+        </div>` : '';
     body.innerHTML = `
         <div class="nm-toolbar nm-row-between">
             <input id="nm-ins-search" type="search" class="text_pole nm-grow" placeholder="Search ${escapeHtml(TIER_LABELS[tab] || tab)}..." value="${escapeHtml(runtime.inspectorSearch || '')}">
             <button type="button" id="nm-ins-add" class="menu_button nm-btn-primary">+ Add</button>
         </div>
+        ${wikiFilterHtml}
         <div id="nm-ins-list" class="nm-entry-list"></div>`;
     renderInspectorTierList();
 }
@@ -6544,6 +6557,13 @@ function bindDocumentDelegatedEvents() {
             } else if (m) {
                 m.style.display = 'none';
             }
+            return;
+        }
+
+        const wikiCategoryBtn = target.closest?.('[data-nm-wiki-category]');
+        if (wikiCategoryBtn) {
+            runtime.inspectorWikiCategory = wikiCategoryBtn.dataset.nmWikiCategory || 'All';
+            renderInspectorBody();
             return;
         }
 
