@@ -6694,6 +6694,8 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
     const settingsSig = hashString(JSON.stringify({
         zones,
         staticMemorySig,
+        cacheLockMode: Boolean(s.cacheLockMode),
+        cacheLockHoldTurns: Number(s.cacheLockHoldTurns) || 8,
         kb: Boolean(s.knowledgeBoundaries),
         budgets: s.budgets,
         autoTune: Boolean(s.autoTuneBudgets),
