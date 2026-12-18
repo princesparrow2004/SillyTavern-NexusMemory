@@ -328,7 +328,6 @@ export function normalizeImportedSecretTitle(record, content = normalizeImported
     const candidates = [
         record?.title, record?.name, record?.displayName, record?.label, record?.attributes?.name,
         ...(Array.isArray(record?.keys) ? record.keys : []),
-        ...(Array.isArray(record?.keywords) ? record.keywords : []),
         record?.summary,
     ];
     for (const candidate of candidates) {
@@ -410,11 +409,10 @@ export function projectImportedRecords(memory, records) {
         const titleSource = source ? {
             ...source,
             title: undefined, name: undefined, displayName: undefined, label: undefined,
-            keywords: Array.isArray(secret.keywords) && secret.keywords.length ? secret.keywords : source.keywords,
-            keys: Array.isArray(source.keys) && source.keys.length ? source.keys : secret.keywords,
+            keys: Array.isArray(source.keys) && source.keys.length ? source.keys : [],
             summary: source.summary,
         } : {
-            keys: secret.keywords, keywords: secret.keywords,
+            keys: secret.keys,
             summary: secret.summary,
         };
         secret.title = normalizeImportedSecretTitle(titleSource, secret.secret || normalizeImportedText(source || {}));
