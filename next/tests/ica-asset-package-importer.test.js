@@ -176,3 +176,19 @@ test('manifest filtering accepts declared character portraits but ignores generi
     });
     assert.deepEqual([...paths].sort(), ['custom/celeste.webp', 'portraits/arjun.png']);
 });
+
+test('package ZIP inspection returns manifests and non-image payloads for full package import', async () => {
+    const { store, registry } = makeRegistry();
+    const importer = new IcaAssetPackageImporter({ avatarRegistry: registry });
+    const manifest = new TextEncoder().encode(JSON.stringify({
+        format: 'scenario-importer-package', formatVersion: 2,
+        files: [{ path: 'scenario/demo_NexusMemory_v2.nif.json', kind: 'nexus-memory-v2-nif' }],
+    }));
+    const archive = makeStoredZip('manifest.json', manifest);
+    const entries = await importer.inspectPackageZip(archive);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].name, 'manifest.json');
+    assert.equal(JSON.parse(new TextDecoder().decode(entries[0].data)).format, 'scenario-importer-package');
+    assert.equal((await importer.inspectZip(archive)).length, 0);
+    await store.close();
+});
