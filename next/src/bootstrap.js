@@ -150,7 +150,17 @@ export async function createNexusMemoryNext({
 
     const generation = createSillyTavernGenerationAdapter({ sillyTavern });
     const providers = new GenerationProviderRegistry();
-    providers.register('active-platform', generation);
+    // The provider ID remains stable for existing settings; the selected Connection
+    // Manager profile is resolved dynamically so profile changes need no re-bootstrap.
+    providers.register('active-platform', {
+        generateRaw: args => {
+            const profileId = String(getSettings().extraction?.connectionProfileId || '').trim();
+            return profileId
+                ? generation.generateWithConnectionProfile(profileId, args)
+                : generation.generateRaw(args);
+        },
+        getCapabilities: () => generation.getCapabilities(),
+    });
     const extractor = new StructuredMemoryExtractor({
         providers,
         getSettings,
@@ -904,7 +914,9 @@ export async function createNexusMemoryNext({
         document,
         repository: settingsRepository,
         getTranscriptCount: () => platform.getTranscriptSnapshot().messages.length,
+        getConnectionProfiles: () => generation.getConnectionProfiles(),
         actions: {
+            testConnection: profileId => generation.testConnection(profileId),
             manualExtraction: runManualExtraction,
             generateRecap: () => runDurableJob('recap'),
             mergeChapters: async () => {
