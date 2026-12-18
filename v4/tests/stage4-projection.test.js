@@ -541,3 +541,18 @@ test('ICA load repair merges Intimacy-prefixed duplicates into the canonical sec
     assert.equal(orphan.duplicate.defaultAvatar, null);
     assert.equal(orphan.duplicate.altAvatar.url, '/pieter-secondary.webp');
 });
+
+
+test('ICA ZIP filename-only secondary assets retain alt-slot classification without a manifest', () => {
+    const nif = { format: 'nexus-interchange', document: { records: [
+        { id: 'seraphine', type: 'entity', name: 'Seraphine Rothwell', entityType: 'character',
+            statement: 'Seraphine Rothwell is a character in this story.' },
+    ] } };
+    const preview = inspectMasterImport([
+        jsonEntry('package.json', nif),
+        { name: 'ica/assets/characters/intimacy_character_seraphine_rothwell.webp', data: new Uint8Array([1, 2, 3]) },
+    ]);
+    assert.equal(preview.portraits.length, 1);
+    assert.equal(preview.portraits[0].characterName, 'Seraphine Rothwell');
+    assert.equal(preview.portraits[0].assetType, 'intimacy_portrait');
+});
