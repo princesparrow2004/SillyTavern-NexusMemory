@@ -45,16 +45,17 @@ function findManifestEntry(entries, path) {
 function assetOwner(asset, path, candidates) {
     const explicit = asset?.characterName ?? asset?.ownerCharacter ?? asset?.character ?? asset?.owner
         ?? asset?.metadata?.characterName ?? asset?.metadata?.ownerCharacter;
-    const target = normalizeName(explicit);
+    const cleanExplicit = stripIcaOwnerPrefix(explicit);
+    const target = normalizeName(cleanExplicit);
     if (target) {
         const exact = candidates.filter(item => item.keys.includes(target));
         if (exact.length === 1) return { name: exact[0].name, key: exact[0].key, reason: 'manifest-owner' };
         if (exact.length > 1) return { name: null, key: null, reason: 'ambiguous-manifest-owner' };
-        return { name: displayName(explicit), key: target, reason: 'manifest-owner-unmatched' };
+        return { name: displayName(cleanExplicit), key: target, reason: 'manifest-owner-unmatched' };
     }
     let stem = normalizePath(path).split('/').pop() || '';
     stem = stem.replace(/\.[^.]+$/, '');
-    stem = stem.replace(/^(?:intimacy|portrait|avatar|character)[_-]+/i, '');
+    stem = stripIcaOwnerPrefix(stem);
     const normalized = normalizeName(stem);
     const exact = candidates.filter(item => item.keys.includes(normalized));
     if (exact.length === 1) return { name: exact[0].name, key: exact[0].key, reason: 'filename-exact' };
@@ -324,6 +325,39 @@ function isRawImportedId(value) {
     return !text || /^(?:fact|entity|event|rule|state|secret|nif)[_-][a-z0-9_-]+$/i.test(text)
         || /^(?:fact|entity|event|rule|state|secret)[_-]?[a-z0-9]{5,}$/i.test(text);
 }
+export function inferImportedSecretKnownBy(record, secretText = '', ownerCharacter = '') {
+    const names = [];
+    const add = value => {
+        const values = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,;\n]|\s+and\s+/i) : [];
+        for (const item of values) {
+            const clean = String(item || '').replace(/^\s*(?:and|or)\s+/i, '').trim().replace(/[.;]+$/, '');
+            if (clean && clean.length <= 100 && !/^(?:none|unknown|nobody|everyone|the reader|the narrator)$/i.test(clean)) names.push(clean);
+        }
+    };
+    add(ownerCharacter || record?.ownerCharacter || record?.characterName || record?.subjectName
+        || record?.subject || record?.owner || record?.character);
+    add(record?.knownBy);
+    const text = String(secretText || '');
+    const patterns = [
+        /\bknown\s+by\s*[:—-]?\s*([^\n.;]+)/gi,
+        /\bknown\s+to\s*[:—-]?\s*([^\n.;]+)/gi,
+        /\b(?:revealed|disclosed|confided)\s+to\s+([^\n.;]+)/gi,
+        /\b(?:told|informed)\s+([^\n.;]+?)\s+(?:about|that|of)\b/gi,
+        /\b(?:witnessed|overheard)\s+by\s+([^\n.;]+)/gi,
+    ];
+    for (const pattern of patterns) {
+        let match;
+        while ((match = pattern.exec(text))) add(match[1].replace(/\s+(?:who|but|although)\b.*$/i, ''));
+    }
+    const seen = new Set();
+    return names.filter(name => {
+        const key = normalizeName(name);
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+}
+
 export function normalizeImportedSecretTitle(record, content = normalizeImportedText(record)) {
     const candidates = [
         record?.title, record?.name, record?.displayName, record?.label, record?.attributes?.name,
@@ -565,7 +599,8 @@ export function projectImportedRecords(memory, records) {
                     next.tiers.secrets.push(makeDerived(entry, 'secrets', {
                         title: normalizeImportedSecretTitle({ name: source?.name || entry.name }, secretText),
                         secret: secretText, content: undefined,
-                        knownBy: Array.isArray(source?.knownBy) ? structuredClone(source.knownBy) : [],
+                        ownerCharacter: String(source?.name || entry.name || ''),
+                        knownBy: inferImportedSecretKnownBy(source || entry, secretText, source?.name || entry.name || ''),
                         unknownTo: Array.isArray(source?.unknownTo) ? structuredClone(source.unknownTo) : [],
                         severity: source?.severity || 'medium',
                     }));
@@ -600,8 +635,19 @@ export function projectImportedRecords(memory, records) {
             date: source.date ?? source.eventDate ?? source.metadata?.date ?? entry.date });
         movedEvents++; return false;
     });
-    // Repair standalone secret titles and enforce secret-only payloads.
+    // Repair standalone secret titles and backfill legacy knowledge ownership.
+    let healedSecretKnowledge = 0;
     for (const secret of next.tiers.secrets) {
+        if (!plainObject(secret)) continue;
+        const source = sourceFor(secret);
+        const secretText = String(secret.secret || secret.content || normalizeImportedText(source || {}) || '');
+        const owner = secret.ownerCharacter || source?.ownerCharacter || source?.characterName || source?.subjectName
+            || source?.subject || source?.owner || source?.character || '';
+        const inferred = inferImportedSecretKnownBy(source || secret, secretText, owner);
+        const prior = Array.isArray(secret.knownBy) ? secret.knownBy : [];
+        const mergedKnownBy = [...new Map([...prior, ...inferred].map(name => [normalizeName(name), name])).values()];
+        if (JSON.stringify(prior) !== JSON.stringify(mergedKnownBy)) { secret.knownBy = mergedKnownBy; healedSecretKnowledge++; }
+        if (owner && !secret.ownerCharacter) { secret.ownerCharacter = String(owner); healedSecretKnowledge++; }
         if (!secret || !isRawImportedId(secret.title)) continue;
         const source = sourceFor(secret);
         secret.title = normalizeImportedSecretTitle(source || { keys: secret.keys, summary: secret.summary }, secret.secret || normalizeImportedText(source || {}));
@@ -660,7 +706,8 @@ export function projectImportedRecords(memory, records) {
                 next.tiers.secrets.push({
                     ...structuredClone(state), id: String(state.id || 'state-bio') + '_secrets',
                     title: normalizeImportedSecretTitle({ name: characterName }, secretText), secret: secretText,
-                    content: undefined, importedRecordKey: baseKey + ':secrets', manualEdited: false,
+                    content: undefined, ownerCharacter: characterName, knownBy: inferImportedSecretKnownBy(source || state, secretText, characterName),
+                    importedRecordKey: baseKey + ':secrets', manualEdited: false,
                 });
             }
             removedStateBio++;
@@ -773,7 +820,9 @@ export function projectImportedRecords(memory, records) {
             stateEntry.sourceRecordKeys = [...new Set([...(stateEntry.sourceRecordKeys || []), key])];
             if (!stateEntry.importedRecordKey) stateEntry.importedRecordKey = key;
         } else if (tier === 'secrets') {
-            next.tiers.secrets.push({ ...common, title, secret: content, knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [],
+            next.tiers.secrets.push({ ...common, title, secret: content,
+                ownerCharacter: String(record.ownerCharacter || record.characterName || record.subjectName || record.subject || record.owner || record.character || ''),
+                knownBy: inferImportedSecretKnownBy(record, content),
                 unknownTo: Array.isArray(record.unknownTo) ? structuredClone(record.unknownTo) : [], severity: record.severity || 'medium',
                 keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [], suspectedBy: [], falseBeliefs: [], hidingFrom: [] });
         }
@@ -783,10 +832,13 @@ export function projectImportedRecords(memory, records) {
     const entityDedupe = dedupeImportedEntityBiographies(next.tiers.wiki);
     next.tiers.wiki = entityDedupe.entries;
     dedupedEntityBiographies = entityDedupe.deduped;
-    return { memory: next, imported, alreadyProjected, skipped, movedEvents, healedSecrets, healedWikiTitles, reclassifiedWiki,
-        splitRelationships, splitSecrets, consolidatedStates, removedStateBio, dedupedSecrets, dedupedEntityBiographies, removedNonLore,
-        changed: imported > 0 || movedEvents > 0 || healedSecrets > 0 || healedWikiTitles > 0 || reclassifiedWiki > 0
-            || splitRelationships > 0 || splitSecrets > 0 || consolidatedStates > 0 || removedStateBio > 0 || dedupedSecrets > 0 || dedupedEntityBiographies > 0 || removedNonLore > 0 };
+    const wikiDedupe = dedupeImportedWikiEntries(next.tiers.wiki);
+    next.tiers.wiki = wikiDedupe.entries;
+    const dedupedDynamicWikiEntries = wikiDedupe.deduped;
+    return { memory: next, imported, alreadyProjected, skipped, movedEvents, healedSecrets, healedSecretKnowledge, healedWikiTitles, reclassifiedWiki,
+        splitRelationships, splitSecrets, consolidatedStates, removedStateBio, dedupedSecrets, dedupedEntityBiographies, dedupedDynamicWikiEntries, removedNonLore,
+        changed: imported > 0 || movedEvents > 0 || healedSecrets > 0 || healedSecretKnowledge > 0 || healedWikiTitles > 0 || reclassifiedWiki > 0
+            || splitRelationships > 0 || splitSecrets > 0 || consolidatedStates > 0 || removedStateBio > 0 || dedupedSecrets > 0 || dedupedEntityBiographies > 0 || dedupedDynamicWikiEntries > 0 || removedNonLore > 0 };
 }
 
 function dedupeImportedEntityBiographies(entries) {
@@ -847,8 +899,13 @@ function dedupeImportedEntityBiographies(entries) {
     return { entries: output, deduped };
 }
 
+function stripIcaOwnerPrefix(value) {
+    return String(value || '').normalize('NFKC').trim()
+        .replace(/^(?:(?:intimacy|alternate|secondary|alt|character|portrait|avatar)[ _-]+)+/i, '')
+        .replace(/\s+/g, ' ').trim();
+}
 function normalizeIcaName(value) {
-    return String(value || '').normalize('NFKC').toLocaleLowerCase()
+    return stripIcaOwnerPrefix(value).toLocaleLowerCase()
         .replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 export function planImportedIcaAssignments(existingCharacters, assets) {
