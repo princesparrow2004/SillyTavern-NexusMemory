@@ -67,3 +67,37 @@ test('Portraits tab loads saved IndexedDB portraits and supports edit, disable a
     await store.close();
     dom.window.close();
 });
+
+test('ZIP preview rows can be unchecked or removed before import', async () => {
+    const store = new IndexedDbMemoryStore({ indexedDB, dbName: 'ica-panel-selection-' + (++sequence) });
+    const registry = new AvatarRegistry({ assetStore: store });
+    const dom = new JSDOM('<div id="portraits"></div>');
+    const panel = new IcaImportPanel({
+        document: dom.window.document,
+        container: dom.window.document.getElementById('portraits'),
+        importer: new IcaAssetPackageImporter({ avatarRegistry: registry }),
+        getScope: () => 'story-a',
+        getCharacters: () => [],
+        settingsRepository: makeRepository(),
+    });
+    panel.mount();
+    panel.pending = { kind: 'zip', rows: [] };
+    const webp = new Uint8Array([0x52,0x49,0x46,0x46,0,0,0,0,0x57,0x45,0x42,0x50]);
+    panel._renderZipPreview([
+        { name: 'ica/assets/characters/celeste.webp', data: webp, suggestedCharacterName: 'Celeste', inferredCharacterName: 'Celeste', suggestedVariant: 'default' },
+        { name: 'ica/assets/characters/arjun.webp', data: webp, suggestedCharacterName: 'Arjun', inferredCharacterName: 'Arjun', suggestedVariant: 'default' },
+    ], []);
+    const rows = [...panel.previewElement.querySelectorAll('.nm-next-ica-import-row')];
+    assert.equal(rows.length, 2);
+    const checkboxes = rows.map(row => row.querySelector('input[type="checkbox"]'));
+    checkboxes[0].checked = false;
+    checkboxes[0].dispatchEvent(new dom.window.Event('change'));
+    assert.equal(panel.pending.rows[0].selected, false);
+    assert.equal(panel.pending.rows[1].selected, true);
+    rows[1].querySelector('.nm-next-ica-remove-row').click();
+    assert.equal(panel.pending.rows[1].selected, false);
+    assert.equal(panel.importButton.disabled, true);
+    panel.unmount();
+    await store.close();
+    dom.window.close();
+});
