@@ -223,7 +223,7 @@ function collectManifestImagePaths(value, key = '', output = new Set(), inherite
 }
 
 function normalizeAssetPath(path) {
-    return String(path || '').replace(/\\\\/g, '/').replace(/^\\.\\//, '').replace(/\\/{2,}/g, '/');
+    return String(path || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/{2,}/g, '/');
 }
 
 function findManifestAssetMetadata(manifestAssets, entryPath) {
@@ -242,7 +242,7 @@ function findManifestAssetMetadata(manifestAssets, entryPath) {
 
 function hasMeaningfulFilenameIdentity(value) {
     const normalized = normalizeCharacterName(value);
-    return Boolean(normalized) && !/^(?:portrait|image|avatar|character|asset|photo|cover)(?:\\s+\\d+)?$/i.test(normalized);
+    return Boolean(normalized) && !/^(?:portrait|image|avatar|character|asset|photo|cover)(?:\s+\d+)?$/i.test(normalized);
 }
 
 function isCharacterPortraitPath(path) {
