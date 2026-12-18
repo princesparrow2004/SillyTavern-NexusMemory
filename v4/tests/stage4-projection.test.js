@@ -556,3 +556,39 @@ test('ICA ZIP filename-only secondary assets retain alt-slot classification with
     assert.equal(preview.portraits[0].characterName, 'Seraphine Rothwell');
     assert.equal(preview.portraits[0].assetType, 'intimacy_portrait');
 });
+
+
+test('character-profile titles and personal lead lines outrank History and associate with the character Entity', () => {
+    const fixtures = [
+        { id: 'profile-a', type: 'fact', name: 'Appearance profile of Rowan Vale', statement: 'Physical details: Rowan is tall, with dark hair.\n『HISTORY』\nRaised in a coastal town.' },
+        { id: 'profile-b', type: 'fact', name: "Rowan Vale's Personality profile", statement: 'Rowan is reserved, patient and observant.\n『HISTORY』\nPreviously lived abroad.' },
+        { id: 'profile-c', type: 'fact', name: 'Mira Solenne', statement: 'Mira prefers quiet places, dislikes crowds, and has silver hair.\n『HISTORY』\nShe moved frequently.' },
+    ];
+    for (const record of fixtures) assert.equal(classifyImportedWikiCategory(record), 'Entity');
+    const imported = projectImportedRecords({ tiers: {} }, fixtures);
+    assert.ok(imported.memory.tiers.wiki.every(item => item.category === 'Entity'));
+    assert.ok(imported.memory.tiers.wiki.some(item => item.name === 'Rowan Vale'));
+    assert.ok(imported.memory.tiers.wiki.some(item => item.name === 'Mira Solenne'));
+    assert.ok(imported.memory.tiers.wiki.some(item => /HISTORY/.test(item.content)), 'distinct profile sections remain in Entity content');
+    const stale = structuredClone(imported.memory);
+    for (const item of stale.tiers.wiki) item.category = 'History';
+    const healed = projectImportedRecords(stale, fixtures);
+    assert.ok(healed.memory.tiers.wiki.every(item => item.category === 'Entity'), 'load-time hydration repairs stale History categories');
+    assert.ok(healed.memory.tiers.wiki.some(item => item.name === 'Rowan Vale'));
+});
+
+test('explicitly rule-framed titles and lead lines outrank incidental Magic & Tech vocabulary', () => {
+    const fixtures = [
+        { id: 'rule-a', type: 'fact', name: 'General rule: Conservation', statement: 'Physics governs the exchange of energy and matter.' },
+        { id: 'rule-b', type: 'fact', name: 'A world principle', statement: 'World rule: Anatomy and physiology follow consistent natural constraints.' },
+        { id: 'rule-c', type: 'fact', name: 'System note', statement: 'System rule: Physics determines how the system behaves.' },
+        { id: 'rule-d', type: 'fact', name: 'Rule: Creature care', statement: 'Creature anatomy determines ordinary care requirements.' },
+    ];
+    for (const record of fixtures) assert.equal(classifyImportedWikiCategory(record), 'Rule');
+    const imported = projectImportedRecords({ tiers: {} }, fixtures);
+    assert.ok(imported.memory.tiers.wiki.every(item => item.category === 'Rule'));
+    const stale = structuredClone(imported.memory);
+    for (const item of stale.tiers.wiki) item.category = 'Magic & Tech';
+    const healed = projectImportedRecords(stale, fixtures);
+    assert.ok(healed.memory.tiers.wiki.every(item => item.category === 'Rule'), 'load-time hydration repairs stale Magic & Tech categories');
+});
