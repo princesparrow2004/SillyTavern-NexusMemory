@@ -914,6 +914,21 @@ export async function createNexusMemoryNext({
                 const recordIds = String(raw).split(',').map(value => value.trim()).filter(Boolean);
                 return runDurableJob('chapter-merge', { recordIds });
             },
+            inspectJobs: async () => {
+                const scopeId = platform.getActiveScope()?.id;
+                if (!scopeId) throw new Error('Open a chat before inspecting memory jobs');
+                const jobs = await store.listJobs(scopeId, { limit: 20 });
+                return { summary: jobs.length ? jobs.map(job => job.type + ': ' + job.status + ' (' + job.id + ')').join(' · ') : 'No recent memory jobs.' };
+            },
+            cancelJob: async () => {
+                const scopeId = platform.getActiveScope()?.id;
+                if (!scopeId) throw new Error('Open a chat before cancelling a memory job');
+                const id = typeof globalThis.prompt === 'function' ? globalThis.prompt('Enter the memory job ID to cancel') : '';
+                if (!id) return { cancelled: true };
+                const result = await jobRunner.cancel(scopeId, String(id).trim());
+                if (!result) throw new Error('No active job with that ID was found');
+                return { summary: 'Cancelled memory job ' + id + '.' };
+            },
             ingestNow: () => runDurableJob('ingestion', { forceFullScan: false }),
             fullScan: () => runDurableJob('ingestion', { forceFullScan: true }),
             wkwNow: () => runDurableJob('wkw', { force: true }),
@@ -951,10 +966,25 @@ export async function createNexusMemoryNext({
         getScope: () => platform.getActiveScope()?.id || null,
         getSettings,
         identityResolver,
+        runReconciliation: () => runDurableJob('reconciliation'),
         onStatus: status => log.debug('Memory dashboard action', status),
         onStats: stats => panel.setOverviewStats(stats),
     });
     dashboard.mount();
+    jobRunner.register('reconciliation', async (_payload, context) => {
+        if (platform.getActiveScope()?.id !== context.scopeId) throw new Error('Active story changed before reconciliation started');
+        return dashboard._reconcileDuplicateEntities();
+    });
+    jobRunner.register('view-refresh', async (_payload, context) => {
+        if (platform.getActiveScope()?.id !== context.scopeId) throw new Error('Active story changed before view refresh started');
+        await dashboard.refresh();
+        return { refreshed: true, scopeId: context.scopeId };
+    });
+    jobRunner.register('maintenance', async (_payload, context) => {
+        const settings = getSettings().jobs || {};
+        const pruned = await store.pruneCompletedJobs(context.scopeId, Math.max(0, Math.trunc(Number(settings.maxCompletedJobs) || 200)));
+        return { pruned, scopeId: context.scopeId };
+    });
 
     await migrateLegacyIcaSettings({
         context: context(),
