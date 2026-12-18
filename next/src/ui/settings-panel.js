@@ -624,7 +624,15 @@ export class SettingsPanel {
         const progressFailures = this.document.createElement('div');
         progressFailures.className = 'nm-next-extraction-progress-failures';
         progressFailures.setAttribute('role', 'status');
-        progressWrap.append(progressLabel, progress, progressDetail, progressFailures);
+        const dismissProgress = this.document.createElement('button');
+        dismissProgress.type = 'button';
+        dismissProgress.className = 'nm-next-progress-dismiss';
+        dismissProgress.textContent = 'Dismiss';
+        dismissProgress.setAttribute('aria-label', 'Dismiss operation progress');
+        const dismissProgressHandler = () => this.setOperationProgress({ state: 'idle', completed: 0, attempted: 0, total: 0 });
+        dismissProgress.addEventListener('click', dismissProgressHandler);
+        this.listeners.push(() => dismissProgress.removeEventListener('click', dismissProgressHandler));
+        progressWrap.append(progressLabel, progress, progressDetail, progressFailures, dismissProgress);
         container.appendChild(progressWrap);
         this.extractionProgressFailures = progressFailures;
         this.extractionProgressWrap = progressWrap;
