@@ -107,6 +107,46 @@ try {
     await page.goto('http://127.0.0.1:4173/next/tests/e2e/harness.html', { waitUntil: 'networkidle' });
     await page.waitForSelector('#nexus-memory-next-extension');
     await page.locator('.nm-next-drawer-header').click();
+
+    // Exercise both SillyTavern raw-generation signatures through the real extractor
+    // using a multi-turn transcript, not just a one-message adapter unit fixture.
+    const generationCompatibility = await page.evaluate(async () => {
+        const context = window.__nmContext;
+        const app = window.__nmApp;
+        const messages = [
+            { id: 'compat-1', name: 'User', text: 'I enter the archive.', isUser: true },
+            { id: 'compat-2', name: 'Ari', text: 'The archive door is sealed.', isUser: false },
+            { id: 'compat-3', name: 'User', text: 'I ask who sealed it.', isUser: true },
+        ];
+        let positionalArgs = null;
+        context.generateRaw = async function(prompt, api, instruct, quietToLoud, systemPrompt, responseLength) {
+            positionalArgs = { prompt, api, instruct, quietToLoud, systemPrompt, responseLength };
+            return JSON.stringify({ records: [] });
+        };
+        await app.extractor.extract(messages, { scopeId: 'mobile-e2e-chat', selectedMessageIds: messages.map(item => item.id) });
+        let objectArgs = null;
+        context.generateRaw = async args => {
+            objectArgs = args;
+            return JSON.stringify({ records: [] });
+        };
+        await app.extractor.extract(messages, { scopeId: 'mobile-e2e-chat', selectedMessageIds: messages.map(item => item.id) });
+        return {
+            positional: Boolean(positionalArgs?.prompt && positionalArgs?.systemPrompt)
+                && positionalArgs.api === null && positionalArgs.instruct === false
+                && positionalArgs.quietToLoud === false && positionalArgs.responseLength > 0,
+            object: Boolean(objectArgs?.prompt && objectArgs?.systemPrompt)
+                && objectArgs.quietToLoud === false && objectArgs.responseLength > 0,
+        };
+    });
+    assert.deepEqual(generationCompatibility, { positional: true, object: true },
+        'both SillyTavern generateRaw signatures must work with a multi-turn extraction');
+
+    await page.evaluate(() => window.__nmApp.panel.setExtractionProgress({
+        state: 'completed-with-errors', completed: 1, attempted: 2, total: 2, failed: 1,
+        failureReasons: [{ engine: 'Dynamic Wiki', messageId: 'compat-2', stage: 'extract-or-apply', reason: 'No message generated' }],
+    }));
+    await page.getByText(/Failure details: Dynamic Wiki \/ message compat-2 \/ extract-or-apply \/ No message generated/).waitFor();
+
     for (const tab of ['overview', 'memories', 'settings', 'portraits']) {
         await page.locator('#nm-next-tab-button-' + tab).click();
         assert.equal(await page.locator('#nm-next-tab-' + tab).isVisible(), true, tab + ' tab should be visible');
@@ -156,10 +196,14 @@ try {
     if (await setting.count()) {
         const settingGroup = page.locator('.nm-next-settings-group').filter({ has: setting });
         await settingGroup.locator('summary').click();
+        const lagSetting = page.locator('[data-setting-path="ingestion.autoExtractLagMessages"]');
+        assert.equal(await lagSetting.inputValue(), '4', 'automatic raw-message safety lag defaults to four turns');
+        await lagSetting.fill('2');
+        await lagSetting.dispatchEvent('change');
         await setting.check();
         await page.waitForFunction(() => {
             const saved = JSON.parse(localStorage.getItem('nm-e2e-extension-settings') || '{}');
-            return saved.nexus_memory_next?.general?.debugLogging === true;
+            return saved.nexus_memory_next?.general?.debugLogging === true && saved.nexus_memory_next?.ingestion?.autoExtractLagMessages === 2;
         });
     }
     await page.evaluate(() => window.__nmContext.SlashCommandParser.commands.get('nm').callback({}, 'status'));
@@ -179,6 +223,7 @@ try {
     const persistedSetting = page.locator('[data-setting-path="general.debugLogging"]');
     await page.locator('.nm-next-settings-group').filter({ has: persistedSetting }).locator('summary').click();
     assert.equal(await persistedSetting.isChecked(), true, 'Settings value must survive page reload');
+    assert.equal(await page.locator('[data-setting-path="ingestion.autoExtractLagMessages"]').inputValue(), '2', 'raw-message lag setting must survive reload');
     const afterReload = await page.evaluate(async () => {
         const doc = await window.__nmApp.store.loadDocument('mobile-e2e-chat');
         return { records: doc?.records?.length || 0, portraits: (await window.__nmApp.store.listAssets('mobile-e2e-chat')).length };
@@ -187,7 +232,7 @@ try {
     const dimensions = await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth }));
     assert.ok(dimensions.document <= dimensions.viewport, 'horizontal overflow after reload: ' + JSON.stringify(dimensions));
     assert.deepEqual(consoleErrors, [], 'browser console/page errors must remain empty');
-    console.log('PASS: 390x844 mobile E2E; ZIP 279-record + portrait import, standalone NIF, V1 migration, Library reconciliation, manual extraction progress, settings, slash commands, reload persistence, no console errors or horizontal overflow.');
+    console.log('PASS: 390x844 mobile E2E; ZIP 279-record + portrait import, standalone NIF, V1 migration, Library reconciliation, manual extraction progress, dual generateRaw signatures, failure details, raw-message lag, settings, slash commands, reload persistence, no console errors or horizontal overflow.');
 } catch (error) {
     exitCode = 1;
     console.error(error);
