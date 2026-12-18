@@ -169,11 +169,11 @@ test('chat hydration heals existing IndexedDB NIF records and rebinds existing I
     assert.match(indexSource, /const validSegments = Array\.isArray\(w\.segments\)/);
     assert.match(indexSource, /w\.segments\.map\(part => part\.content\)\.join\(''\) === fullContent/);
     assert.match(indexSource, /const parts = validSegments \? w\.segments : \[w\]/);
-    assert.match(indexSource, /semanticClassificationVersion = SEMANTIC_CLASSIFICATION_VERSION/);
-    assert.match(indexSource, /const SEMANTIC_CLASSIFICATION_VERSION = 2/);
-    assert.match(indexSource, /semanticClassificationAttemptVersion = SEMANTIC_CLASSIFICATION_VERSION/);
-    assert.match(indexSource, /Number\\(record\\.semanticClassificationVersion \\|\\| 0\\) >= SEMANTIC_CLASSIFICATION_VERSION/);
-    assert.match(indexSource, /Number\\(entry\\.semanticClassificationVersion \\|\\| 0\\) < SEMANTIC_CLASSIFICATION_VERSION/);
+    assert.ok(indexSource.includes('const SEMANTIC_CLASSIFICATION_VERSION = 2;'));
+    assert.ok(indexSource.includes('if (Number(record.semanticClassificationVersion || 0) >= SEMANTIC_CLASSIFICATION_VERSION) continue;'));
+    assert.ok(indexSource.includes('if (classified.semanticClassificationVersion === SEMANTIC_CLASSIFICATION_VERSION)'));
+    assert.ok(indexSource.includes('semanticClassificationAttemptVersion = SEMANTIC_CLASSIFICATION_VERSION'));
+    assert.ok(indexSource.includes('Number(entry.semanticClassificationVersion || 0) < SEMANTIC_CLASSIFICATION_VERSION'));
 });
 
 test('Scenario Exporter import action persists normalized records and visible V1 memory to IndexedDB', () => {
@@ -658,9 +658,9 @@ test('ICA ZIP filename-only secondary assets retain alt-slot classification with
 
 
 test('settings UI mounting refreshes token and ICA displays without opening the Inspector', () => {
-    assert.match(indexSource, /function refreshMountedSettingsUI\\(\\)/);
-    assert.match(indexSource, /function observeSettingsMount\\(\\)/);
-    assert.match(indexSource, /new MutationObserver\\(\\(\\) =>/);
-    assert.match(indexSource, /renderInlineAvatarManagerUI\\(\\);\\s*renderIcaZipTrayUI\\(\\);\\s*refreshWkwEntryList\\(\\);\\s*updateTokenBarUI\\(\\);/);
-    assert.match(indexSource, /observeSettingsMount\\(\\);\\s*refreshMountedSettingsUI\\(\\);/);
+    assert.ok(indexSource.includes('function refreshMountedSettingsUI()'));
+    assert.ok(indexSource.includes('function observeSettingsMount()'));
+    assert.ok(indexSource.includes('new MutationObserver(() =>'));
+    assert.ok(indexSource.includes('renderInlineAvatarManagerUI();\n    renderIcaZipTrayUI();\n    refreshWkwEntryList();\n    updateTokenBarUI();'));
+    assert.ok(indexSource.includes('observeSettingsMount();\n    refreshMountedSettingsUI();'));
 });
