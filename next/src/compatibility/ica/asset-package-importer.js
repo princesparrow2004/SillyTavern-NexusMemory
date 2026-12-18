@@ -224,7 +224,7 @@ function collectManifestImagePaths(value, key = '', output = new Set(), inherite
 
 function isCharacterPortraitPath(path) {
     const normalized = String(path || '').replace(/\\/g, '/').toLocaleLowerCase();
-    return /(?:^|\/)characters\/[^/]+\.(?:png|jpe?g|webp|gif)$/i.test(normalized);
+    return /(?:^|\/)characters\/(?:[^/]+\/)*[^/]+\.(?:png|jpe?g|webp|gif)$/i.test(normalized);
 }
 
 function safeZipPath(path) {
