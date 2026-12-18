@@ -10,9 +10,9 @@ Rule: read this file before every repair change and update it in the same commit
 |---|---|---|---|
 | 1 | Unified package import imports memory records and ICA assets together | CI Verified (code-level) | NIF checksum mutation fix passed runs `50215100074` and `50215131539`. Root-level records convert after original checksum validation. Actual user ZIP retest remains necessary. |
 | 2 | Library reconciliation button works | CI Verified | Real resolver+store button-click regression and UI feedback passed runs `50215175573`, `50215179677`, and `50215186358`. |
-| 3 | Full memory scan works for short chats | Fixed (CI pending) | In addition to the two-message end-to-end test, fixed a concurrency defect: forced full scans now queue behind an in-flight incremental scan instead of silently reusing its promise. Regression test verifies a forced scan performs its own full pass. |
-| 4 | Extract Message works | Fixed (CI pending) | Unified dialog and backend are covered by a bootstrap integration test proving a custom inclusive range extracts and persists only the selected messages. Engine choices and First N/Last N/custom ranges are tested separately; WKW reprocessing has its own regression test. |
-| 5 | Extraction progress shows completed / total (e.g. 1/200) | Fixed (CI pending) | Ingestion emits per-message progress and Settings renders a live progress bar with completed/total, failed and deferred counts. Progress advances only after extract/apply reaches a terminal outcome. |
+| 3 | Full memory scan works for short chats | CI Verified | Two-message end-to-end scan and forced-scan concurrency regression pass. Runs `50215452351` (short-chat integration), `50216267498` (forced scan queueing) and `50216274498` (tracker update). |
+| 4 | Extract Message works | CI Verified | Unified manual dialog, engine selection, range selection, selected-ID backend and bootstrap end-to-end custom-range persistence pass. Run `50216267498` passed after correcting the `ids` variable wiring defect. |
+| 5 | Extraction progress shows completed / total (e.g. 1/200) | CI Verified | Accurate ingestion progress, `1 / 200` UI, failed/deferred counts and per-engine aggregation pass runs `50215583305`, `50215939614`, `50215948871`, `50215955078` and `50215961251`. |
 
 ## Root causes and repairs
 
@@ -58,7 +58,8 @@ Rule: read this file before every repair change and update it in the same commit
   - `next/src/persistence/indexeddb-memory-store.js` — `loadDocument()` / `saveDocument()`.
 
 ### R4 — Full memory scan fails on short chats
-- Status: **Fixed (CI pending)**
+- Status: **CI Verified**
+- CI: two-message bootstrap scan passed run `50215452351`; forced-scan concurrency regression passed run `50216267498`; tracker commit passed run `50216274498`.
 - Additional root cause found: `next/src/application/ingestion/ingestion-service.js` (`ingest()`) deduplicated every same-scope call by returning the current promise, ignoring `forceFullScan` and selected-message options. If an automatic incremental job was active when the user requested a full scan, the manual request silently reused the narrower job. The same collision existed in `WkwIncrementalEngine.run()` for forced/manual selected-range runs.
 - Repair: forced full scans and explicit selected-message runs now wait for the active same-scope operation to finish, then execute their own requested run. Ordinary incremental duplicate calls still share the in-flight promise.
 - Investigation: no short-chat limit was found in `IngestionPlanner.plan()` or `IngestionService.ingest()`. The durable job path is structurally valid, but the Settings action previously hid per-message failures in `result.failed` behind a generic completed label.
@@ -72,7 +73,8 @@ Rule: read this file before every repair change and update it in the same commit
 - Regression coverage: `next/tests/bootstrap.test.js` covers a two-message full scan; `next/tests/ingestion-service.test.js` covers a forced scan queued behind incremental ingestion and per-message progress success/failure. First CI pass found a test expectation omission for the terminal progress event; corrected in `b3714cd`.
 
 ### R5 — Extract Message action does not work; accurate progress required
-- Status: **Fixed (CI pending)**
+- Status: **CI Verified**
+- CI: manual extraction dialog/range UI passed run `50215864145`; selected-range end-to-end test plus ID wiring fix passed run `50216267498`; WKW selected-range regression passed run `50215944207`.
 - Latest end-to-end test exposed and fixed a bootstrap wiring typo: `runManualExtraction()` created the selected ID list as local variable `ids` but referenced an undefined `selectedMessageIds` identifier for Dynamic Wiki/Character States and total progress. Both paths now use the selected `ids` array.
 - Manual range backend: `next/src/application/ingestion/ingestion-service.js` now accepts explicit selected message IDs, bypasses prior processed-state for those selected messages, and suppresses unrelated deletion reconciliation during a bounded manual selection. `next/src/application/extraction/structured-memory-extractor.js` accepts an enabled-category filter. `next/src/application/extraction/wkw-incremental-engine.js` accepts selected message IDs while retaining bounded contextual windows.
 - Progress root cause: `next/src/application/ingestion/ingestion-service.js` had no per-message progress callback and `next/src/ui/settings-panel.js` had no progress UI.
@@ -92,5 +94,6 @@ Rule: read this file before every repair change and update it in the same commit
 - `db8e505` / `ff415f3` — Library reconciliation feedback and integration test; CI Verified (runs `50215175573`, `50215179677`, `50215186358`).
 - `b3714cd` — correct terminal progress-event expectation; CI Verified (run `50215583305`).
 - `150e2cc` / `0df3776` / `bcb4ac7` / `9f6fd05` — selected WKW reprocessing and manual extraction progress aggregation; CI Verified (runs `50215939614`, `50215944207`, `50215948871`, `50215955078`, `50215961251`).
-- `b4c6074` / `808086f` / `a6f2f2f` — queue forced full scans and selected-range jobs behind active same-scope work; CI pending.
-- Current repair batch — manual range end-to-end integration test and correction of the selected-ID variable wiring defect; CI pending.
+- `b4c6074` / `808086f` / `a6f2f2f` — queue forced full scans and selected-range jobs behind active same-scope work; CI Verified (run `50216267498`).
+- `3ca1985` / `90b9822` — manual selected-range integration test and selected-ID variable correction; CI Verified (run `50216267498`).
+- `3cdb146` — tracker status update; CI Verified (run `50216274498`).
