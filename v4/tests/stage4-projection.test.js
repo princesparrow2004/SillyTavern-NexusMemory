@@ -106,7 +106,7 @@ test('Master Import recognizes the latest Scenario Exporter v6.1 JSON payload an
             { id: 'secret-1', name: 'Hidden Heir', category: 'secret', content: 'A hidden lineage is known only to the head archivist.' },
         ],
         openedModalLore: [{ id: 'event-1', title: 'The Founding', category: 'event', description: 'The academy was founded after the river treaty.' }],
-        resolvedImages: [{ url: 'https://fixture.invalid/seraphine.webp', label: 'Seraphine Rothwell' }],
+        resolvedImages: [\n            { url: 'https://fixture.invalid/seraphine.webp', label: '[Character] Seraphine Rothwell' },\n            { url: 'https://fixture.invalid/intimacy-seraphine.webp', label: '[Intimacy] Seraphine Rothwell' },\n        ],
         streamedMessages: [], domMessages: [], domChatTurns: [], domSnapshot: {},
         tabsData: {}, scenarioRoot: { tagline: 'A fixture scenario.' },
         apiPackets: [{ data: { lorePieces: [{ id: 'fact-1', name: 'North Wing', category: 'location', content: 'The North Wing contains the old archive.' }] } }],
@@ -114,7 +114,7 @@ test('Master Import recognizes the latest Scenario Exporter v6.1 JSON payload an
     const preview = inspectMasterImport([jsonEntry('scenario-exporter-v6.1.json', exporter)], 'scenario-exporter-v6.1.json');
     assert.equal(preview.packageKind, 'scenario-exporter');
     assert.ok(preview.detected.includes('Scenario Exporter v6.1 JSON'));
-    assert.equal(preview.records.length, 5);
+    assert.equal(preview.records.length, 5);\n    assert.equal(preview.portraits.length, 2, 'v6.1 resolvedImages are imported as character-owned ICA references');\n    assert.deepEqual(preview.portraits.map(asset => asset.assetType).sort(), ['character_avatar', 'intimacy_portrait']);\n    assert.ok(preview.portraits.every(asset => asset.characterName === 'Seraphine Rothwell'));
     assert.ok(preview.records.some(record => record.id === 'char-1' && record.type === 'entity'));
     assert.ok(preview.records.some(record => record.id === 'rule-1' && record.type === 'rule'));
     assert.ok(preview.records.some(record => record.id === 'secret-1' && record.protection.level === 'secret'));
