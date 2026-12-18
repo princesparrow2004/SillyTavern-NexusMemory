@@ -55,10 +55,23 @@ export class SettingsPanel {
         root.id = 'nexus-memory-next-settings';
         root.className = 'nm-next-settings';
         root.setAttribute('aria-label', 'Nexus Memory');
+        root.dataset.theme = 'modern-dark';
 
         const heading = this.document.createElement('h3');
+        const brand = this.document.createElement('div');
+        brand.className = 'nm-next-brand';
+        const brandMark = this.document.createElement('span');
+        brandMark.className = 'nm-next-brand-mark';
+        brandMark.setAttribute('aria-hidden', 'true');
+        brandMark.textContent = 'N';
+        const brandCopy = this.document.createElement('div');
+        brandCopy.className = 'nm-next-brand-copy';
         heading.textContent = 'Nexus Memory';
-        root.appendChild(heading);
+        const productLine = this.document.createElement('small');
+        productLine.textContent = 'STORY MEMORY WORKSPACE';
+        brandCopy.append(heading, productLine);
+        brand.append(brandMark, brandCopy);
+        root.appendChild(brand);
         const intro = this.document.createElement('p');
         intro.className = 'nm-next-settings-intro';
         intro.textContent = 'Memory capture, searchable story library, character portraits and storage.';
@@ -67,13 +80,15 @@ export class SettingsPanel {
         const status = this.document.createElement('div');
         status.className = 'nm-next-settings-status';
         status.setAttribute('role', 'status');
-        status.textContent = 'Ready';
+        status.textContent = 'System ready';
+        status.dataset.state = 'ready';
         root.appendChild(status);
         this.statusElement = status;
 
         const nav = this.document.createElement('nav');
         nav.className = 'nm-next-tabs';
         nav.setAttribute('aria-label', 'Nexus Memory sections');
+        nav.setAttribute('role', 'tablist');
         const tabs = [
             ['overview', 'Overview'],
             ['memories', 'Memories / Library'],
@@ -86,12 +101,17 @@ export class SettingsPanel {
             const button = this.document.createElement('button');
             button.type = 'button';
             button.className = 'nm-next-tab';
+            button.setAttribute('role', 'tab');
+            button.id = 'nm-next-tab-button-' + id;
             button.textContent = label;
             button.setAttribute('aria-controls', 'nm-next-tab-' + id);
             button.setAttribute('aria-selected', id === 'overview' ? 'true' : 'false');
+            button.tabIndex = id === 'overview' ? 0 : -1;
             const panel = this.document.createElement('div');
             panel.id = 'nm-next-tab-' + id;
             panel.className = 'nm-next-tab-panel';
+            panel.setAttribute('role', 'tabpanel');
+            panel.setAttribute('aria-labelledby', button.id);
             panel.dataset.tabPanel = id;
             panel.hidden = id !== 'overview';
             const handler = () => this.activateTab(id);
@@ -121,9 +141,35 @@ export class SettingsPanel {
         }
         settingsPanel.append(this._makeCategoryFields(), this._makeLorebookCategoryFields(), this._makePromptFields());
 
+        const overviewHero = this.document.createElement('section');
+        overviewHero.className = 'nm-next-overview-hero';
+        const eyebrow = this.document.createElement('span');
+        eyebrow.className = 'nm-next-eyebrow';
+        eyebrow.textContent = 'YOUR STORY, IN CONTEXT';
+        const heroTitle = this.document.createElement('h2');
+        heroTitle.textContent = 'Memory overview';
+        const heroDescription = this.document.createElement('p');
+        heroDescription.textContent = 'A focused workspace for story continuity, character knowledge and persistent memory.';
+        overviewHero.append(eyebrow, heroTitle, heroDescription);
+        const metrics = this.document.createElement('div');
+        metrics.className = 'nm-next-overview-metrics';
+        metrics.setAttribute('aria-live', 'polite');
+        for (const [key, label] of [['records', 'MEMORY RECORDS'], ['active', 'ACTIVE'], ['pinned', 'PINNED'], ['conflicts', 'CONFLICTS']]) {
+            const card = this.document.createElement('div');
+            card.className = 'nm-next-metric';
+            const value = this.document.createElement('strong');
+            value.dataset.metric = key;
+            value.textContent = '—';
+            const caption = this.document.createElement('span');
+            caption.textContent = label;
+            card.append(value, caption);
+            metrics.appendChild(card);
+        }
         const actionHeading = this.document.createElement('h4');
+        actionHeading.className = 'nm-next-section-heading';
         actionHeading.textContent = 'Quick actions';
-        this.tabContainers.overview.append(actionHeading, this._makeActions());
+        this.tabContainers.overview.append(overviewHero, metrics, actionHeading, this._makeActions());
+        this.overviewMetrics = metrics;
         const overviewNote = this.document.createElement('p');
         overviewNote.className = 'nm-next-settings-intro';
         overviewNote.textContent = 'Open Memories / Library to search and edit saved records. Portraits / ICA contains saved portrait management; use Import package / backup on Overview for all imports.';
@@ -139,8 +185,17 @@ export class SettingsPanel {
         for (const [key, panel] of Object.entries(this.tabContainers)) {
             panel.hidden = key !== id;
             this.tabButtons[key]?.setAttribute('aria-selected', key === id ? 'true' : 'false');
+            if (this.tabButtons[key]) this.tabButtons[key].tabIndex = key === id ? 0 : -1;
         }
         return true;
+    }
+
+    setOverviewStats(stats = {}) {
+        if (!this.overviewMetrics) return;
+        for (const key of ['records', 'active', 'pinned', 'conflicts']) {
+            const target = this.overviewMetrics.querySelector('[data-metric="' + key + '"]');
+            if (target) target.textContent = String(Number(stats[key]) || 0);
+        }
     }
 
     getTabContainer(id) {
@@ -328,7 +383,10 @@ export class SettingsPanel {
     }
 
     setStatus(message) {
-        if (this.statusElement) this.statusElement.textContent = String(message);
+        if (this.statusElement) {
+            this.statusElement.textContent = String(message);
+            this.statusElement.dataset.state = /failed|could not|error/i.test(String(message)) ? 'error' : /…|loading|running/i.test(String(message)) ? 'busy' : 'ready';
+        }
     }
 
     unmount() {
