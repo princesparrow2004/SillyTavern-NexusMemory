@@ -123,3 +123,24 @@ test('token budget is never exceeded and explanations are optional', async () =>
     assert.equal(result.records.length, 2);
     assert.ok(result.records.every(item => item.reason && typeof item.reason.relevance === 'number'));
 });
+
+
+test('durable indexing job primes a reusable lexical index and content changes rebuild it', async () => {
+    const doc = document({ kind: 'chat', id: 'story-index' }, [
+        record('dragon', { text: 'The dragon guards the northern gate', updatedAt: 1000 }),
+        record('library', { text: 'The library contains old maps', updatedAt: 1000 }),
+    ]);
+    const retriever = new MemoryRetriever({ now: () => 2000 });
+    const built = retriever.buildIndex(doc, 'story-index');
+    assert.equal(built.recordsIndexed, 2);
+    assert.ok(built.termsIndexed >= 7);
+    assert.equal(retriever.getIndexStatus('story-index').recordsIndexed, 2);
+    const first = await retriever.retrieve({ documents: [doc], scopeId: 'story-index', query: 'dragon' });
+    assert.equal(first.records[0].record.id, 'dragon');
+    doc.records[0].title = 'The guardian protects the northern gate';
+    doc.records[0].content = 'A stone guardian waits at the gate.';
+    const second = await retriever.retrieve({ documents: [doc], scopeId: 'story-index', query: 'dragon' });
+    assert.equal(second.records[0].record.id, 'library', 'stale terms must not survive a record content change');
+    retriever.invalidateIndex('story-index');
+    assert.equal(retriever.getIndexStatus('story-index'), null);
+});
