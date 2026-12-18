@@ -328,3 +328,35 @@ test('bidirectional sync protects an edited Lorebook entry when its memory recor
     assert.equal(result.conflicts, 1);
     assert.equal(deleted, false);
 });
+
+
+test('bidirectional sync advances the base hash when both sides independently converge to the same content', async () => {
+    const document = makeDocument();
+    const baseHash = lorebookSyncInternals.stableHash({
+        title: 'The gate is sealed', content: 'The gate was sealed last week.',
+    });
+    const writes = [];
+    const existing = {
+        uid: 41, key: ['The gate is sealed'], comment: 'The gate is sealed',
+        content: 'The northern gate is sealed.',
+        extensions: { nexusMemoryNext: {
+            recordId: 'fact-1', scopeId: 'story-a', managed: true, syncHash: baseHash,
+        } },
+    };
+    const service = new LorebookSyncService({
+        adapter: {
+            listEntries: async () => [existing],
+            upsertEntry: async entry => writes.push(entry),
+            getActiveScopeId: () => 'story-a',
+        },
+        getSettings: () => ({ lorebook: { enabled: true, syncDirection: 'bidirectional', syncCategories: ['facts'] } }),
+    });
+    const preview = await service.preview(document);
+    assert.ok(preview.actions.some(item => item.direction === 'memory-to-lorebook' && item.action === 'update'));
+    assert.equal(preview.actions.some(item => item.direction === 'lorebook-to-memory'), false);
+    const result = await service.apply(preview, { confirmed: true });
+    assert.equal(result.written, 1);
+    assert.equal(writes[0].extensions.nexusMemoryNext.syncHash, lorebookSyncInternals.stableHash({
+        title: 'The gate is sealed', content: 'The northern gate is sealed.',
+    }));
+});
