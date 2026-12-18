@@ -61,9 +61,10 @@
 
 ## Verification status
 
-- CI passed at commit `734f88952a4d307f02cee6ee55551d38e5c2c840`: **151 tests passed, 0 failed** ([run 50191089214](https://github.com/princesparrow2004/SillyTavern-NexusMemory/actions/runs/50191089214)).
+- CI passed at commit `f9e2a508d9c567a93c738b32d7df78cdb8e677b6`: **153 tests passed, 0 failed** ([run 50191414559](https://github.com/princesparrow2004/SillyTavern-NexusMemory/actions/runs/50191414559)).
 - Settings-panel tests verify ranking/category controls, removal of unsupported prompt/profile controls and actual Lorebook action wiring.
 - Storage tests verify per-asset rejection, per-chat quota rejection and replacement accounting.
+- A static wiring guard checks every schema-driven setting key against production runtime source, and verifies that unsupported controls remain hidden.
 
 ## Verification still required
 
