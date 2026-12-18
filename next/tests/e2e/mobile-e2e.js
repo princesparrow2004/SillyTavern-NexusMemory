@@ -175,7 +175,35 @@ try {
         });
         return window.__nmContext.__connectionManagerCalls;
     });
-    assert.ok(profileGenerationCalls >= 2, 'selected profile must handle both connection test and extraction generation');
+    assert.ok(profileGenerationCalls >= 2, 'selected Connection Manager profile must handle extraction generation');
+
+    // Exercise the V1-style direct OpenAI-compatible mode through the new V2-owned profile UI.
+    const directModeSetup = await page.evaluate(async () => {
+        const setField = (path, value) => {
+            const field = document.querySelector('[data-setting-path="' + path + '"]');
+            field.value = value;
+            field.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        setField('extraction.connectionMode', 'openai-compatible');
+        setField('extraction.endpointUrl', 'https://api.example.test/v1');
+        setField('extraction.model', 'fixture-model');
+        setField('extraction.apiKey', 'fixture-key');
+        await new Promise(resolve => setTimeout(resolve, 20));
+        document.querySelector('.nm-next-test-connection').click();
+        return window.__nmDirectApiCalls;
+    });
+    await page.locator('.nm-next-settings-status')
+        .filter({ hasText: /Connection successful: openai-compatible/ }).waitFor();
+    const directGenerationCalls = await page.evaluate(async () => {
+        const messages = window.__nmApp.platform.getTranscriptSnapshot().messages.slice(0, 2);
+        await window.__nmApp.extractor.extract(messages, {
+            scopeId: window.__nmApp.platform.getActiveScope().id,
+            selectedMessageIds: messages.map(message => message.id),
+        });
+        return window.__nmDirectApiCalls;
+    });
+    assert.ok(directGenerationCalls > directModeSetup,
+        'manual extraction generation must route through the configured direct API endpoint');
 
     const icaAcceptance = await page.evaluate(async () => {
         const renderer = window.__nmApp.renderer;
