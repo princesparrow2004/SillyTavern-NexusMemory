@@ -22,10 +22,10 @@ function nameTerms(character, mode) {
     const first = parts[0] || '';
     const last = parts.length > 1 ? parts.at(-1) : '';
     const terms = [];
-    if (['first', 'first-and-full', 'first-and-last', 'all'].includes(mode)) terms.push(first);
-    if (['full', 'first-and-full', 'all'].includes(mode)) terms.push(name);
-    if (['last', 'first-and-last', 'all'].includes(mode)) terms.push(last);
-    if (mode === 'aliases-only') terms.push(...parseAliases(character?.aliases));
+    if (['first', 'first-only', 'first-and-full', 'first-and-last', 'all'].includes(mode)) terms.push(first);
+    if (['full', 'first-and-full', 'first/full', 'all'].includes(mode)) terms.push(name);
+    if (['last', 'last-only', 'first-and-last', 'all'].includes(mode)) terms.push(last);
+    if (mode === 'aliases-only' || mode === 'custom') terms.push(...parseAliases(character?.customNames || character?.aliases));
     else terms.push(...parseAliases(character?.aliases));
     const excluded = new Set(parseAliases(character?.excludedNames).map(normalizeName));
     const seen = new Set();
