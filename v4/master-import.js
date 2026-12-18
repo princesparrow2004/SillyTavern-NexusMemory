@@ -597,7 +597,7 @@ export function projectImportedRecords(memory, records) {
         manualEdited: false,
     });
     let movedEvents = 0, healedSecrets = 0, healedWikiTitles = 0, reclassifiedWiki = 0;
-    let splitRelationships = 0, splitSecrets = 0, consolidatedStates = 0, removedStateBio = 0, dedupedSecrets = 0, dedupedEntityBiographies = 0;
+    let splitRelationships = 0, splitSecrets = 0, splitSemanticEntries = 0, consolidatedStates = 0, removedStateBio = 0, dedupedSecrets = 0, dedupedEntityBiographies = 0;
     const secretsBeforeProjection = next.tiers.secrets.length;
     // Split legacy character cards into independently-owned sections. The base Wiki
     // entry keeps biography only; derived entries receive stable section-specific keys.
@@ -612,6 +612,33 @@ export function projectImportedRecords(memory, records) {
         const relationships = sectionValue(sections, ['RELATIONSHIPS', 'CONNECTIONS']);
         const secretText = sectionValue(sections, ['SECRETS']);
         const character = isCharacterProfile(source || entry, original);
+        const semanticSegments = !character && !entry.manualEdited && Array.isArray((source || entry).semanticSegments)
+            && (source || entry).semanticSegments.length > 1
+            && (source || entry).semanticSegments.every(part => plainObject(part) && typeof part.content === 'string'
+                && typeof part.title === 'string' && part.title.trim()
+                && canonicalWikiCategory(part.category))
+            && (source || entry).semanticSegments.map(part => part.content).join('') === original
+            ? (source || entry).semanticSegments : null;
+        if (semanticSegments) {
+            const index = next.tiers.wiki.indexOf(entry);
+            const baseKey = String(entry.importedRecordKey || entry.sourceRecordId || entry.id || 'legacy');
+            const derived = semanticSegments.map((part, partIndex) => ({
+                ...structuredClone(entry),
+                id: String(entry.id || 'wiki_entry') + '_semantic_' + partIndex,
+                importedRecordKey: entry.importedRecordKey ? baseKey + ':semantic:' + partIndex : undefined,
+                sourceRecordKeys: [...new Set([...(entry.sourceRecordKeys || []), ...(entry.importedRecordKey ? [entry.importedRecordKey] : [])])],
+                name: conciseImportedTitle(part.title, 56) || 'Imported Knowledge',
+                category: canonicalWikiCategory(part.category),
+                content: part.content,
+                aliases: partIndex === 0 ? structuredClone(entry.aliases || []) : [],
+                keywords: partIndex === 0 ? structuredClone(entry.keywords || []) : [],
+                semanticSegments: undefined,
+                manualEdited: false,
+            }));
+            if (index >= 0) next.tiers.wiki.splice(index, 1, ...derived);
+            splitSemanticEntries += derived.length;
+            continue;
+        }
         if (character) {
             const profileSection = sectionValue(sections, ['PROFILE', 'APPEARANCE', 'BIOGRAPHY']);
             const cleanBiography = original.split(/『\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\s*』/u)[0].trim() || (profileSection ? '『PROFILE』\n' + profileSection : main);
@@ -646,9 +673,14 @@ export function projectImportedRecords(memory, records) {
                 }
             }
         }
-        if (isRawImportedId(entry.name || entry.title)) {
+        const currentTitle = String(entry.name || entry.title || '').trim();
+        const normalizedTitle = currentTitle.toLocaleLowerCase().replace(/\s+/g, ' ');
+        const normalizedBody = String(entry.content || original || '').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+        const copiedBodyTitle = normalizedTitle && normalizedBody
+            && (normalizedTitle === normalizedBody || (currentTitle.length > 80 && normalizedBody.startsWith(normalizedTitle)));
+        if (!entry.manualEdited && (isRawImportedId(currentTitle) || currentTitle.length > 64 || copiedBodyTitle)) {
             const repaired = normalizeImportedTitle(source || entry, entry.content || original);
-            if (repaired && !isRawImportedId(repaired)) { entry.name = repaired; healedWikiTitles++; }
+            if (repaired && repaired !== currentTitle && !isRawImportedId(repaired)) { entry.name = repaired; healedWikiTitles++; }
         }
         if (!entry.manualEdited && !character) {
             const category = entry.category === 'Relationship' && /—\s*Relationships$/i.test(String(entry.name || ''))
@@ -903,9 +935,9 @@ export function projectImportedRecords(memory, records) {
     next.tiers.wiki = wikiDedupe.entries;
     const dedupedDynamicWikiEntries = wikiDedupe.deduped;
     return { memory: next, imported, alreadyProjected, skipped, movedEvents, healedSecrets, healedSecretKnowledge, healedWikiTitles, reclassifiedWiki,
-        splitRelationships, splitSecrets, consolidatedStates, removedStateBio, dedupedSecrets, dedupedEntityBiographies, dedupedDynamicWikiEntries, removedNonLore,
+        splitRelationships, splitSecrets, splitSemanticEntries, consolidatedStates, removedStateBio, dedupedSecrets, dedupedEntityBiographies, dedupedDynamicWikiEntries, removedNonLore,
         changed: imported > 0 || movedEvents > 0 || healedSecrets > 0 || healedSecretKnowledge > 0 || healedWikiTitles > 0 || reclassifiedWiki > 0
-            || splitRelationships > 0 || splitSecrets > 0 || consolidatedStates > 0 || removedStateBio > 0 || dedupedSecrets > 0 || dedupedEntityBiographies > 0 || dedupedDynamicWikiEntries > 0 || removedNonLore > 0 };
+            || splitRelationships > 0 || splitSecrets > 0 || splitSemanticEntries > 0 || consolidatedStates > 0 || removedStateBio > 0 || dedupedSecrets > 0 || dedupedEntityBiographies > 0 || dedupedDynamicWikiEntries > 0 || removedNonLore > 0 };
 }
 
 function dedupeImportedEntityBiographies(entries) {
