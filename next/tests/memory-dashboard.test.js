@@ -161,3 +161,20 @@ test('library exposes WKW and tier filters and permits editing tier metadata', a
     assert.equal(h.document.records.find(item => item.id === 'tier-a').metadata.tier, 'chapters');
     h.dashboard.unmount();
 });
+
+
+test('memory library uses compact expandable records with actions inside the expanded detail', async () => {
+    const h = setup();
+    h.dashboard.mount();
+    await h.dashboard.refresh();
+    const card = h.dashboard.listElement.querySelector('.nm-next-dashboard-record');
+    assert.equal(card.tagName, 'DETAILS');
+    assert.equal(card.open, false);
+    assert.ok(card.querySelector(':scope > summary'));
+    assert.ok(card.querySelector('.nm-next-dashboard-content'));
+    assert.ok(card.querySelector('.nm-next-dashboard-actions'));
+    card.querySelector(':scope > summary').click();
+    assert.equal(card.open, true);
+    h.dashboard.unmount();
+    h.dom.window.close();
+});
