@@ -130,6 +130,8 @@ export class LorebookSyncService {
                 const recordId = managedId || 'lorebook-entry-' + String(entry.uid ?? stableHash(entry));
                 if (conflictIds.has(recordId)) return null;
                 const current = recordsById.get(recordId) || null;
+                const entryType = current?.type || entry?.extensions?.nexusMemoryNext?.recordType || 'fact';
+                if (!allowed.has(categoryByType(entryType))) return null;
                 const title = String(entry.comment || entry.key?.[0] || 'Lorebook entry').replace(/^\\[[^\\]]+\\]\\s*/, '').trim();
                 const content = String(entry.content || '');
                 if (direction === 'bidirectional' && managedId && current) {
