@@ -137,6 +137,7 @@ const PRESET_TEMPLATES = {
             'Existing Memory:\n{{EXISTING_MEMORY}}',
             'New Transcript:\n{{TRANSCRIPT}}',
             'Respond with valid JSON ONLY: {"recaps":[{"title":"","content":"","actors":[]}],"wiki":[{"name":"","category":"","aliases":[],"keywords":[],"content":"","knownBy":[],"segments":null}],"states":[{"character":"","location":"","mood":"","status":"","inventory":"","relationships":"","goals":"","content":""}],"secrets":[{"title":"","secret":"","knownBy":[],"unknownTo":[],"severity":"medium","keywords":[],"suspectedBy":[],"falseBeliefs":[{"character":"","belief":""}],"hidingFrom":[]}],"pinned":[{"title":"","content":"","category":""}]}',
+            'For each Wiki item, read the complete content. Set segments to null for one coherent memory. Only split independent subjects; each segment must contain title, category and an exact verbatim portion of content, and concatenating segment content in order must reproduce the original content exactly. Otherwise use segments:null.',
             'PINNED CANON: only durable, consequential facts that matter for future story continuity — major revelations or confirmed secrets, lasting character or relationship changes, important promises or irreversible decisions, established world rules and major historical facts.',
             'Do NOT pin: routine actions, temporary events, minor advice/observations/conversations, one-off demonstrations, ordinary scene descriptions, or unconfirmed rumours and speculation.',
         ].join('\n\n'),
