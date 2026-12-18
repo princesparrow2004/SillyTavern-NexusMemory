@@ -270,10 +270,14 @@ export class IcaAssetPackageImporter {
         const results = [];
         for (const entry of preview) {
             const assignment = assignmentMap.get(entry.name);
+            const assignedName = normalizeCharacterName(assignment?.characterName || '');
+            let character = assignedName
+                ? [...roster.values()].find(item => normalizeCharacterName(item.name).toLocaleLowerCase() === assignedName.toLocaleLowerCase())
+                : null;
             const characterId = assignment?.characterId || entry.suggestedCharacterId;
-            let character = characterId ? roster.get(String(characterId)) : null;
+            if (!character && !assignedName && characterId) character = roster.get(String(characterId));
             if (!character) {
-                const name = normalizeCharacterName(assignment?.characterName || entry.inferredCharacterName);
+                const name = assignedName || normalizeCharacterName(entry.inferredCharacterName);
                 if (name) character = { id: 'story:' + name.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, '-'), name };
             }
             if (!character) { results.push({ entryName: entry.name, status: 'unassigned' }); continue; }
