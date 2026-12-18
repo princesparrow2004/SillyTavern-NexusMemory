@@ -249,9 +249,9 @@ test('Dynamic Wiki classification distinguishes knowledge domains instead of def
     assert.equal(classifyImportedWikiCategory({ type: 'entity', category: 'faction' }), 'Faction');
     assert.equal(classifyImportedWikiCategory({ type: 'rule', category: 'law' }), 'Rule');
     assert.equal(classifyImportedWikiCategory({ type: 'entity', category: 'Lore' }), 'Worldbuilding');
-    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'Lunmere daily timetable', statement: 'Bells, meals, classes, free hours, curfew and lights-out.' }), 'Schedule & Routine');
-    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'Winter Solstice customs', statement: 'Families exchange lanterns during the annual ceremony.' }), 'Culture & Customs');
-    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'The Rothwell family', statement: 'Seraphine is the aunt of Celeste and rival of Mara.' }), 'Relationship');
+    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'Lunmere daily timetable', statement: 'Bells, meals, classes, free hours, curfew and lights-out.' }), 'Worldbuilding');
+    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'Winter Solstice customs', statement: 'Families exchange lanterns during the annual ceremony.' }), 'Worldbuilding');
+    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'The Rothwell family', statement: 'Seraphine is the aunt of Celeste and rival of Mara.' }), 'Worldbuilding');
     assert.equal(classifyImportedWikiCategory({ type: 'fact', category: 'artifact', name: 'The Glass Compass' }), 'Item & Artifact');
     assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'The Veil', statement: 'A boundary separates the waking world from the spirit realm.' }), 'Worldbuilding');
 });
@@ -274,7 +274,7 @@ test('Dynamic Wiki load projection repairs raw IDs, concise titles, and stale ca
     assert.equal(healed.healedWikiTitles, 1);
     assert.equal(healed.reclassifiedWiki, 1);
     assert.equal(healed.memory.tiers.wiki[0].name, "Lunmere's daily timetable");
-    assert.equal(healed.memory.tiers.wiki[0].category, 'Schedule & Routine');
+    assert.equal(healed.memory.tiers.wiki[0].category, 'Worldbuilding');
     const second = projectImportedRecords(healed.memory, records);
     assert.equal(second.healedWikiTitles, 0);
     assert.equal(second.reclassifiedWiki, 0);
@@ -289,7 +289,7 @@ test('primary structure wins over body keywords for characters, places, factions
     assert.equal(classifyImportedWikiCategory({ type: 'entity', name: 'House Rothwell', entityType: 'house', statement: '『FAMILY』\nSeraphine is the aunt of Celeste.' }), 'Faction');
     assert.equal(classifyImportedWikiCategory({ type: 'entity', name: 'Lantern Faith', entityType: 'religion', statement: 'The faith has many traditions and family relationships.' }), 'Faction');
     assert.equal(classifyImportedWikiCategory({ type: 'event', name: 'What happened on Lunmere and in the war in May 1913', statement: 'Daily schedule and curfew changes.' }), 'Event');
-    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'Alternate history from the 1840 Starfall to 1912', statement: '『THE STARFALL』\nThe era changed the world.' }), 'History');
+    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'Alternate history from the 1840 Starfall to 1912', statement: '『THE STARFALL』\nThe era changed the world.' }), 'Worldbuilding');
     assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'Lunmere Magic Academy ⚠️ 18+', statement: 'A scenario opening.' }), 'Location');
     assert.equal(classifyImportedWikiCategory({ type: 'fact', name: '📅 Mon, 2 Sep 1912... 🎯 Choose your start', statement: 'Choose your start.' }), null);
 });
@@ -382,19 +382,69 @@ test('legacy static biography stored in Character States is moved to Entity rath
 });
 
 
+test('semantic metadata controls categories; titles, body words and keyword metadata never do', () => {
+    const base = {
+        type: 'fact',
+        name: 'A title mentioning magic, history, family and rules',
+        statement: 'A complete memory about an ordinary seasonal festival. It mentions a historical building, a magical family rule and a daily schedule only in passing.',
+        keywords: ['magic', 'history', 'relationship', 'rule', 'schedule'],
+        aliases: ['Ancient History of the Magic Family'],
+    };
+    assert.equal(classifyImportedWikiCategory(base), 'Worldbuilding');
+    assert.equal(classifyImportedWikiCategory({ ...base, semanticCategory: 'Culture & Customs' }), 'Culture & Customs');
+    assert.equal(classifyImportedWikiCategory({ ...base, semanticCategory: 'Location', category: 'History' }), 'Location');
+    assert.equal(classifyImportedWikiCategory({ ...base, category: 'Rule', keywords: ['location', 'magic'] }), 'Rule');
+});
+
+test('semantic segments are projected only when they preserve the complete source text verbatim', () => {
+    const source = 'The city holds an annual festival.\nThe northern bridge was rebuilt after the flood.';
+    const record = {
+        id: 'semantic-split-1', type: 'fact', name: 'Two unrelated facts copied into a long title',
+        statement: source, semanticCategory: 'Worldbuilding', semanticTitle: 'City festival and bridge',
+        semanticClassificationVersion: 1,
+        semanticSegments: [
+            { title: 'Annual festival', category: 'Culture & Customs', content: 'The city holds an annual festival.\n' },
+            { title: 'Northern bridge', category: 'Location', content: 'The northern bridge was rebuilt after the flood.' },
+        ],
+    };
+    const result = projectImportedRecords({ tiers: {} }, [record]);
+    assert.equal(result.memory.tiers.wiki.length, 2);
+    assert.deepEqual(result.memory.tiers.wiki.map(entry => entry.content).join(''), source);
+    assert.deepEqual(result.memory.tiers.wiki.map(entry => entry.category), ['Culture & Customs', 'Location']);
+    assert.ok(result.memory.tiers.wiki.every(entry => entry.name.length <= 56));
+    const invalid = projectImportedRecords({ tiers: {} }, [{
+        ...record, id: 'semantic-split-invalid',
+        semanticSegments: [{ title: 'Only first part', category: 'Location', content: 'The city holds an annual festival.' }],
+    }]);
+    assert.equal(invalid.memory.tiers.wiki.length, 1);
+    assert.equal(invalid.memory.tiers.wiki[0].content, source);
+});
+
+test('content copied into an imported title is replaced by a concise neutral title', () => {
+    const record = {
+        id: 'long-title-1', type: 'fact',
+        name: 'The entire first sentence is copied into the name field and continues until it is almost the same length as the full memory entry.',
+        statement: 'The entire first sentence is copied into the name field and continues until it is almost the same length as the full memory entry. Additional details follow here.',
+    };
+    const result = projectImportedRecords({ tiers: {} }, [record]);
+    assert.ok(result.memory.tiers.wiki[0].name.length <= 56);
+    assert.notEqual(result.memory.tiers.wiki[0].name, record.statement);
+    assert.equal(result.memory.tiers.wiki[0].content, record.statement);
+});
+
 test('primary-subject classification separates Worldbuilding, Magic & Tech, History and physical Locations', () => {
     const classify = (name, statement, extra = {}) => classifyImportedWikiCategory({ type: 'fact', name, statement, ...extra });
     assert.equal(classify("Lunmere's climate through the year", 'The seasons shape the region; Crescent Hall is mentioned as a landmark.'), 'Worldbuilding');
     assert.equal(classify('The Lunmere Hierarchy', 'The social order defines civic responsibilities and authority.'), 'Worldbuilding');
     assert.equal(classify('State of the war against the Moths in 1912', 'The conflict remains active across the northern territories.'), 'Worldbuilding');
     assert.equal(classify('The natural course of the world', 'The world follows a stable cycle of seasons and natural change.'), 'Worldbuilding');
-    assert.equal(classify('Magic rules in 1912', 'The rules govern spell use and magical practice.'), 'Magic & Tech');
-    assert.equal(classify('Magic licensing ranks', 'Licensing ranks determine who may practice the arcane arts.'), 'Magic & Tech');
-    assert.equal(classify('Creature biology and treatment', 'Species physiology and healing protocols.'), 'Magic & Tech');
-    assert.equal(classify('The academy communication technology', 'A technical system used across the setting.'), 'Magic & Tech');
-    assert.equal(classify('The Starfall', 'A past catastrophe reshaped the old kingdoms.'), 'History');
+    assert.equal(classify('Magic rules in 1912', 'The rules govern spell use and magical practice.'), 'Worldbuilding');
+    assert.equal(classify('Magic licensing ranks', 'Licensing ranks determine who may practice the arcane arts.'), 'Worldbuilding');
+    assert.equal(classify('Creature biology and treatment', 'Species physiology and healing protocols.'), 'Worldbuilding');
+    assert.equal(classify('The academy communication technology', 'A technical system used across the setting.'), 'Worldbuilding');
+    assert.equal(classify('The Starfall', 'A past catastrophe reshaped the old kingdoms.'), 'Worldbuilding');
     assert.equal(classify('The Crescent Hall', 'A physical building in the capital.', { entityType: 'building' }), 'Location');
-    assert.equal(classify('Rules of Crescent Hall', 'Rules govern access to the hall.'), 'Rule');
+    assert.equal(classify('Rules of Crescent Hall', 'Rules govern access to the hall.'), 'Worldbuilding');
     assert.equal(classify('The war in 1912', 'A current state of conflict; not a historical account.'), 'Worldbuilding');
 });
 
