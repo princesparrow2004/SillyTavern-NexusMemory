@@ -656,6 +656,7 @@ export async function createNexusMemoryNext({
         },
         settingsRepository,
         onStatus: result => log.info('ICA photo import completed', result),
+        onMasterImport: () => panel.actions.importMemory(),
     });
     icaImportPanel.mount();
     dashboard = new MemoryDashboard({
