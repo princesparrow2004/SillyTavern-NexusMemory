@@ -38,6 +38,7 @@ function toLorebookEntry(record, existing = null) {
                 sourceEvidence: record.sourceEvidence,
                 scopeId: record.scope.id,
                 managed: true,
+                syncHash: stableHash({ title: record.title, content: text }),
             },
         },
     };
@@ -70,41 +71,101 @@ export class LorebookSyncService {
         const records = document.records.filter(record => record.lifecycle === 'active' && allowed.has(categoryByType[record.type]));
         const bookName = typeof this.adapter.getBookName === 'function' ? String(this.adapter.getBookName() || '') : '';
         const existing = await this.adapter.listEntries();
-        const byRecordId = new Map((Array.isArray(existing) ? existing : []).map(entry => [
+        const existingEntries = Array.isArray(existing) ? existing : [];
+        const byRecordId = new Map(existingEntries.map(entry => [
             String(entry?.extensions?.nexusMemoryNext?.recordId || ''), entry,
         ]).filter(([id]) => id));
+        const recordsById = new Map(document.records.map(record => [String(record.id), record]));
+        const conflictIds = new Set();
+        const conflicts = [];
+        if (direction === 'bidirectional') {
+            for (const [recordId, entry] of byRecordId) {
+                const record = recordsById.get(recordId);
+                if (!record || record.lifecycle !== 'active') continue;
+                const metadata = entry?.extensions?.nexusMemoryNext || {};
+                const memoryText = typeof record.content === 'string' ? record.content : JSON.stringify(record.content ?? {});
+                const memoryHash = stableHash({ title: record.title, content: memoryText });
+                const lorebookHash = stableHash({ title: String(entry.comment || entry.key?.[0] || ''), content: String(entry.content || '') });
+                const baseHash = String(metadata.syncHash || '');
+                const bothChanged = baseHash
+                    ? memoryHash !== baseHash && lorebookHash !== baseHash && memoryHash !== lorebookHash
+                    : memoryHash !== lorebookHash;
+                if (bothChanged) {
+                    conflictIds.add(recordId);
+                    conflicts.push({
+                        action: 'conflict', recordId, title: record.title || entry.comment || 'Memory record',
+                        reason: 'Both memory and Lorebook content changed since the last shared version.',
+                    });
+                }
+            }
+        }
         const outgoingActions = direction === 'lorebook-to-memory' ? [] : records.map(record => {
+            if (conflictIds.has(String(record.id))) return null;
             const current = byRecordId.get(record.id) || null;
             const next = toLorebookEntry(record, current);
             const unchanged = current && current.content === next.content
                 && JSON.stringify(current.key || []) === JSON.stringify(next.key || [])
                 && current.comment === next.comment;
             return { action: unchanged ? 'unchanged' : current ? 'update' : 'create', recordId: record.id, entry: next };
-        }).filter(item => item.action !== 'unchanged');
-        const recordsById = new Map(document.records.map(record => [record.id, record]));
-        const incomingActions = direction === 'memory-to-lorebook' ? [] : (Array.isArray(existing) ? existing : [])
+        }).filter(item => item && item.action !== 'unchanged');
+
+        const incomingActions = direction === 'memory-to-lorebook' ? [] : existingEntries
             .filter(entry => entry && entry.enabled !== false && String(entry.content || '').trim())
             .map(entry => {
                 const managedId = String(entry?.extensions?.nexusMemoryNext?.recordId || '');
                 const recordId = managedId || 'lorebook-entry-' + String(entry.uid ?? stableHash(entry));
+                if (conflictIds.has(recordId)) return null;
                 const current = recordsById.get(recordId) || null;
-                const title = String(entry.comment || entry.key?.[0] || 'Lorebook entry').replace(/^\[[^\]]+\]\s*/, '').trim();
+                const title = String(entry.comment || entry.key?.[0] || 'Lorebook entry').replace(/^\\[[^\\]]+\\]\\s*/, '').trim();
                 const content = String(entry.content || '');
                 const unchanged = current && current.title === title && current.content === content;
                 return { action: unchanged ? 'unchanged' : current ? 'update' : 'create', recordId, title, content, uid: entry.uid, managedId };
-            }).filter(item => item.action !== 'unchanged');
+            }).filter(item => item && item.action !== 'unchanged');
+
+        const deletions = [];
+        if (direction !== 'lorebook-to-memory') {
+            const activeIds = new Set(document.records.filter(record => record.lifecycle === 'active').map(record => String(record.id)));
+            for (const [recordId, entry] of byRecordId) {
+                const metadata = entry?.extensions?.nexusMemoryNext || {};
+                if (metadata.managed !== true || String(metadata.scopeId || '') !== scope || activeIds.has(recordId)) continue;
+                const record = recordsById.get(recordId);
+                const baseHash = String(metadata.syncHash || '');
+                const lorebookHash = stableHash({
+                    title: String(entry.comment || entry.key?.[0] || ''),
+                    content: String(entry.content || ''),
+                });
+                if (record && baseHash && lorebookHash !== baseHash && direction === 'bidirectional') {
+                    conflicts.push({
+                        action: 'delete-conflict', recordId, title: record.title || entry.comment || 'Archived memory',
+                        reason: 'The memory record is no longer active, but its Lorebook entry was edited after the last sync.',
+                    });
+                    continue;
+                }
+                deletions.push({ recordId, uid: entry.uid, title: String(entry.comment || record?.title || recordId) });
+            }
+        }
         const actions = [
             ...outgoingActions.map(item => ({ ...item, direction: 'memory-to-lorebook' })),
             ...incomingActions.map(item => ({ ...item, direction: 'lorebook-to-memory' })),
+            ...deletions.map(item => ({ action: 'delete', direction: 'memory-to-lorebook', recordId: item.recordId, title: item.title })),
+            ...conflicts.map(item => ({ ...item, direction: 'bidirectional' })),
         ];
-        const token = stableHash({ scope, direction, actions: actions.map(item => [item.direction, item.action, item.recordId, item.entry?.content || item.content]) });
+        const token = stableHash({
+            scope, direction,
+            actions: actions.map(item => [item.direction, item.action, item.recordId, item.entry?.content || item.content || item.reason || '']),
+        });
         const createdAt = this.now();
-        this.previews.set(token, { scope, direction, bookName, actions: outgoingActions, incomingActions, document: structuredClone(document), createdAt });
+        this.previews.set(token, {
+            scope, direction, bookName, actions: outgoingActions, incomingActions, deletions, conflicts,
+            document: structuredClone(document), createdAt,
+        });
         return {
             scopeId: scope, direction, bookName, createdAt, token,
             actions: actions.map(item => ({ action: item.action, direction: item.direction, recordId: item.recordId, title: item.entry?.comment || item.title })),
             unchanged: Math.max(0, records.length + (direction === 'memory-to-lorebook' ? 0 : (existing || []).length) - actions.length),
             requiresConfirmation: true,
+            conflicts: conflicts.map(({ action, recordId, title, reason }) => ({ action, recordId, title, reason })),
+            deletions: deletions.length,
         };
     }
 
@@ -121,6 +182,9 @@ export class LorebookSyncService {
         if (stored.bookName && typeof this.adapter.getBookName === 'function'
             && String(this.adapter.getBookName() || '') !== stored.bookName) throw new Error('The selected lorebook changed after preview; no entries were written');
         const results = [];
+        for (const conflict of stored.conflicts || []) {
+            results.push({ recordId: conflict.recordId, direction: 'bidirectional', status: 'conflict', reason: conflict.reason });
+        }
         for (const action of stored.actions) {
             if (action.action === 'update' && settings.overwriteExisting === false) {
                 results.push({ recordId: action.recordId, direction: 'memory-to-lorebook', status: 'skipped-existing' });
@@ -128,6 +192,14 @@ export class LorebookSyncService {
             }
             await this.adapter.upsertEntry(action.entry);
             results.push({ recordId: action.recordId, direction: 'memory-to-lorebook', status: action.action === 'create' ? 'created' : 'updated' });
+        }
+        for (const deletion of stored.deletions || []) {
+            if (typeof this.adapter.deleteEntryByRecordId !== 'function') {
+                results.push({ recordId: deletion.recordId, direction: 'memory-to-lorebook', status: 'delete-unsupported' });
+                continue;
+            }
+            const deleted = await this.adapter.deleteEntryByRecordId(deletion.recordId);
+            results.push({ recordId: deletion.recordId, direction: 'memory-to-lorebook', status: deleted ? 'deleted' : 'already-missing' });
         }
         const importedDocument = stored.document;
         for (const action of stored.incomingActions || []) {
@@ -168,6 +240,8 @@ export class LorebookSyncService {
         return {
             scopeId: stored.scope,
             written: results.filter(item => item.status === 'created' || item.status === 'updated').length,
+            deleted: results.filter(item => item.status === 'deleted').length,
+            conflicts: results.filter(item => item.status === 'conflict').length,
             results,
         };
     }
