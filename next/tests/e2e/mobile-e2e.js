@@ -177,6 +177,51 @@ try {
     });
     assert.ok(profileGenerationCalls >= 2, 'selected profile must handle both connection test and extraction generation');
 
+    const icaAcceptance = await page.evaluate(async () => {
+        const renderer = window.__nmApp.renderer;
+        const originalResolve = window.__nmApp.avatarRegistry.resolve;
+        window.__nmApp.avatarRegistry.resolve = async (_scope, _character, variant) => ({
+            assetId: 'mobile-e2e-' + variant,
+            url: '/fixture-' + variant + '.png',
+        });
+        const host = document.createElement('div');
+        host.innerHTML = '<div class="mes"><div class="mes_text">Ari draws her sword before entering.</div></div>';
+        document.body.appendChild(host);
+        const messageElement = host.querySelector('.mes');
+        const message = { id: 'ica-e2e', mes: 'Ari draws her sword before entering.', isUser: false };
+        const args = {
+            scopeId: 'mobile-e2e-chat',
+            messageElement,
+            message,
+            characters: [{
+                id: 'ari', name: 'Ari Voss', avatarMode: 'mapped', variantStrategy: 'triggered',
+                imageMappings: [{ label: 'alternate', triggers: ['draws her sword'], priority: 10 }],
+            }],
+            settings: {
+                enabled: true, messageScope: 'both', nameMatch: 'first-and-full',
+                avatarMode: 'mapped', variantStrategy: 'triggered',
+            },
+        };
+        const changed = await renderer.renderMessage(args);
+        const image = messageElement.querySelector('.nm-next-ica-avatar');
+        const unchanged = await renderer.renderMessage(args);
+        const result = {
+            changed,
+            src: image?.getAttribute('src') || '',
+            wrappers: messageElement.querySelectorAll('.nm-next-ica-wrap').length,
+            unchanged,
+            originalMessage: message.mes,
+        };
+        window.__nmApp.avatarRegistry.resolve = originalResolve;
+        host.remove();
+        return result;
+    });
+    assert.equal(icaAcceptance.changed, true);
+    assert.equal(icaAcceptance.src, '/fixture-alternate.png');
+    assert.equal(icaAcceptance.wrappers, 1);
+    assert.equal(icaAcceptance.unchanged, false);
+    assert.equal(icaAcceptance.originalMessage, 'Ari draws her sword before entering.');
+
     await page.evaluate(() => window.__nmApp.panel.setExtractionProgress({
         state: 'completed-with-errors', completed: 1, attempted: 2, total: 2, failed: 1,
         failureReasons: [{ engine: 'Dynamic Wiki', messageId: 'compat-2', stage: 'extract-or-apply', reason: 'No message generated' }],
