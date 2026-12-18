@@ -624,9 +624,32 @@ async function hydrateScopedStoryFromIndexedDB() {
 
     // Heal older imports whose NIF records were persisted but never projected
     // into the V1 arrays consumed by Inspector, Wiki, prompts and token bars.
-    const semantic = await classifyImportedRecordsSemantically(record?.importedRecords || []);
-    const importedRecords = semantic.records;
-    const projection = projectImportedRecords(getChatMemory(), importedRecords);
+    const storedImportedRecords = Array.isArray(record?.importedRecords) ? record.importedRecords : [];
+    const importedCount = storedImportedRecords.length;
+    const memoryBeforeClassification = getChatMemory();
+    const legacyWikiForClassification = (Array.isArray(memoryBeforeClassification?.tiers?.wiki) ? memoryBeforeClassification.tiers.wiki : [])
+        .filter(entry => entry && typeof entry === 'object' && !entry.manualEdited
+            && !entry.importedRecordKey && entry.semanticClassificationVersion !== 1)
+        .map(entry => ({
+            id: String(entry.id || ''),
+            semanticMemoryEntryId: String(entry.id || ''),
+            type: 'fact',
+            name: String(entry.name || ''),
+            statement: String(entry.content || ''),
+            ...(entry.category ? { category: entry.category } : {}),
+        })).filter(entry => entry.statement.trim());
+    const semantic = await classifyImportedRecordsSemantically([...storedImportedRecords, ...legacyWikiForClassification]);
+    const importedRecords = semantic.records.slice(0, importedCount);
+    for (const classified of semantic.records.slice(importedCount)) {
+        const target = memoryBeforeClassification.tiers.wiki.find(entry => String(entry?.id || '') === classified.semanticMemoryEntryId);
+        if (!target || classified.semanticClassificationVersion !== 1) continue;
+        target.semanticCategory = classified.semanticCategory;
+        target.semanticTitle = classified.semanticTitle;
+        target.semanticSegments = classified.semanticSegments;
+        target.semanticClassificationVersion = 1;
+        target.semanticClassificationStatus = 'complete';
+    }
+    const projection = projectImportedRecords(memoryBeforeClassification, importedRecords);
     if (projection.changed || semantic.classified || semantic.failed) {
         meta[MODULE_NAME] = projection.memory;
         await saveStoryData(scopeKey, {
