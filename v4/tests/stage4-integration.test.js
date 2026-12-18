@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 const source = await readFile(new URL('../index.js', import.meta.url), 'utf8');
 const html = await readFile(new URL('../settings.html', import.meta.url), 'utf8');
 const storage = await readFile(new URL('../scoped-storage.js', import.meta.url), 'utf8');
+const css = await readFile(new URL('../style.css', import.meta.url), 'utf8');
 
 test('master import is integrated into the main Tools action strip and supports ZIP/NIF/JSON selection', () => {
     assert.match(html, /nm-btn-master-import/);
