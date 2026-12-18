@@ -175,6 +175,29 @@ function inferFilenameIdentity(path) {
     return { characterName: normalizeCharacterName(stem), variant };
 }
 
+
+function collectManifestImagePaths(value, key = '', output = new Set()) {
+    if (typeof value === 'string') {
+        if (/\.(?:png|jpe?g|webp|gif)$/i.test(value) && /(?:image|asset|character|portrait|file|entry|path)/i.test(key)) {
+            output.add(value.replace(/\\/g, '/').replace(/^\.?\//, ''));
+        }
+        return output;
+    }
+    if (Array.isArray(value)) {
+        for (const item of value) collectManifestImagePaths(item, key, output);
+        return output;
+    }
+    if (value && typeof value === 'object') {
+        for (const [childKey, child] of Object.entries(value)) collectManifestImagePaths(child, childKey, output);
+    }
+    return output;
+}
+
+function isCharacterPortraitPath(path) {
+    const normalized = String(path || '').replace(/\\/g, '/').toLocaleLowerCase();
+    return /(?:^|\/)characters\/[^/]+\.(?:png|jpe?g|webp|gif)$/i.test(normalized);
+}
+
 function safeZipPath(path) {
     const normalized = String(path || '').replace(/\\/g, '/');
     if (!normalized || normalized.startsWith('/') || /^[a-z]:/i.test(normalized) || /[\u0000-\u001f\u007f]/.test(normalized)) return false;
@@ -205,6 +228,7 @@ export class IcaAssetPackageImporter {
         const centralOffset = readU32LE(bytes, eocd + 16);
         if (entryCount > this.limits.maxEntries || centralOffset + centralSize > eocd) throw new RangeError('ZIP directory exceeds configured limits');
         const entries = [];
+        const manifestPaths = new Set();
         let totalUncompressed = 0;
         let cursor = centralOffset;
         for (let index = 0; index < entryCount; index += 1) {
@@ -239,14 +263,25 @@ export class IcaAssetPackageImporter {
             const data = method === 0 ? compressed.slice() : await inflateRaw(compressed, this.limits.maxEntryBytes);
             if (data.byteLength !== uncompressedSize) throw new TypeError('ZIP entry size mismatch');
             if (crc32(data) !== expectedCrc) throw new TypeError('ZIP entry checksum validation failed');
+            if (/\.json$/i.test(name) && /(?:^|\/)(?:manifest|package|metadata)\.json$/i.test(name)
+                && data.byteLength <= this.limits.maxMetadataBytes) {
+                try {
+                    const manifest = JSON.parse(decodeUtf8(data));
+                    for (const path of collectManifestImagePaths(manifest)) manifestPaths.add(path);
+                } catch { /* malformed optional manifest is ignored; folder filtering remains active */ }
+                continue;
+            }
             if (!/\.(png|jpe?g|webp|gif)$/i.test(name)) continue;
             entries.push({ name, data, size: data.byteLength });
         }
+        Object.defineProperty(entries, 'manifestPaths', { value: manifestPaths, enumerable: false });
         return entries;
     }
 
     async previewZip(input, characters = []) {
-        const entries = await this.inspectZip(input);
+        const allEntries = await this.inspectZip(input);
+        const manifestPaths = allEntries.manifestPaths || new Set();
+        const entries = allEntries.filter(entry => isCharacterPortraitPath(entry.name) || manifestPaths.has(entry.name.replace(/\\/g, '/').replace(/^\.?\//, '')));
         const roster = Array.isArray(characters) ? characters : [];
         return entries.map(entry => {
             const inferred = inferFilenameIdentity(entry.name);
@@ -320,4 +355,4 @@ export class IcaAssetPackageImporter {
     }
 }
 
-export const icaPackageImporterInternals = Object.freeze({ safeZipPath, findEocd, decodePngText, crc32 });
+export const icaPackageImporterInternals = Object.freeze({ safeZipPath, findEocd, decodePngText, crc32, collectManifestImagePaths, isCharacterPortraitPath });
