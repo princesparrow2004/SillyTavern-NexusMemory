@@ -107,6 +107,18 @@ test('154 stored ICA portraits are assigned to their exact character and default
         { characterName: 'Pieter Hoogstraten', assetType: 'intimacy_portrait', path: 'intimacy_pieter.webp' },
     ]);
     assert.deepEqual(ownershipPlan.assignments.map(item => item.characterName), ['Seraphine Rothwell', 'Pieter Hoogstraten']);
+
+    const manifestAssets = assets.map(asset => ({
+        path: asset.path, characterName: asset.characterName, assetType: asset.assetType, mimeType: 'image/webp',
+    }));
+    const packageEntries = [
+        jsonEntry('manifest.json', { format: 'scenario-importer-package', formatVersion: 2, files: [] }),
+        jsonEntry('ica/manifest.json', { format: 'nexus-memory-ica-package', formatVersion: 2, assets: manifestAssets }),
+        ...assets.map(asset => ({ name: asset.path, data: new Uint8Array([7, 8, 9]) })),
+    ];
+    const preview = inspectMasterImport(packageEntries, 'lunmere-154-portraits.zip');
+    assert.equal(preview.portraits.length, 154, 'Master Import resolves every character and intimacy portrait from the ICA manifest');
+    assert.equal(planImportedIcaAssignments({}, preview.portraits).assignments.length, 154);
 });
 
 test('Master Import recognizes the latest Scenario Exporter v6.1 JSON payload and normalizes its records', () => {
