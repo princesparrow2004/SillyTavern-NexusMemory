@@ -414,3 +414,45 @@ Execution rule: proceed through Stages 1–5 without treating a partial implemen
 - Initial finding: archive `v2/extraction/ai-backend.js` supports legacy positional `generateRaw(userPrompt, null, false, false, systemPrompt, maxTokens)` when the host function declares two or more parameters, and object-style invocation otherwise. The Next generation adapter must preserve both forms.
 - Archive response normalization accepts strings, `content` strings/blocks, OpenAI `choices[0].message.content`, `text`, `response`, and candidate content parts. Next must provide equivalent normalization without importing archive code.
 - Initial hypothesis only: the live “No message generated” symptom may arise from a signature/return-shape mismatch. Confirm with deterministic tests for both signatures and capture the actual empty/throw/timeout cause; do not label this as the proven live root cause until reproduced.
+
+
+## 2026-12-18 — Stages 1–5 implementation progress (continuous repair)
+
+### Stage 1 — live generation compatibility
+- Implemented in Next-owned code:
+  - The SillyTavern adapter now uses the archive-compatible function-arity branch: legacy positional `generateRaw(userPrompt, null, false, false, systemPrompt, maxTokens)` and current object-style invocation. The object call explicitly includes `quietToLoud: false`.
+  - Structured extraction now normalizes string responses, content strings/blocks, OpenAI choice message content, `text`, `response`, and candidate parts before JSON parsing. Empty payloads produce `EXTRACTION_EMPTY_RESPONSE`; invalid JSON produces `EXTRACTION_INVALID_JSON`.
+  - Manual per-engine progress now retains message ID, stage and exact failure text; the global progress card renders those details.
+  - Extraction output-token default aligned to V2's 1600; timeout default reduced to 30 seconds and retry default to one retry with 500 ms initial delay (bounded timeout).
+- Confirmed regression from source comparison: Next had object-only invocation where the archive supported both positional and object signatures. A second defect in the first Next normalizer path passed `response.content` directly, losing array content blocks; it now passes the full response envelope.
+- Still not proven: which of the two defects caused the user's exact live “No message generated” responses on the installed SillyTavern version. Live host access at 127.0.0.1:8000 is not available to GitHub Actions; do not mark live acceptance complete until the user reruns the same All-engines two-message test and supplies the resulting engine details.
+- Tests added: positional and object signature unit tests; multi-turn E2E signature test; response-envelope and empty-payload tests; failure-detail UI test.
+- Key commits: `a2246ad` (dual signatures), `a1f8a6b` (response envelope tests), `a465af1` (global progress placement), `74c1d6f` (failure details), `d21e25b` (full response passed to normalizer), `8090f5d` (V2 token default).
+
+### Stage 2 — global progress header
+- Moved the existing progress node out of the Overview action stack and into the global application header immediately after the status banner.
+- Header now wraps the progress card at full width and remains sticky; tab changes do not unmount or hide it.
+- Tests: settings-panel test asserts the same progress node remains in the header across Overview, Memories, Settings and Portraits; mobile E2E checks visibility on each tab.
+- Key commits: `a465af1`, `74c1d6f`, `450f888`.
+
+### Stage 3 — automatic raw-message safety lag
+- Added `ingestion.autoExtractLagMessages` (default 4, range 0–100) to normalized settings and Settings UI.
+- Automatic ingestion excludes the newest N raw transcript messages before extraction planning, while retaining the complete transcript identity/deletion comparison. Deferred messages are not marked processed and remain eligible on later runs.
+- Automatic WKW applies the same lag. Scheduler/chat-load automatic runs and durable WKW jobs propagate `automatic: true`; manual selected-message extraction/scans bypass the lag.
+- Tests cover default/clamping/zero, automatic exclusion, deferred state, manual immediate inclusion, and WKW manual bypass. Mobile E2E checks default and persistence after editing the setting.
+- Key commits: `3c31d35`, `b186eb7`, `f9da8df`, `8d3197a`, `3111aa6`, `2a1724e`, `3742732`, `4944bd1`.
+
+### Stage 4 — A11 parity progress (not complete)
+- Six story-scoped projection filters are now present in the Memory Library: rolling recaps, chapter archives, Dynamic Wiki, character states, secrets and pinned canon. This is an initial Next-owned projection implementation; it is not yet full semantic parity with V2's evidence-aware cached view builders.
+- Added durable `recap` and `chapter-merge` handlers and Settings actions. Chapter merge requires explicit IDs, preserves source evidence, updates the primary chapter and archives merged source chapters.
+- Lorebook now supports memory-to-Lorebook, Lorebook-to-memory and bidirectional preview/confirmed apply. Reverse imports create/update scoped fact records. Opt-in `lorebook.autoSync` runs after automatic ingestion completion; default is off.
+- Existing ICA registry/import/renderer and persistence paths remain; mobile E2E now rejects invalid portrait bytes and checks portrait persistence across reload. Full alternate-portrait, group-chat, chat-switch/re-render and native SillyTavern message-decoration parity still needs broader live acceptance.
+- Still outstanding from A11: full V2 epistemic/temporal/scene projection semantics; recap/chapter merge parity beyond the initial jobs; indexing, maintenance and view-refresh durable handlers; job inspection/management UI; comprehensive two-way Lorebook conflict/deletion semantics and real World Info acceptance; full portrait parity including group chat and chat-switch behavior.
+- Key commits: `ae0b592` (six projections), `7eda7cb` (projection selector), `87ae43f` (recap/chapter jobs), `558fc59` (actions), `ef72c03` (bidirectional Lorebook), `cea749b` and `bc8fc38` (direction/auto-sync settings and wiring), `4648cc6` (Lorebook tests), `c5b4576` (mobile workflow E2E).
+
+### Stage 5 — verification status
+- Added unit and 390×844 Playwright coverage for the two generation signatures with a three-message scenario, global progress visibility, failure detail display, lag setting default/persistence, all six projections, recap job, chapter merge, bidirectional Lorebook import/write, invalid portrait rejection and reload persistence.
+- GitHub Actions run `50226671675` on commit `48d2ade51caefcabb1ec594566f7131297dd67a6`: clean-room unit tests completed successfully; mobile E2E was still running at the time of this entry.
+- Earlier failed CI attempts exposed three test-only issues: the existing host lifecycle fixture needed lag=0 to continue testing its single-message automatic event; the projection fixture needed to use supported secret metadata; and response normalization needed the full response envelope rather than only `response.content`. These were corrected in later commits.
+- Latest E2E adjustment: `118a9e7` opens the collapsed Ingestion settings group before editing the lag field. Await the workflow run for this exact head before marking Stage 5 CI Verified.
+- Do not treat GitHub's simulated SillyTavern host as proof of live testing against the user's `127.0.0.1:8000` instance.
