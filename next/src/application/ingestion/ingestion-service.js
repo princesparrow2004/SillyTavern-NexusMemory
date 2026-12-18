@@ -207,7 +207,7 @@ export class IngestionService {
         const reportProgress = (state, currentMessageId = null) => {
             const progress = {
                 state, scopeId, completed, attempted, total: progressTotal,
-                failed: stats.failed.length, skipped, deferred: stats.deferred, currentMessageId,
+                failed: stats.failed.length, failureReasons: stats.failed.map(item => ({ messageId: item.id, stage: item.stage, reason: item.message })), skipped, deferred: stats.deferred, currentMessageId,
                 percentage: progressTotal ? Math.round((attempted / progressTotal) * 100) : 100,
             };
             try { this.onProgress(progress); } catch { /* observers must not interrupt extraction */ }
