@@ -15,12 +15,12 @@ function stableContent(record) {
 
 function identityNames(record) {
     return [...new Set([record.title, ...(Array.isArray(record.metadata?.aliases) ? record.metadata.aliases : [])]
-        .map(value => normalize(value).replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim()).filter(Boolean))];
+        .map(value => normalize(value).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()).filter(Boolean))];
 }
 
 function sharesUnambiguousNamePart(left, right) {
-    const a = normalize(left).replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim().split(/\\s+/).filter(Boolean);
-    const b = normalize(right).replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim().split(/\\s+/).filter(Boolean);
+    const a = normalize(left).replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(/\s+/).filter(Boolean);
+    const b = normalize(right).replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(/\s+/).filter(Boolean);
     if (!a.length || !b.length) return false;
     if (a.join(' ') === b.join(' ')) return true;
     return (a.length === 1 && b.length > 1 && a[0] === b[0])
