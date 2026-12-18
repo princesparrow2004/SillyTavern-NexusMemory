@@ -186,7 +186,7 @@ export function mergeImportedRecords(existing, incoming) {
 
 
 function scenarioExporterItemText(item) {
-    return String(item?.description || item?.content || item?.entry || item?.text
+    return String(item?.description || item?.content || item?.secret || item?.entry || item?.text
         || item?.value || item?.details || item?.backstory || item?.summary || '').trim();
 }
 function scenarioExporterItemTitle(item) {
