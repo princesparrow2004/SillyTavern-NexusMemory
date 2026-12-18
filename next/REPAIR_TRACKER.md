@@ -697,3 +697,5 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - Clean-room unit suite: **269 passed, 0 failed**.
 - 390x844 Playwright mobile E2E: **passed**. The workflow reports successful dual-manifest ZIP handling, mixed-record NIF import, evidence-backed/ambiguous identity reconciliation, WKW editor, manual extraction progress, Connection Manager and direct generation paths, settings/reload persistence, no console errors and no horizontal overflow.
 - Scope guard: all implementation/test changes are under `/next/`; `main` and `archive-v1-v2` remain at `95a1a9bae3b09ed49faea61fa133b3f44a0a91dd`.
+
+- Bounded canonical extraction context to at most 120 active entities, 20 short aliases each, and 160-character summaries so large workspaces cannot consume the entire extraction token budget before chat messages are considered.

@@ -97,8 +97,10 @@ function canonicalEntityIndex(records=[]) {
   const original=r.extensions?.scenarioImporter?.originalNifRecord||{};
   const keys=[...(Array.isArray(r.metadata?.sourceKeys)?r.metadata.sourceKeys:[]),r.metadata?.source_key,r.metadata?.sourceKey,original.source_key,original.sourceKey].map(x=>String(x??'').trim()).filter(Boolean);
   const content=typeof r.content==='string'?r.content:JSON.stringify(r.content??{});
-  return {id:String(r.id),title:String(r.title||''),sourceKey:keys[0]||'',aliases:[...(r.metadata?.aliases||[]),...keys],summary:String(r.summary||r.metadata?.summary||content||'').slice(0,500)};
- }).filter(r=>r.title);
+  return {id:String(r.id),title:String(r.title||''),sourceKey:keys[0]||'',
+   aliases:[...(r.metadata?.aliases||[]),...keys].slice(0,20).map(value=>String(value).slice(0,100)),
+   summary:String(r.summary||r.metadata?.summary||content||'').slice(0,160)};
+ }).filter(r=>r.title).slice(0,120);
 }
 function matchCanonicalEntity(raw,index) {
  if(String(raw?.type||'').toLowerCase()!=='entity')return null;
