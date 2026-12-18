@@ -264,7 +264,7 @@ test('bidirectional sync propagates a one-sided memory edit without importing st
 test('bidirectional sync propagates a one-sided Lorebook edit and advances the shared sync hash', async () => {
     const document = makeDocument();
     const baseHash = lorebookSyncInternals.stableHash({
-        title: 'The gate is sealed', content: 'The gate was sealed last week.',
+        title: 'The gate is sealed', content: 'The northern gate is sealed.',
     });
     const writes = [];
     const imported = [];
