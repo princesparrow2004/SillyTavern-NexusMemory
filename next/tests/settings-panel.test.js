@@ -243,3 +243,19 @@ test('storage section exposes distinct wired current-chat and all-stories reset 
     panel.unmount();
     dom.window.close();
 });
+
+
+test('settings panel displays live completed/total extraction progress', () => {
+    const dom = new JSDOM('<div id="extensions_settings"></div>');
+    const panel = new SettingsPanel({ document: dom.window.document, repository: makeRepository() });
+    const root = panel.mount();
+    panel.setExtractionProgress({ state: 'running', completed: 1, attempted: 1, total: 200, failed: 0 });
+    const progress = root.querySelector('.nm-next-extraction-progress');
+    assert.ok(progress);
+    assert.equal(progress.querySelector('progress').max, 100);
+    assert.equal(progress.querySelector('progress').value, 0.5);
+    assert.equal(progress.querySelector('small').textContent, '1 / 200 extracted');
+    assert.match(progress.querySelector('div').textContent, /running/);
+    panel.unmount();
+    dom.window.close();
+});
