@@ -139,7 +139,17 @@ export function createSillyTavernGenerationAdapter({ sillyTavern = globalThis.Si
         async generateRaw(args) {
             const context = sillyTavern.getContext();
             if (typeof context.generateRaw !== 'function') throw new Error('SillyTavern raw generation API is unavailable');
-            return runWithGenerationConfigGuard(context, () => context.generateRaw(args));
+            return runWithGenerationConfigGuard(context, () => {
+                const prompt = String(args?.prompt ?? '');
+                const systemPrompt = String(args?.systemPrompt ?? '');
+                const responseLength = Math.max(64, Math.trunc(Number(args?.responseLength) || 1600));
+                const temperature = Number.isFinite(Number(args?.temperature)) ? Math.max(0, Math.min(2, Number(args.temperature))) : 0.2;
+                // Support both legacy positional and current object-style SillyTavern APIs.
+                if (context.generateRaw.length >= 2) {
+                    return context.generateRaw(prompt, null, false, false, systemPrompt, responseLength);
+                }
+                return context.generateRaw({ ...args, prompt, systemPrompt, responseLength, temperature, quietToLoud: false });
+            });
         },
         async countTokens(text) {
             const context = sillyTavern.getContext();
