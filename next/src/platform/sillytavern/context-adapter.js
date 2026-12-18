@@ -331,7 +331,7 @@ export function createSillyTavernGenerationAdapter({ sillyTavern = globalThis.Si
             const temperature = Number.isFinite(Number(args.temperature)) ? Math.max(0, Math.min(2, Number(args.temperature))) : 0.2;
             const overrides = { temperature, max_tokens: responseLength };
             if (profile.model) overrides.model = profile.model;
-            overrides.response_format = { type: 'json_object' };
+            if (args.jsonMode !== false) overrides.response_format = { type: 'json_object' };
             const requestOptions = { stream: false, extractData: true, includePreset: false, includeInstruct: false };
             let result;
             try {
