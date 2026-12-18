@@ -218,7 +218,8 @@ test('all Next production modules are clean-room and never import V1 or V2 runti
         const source = readFileSync(path, 'utf8');
         const specifiers = [...source.matchAll(/(?:from\\s*|import\\s*)['\"]([^'\"]+)['\"]/g)].map(match => match[1]);
         for (const specifier of specifiers) {
-            assert.equal(/(^|\\/)(v1|v2)(\\/|$)/i.test(specifier), false, path + ' imports forbidden legacy runtime module ' + specifier);
+            const segments = specifier.split('/').map(segment => segment.toLowerCase());
+            assert.equal(segments.some(segment => segment === 'v1' || segment === 'v2'), false, path + ' imports forbidden legacy runtime module ' + specifier);
         }
     }
 });
