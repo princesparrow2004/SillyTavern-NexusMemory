@@ -75,7 +75,10 @@ export class MemoryDashboard {
         const next = textNode(this.document, 'button', 'Next');
         previous.type = next.type = 'button';
         pagination.append(previous, pageLabel, next);
-        root.append(header, summary, health, controls, list, pagination);
+        const reconcileDuplicates = textNode(this.document, 'button', 'Reconcile duplicate entities');
+        reconcileDuplicates.type = 'button';
+        reconcileDuplicates.className = 'nm-next-dashboard-reconcile';
+        root.append(header, summary, health, reconcileDuplicates, controls, list, pagination);
         this.container.appendChild(root);
         this.root = root;
         this.healthElement = health;
@@ -83,6 +86,9 @@ export class MemoryDashboard {
         this.pageLabel = pageLabel;
         this.previousButton = previous;
         this.nextButton = next;
+        const onReconcileDuplicates = () => void this._reconcileDuplicateEntities();
+        reconcileDuplicates.addEventListener('click', onReconcileDuplicates);
+        this.listeners.push(() => reconcileDuplicates.removeEventListener('click', onReconcileDuplicates));
         const onSearch = () => { this.filter = search.value; this.page = 0; this.render(); };
         const onType = () => { this.typeFilter = type.value; this.page = 0; this.render(); };
         const onPrevious = () => { this.page = Math.max(0, this.page - 1); this.render(); };
@@ -292,6 +298,22 @@ export class MemoryDashboard {
             section.appendChild(row);
         }
         this.listElement.before(section);
+    }
+
+    async _reconcileDuplicateEntities() {
+        const scopeId = this.getScope?.();
+        if (!scopeId || scopeId !== this.currentDocument?.scope?.id) throw new Error('Active chat changed; no entities were reconciled');
+        const latest = await this.store.loadDocument(scopeId);
+        const result = this.identityResolver?.reconcileDuplicates(latest);
+        if (!result?.merged?.length) {
+            this.onStatus({ action: 'entity-deduplication', merged: 0 });
+            return;
+        }
+        result.document.revision += 1;
+        result.document.updatedAt = Date.now();
+        await this.store.saveDocument(scopeId, result.document, { revision: result.document.revision, snapshot: true });
+        this.onStatus({ action: 'entity-deduplication', merged: result.merged.length });
+        await this.refresh();
     }
 
     async _resolveEntityConflict(conflictId, canonicalId) {
