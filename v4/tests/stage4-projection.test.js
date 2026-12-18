@@ -278,3 +278,87 @@ test('Dynamic Wiki load projection repairs raw IDs, concise titles, and stale ca
     assert.equal(second.reclassifiedWiki, 0);
     assert.equal(second.changed, false);
 });
+
+
+test('primary structure wins over body keywords for characters, places, factions, events, history and scenario openings', () => {
+    assert.equal(classifyImportedWikiCategory({ type: 'entity', name: 'Ottilie Marchbank', entityType: 'character', statement: '『PROFILE』\nName: Ottilie\n『RELATIONSHIPS』\nFriends with Seraphine.' }), 'Entity');
+    assert.equal(classifyImportedWikiCategory({ type: 'entity', name: 'Crescent Hall', entityType: 'building', statement: 'A hall with a daily timetable and relationships between its staff.' }), 'Location');
+    assert.equal(classifyImportedWikiCategory({ type: 'entity', name: 'The Lighthouse Church', entityType: 'building', statement: 'Opening hours and customs of the church.' }), 'Location');
+    assert.equal(classifyImportedWikiCategory({ type: 'entity', name: 'House Rothwell', entityType: 'house', statement: '『FAMILY』\nSeraphine is the aunt of Celeste.' }), 'Faction');
+    assert.equal(classifyImportedWikiCategory({ type: 'entity', name: 'Lantern Faith', entityType: 'religion', statement: 'The faith has many traditions and family relationships.' }), 'Faction');
+    assert.equal(classifyImportedWikiCategory({ type: 'event', name: 'What happened on Lunmere and in the war in May 1913', statement: 'Daily schedule and curfew changes.' }), 'Event');
+    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'Alternate history from the 1840 Starfall to 1912', statement: '『THE STARFALL』\nThe era changed the world.' }), 'History');
+    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'Lunmere Magic Academy ⚠️ 18+', statement: 'A scenario opening.' }), 'Scenario & Opening');
+    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: '📅 Mon, 2 Sep 1912... 🎯 Choose your start', statement: 'Choose your start.' }), 'Scenario & Opening');
+});
+
+test('character card sections are sliced into Entity, Relationship and Secrets without whole-card duplication', () => {
+    const card = {
+        id: 'ott-1', type: 'entity', name: 'Ottilie Marchbank', entityType: 'character',
+        statement: '『PROFILE』\nName: Ottilie Marchbank\nAge: 22\nAppearance: Tall, dark hair.\nPersonality: Reserved.\nHistory: Raised in Lunmere.\nSkills: Archery.\nAffinity: Wind.\nFocus: Precision.\nHall: Crescent Hall.\n『RELATIONSHIPS』\nSeraphine is her closest friend.\n『SECRETS』\nShe secretly holds the old key.',
+    };
+    const result = projectImportedRecords({ tiers: {} }, [card]);
+    assert.equal(result.memory.tiers.wiki.length, 2);
+    const entity = result.memory.tiers.wiki.find(x => x.category === 'Entity');
+    const relationship = result.memory.tiers.wiki.find(x => x.category === 'Relationship');
+    assert.match(entity.content, /Appearance: Tall/);
+    assert.doesNotMatch(entity.content, /RELATIONSHIPS|SECRETS|old key|closest friend/);
+    assert.equal(relationship.name, 'Ottilie Marchbank — Relationships');
+    assert.equal(relationship.content, 'Seraphine is her closest friend.');
+    assert.doesNotMatch(relationship.content, /Appearance|History|Crescent Hall/);
+    assert.equal(result.memory.tiers.secrets.length, 1);
+    assert.equal(result.memory.tiers.secrets[0].secret, 'She secretly holds the old key.');
+    assert.doesNotMatch(result.memory.tiers.secrets[0].secret, /Appearance|closest friend/);
+    assert.equal(result.memory.tiers.wiki.length + result.memory.tiers.secrets.length, 3);
+});
+
+test('legacy whole-card projections are split and repaired on load without repeating derived slices', () => {
+    const card = { id: 'ser-1', type: 'entity', name: 'Seraphine Rothwell', entityType: 'character',
+        statement: '『PROFILE』\nName: Seraphine Rothwell\nAppearance: Silver hair.\n『CONNECTIONS』\nMentors Kaito.\n『SECRETS』\nShe knows the hidden oath.' };
+    const baseKey = 'nif:' + (() => { let h=2166136261; for(const ch of card.id){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);} return (h>>>0).toString(16); })();
+    const legacy = { tiers: { wiki: [{ id:'legacy-ser', importedRecordKey:baseKey, sourceRecordId:'ser-1',
+        name:'Seraphine Rothwell', category:'Relationship', content:card.statement, manualEdited:false }],
+        states:[],secrets:[],recaps:[],chapters:[],pinned:[] } };
+    const first = projectImportedRecords(legacy,[card]);
+    assert.equal(first.memory.tiers.wiki.filter(x=>x.category==='Relationship').length,1);
+    assert.equal(first.memory.tiers.wiki.find(x=>x.category==='Entity').content.includes('CONNECTIONS'),false);
+    assert.equal(first.memory.tiers.secrets.length,1);
+    const second = projectImportedRecords(first.memory,[card]);
+    assert.equal(second.splitRelationships,0);
+    assert.equal(second.splitSecrets,0);
+    assert.equal(second.changed,false);
+});
+
+test('Character States consolidates fragments per character and removes static biography cards', () => {
+    const records = [
+        { id:'julian-bio',type:'entity',name:'Julian Cross',entityType:'character',statement:'『PROFILE』\nName: Julian Cross\nAppearance: Dark coat.\nHistory: Born in the north.' },
+        { id:'julian-rank',type:'state',subjectName:'Julian Cross',stateType:'rank',value:'Senior Prefect',statement:'Rank: Senior Prefect' },
+        { id:'julian-money',type:'state',subjectName:'Julian Cross',stateType:'money',value:'40 crowns',statement:'Money: 40 crowns' },
+        { id:'julian-place',type:'state',subjectName:'Julian Cross',stateType:'location',value:'Crescent Hall',statement:'Current Location: Crescent Hall' },
+        { id:'julian-condition',type:'state',subjectName:'Julian Cross',stateType:'physicalCondition',value:'Exhausted',statement:'Physical Condition: Exhausted' },
+    ];
+    const result = projectImportedRecords({ tiers:{} },records);
+    assert.equal(result.memory.tiers.states.length,1);
+    const state=result.memory.tiers.states[0];
+    assert.equal(state.character,'Julian Cross');
+    assert.equal(state.rank,'Senior Prefect');
+    assert.equal(state.money,'40 crowns');
+    assert.equal(state.location,'Crescent Hall');
+    assert.equal(state.physicalCondition,'Exhausted');
+    assert.equal(result.memory.tiers.wiki.filter(x=>x.category==='Entity').length,1);
+    assert.equal(result.memory.tiers.states.some(x=>/Appearance|History/.test(x.content)),false);
+    assert.equal(result.memory.tiers.states[0].sourceRecordKeys.length,4);
+});
+
+test('legacy Character States rows consolidate to one mutable state entry per character', () => {
+    const legacy={tiers:{wiki:[],recaps:[],chapters:[],secrets:[],pinned:[],states:[
+        {id:'s1',character:'Kaito Ogasawara',rank:'Third Year',content:'Rank: Third Year'},
+        {id:'s2',character:'Kaito Ogasawara',money:'40 crowns',content:'Money: 40 crowns'},
+        {id:'s3',character:'Kaito Ogasawara',location:'Crescent Hall',content:'Current Location: Crescent Hall'}
+    ]}};
+    const result=projectImportedRecords(legacy,[]);
+    assert.equal(result.memory.tiers.states.length,1);
+    assert.equal(result.memory.tiers.states[0].rank,'Third Year');
+    assert.equal(result.memory.tiers.states[0].money,'40 crowns');
+    assert.equal(result.memory.tiers.states[0].location,'Crescent Hall');
+});
