@@ -87,7 +87,7 @@ export class NextSlashCommands {
         try {
             switch (command) {
                 case 'help': return HELP;
-                case 'status': return JSON.stringify(this.getStatus());
+                case 'status': return JSON.stringify(await this.getStatus());
                 case 'ingest':
                 case 'scan': return JSON.stringify(await this._run('ingest'));
                 case 'wkw':
