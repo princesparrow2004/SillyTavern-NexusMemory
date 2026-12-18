@@ -63,6 +63,13 @@ export class IcaImportPanel {
         root.append(status);
         const config = this._buildCharacterSettings();
         root.append(config);
+        const saved = this._element('section', '', 'nm-next-ica-saved');
+        saved.append(this._element('h4', 'Saved character portraits'));
+        saved.append(this._element('p', 'Portraits already stored for this chat. Edit display rules or remove individual images here.'));
+        const savedList = this._element('div', '', 'nm-next-ica-saved-list');
+        saved.append(savedList);
+        root.append(saved);
+        this.savedListElement = savedList;
         this.container.appendChild(root);
         this.root = root;
         this.previewElement = preview;
@@ -70,6 +77,7 @@ export class IcaImportPanel {
         this.statusElement = status;
         this._listen(input, 'change', () => void this._inspect(input.files?.[0]).catch(error => this._status('Could not inspect file: ' + String(error?.message || error))));
         this._listen(importButton, 'click', () => void this._import().catch(error => this._status('Import failed: ' + String(error?.message || error))));
+        void this.refreshSavedPortraits().catch(error => this._status('Could not load saved portraits: ' + String(error?.message || error)));
         return root;
     }
 
@@ -206,10 +214,22 @@ export class IcaImportPanel {
             const name = this._makeNameInput(entry.suggestedCharacterName || entry.inferredCharacterName, 'Character name for ' + humanizeFilename(entry.name));
             const variant = this._element('input'); variant.type = 'text'; variant.value = entry.suggestedVariant || 'default';
             variant.placeholder = 'Portrait variant (default, intimacy, alternate…)'; variant.setAttribute('aria-label', 'Portrait variant');
-            details.append(filename, name, variant);
+            const includeLabel = this._element('label', 'Include');
+            includeLabel.className = 'nm-next-ica-include-label';
+            const include = this._element('input'); include.type = 'checkbox'; include.checked = true;
+            includeLabel.prepend(include);
+            const remove = this._element('button', 'Remove'); remove.type = 'button'; remove.className = 'nm-next-ica-remove-row';
+            this._listen(remove, 'click', () => {
+                row.remove();
+                const item = this.pending?.rows?.find(candidate => candidate.entryName === entry.name);
+                if (item) item.selected = false;
+                this._updateImportAvailability();
+            });
+            details.append(filename, name, variant, includeLabel, remove);
             row.append(preview, details);
             this.previewElement.appendChild(row);
-            this.pending.rows.push({ entryName: entry.name, name, variant, suggestedCharacterId: entry.suggestedCharacterId, suggestedCharacterName: entry.suggestedCharacterName });
+            this.pending.rows.push({ entryName: entry.name, name, variant, include, selected: true, suggestedCharacterId: entry.suggestedCharacterId, suggestedCharacterName: entry.suggestedCharacterName });
+            this._listen(include, 'change', () => { const item = this.pending?.rows?.find(candidate => candidate.entryName === entry.name); if (item) item.selected = include.checked; this._updateImportAvailability(); });
         }
     }
 
@@ -241,7 +261,7 @@ export class IcaImportPanel {
                 characterId: row.name.value.trim().toLocaleLowerCase() === String(row.suggestedCharacterName || '').trim().toLocaleLowerCase() ? (row.suggestedCharacterId || '') : '',
                 characterName: row.name.value.trim(),
                 variant: row.variant.value.trim() || 'default',
-            })).filter(item => item.characterName);
+            })).filter((item, index) => pending.rows[index]?.selected && item.characterName);
             result = await this.importer.importZip(scope, pending.bytes, assignments, characters);
             this._status('Imported ' + result.imported + ' photo(s); ' + result.results.filter(item => item.status !== 'imported').length + ' skipped or rejected.');
         } else if (pending.kind === 'png') {
@@ -259,6 +279,7 @@ export class IcaImportPanel {
         this.onStatus(result);
         this.importButton.disabled = true;
         this.pending = null;
+        await this.refreshSavedPortraits();
         return result;
     }
 
@@ -266,6 +287,87 @@ export class IcaImportPanel {
         this.previewElement?.replaceChildren();
         for (const url of this.objectUrls) URL.revokeObjectURL(url);
         this.objectUrls.clear();
+    }
+
+
+    async refreshSavedPortraits() {
+        if (!this.savedListElement) return [];
+        const scope = this.getScope?.();
+        this.savedListElement.replaceChildren();
+        if (!scope) {
+            this.savedListElement.append(this._element('p', 'Open a chat to view its saved portraits.', 'nm-next-ica-saved-empty'));
+            return [];
+        }
+        const assetStore = this.importer?.avatarRegistry?.assetStore;
+        if (!assetStore || typeof assetStore.listAssets !== 'function') {
+            this.savedListElement.append(this._element('p', 'Portrait storage is unavailable.', 'nm-next-ica-saved-empty'));
+            return [];
+        }
+        const assets = (await assetStore.listAssets(scope))
+            .filter(asset => ['avatar', 'ica-image'].includes(asset?.kind) && asset.data);
+        const groups = new Map();
+        for (const asset of assets) {
+            const key = String(asset.characterId || slug(asset.characterName));
+            if (!groups.has(key)) groups.set(key, { id: asset.characterId, name: asset.characterName || 'Unnamed character', assets: [] });
+            groups.get(key).assets.push(asset);
+        }
+        if (!groups.size) {
+            this.savedListElement.append(this._element('p', 'No saved character portraits in this chat yet.', 'nm-next-ica-saved-empty'));
+            return assets;
+        }
+        for (const character of groups.values()) {
+            const card = this._element('article', '', 'nm-next-ica-saved-character');
+            const heading = this._element('strong', character.name, 'nm-next-ica-saved-name');
+            card.append(heading);
+            const settings = this.settingsRepository?.get('ica.characters') || {};
+            const characterSettings = settings[slug(character.name)] || {};
+            const enabledLabel = this._element('label', 'ICA enabled');
+            const enabled = this._element('input');
+            enabled.type = 'checkbox'; enabled.checked = characterSettings.enabled !== false;
+            enabledLabel.prepend(enabled);
+            this._listen(enabled, 'change', async () => {
+                const current = this.settingsRepository?.get('ica.characters') || {};
+                await this.settingsRepository?.update({ ica: { characters: {
+                    ...current,
+                    [slug(character.name)]: { ...(current[slug(character.name)] || {}), id: character.id || ('story:' + slug(character.name)), name: character.name, enabled: enabled.checked, avatarMode: 'mapped' },
+                } } });
+                this._status('ICA ' + (enabled.checked ? 'enabled' : 'disabled') + ' for ' + character.name + '.');
+            });
+            card.append(enabledLabel);
+            const variants = this._element('div', '', 'nm-next-ica-saved-variants');
+            for (const asset of character.assets) {
+                const variantRow = this._element('div', '', 'nm-next-ica-saved-variant');
+                const mime = asset.mimeType || 'image/webp';
+                if (asset.data) variantRow.append(this._previewImage(asset.data, mime));
+                const detail = this._element('span', String(asset.variant || 'default').replace(/^mapped:/, '') + (asset.filename ? ' · ' + asset.filename.split('/').pop() : ''));
+                variantRow.append(detail);
+                const remove = this._element('button', 'Delete'); remove.type = 'button';
+                this._listen(remove, 'click', async () => {
+                    const confirmed = typeof globalThis.confirm !== 'function' || globalThis.confirm('Delete the ' + (asset.variant || 'default') + ' portrait for ' + character.name + '?');
+                    if (!confirmed) return;
+                    await assetStore.deleteAsset(scope, asset.assetId);
+                    this._status('Deleted portrait for ' + character.name + '.');
+                    await this.refreshSavedPortraits();
+                });
+                variantRow.append(remove);
+                variants.append(variantRow);
+            }
+            card.append(variants);
+            const edit = this._element('button', 'Edit display settings'); edit.type = 'button';
+            this._listen(edit, 'click', () => {
+                const controls = this.characterSettingsControls;
+                controls.name.value = character.name;
+                controls.name.dispatchEvent(new Event('change'));
+                controls.name.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+                controls.mode.value = characterSettings.nameMatch || 'inherit';
+                controls.aliases.value = Array.isArray(characterSettings.customNames) ? characterSettings.customNames.join(', ') : '';
+                controls.variant.value = characterSettings.variantMode || 'default';
+                controls.enabled.checked = characterSettings.enabled !== false;
+            });
+            card.append(edit);
+            this.savedListElement.append(card);
+        }
+        return assets;
     }
 
     _status(message) { if (this.statusElement) this.statusElement.textContent = String(message); }
