@@ -775,6 +775,9 @@ export async function createNexusMemoryNext({
         const totalWork = ids.length * chosen.length;
         for (const engine of chosen) {
             currentManualEngine = engine;
+            let engineCompleted = 0;
+            let engineFailed = 0;
+            let engineSkipped = 0;
             try {
                 if (engine === 'wkw') {
                     let processed = 0; let result = null;
@@ -787,10 +790,28 @@ export async function createNexusMemoryNext({
                         if (!result.backlog) break;
                     }
                     results[engine] = { processed, result };
+                    engineCompleted = Math.min(ids.length, processed);
+                    engineSkipped = Math.max(0, ids.length - engineCompleted);
                 } else {
-                    results[engine] = await ingestion.ingest({ scopeId:scope.id, selectedMessageIds:ids, enabledCategories:categoryMap[engine] });
+                    const result = await ingestion.ingest({ scopeId:scope.id, selectedMessageIds:ids, enabledCategories:categoryMap[engine] });
+                    results[engine] = result;
+                    engineCompleted = Math.min(ids.length, Number(result.added || 0) + Number(result.edited || 0));
+                    engineFailed = Math.min(ids.length - engineCompleted, Array.isArray(result.failed) ? result.failed.length : 0);
+                    engineSkipped = Math.max(0, ids.length - engineCompleted - engineFailed);
                 }
-            } catch (error) { results[engine] = { error:String(error?.message || error) }; }
+            } catch (error) {
+                results[engine] = { error:String(error?.message || error) };
+                engineFailed = ids.length;
+            }
+            completedWork += engineCompleted;
+            failedWork += engineFailed;
+            skippedWork += engineSkipped;
+            panel?.setExtractionProgress({
+                state: 'running', engine,
+                completed: completedWork,
+                attempted: Math.min(totalWork, completedWork + failedWork + skippedWork),
+                total: totalWork, failed: failedWork, skipped: skippedWork,
+            });
         }
         currentManualEngine = null;
         const labels = { dynamicWiki:'Dynamic Wiki', characterStates:'Character States', wkw:'WKW' };
