@@ -434,14 +434,10 @@ async function hydrateScopedStoryFromIndexedDB() {
         memory: isPlainObj(meta[MODULE_NAME]) ? deepClone(meta[MODULE_NAME]) : null,
         wkw: isPlainObj(meta[WKW_MODULE_NAME]) ? deepClone(meta[WKW_MODULE_NAME]) : null,
     };
-    const current = await loadStoryData(scopeKey);
-    let record = current;
-    if (!current) {
-        const migration = await migrateLegacyStory(scopeKey, legacy);
-        record = migration.record;
-        if (migration.migrated) {
-            debugLog('Migrated V1 chat_metadata memory into scoped IndexedDB:', scopeKey);
-        }
+    const migration = await migrateLegacyStory(scopeKey, legacy);
+    const record = migration.record || await loadStoryData(scopeKey);
+    if (migration.migrated) {
+        debugLog('Migrated or completed V1 chat_metadata migration into scoped IndexedDB:', scopeKey);
     }
     if (record?.memory && isPlainObj(record.memory)) meta[MODULE_NAME] = deepClone(record.memory);
     if (record?.wkw && isPlainObj(record.wkw)) meta[WKW_MODULE_NAME] = deepClone(record.wkw);
