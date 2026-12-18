@@ -671,15 +671,24 @@ export async function createNexusMemoryNext({
             for (const entry of zipEntries.filter(entry => /\.json$/i.test(entry.name))) {
                 try { parsedJson.push({ entry, value: parseJson(entry.data) }); } catch { /* optional non-JSON entries are ignored */ }
             }
+            // Scenario Importer has emitted two v2 package-manifest shapes:
+            // the original array-based scenario-importer-package and the
+            // nexus-memory-ica-package manifest whose files are named paths.
+            // Recognise both; do not rely solely on the embedded NIF filename.
             const scenarioManifest = parsedJson.find(item => item.value && typeof item.value === 'object'
-                && item.value.format === 'scenario-importer-package' && Array.isArray(item.value.files));
+                && ['scenario-importer-package', 'nexus-memory-ica-package'].includes(item.value.format)
+                && (Array.isArray(item.value.files) || (item.value.files && typeof item.value.files === 'object')));
             const manifest = scenarioManifest?.value || null;
             if (manifest) {
                 scenarioPackage = true;
                 packageName = String(manifest.scenario?.name || file.name);
             }
-            const declaredNif = manifest?.files?.filter(item => item && typeof item.path === 'string'
-                && (/nif/i.test(String(item.kind || '')) || /\.nif\.json$/i.test(item.path))) || [];
+            const manifestFiles = Array.isArray(manifest?.files) ? manifest.files
+                : Object.entries(manifest?.files || {}).map(([key, path]) => ({
+                    path, kind: key,
+                }));
+            const declaredNif = manifestFiles.filter(item => item && typeof item.path === 'string'
+                && (/nif/i.test(String(item.kind || '')) || /\.nif\.json$/i.test(item.path)));
             const nifCandidates = [
                 ...declaredNif.map(item => byPath.get(item.path.replace(/\\/g, '/').replace(/^\.?\//, ''))).filter(Boolean),
                 ...zipEntries.filter(entry => /\.nif\.json$/i.test(entry.name)),
