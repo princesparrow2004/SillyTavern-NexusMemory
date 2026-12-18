@@ -352,7 +352,7 @@ export function classifyImportedWikiCategory(record) {
     if (type === 'event' || /\b(event|timeline|historical event|incident|battle|founding|treaty)\b/.test(category)) return 'Event';
     if (type === 'rule' || /\b(rule|law|policy|protocol|doctrine|regulation|restriction)\b/.test(category)) return 'Rule';
     if (type === 'relationship' || /\b(relationship|relationship map|kinship|family ties|marriage|friendship|rivalry|romance)\b/.test(category)
-        || /\b(relationship between|is married to|married to|siblings?|parent of|child of|friends? with|rivals? with|is related to)\b/.test(detail)) return 'Relationship';
+        || /\b(relationship between|is married to|married to|siblings?|parent of|child of|friends? with|rivals? with|is related to|aunt|uncle|cousin|niece|nephew|mother|father|daughter|son|brother|sister|rival|enemy|ally|mentor|protégé)\b/.test(detail)) return 'Relationship';
     if (/\b(schedule|timetable|time table|routine|daily routine|weekly routine|operating hours|opening hours|class schedule|bell schedule|curfew|daily timetable)\b/.test(raw)) return 'Schedule & Routine';
     if (/\b(culture|custom|customs|tradition|traditions|ritual|rituals|ceremony|ceremonies|festival|festivals|etiquette|holiday|celebration)\b/.test(raw)) return 'Culture & Customs';
     if (/\b(faction|guild|organization|organisation|clan|house|order|alliance|coalition|syndicate)\b/.test(category)) return 'Faction';
