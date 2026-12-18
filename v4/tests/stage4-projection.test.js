@@ -1,0 +1,146 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import {
+    inspectMasterImport,
+    projectImportedRecords,
+    planImportedIcaAssignments,
+} from '../master-import.js';
+
+const indexSource = await readFile(new URL('../index.js', import.meta.url), 'utf8');
+const cssSource = await readFile(new URL('../style.css', import.meta.url), 'utf8');
+
+function jsonEntry(name, value) {
+    return { name, data: new TextEncoder().encode(JSON.stringify(value)) };
+}
+
+test('all stored NIF record types project idempotently into the V1 visible memory tiers', () => {
+    const records = [];
+    const types = ['entity', 'fact', 'rule', 'event', 'state'];
+    for (let i = 0; i < 279; i++) {
+        const type = types[i % types.length];
+        const record = {
+            id: 'nif-record-' + i,
+            type,
+            name: 'Imported ' + type + ' ' + i,
+            statement: 'A durable imported statement for record ' + i + '.',
+            source_key: 'source-' + i,
+            scope: 'scenario',
+            evidence: { source: 'fixture', index: i },
+            provenance: { source: 'Scenario Importer', index: i },
+            metadata: { sourceEntryId: 'entry-' + i },
+        };
+        if (type === 'entity') record.entityType = 'character';
+        if (type === 'state') { record.subjectName = 'Imported Character'; record.attributes = { mood: 'calm', location: 'North Hall' }; }
+        if (type === 'event') record.actors = ['Imported Character'];
+        if (i === 1 || i === 2) record.protection = { level: 'canon' };
+        records.push(record);
+    }
+    records[3].protection = { level: 'secret' };
+
+    const first = projectImportedRecords({ tiers: {} }, records);
+    assert.equal(first.imported, 279);
+    assert.equal(first.alreadyProjected, 0);
+    assert.equal(first.memory.tiers.wiki.length + first.memory.tiers.pinned.length
+        + first.memory.tiers.recaps.length + first.memory.tiers.states.length
+        + first.memory.tiers.secrets.length, 279);
+    assert.ok(first.memory.tiers.wiki.length > 0, 'entities and ordinary facts/rules appear in Dynamic Wiki');
+    assert.ok(first.memory.tiers.pinned.length > 0, 'explicit canon records appear in Pinned Canon');
+    assert.ok(first.memory.tiers.recaps.length > 0, 'events appear in Rolling Recaps');
+    assert.ok(first.memory.tiers.states.length > 0, 'states appear in Character States');
+    assert.ok(first.memory.tiers.secrets.length > 0, 'explicitly secret records remain in Secrets');
+    const visible = first.memory.tiers.wiki.find(item => item.sourceRecordId === 'nif-record-0');
+    assert.equal(visible.source_key, 'source-0');
+    assert.deepEqual(visible.evidence, { source: 'fixture', index: 0 });
+    assert.deepEqual(visible.provenance, { source: 'Scenario Importer', index: 0 });
+
+    const second = projectImportedRecords(first.memory, records);
+    assert.equal(second.imported, 0, 'chat-load healing does not duplicate already projected records');
+    assert.equal(second.alreadyProjected, 279);
+});
+
+test('154 stored ICA portraits are assigned to their exact character and default/alt slot', () => {
+    const assets = [];
+    for (let i = 0; i < 77; i++) {
+        const name = 'Character ' + i;
+        assets.push({
+            path: 'ica/assets/characters/character_' + i + '.webp',
+            characterName: name,
+            characterKey: name.toLowerCase(),
+            assetType: 'character_avatar',
+            data: new Uint8Array([1, 2, 3]),
+        });
+        assets.push({
+            path: 'ica/assets/characters/intimacy_character_' + i + '.webp',
+            characterName: name,
+            characterKey: name.toLowerCase(),
+            assetType: 'intimacy_portrait',
+            data: new Uint8Array([4, 5, 6]),
+        });
+    }
+    const plan = planImportedIcaAssignments({}, assets);
+    assert.equal(plan.assignments.length, 154);
+    assert.equal(plan.skipped.length, 0);
+    for (let i = 0; i < 77; i++) {
+        const owned = plan.assignments.filter(item => item.characterName === 'Character ' + i);
+        assert.equal(owned.length, 2);
+        assert.deepEqual(owned.map(item => item.slot).sort(), ['alt', 'default']);
+    }
+    const protectedCharacters = {
+        'char-a': { name: 'Leopold Holl Sy', defaultAvatar: null, altAvatar: null },
+        'char-b': { name: 'Priya Chettiar', defaultAvatar: null, altAvatar: null },
+    };
+    const ownershipPlan = planImportedIcaAssignments(protectedCharacters, [
+        { characterName: 'Seraphine Rothwell', assetType: 'character_avatar', path: 'seraphine.webp' },
+        { characterName: 'Pieter Hoogstraten', assetType: 'intimacy_portrait', path: 'intimacy_pieter.webp' },
+    ]);
+    assert.deepEqual(ownershipPlan.assignments.map(item => item.characterName), ['Seraphine Rothwell', 'Pieter Hoogstraten']);
+});
+
+test('Master Import recognizes the latest Scenario Exporter v6.1 JSON payload and normalizes its records', () => {
+    const exporter = {
+        exportMeta: { version: '6.1', site: 'FixtureSite', title: 'Fixture Scenario', exportedAt: '2026-12-18T00:00:00.000Z', url: 'https://fixture.invalid/scenario' },
+        fullLoreAndCharacters: [
+            { id: 'char-1', name: 'Seraphine Rothwell', category: 'character', content: 'Seraphine is the academy archivist.', keys: ['Seraphine'] },
+            { id: 'rule-1', name: 'Academy Rule', category: 'rule', description: 'Students must follow the archive charter.' },
+            { id: 'secret-1', name: 'Hidden Heir', category: 'secret', content: 'A hidden lineage is known only to the head archivist.' },
+        ],
+        openedModalLore: [{ id: 'event-1', title: 'The Founding', category: 'event', description: 'The academy was founded after the river treaty.' }],
+        resolvedImages: [{ url: 'https://fixture.invalid/seraphine.webp', label: 'Seraphine Rothwell' }],
+        streamedMessages: [], domMessages: [], domChatTurns: [], domSnapshot: {},
+        tabsData: {}, scenarioRoot: { tagline: 'A fixture scenario.' },
+        apiPackets: [{ data: { lorePieces: [{ id: 'fact-1', name: 'North Wing', category: 'location', content: 'The North Wing contains the old archive.' }] } }],
+    };
+    const preview = inspectMasterImport([jsonEntry('scenario-exporter-v6.1.json', exporter)], 'scenario-exporter-v6.1.json');
+    assert.equal(preview.packageKind, 'scenario-exporter');
+    assert.ok(preview.detected.includes('Scenario Exporter v6.1 JSON'));
+    assert.equal(preview.records.length, 5);
+    assert.ok(preview.records.some(record => record.id === 'char-1' && record.type === 'entity'));
+    assert.ok(preview.records.some(record => record.id === 'rule-1' && record.type === 'rule'));
+    assert.ok(preview.records.some(record => record.id === 'secret-1' && record.protection.level === 'secret'));
+    assert.ok(preview.records.some(record => record.id === 'event-1' && record.type === 'event'));
+    assert.ok(preview.records.some(record => record.id === 'fact-1' && record.type === 'fact'));
+});
+
+test('chat hydration heals existing IndexedDB NIF records and rebinds existing ICA assets', () => {
+    assert.match(indexSource, /projectImportedRecords\(getChatMemory\(\), record\?\.importedRecords \|\| \[\]\)/);
+    assert.match(indexSource, /hydrateImportedIcaAssets\(record\?\.icaAssets \|\| \[\], record\?\.importedRecords \|\| \[\]\)/);
+    assert.match(indexSource, /saveStoryData\(scopeKey, \{\s*memory: projection\.memory/);
+    assert.match(indexSource, /uploadPersistentImage\(bytes, ext, stem, item\.characterName\)/);
+    assert.match(indexSource, /assignImageToCharacterSlot\(char\.id, item\.slot, uploaded/);
+});
+
+test('Scenario Exporter import action persists normalized records and visible V1 memory to IndexedDB', () => {
+    assert.match(indexSource, /async function importExporterJsonData\(data\)/);
+    assert.match(indexSource, /scenarioExporterRecordsFromData\(data\)/);
+    assert.match(indexSource, /importedRecords: merged\.records,\s*memory: nextMemory/);
+    assert.match(indexSource, /visibleMemoryImport = await importExporterJsonData\(data\)/);
+});
+
+test('Master Import preview portal remains centered and scrollable at 390x844', () => {
+    assert.match(indexSource, /align-items:center;justify-content:center;padding:12px/);
+    assert.match(indexSource, /max-height:calc\(100dvh - 24px\)/);
+    assert.match(indexSource, /overflow-y:auto;min-height:0/);
+    assert.match(cssSource, /#nm-master-import-preview\.nm-modal-overlay[\s\S]*?align-items:\s*center/);
+    assert.match(cssSource, /#nm-master-import-preview \.nm-modal-box[\s\S]*?max-height:\s*calc\(100dvh - 24px\)/);
+});
