@@ -1,3 +1,22 @@
+/**
+ * SillyTavern loads the extension-root stylesheet from manifest.json, not
+ * nested module stylesheets. Load the Next presentation stylesheet explicitly.
+ */
+export function ensureNextStylesheet(document = globalThis.document) {
+    if (!document?.head) return null;
+    const stylesheetUrl = new URL('../style.css', import.meta.url);
+    stylesheetUrl.searchParams.set('v', '3.0.0-dev.1');
+    let link = document.getElementById('nexus-memory-next-stylesheet');
+    if (!link) {
+        link = document.createElement('link');
+        link.id = 'nexus-memory-next-stylesheet';
+        link.rel = 'stylesheet';
+        document.head.appendChild(link);
+    }
+    if (link.href !== stylesheetUrl.href) link.href = stylesheetUrl.href;
+    return link;
+}
+
 import { SettingsRepository } from './config/settings.js';
 import { IndexedDbMemoryStore } from './persistence/indexeddb-memory-store.js';
 import { createSillyTavernPlatformAdapter, createSillyTavernSettingsAdapter, createSillyTavernGenerationAdapter } from './platform/sillytavern/context-adapter.js';
@@ -111,6 +130,7 @@ export async function createNexusMemoryNext({
 } = {}) {
     if (!sillyTavern?.getContext) throw new Error('SillyTavern extension context is unavailable');
     if (!document) throw new Error('Browser document is unavailable');
+    ensureNextStylesheet(document);
 
     const platform = createSillyTavernPlatformAdapter({ sillyTavern });
     const settingsRepository = new SettingsRepository({ adapter: createSillyTavernSettingsAdapter({ sillyTavern }) });
