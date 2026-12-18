@@ -162,7 +162,7 @@ test('chat hydration heals existing IndexedDB NIF records and rebinds existing I
     assert.match(indexSource, /projectImportedRecords\(memoryBeforeClassification, importedRecords\)/);
     assert.match(indexSource, /legacyWikiForClassification = \(Array\.isArray\(memoryBeforeClassification\?\.tiers\?\.wiki\)/);
     assert.match(indexSource, /fullContent: item\.content/);
-    assert.match(indexSource, /Do not use keyword or alias metadata; none is supplied/);
+    assert.match(indexSource, /never by isolated words, title wording, incidental mentions, source type, source category, aliases, or keyword lists/);
     assert.match(indexSource, /hydrateImportedIcaAssets\(record\?\.icaAssets \|\| \[\], importedRecords\)/);
     assert.match(indexSource, /saveStoryData\(scopeKey, \{\s*memory: projection\.memory/);
     assert.match(indexSource, /uploadPersistentImage\(bytes, ext, stem, item\.characterName\)/);
