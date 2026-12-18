@@ -436,29 +436,39 @@ try {
         return doc.records.find(record => record.id === 'mobile-wkw-claim')?.extensions?.wkw?.fact === 'Mira protects the archive key.';
     });
     await categoryFilter.selectOption('entity');
-    await page.evaluate(async () => {
+    const entityScope = { kind: 'chat', id: 'mobile-e2e-chat' };
+    const makeMobileEntity = (id, title, excerpt) => createMemoryRecord({
+        id, type: 'entity', title, content: { kind: 'person' },
+        sourceEvidence: [{ kind: 'direct_statement', messageId: id, excerpt }],
+        knowledge: { visibility: 'public', knownBy: [], notKnownBy: [], evidenceIds: [] },
+        confidence: 1,
+    }, entityScope);
+    const mobileIdentityRecords = [
+        makeMobileEntity('mobile-celeste-short', 'Celeste', 'Celeste Rothwell unlocks the archive.'),
+        makeMobileEntity('mobile-celeste-full', 'Celeste Rothwell', 'Celeste Rothwell guards the archive.'),
+        makeMobileEntity('mobile-mira-short', 'Mira', 'Mira Sol visits the archive.'),
+        makeMobileEntity('mobile-mira-sol', 'Mira Sol', 'Mira Sol guards the archive.'),
+        makeMobileEntity('mobile-mira-vale', 'Mira Vale', 'Mira Vale guards the archive.'),
+    ];
+    await page.evaluate(async records => {
         const app = window.__nmApp;
-        const scope = { kind: 'chat', id: 'mobile-e2e-chat' };
-        const doc = await app.store.loadDocument(scope.id);
-        const make = (id, title, excerpt) => ({
-            id, type: 'entity', scope, title, content: { kind: 'person' }, sourceEvidence: [{ kind: 'direct_statement', messageId: id, excerpt }],
-            knowledge: { visibility: 'public', knownBy: [], notKnownBy: [], evidenceIds: [] }, confidence: 1,
-            temporalValidity: {}, lifecycle: 'active', protection: { pinned: false, manual: false, lockedFields: [] },
-            revision: 1, createdAt: Date.now(), updatedAt: Date.now(), metadata: {}, extensions: {},
-        });
-        doc.records.push(
-            make('mobile-celeste-short', 'Celeste', 'Celeste Rothwell unlocks the archive.'),
-            make('mobile-celeste-full', 'Celeste Rothwell', 'Celeste Rothwell guards the archive.'),
-            make('mobile-mira-short', 'Mira', 'Mira Sol visits the archive.'),
-            make('mobile-mira-sol', 'Mira Sol', 'Mira Sol guards the archive.'),
-            make('mobile-mira-vale', 'Mira Vale', 'Mira Vale guards the archive.'),
-        );
+        const doc = await app.store.loadDocument('mobile-e2e-chat');
+        doc.records.push(...records);
         doc.revision += 1;
-        await app.store.saveDocument(scope.id, doc, { revision: doc.revision, snapshot: true });
+        await app.store.saveDocument('mobile-e2e-chat', doc, { revision: doc.revision, snapshot: true });
         await app.dashboard.refresh();
+    }, mobileIdentityRecords);
+    const identityPreflight = await page.evaluate(async () => {
+        const app = window.__nmApp;
+        const doc = await app.store.loadDocument('mobile-e2e-chat');
+        return app.dashboard.identityResolver.findUnambiguousDuplicates(doc)
+            .map(pair => ({ canonicalId: pair.canonicalId, duplicateId: pair.duplicateId }));
     });
+    assert.ok(identityPreflight.some(pair => pair.canonicalId === 'mobile-celeste-full'
+        && pair.duplicateId === 'mobile-celeste-short'),
+    'the Next resolver must identify the evidence-backed Celeste pair before the job runs');
     await page.getByRole('button', { name: 'Reconcile duplicate entities' }).click();
-    await page.locator('.nm-next-dashboard-action-status').waitFor();
+    await page.locator('.nm-next-dashboard-action-status').filter({ hasText: '1 duplicate entities merged' }).waitFor();
     const mobileIdentity = await page.evaluate(async () => {
         const doc = await window.__nmApp.store.loadDocument('mobile-e2e-chat');
         return {
