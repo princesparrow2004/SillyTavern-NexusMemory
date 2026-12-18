@@ -87,3 +87,15 @@ test('ambiguous same-name character candidates are retained without auto-merging
     assert.match(indexSource, /identityAmbiguous\s*\?/);
     assert.match(indexSource, /!candidate\.meta\?\.identityAmbiguous/);
 });
+
+test('shared ICA identity key prevents a false conflict between different source-record keys', () => {
+    const context = buildWorkspaceIdentityContext({
+        tiers: { wiki: [
+            { category: 'Entity', name: 'Celeste Rothwell', sourceRecordKeys: ['zip-a:4'], icaCharacterKeys: ['ica-celeste'] },
+            { category: 'Entity', name: 'Celeste Rothwell', sourceRecordKeys: ['zip-b:9'], icaCharacterKeys: ['ica-celeste'] },
+        ] },
+    });
+    assert.equal(context.length, 1);
+    assert.equal(context[0].sourceKeys.length, 2);
+    assert.equal(context[0].icaKeys, undefined);
+});
