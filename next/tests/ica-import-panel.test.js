@@ -189,3 +189,26 @@ test('master ZIP preview exposes a top-level package commit beside portrait sele
     await store.close();
     dom.window.close();
 });
+
+
+test('Portraits master import reports asynchronous picker/import errors visibly', async () => {
+    const store = new IndexedDbMemoryStore({ indexedDB, dbName: 'ica-panel-master-error-' + (++sequence) });
+    const registry = new AvatarRegistry({ assetStore: store });
+    const dom = new JSDOM('<div id="portraits"></div>');
+    const panel = new IcaImportPanel({
+        document: dom.window.document,
+        container: dom.window.document.getElementById('portraits'),
+        importer: new IcaAssetPackageImporter({ avatarRegistry: registry }),
+        getScope: () => 'story-a',
+        getCharacters: () => [],
+        onMasterImport: async () => { throw new Error('file selection failed'); },
+    });
+    panel.mount();
+    await panel.ready;
+    panel.root.querySelector('button.nm-next-ica-master-import').click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(panel.statusElement.textContent, /Package import failed: file selection failed/);
+    panel.unmount();
+    await store.close();
+    dom.window.close();
+});
