@@ -482,6 +482,8 @@ export class SettingsPanel {
             ['manualExtraction', 'Manual Memory Extraction'],
             ['generateRecap', 'Generate recap'],
             ['mergeChapters', 'Merge chapters by record ID'],
+            ['inspectJobs', 'Inspect background jobs'],
+            ['cancelJob', 'Cancel background job by ID'],
             ['refreshAvatars', 'Refresh character portraits'],
             ['syncLorebook', 'Preview and sync Lorebook'],
             ['exportMemory', 'Export memory package'],
