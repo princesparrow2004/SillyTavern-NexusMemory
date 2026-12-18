@@ -384,7 +384,7 @@ test('workspace actions show contextual running and completed operation progress
     const root = panel.mount();
     const progress = root.querySelector('.nm-next-extraction-progress');
     assert.equal(progress.hidden, true);
-    root.querySelector('button').click();
+    [...root.querySelectorAll('button')].find(button => button.textContent === 'Generate recap').click();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(progress.hidden, false);
     assert.match(root.querySelector('.nm-next-extraction-progress-label').textContent, /Generate recap: running/);
