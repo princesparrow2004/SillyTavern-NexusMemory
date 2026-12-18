@@ -83,6 +83,32 @@ test('persists same-ID content collisions for later manual review', () => {
     assert.equal(result.document.metadata.conflicts[0].status, 'pending-review');
 });
 
+test('imports NIF root-level records when document.records is empty', () => {
+    const record = {
+        id: 'root-record-1', type: 'rule', name: 'Library access rule',
+        description: 'Visitors must sign the register.',
+        sourceEvidence: [{ kind: 'direct_statement', excerpt: 'Visitors must sign the register.' }],
+        confidence: 0.95, lifecycle: { status: 'active' },
+        revision: { number: 1, createdAt: '2026-12-18T00:00:00.000Z', updatedAt: '2026-12-18T00:00:00.000Z' },
+        metadata: {}, extensions: {},
+    };
+    const nif = {
+        format: 'nexus-interchange', formatVersion: 1, schemaVersion: 1,
+        source: { scenarioName: 'Generic scenario' },
+        document: { schemaVersion: 1, records: [], metadata: {}, extensions: {} },
+        records: [record], checkpoints: [], settings: {}, lorebook: { entries: {} },
+    };
+    nif.integrity = { algorithm: 'fnv1a', checksum: computeNifChecksum(nif) };
+    nif.checksum = nif.integrity.checksum;
+    const pkg = createMemoryPackageFromScenarioNif(nif);
+    assert.equal(pkg.payload.records.length, 1);
+    assert.equal(pkg.payload.records[0].title, 'Library access rule');
+    assert.equal(pkg.payload.records[0].content, 'Visitors must sign the register.');
+    const result = importMemoryPackage(pkg, createMemoryDocument({ kind: 'chat', id: 'destination' }));
+    assert.equal(result.added.length, 1);
+    assert.equal(result.document.records[0].title, 'Library access rule');
+});
+
 test('converts a valid Scenario Importer v2 NIF into portable Nexus Memory records', () => {
     const record = {
         id: 'scenario-fact-1', type: 'fact', name: 'The academy is hidden',
