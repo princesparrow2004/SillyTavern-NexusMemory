@@ -746,7 +746,7 @@ export async function createNexusMemoryNext({
         const results = {};
         let completedWork = 0;
         let failedWork = 0;
-        const totalWork = selectedMessageIds.length * chosen.length;
+        const totalWork = ids.length * chosen.length;
         for (const engine of chosen) {
             currentManualEngine = engine;
             try {
