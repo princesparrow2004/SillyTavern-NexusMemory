@@ -533,6 +533,8 @@ async function hydrateScopedStoryFromIndexedDB() {
                 projectedRecordCount: projection.imported,
                 movedScenarioEvents: projection.movedEvents,
                 healedSecretTitles: projection.healedSecrets,
+                healedWikiTitles: projection.healedWikiTitles,
+                reclassifiedWikiEntries: projection.reclassifiedWiki,
             },
         });
     }
@@ -6259,7 +6261,7 @@ function renderInspectorTierList() {
                 <div class="nm-subhead">${ed.id ? 'Edit Entry' : 'New Entry'} (${escapeHtml(TIER_LABELS[tab])})</div>
                 <input id="nm-ed-title" type="text" class="text_pole" placeholder="Title / Name / Character" value="${escapeHtml(ed.title || '')}">
                 <textarea id="nm-ed-body" rows="3" class="text_pole" placeholder="Content / Secret">${escapeHtml(ed.content || '')}</textarea>
-                ${tab === 'wiki' ? `<input id="nm-ed-category" type="text" class="text_pole" placeholder="Category (e.g., Location, Faction, Item)" value="${escapeHtml(ed.category || '')}">` : ''}
+                ${tab === 'wiki' ? `<select id="nm-ed-category" class="text_pole" aria-label="Wiki category">${['Entity','Location','Event','Faction','Rule','Schedule & Routine','Culture & Customs','Relationship','Item & Artifact','Worldbuilding'].map(value => `<option value="${escapeHtml(value)}" ${(ed.category || 'Worldbuilding') === value ? 'selected' : ''}>${escapeHtml(value)}</option>`).join('')}</select>` : ''}
                 ${tab === 'wiki' ? `<input id="nm-ed-aliases" type="text" class="text_pole" placeholder="Aliases (comma-separated)" value="${escapeHtml(ed.aliases || '')}">` : ''}
                 ${tab === 'wiki' || tab === 'secrets' ? `<input id="nm-ed-keywords" type="text" class="text_pole" placeholder="Keywords (comma-separated)" value="${escapeHtml(ed.keywords || '')}">` : ''}
                 ${tab === 'pinned' ? `<input id="nm-ed-category" type="text" class="text_pole" placeholder="Category (e.g., Canon, Rule)" value="${escapeHtml(ed.category || '')}">` : ''}
@@ -6427,7 +6429,7 @@ function renderInspectorBody() {
         return;
     }
 
-    const wikiCategories = ['All', 'Entity', 'Location', 'Event', 'Faction', 'Rule'];
+    const wikiCategories = ['All', 'Entity', 'Location', 'Event', 'Faction', 'Rule', 'Schedule & Routine', 'Culture & Customs', 'Relationship', 'Item & Artifact', 'Worldbuilding'];
     const wikiFilterHtml = tab === 'wiki' ? `
         <div class="nm-wiki-category-filters" role="group" aria-label="Dynamic Wiki category filters">
             ${wikiCategories.map(category => {
