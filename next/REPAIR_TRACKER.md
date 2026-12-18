@@ -294,3 +294,12 @@ Reference comparison:
 - Package: next/package.json adds Playwright and test:e2e script. Workflow: .github/workflows/nexus-next.yml installs Chromium and runs npm run test:e2e after unit tests.
 - Exact paths: next/tests/e2e/harness.html; next/tests/e2e/mobile-e2e.js; next/package.json; .github/workflows/nexus-next.yml.
 - Acceptance still pending until Actions runs the browser suite successfully. The harness is a simulated host; final live SillyTavern/mobile device acceptance remains a separate release check.
+
+
+### A21 CI finding — ZIP portrait path fixture was not a recognized character asset
+- Status: **Fixed; CI verification pending**
+- First browser run: 50222287456 failed because the in-memory ZIP fixture used portraits/Ari.png. The importer intentionally recognizes SillyTavern character assets under characters/ and the preview correctly did not treat the unrelated path as a character portrait, so Package import preview was never opened.
+- Fix: changed the fixture path to characters/Ari.png, which matches the importer’s actual character-asset path contract. Added failure diagnostics to print page text and browser console errors on future E2E failures.
+- Exact location: next/tests/e2e/mobile-e2e.js — ZIP fixture path and catch diagnostics.
+- Commit: efe1a6d.
+- The first run did pass all 213 unit tests; only the browser E2E fixture failed.
