@@ -200,10 +200,10 @@ export class IngestionService {
         stats.deferred += Math.max(0, candidates.length - selected.length);
         const progressTotal = Array.isArray(selectedMessageIds)
             ? new Set(selectedMessageIds.map(String)).size
-            : (plan.fullScan ? plan.total : candidates.length);
+            : (automatic || plan.fullScan ? plan.total : candidates.length);
         const skipped = plan.skippedUserMessages.length;
         let completed = 0;
-        let attempted = (plan.fullScan || Array.isArray(selectedMessageIds)) ? skipped + (plan.deferredLagMessages?.length || 0) : 0;
+        let attempted = (automatic || plan.fullScan || Array.isArray(selectedMessageIds)) ? skipped + (plan.deferredLagMessages?.length || 0) : 0;
         const reportProgress = (state, currentMessageId = null) => {
             const progress = {
                 state, scopeId, completed, attempted, total: progressTotal,
