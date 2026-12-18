@@ -437,16 +437,33 @@ export function isNonLoreCardMetadata(record, content = normalizeImportedText(re
     if (titleSignals && /(?:recommended model|model recommendation|OOC|out of character|prompt tips|usage tips|blank character sheet)/i.test(opening)) return true;
     return false;
 }
+function characterProfileOwner(record, content = normalizeImportedText(record)) {
+    const title = String(record?.name || record?.title || record?.label || '').trim();
+    const titleOfProfile = title.match(/^.+?\s+profile\s+of\s+(.+)$/i);
+    if (titleOfProfile?.[1]) return titleOfProfile[1].trim();
+    const possessiveProfile = title.match(/^(.+?)['’]s\s+.+?\s+profile$/i);
+    if (possessiveProfile?.[1]) return possessiveProfile[1].trim();
+    const nameLine = String(content || '').match(/^\s*Name\s*:\s*([^\n]+)/im);
+    if (nameLine && (/『\s*(?:PROFILE|APPEARANCE|BIOGRAPHY)\s*』/iu.test(content)
+        || /\b(?:appearance|personality|preferences?|physical details?)\s*:/i.test(content))) return nameLine[1].trim();
+    return '';
+}
 function isCharacterProfile(record, content = normalizeImportedText(record)) {
     const sourceCategory = recordSourceCategory(record);
+    const title = String(record?.name || record?.title || record?.label || '').trim();
     const headings = String(content || '').toUpperCase();
-    const profileFields = [...String(content || '').matchAll(/(?:^|\n)\s*(?:Name|Age|Appearance|Personality|Biography|History|Skills|Affinity|Focus|Hall)\s*:\s*(.+?)\s*$/gim)];
-    const explicitProfile = /『\s*(PROFILE|APPEARANCE)\s*』/u.test(headings) || profileFields.length >= 2;
+    const profileFields = [...String(content || '').matchAll(/(?:^|\n)\s*(?:Name|Age|Appearance|Personality|Biography|History|Skills|Affinity|Focus|Hall|Preferences?|Physical Details?)\s*:\s*(.+?)\s*$/gim)];
+    const explicitProfile = /『\s*(PROFILE|APPEARANCE|BIOGRAPHY)\s*』/u.test(headings)
+        || profileFields.length >= 2
+        || Boolean(characterProfileOwner(record, content));
+    const leadLine = String(content || '').split(/\n|(?<=[.!?])\s+/u).map(line => line.trim()).find(Boolean) || '';
+    const personalLead = /^(?:[A-Z][\p{L}'’-]+(?:\s+[A-Z][\p{L}'’-]+){0,3}|she|he|they)\s+(?:is|has|prefers?|likes?|dislikes?|enjoys?|stands?|appears?)\b/i.test(leadLine)
+        && /\b(?:reserved|outgoing|quiet|shy|confident|patient|curious|kind|stern|tall|short|slim|broad|dark hair|light hair|blue eyes|green eyes|favors?|prefers?|likes?|dislikes?|enjoys?)\b/i.test(leadLine);
     const relationshipSlice = /relationship/.test(String(record?.category || '').toLowerCase())
-        || /—\s*relationships$/i.test(String(record?.name || record?.title || ''));
+        || /—\s*relationships$/i.test(title);
     if (relationshipSlice && !explicitProfile) return false;
     return /^(?:character|characters|npc|npcs|person|people|individual|protagonist|antagonist)$/.test(sourceCategory)
-        || explicitProfile;
+        || explicitProfile || personalLead;
 }
 export function classifyImportedWikiCategory(record) {
     const type = String(record?.type || record?.recordType || '').toLowerCase();
@@ -466,10 +483,19 @@ export function classifyImportedWikiCategory(record) {
     const magicSystemCue = /\b(?:magic (?:rules?|systems?|ranks?|licen[cs]ing|licen[cs]es?)|licen[cs]ing ranks?|spell(?:s|casting)?|mana|arcane|enchantments?|alchemy|technology|technologies|tech(?:nology)? systems?|creature biology|creature treatment|biology|physiology|anatomy|treatment|healing system|power system|supernatural system)\b/i.test(subject);
     const magicGeneralCue = /\bmagic\b/i.test(subject);
 
+    // Explicit rule framing identifies the primary subject; incidental body
+    // words such as physics or anatomy must not override it.
+    const titleText = String(record?.name || record?.title || record?.label || '').trim();
+    const leadText = String(sectioned.main || content).split(/\n|(?<=[.!?])\s+/u).map(line => line.trim()).find(Boolean) || '';
+    const explicitRuleFrame = /^(?:(?:general|system|world)\s+)?rule\s*:/i.test(titleText)
+        || /^(?:(?:general|system|world)\s+)?rule\s*:/i.test(leadText);
+    if (explicitRuleFrame || type === 'rule'
+        || categoryIs('rule|rules|law|laws|policy|protocol|doctrine|regulation|restriction')) return 'Rule';
+
     if (type === 'event' || categoryIs('event|timeline|incident|battle|treaty|chronicle')
         || /\b(?:event|timeline|incident|battle|treaty|chronicle)\b/i.test(title)) return 'Event';
 
-    // Domain-specific magic/system content outranks generic "rule" labels.
+    // Magic/system classification follows verified primary-subject framing.
     if (categoryIs('magic|technology|tech|spell|spells|alchemy|power system|biology|physiology|anatomy|treatment')
         || magicSystemCue) return 'Magic & Tech';
     if (categoryIs('history|historical|chronology|past events|historical lore')
@@ -582,6 +608,8 @@ export function projectImportedRecords(memory, records) {
         const secretText = sectionValue(sections, ['SECRETS']);
         const character = isCharacterProfile(source || entry, original);
         if (character) {
+            const profileOwner = characterProfileOwner(source || entry, original);
+            if (profileOwner && entry.name !== profileOwner) entry.name = profileOwner;
             const profileSection = sectionValue(sections, ['PROFILE', 'APPEARANCE', 'BIOGRAPHY']);
             const cleanBiography = original.split(/『\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\s*』/u)[0].trim() || (profileSection ? '『PROFILE』\n' + profileSection : main);
             if (cleanBiography && entry.content !== cleanBiography) entry.content = cleanBiography;
@@ -772,7 +800,9 @@ export function projectImportedRecords(memory, records) {
         if (tier === 'wiki' && classifyImportedWikiCategory(record) === null) { skipped++; continue; }
         const key = normalizeImportedKey(record);
         if (projected.has(key)) { alreadyProjected++; continue; }
-        const title = normalizeImportedTitle(record, content);
+        const classifiedCategory = classifyImportedWikiCategory(record);
+        const profileOwner = classifiedCategory === 'Entity' ? characterProfileOwner(record, content) : '';
+        const title = profileOwner || normalizeImportedTitle(record, content);
         const originalId = record.id === undefined || record.id === null ? '' : String(record.id);
         const common = { ...structuredClone(record), id: 'nif_' + stableImportHash(key), importedRecordKey: key,
             sourceRecordId: originalId, source_key: record.source_key ?? record.sourceKey ?? record.metadata?.source_key ?? record.metadata?.sourceEntryId ?? record.metadata?.sourceEntryName ?? null,
@@ -791,7 +821,7 @@ export function projectImportedRecords(memory, records) {
                 unknownTo: Array.isArray(record.unknownTo) ? structuredClone(record.unknownTo) : [],
                 severity: record.severity || 'medium', suspectedBy: [], falseBeliefs: [], hidingFrom: [] });
         } else if (tier === 'wiki') {
-            next.tiers.wiki.push({ ...common, name: title, category: classifyImportedWikiCategory(record), content,
+            next.tiers.wiki.push({ ...common, name: title, category: classifiedCategory, content,
                 aliases: Array.isArray(record.aliases) ? structuredClone(record.aliases) : [],
                 keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [], knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [], pinned: false });
         } else if (tier === 'pinned') {
