@@ -531,6 +531,8 @@ async function hydrateScopedStoryFromIndexedDB() {
             importedProjection: {
                 lastProjectedAt: new Date().toISOString(),
                 projectedRecordCount: projection.imported,
+                movedScenarioEvents: projection.movedEvents,
+                healedSecretTitles: projection.healedSecrets,
             },
         });
     }
