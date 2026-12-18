@@ -529,8 +529,12 @@ export class SettingsPanel {
         const progressDetail = this.document.createElement('small');
         progressDetail.className = 'nm-next-extraction-progress-detail';
         progressDetail.textContent = '0 / 0 extracted';
-        progressWrap.append(progressLabel, progress, progressDetail);
+        const progressFailures = this.document.createElement('div');
+        progressFailures.className = 'nm-next-extraction-progress-failures';
+        progressFailures.setAttribute('role', 'status');
+        progressWrap.append(progressLabel, progress, progressDetail, progressFailures);
         container.appendChild(progressWrap);
+        this.extractionProgressFailures = progressFailures;
         this.extractionProgressWrap = progressWrap;
         this.extractionProgressElement = progress;
         this.extractionProgressLabel = progressLabel;
@@ -645,6 +649,12 @@ export class SettingsPanel {
             + (skipped ? ' · ' + skipped + ' skipped' : '')
             + (progress.deferred ? ' · ' + progress.deferred + ' deferred' : '');
         this.extractionProgressElement.setAttribute('aria-valuetext', completed + ' of ' + total + ' messages extracted');
+        const reasons = Array.isArray(progress.failureReasons) ? progress.failureReasons : [];
+        if (this.extractionProgressFailures) {
+            this.extractionProgressFailures.textContent = reasons.length
+                ? 'Failure details: ' + reasons.map(item => [item.engine, item.messageId ? 'message ' + item.messageId : '', item.stage || '', item.reason || 'Unknown failure'].filter(Boolean).join(' / ')).join('; ')
+                : '';
+        }
     }
 
     setStatus(message) {
