@@ -333,6 +333,7 @@ export class IcaAssetPackageImporter {
                 === inferredCharacterName.toLocaleLowerCase());
             return {
                 ...entry,
+                defaultIncluded: isCharacterPortraitPath(entry.name),
                 inferredCharacterName,
                 suggestedVariant,
                 suggestedCharacterId: matches.length === 1 ? String(matches[0].id) : null,
