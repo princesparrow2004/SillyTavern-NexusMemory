@@ -50,7 +50,7 @@ export function normalizeV1BackupSnapshot(input) {
     const wkwSettings = isObject(root.wkwSettings) ? root.wkwSettings : (isObject(settingsRoot.whoKnowsWhat) ? settingsRoot.whoKnowsWhat : {});
     const inlineAvatars = isObject(root.inlineAvatars) ? root.inlineAvatars : (isObject(settingsRoot.nexusMemoryInlineAvatars) ? settingsRoot.nexusMemoryInlineAvatars : {});
     const lorebook = isObject(root.lorebook) ? root.lorebook : (isObject(settings.lorebook) ? settings.lorebook : {});
-    if (!chatMemory && !wkwData && !Object.keys(settings).length && !Object.keys(wkwSettings).length && !Object.keys(inlineAvatars).length) return null;
+    if (!chatMemory && !wkwData && !isObject(root.v1Settings) && !isObject(settingsRoot.nexusMemory) && !isObject(root.wkwSettings) && !isObject(settingsRoot.whoKnowsWhat) && !isObject(root.inlineAvatars) && !isObject(settingsRoot.nexusMemoryInlineAvatars)) return null;
     return {
         chatId: String(root.chatId || metadata.chatId || ''),
         chatMemory: chatMemory ? clone(chatMemory) : { tiers: {} },
