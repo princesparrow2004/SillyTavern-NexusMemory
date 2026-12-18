@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nexus Memory Next mobile host harness</title></head>
+<body>
+  <div id="extensions_settings"></div>
+  <div id="chat"><div class="mes"><div class="mes_text">The northern archive is sealed.</div></div></div>
+  <script type="module">
+    import { createNexusMemoryNext } from '/next/src/bootstrap.js';
+    const events = new Map();
+    const saved = JSON.parse(localStorage.getItem('nm-e2e-extension-settings') || '{}');
+    const context = {
+      chat: [
+        { name: 'Ari', mes: 'The northern archive is sealed.', is_user: false, send_date: '2026-12-18T00:00:00Z' },
+        { name: 'Ari', mes: 'Mira carries the silver key.', is_user: false, send_date: '2026-12-18T00:01:00Z' },
+        { name: 'Ari', mes: 'The key opens the old library.', is_user: false, send_date: '2026-12-18T00:02:00Z' },
+      ],
+      chatId: 'mobile-e2e-chat',
+      characters: [{ avatar: 'ari.png', name: 'Ari', aliases: [] }],
+      characterId: 0,
+      groupId: null,
+      groups: [],
+      extensionSettings: saved,
+      eventTypes: {
+        MESSAGE_RECEIVED: 'MESSAGE_RECEIVED', MESSAGE_SENT: 'MESSAGE_SENT',
+        MESSAGE_EDITED: 'MESSAGE_EDITED', MESSAGE_DELETED: 'MESSAGE_DELETED',
+        MESSAGE_SWIPED: 'MESSAGE_SWIPED', USER_MESSAGE_RENDERED: 'USER_MESSAGE_RENDERED',
+        CHARACTER_MESSAGE_RENDERED: 'CHARACTER_MESSAGE_RENDERED', CHAT_CHANGED: 'CHAT_CHANGED',
+        CHAT_LOADED: 'CHAT_LOADED', CHAT_CREATED: 'CHAT_CREATED', CHAT_DELETED: 'CHAT_DELETED',
+        CHARACTER_EDITED: 'CHARACTER_EDITED', WORLDINFO_UPDATED: 'WORLDINFO_UPDATED',
+        SETTINGS_UPDATED: 'SETTINGS_UPDATED',
+      },
+      eventSource: {
+        on(name, callback) { const list = events.get(name) || new Set(); list.add(callback); events.set(name, list); },
+        off(name, callback) { events.get(name)?.delete(callback); },
+      },
+      getCurrentChatId() { return context.chatId; },
+      getThumbnailUrl(_kind, file) { return '/characters/' + file; },
+      getTokenCountAsync(text) { return Promise.resolve(String(text).length); },
+      generateRaw() { return Promise.resolve(JSON.stringify({ records: [] })); },
+      saveSettingsDebounced() { localStorage.setItem('nm-e2e-extension-settings', JSON.stringify(context.extensionSettings)); },
+      saveChat() { throw new Error('Next must not mutate or save the chat transcript'); },
+      toastr: { info() {}, success() {}, warning() {}, error() {} },
+      SlashCommand: { fromProps(value) { return value; } },
+      SlashCommandArgument: { fromProps(value) { return value; } },
+      ARGUMENT_TYPE: { STRING: 'STRING' },
+      SlashCommandParser: {
+        commands: new Map(),
+        addCommandObject(command) { this.commands.set(command.name, command); },
+        removeCommandObject(name) { this.commands.delete(name); },
+      },
+    };
+    window.SillyTavern = { getContext: () => context };
+    window.__nmContext = context;
+    window.confirm = () => true;
+    window.prompt = (_message, fallback) => fallback || 'merge';
+    window.__nmReady = createNexusMemoryNext({
+      sillyTavern: window.SillyTavern,
+      document: window.document,
+      indexedDB: window.indexedDB,
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+    }).then(app => { window.__nmApp = app; return app; });
+    await window.__nmReady;
+  </script>
+</body>
+</html>
