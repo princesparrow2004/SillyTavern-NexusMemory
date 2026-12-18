@@ -651,3 +651,12 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - Files: `next/src/application/interchange/memory-package.js`, `next/tests/memory-package.test.js`, `next/tests/e2e/mobile-e2e.js`, `next/FEATURE_PARITY.md`.
 - CI run **50239455959**: all 264 clean-room tests passed. The 390×844 E2E exposed a stale Library search term from an earlier workflow step, which filtered out the newly inserted WKW fixture. The next E2E revision clears the search field before applying the WKW filter; this was a test-state issue, not a WKW editor persistence failure.
 - CI: pending run for this commit.
+
+
+### S8 — Verification closeout and live-acceptance boundary
+- Status: **CI verified; live SillyTavern acceptance pending**
+- Final code commit: `4207efd8565b8b9f13ad2446aaba5af1dd00d1e8`.
+- GitHub Actions run **50240304963** completed successfully on that commit: `npm test` reported **264 passed, 0 failed**, and the 390×844 Playwright E2E reported PASS for dual-manifest ZIP import (279 mixed records plus portrait), NIF import, V1 migration, evidence-backed/ambiguous entity reconciliation, WKW editing, reload persistence, slash commands and mobile overflow.
+- Repository branch verification: `main` and `archive-v1-v2` both remain at `95a1a9bae3b09ed49faea61fa133b3f44a0a91dd`; `greenfield-next` contains the repairs.
+- Scenario Importer source and `SCENARIO_IMPORTER_V2_FORMAT.md` were inspected read-only. A binary copy of the user's original ZIP was not present in the current conversation or the searchable Library, so byte-for-byte validation of that exact archive and live import acceptance remain outstanding.
+- No claim is made that CI substitutes for live SillyTavern acceptance. The original ZIP must still be retested in the actual host, including reload and dashboard counts.
