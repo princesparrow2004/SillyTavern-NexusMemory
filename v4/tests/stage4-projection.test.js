@@ -165,7 +165,7 @@ test('chat hydration heals existing IndexedDB NIF records and rebinds existing I
     assert.match(indexSource, /\['attributes', 'stateType'/);
     assert.match(indexSource, /No descriptive content or semantic fields were supplied/);
     assert.match(indexSource, /never by isolated words, title wording, incidental mentions, source type, source category, aliases, or keyword lists/);
-    assert.match(indexSource, /hydrateImportedIcaAssets\(record\?\.icaAssets \|\| \[\], importedRecords\)/);
+    assert.match(indexSource, /hydrateImportedIcaAssets\(record\?\.icaAssets \|\| \[\], importedRecords, scopeKey\)/);
     assert.match(indexSource, /saveStoryData\(scopeKey, \{\s*memory: projection\.memory/);
     assert.match(indexSource, /uploadPersistentImage\(bytes, ext, stem, item\.characterName\)/);
     assert.match(indexSource, /assignImageToCharacterSlot\(char\.id, item\.slot, uploaded/);
@@ -180,7 +180,7 @@ test('chat hydration heals existing IndexedDB NIF records and rebinds existing I
 });
 
 test('Reset clears chat-scoped imported records and ICA assets so hydration cannot restore them', () => {
-    assert.match(indexSource, /async function resetChatMemory\(\)[\\s\\S]*?saveStoryData\(scopeKey, \{[\\s\\S]*?importedRecords: \[\],[\\s\\S]*?icaAssets: \[\],[\\s\\S]*?importedProjection: null,[\\s\\S]*?masterImport: null/);
+    assert.match(indexSource, /async function resetChatMemory\(\)[\s\S]*?saveStoryData\(scopeKey, \{[\s\S]*?importedRecords: \[\],[\s\S]*?icaAssets: \[\],[\s\S]*?importedProjection: null,[\s\S]*?masterImport: null/);
     assert.match(indexSource, /clearImportedIcaForStory\(scopeKey, storyRecord\.icaAssets \|\| \[\]\)/);
     assert.match(indexSource, /if \(hydrationEpoch !== runtime\.chatEpoch\) return \{ scopeKey, cancelled: true/);
     assert.match(indexSource, /sourceStoryKey \? \{ sourceStoryKey \} : \{\}/);
