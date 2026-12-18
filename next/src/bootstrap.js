@@ -258,8 +258,13 @@ export async function createNexusMemoryNext({
         return completed.result;
     };
     const syncSchedulerState = current => {
-        if (current.general?.enabled !== false && current.general?.startupMode !== 'manual') scheduler.start(platform);
-        else scheduler.stop();
+        if (current.general?.enabled !== false && current.general?.startupMode !== 'manual') {
+            scheduler.start(platform);
+            platform.start();
+        } else {
+            scheduler.stop();
+            platform.stop();
+        }
     };
     syncSchedulerState(getSettings());
 
@@ -796,6 +801,7 @@ export async function createNexusMemoryNext({
             unsubscribeSettings();
             unsubscribeIcaSettings();
             scheduler.stop();
+            platform.stop();
             for (const unsubscribe of unsubs.splice(0)) {
                 try { unsubscribe(); } catch { /* cleanup */ }
             }
