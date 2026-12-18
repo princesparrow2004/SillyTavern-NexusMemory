@@ -51,7 +51,7 @@ test('Portraits tab loads saved IndexedDB portraits and supports edit, disable a
     assert.match(card.textContent, /Celeste Rothwell/);
     assert.equal(card.querySelectorAll('.nm-next-ica-saved-variant').length, 2);
     assert.equal(card.querySelectorAll('img').length, 2);
-    card.querySelector('button').click();
+    [...card.querySelectorAll('button')].find(button => button.textContent.includes('Edit display settings')).click();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(panel.characterSettingsControls.name.value, 'Celeste Rothwell');
     const enabled = card.querySelector('input[type="checkbox"]');
