@@ -522,6 +522,39 @@ export class IndexedDbMemoryStore {
         return clone(envelope.payload);
     }
 
+    async clearWorkspaceData({ scopeId = null } = {}) {
+        const scope = scopeId === null ? null : assertScopeId(scopeId);
+        const database = await this.open();
+        const transaction = database.transaction(STORES, 'readwrite');
+        const done = transactionDone(transaction);
+        const counts = { documents: 0, snapshots: 0, assets: 0, jobs: 0, metadata: 0 };
+        let scopes = new Set();
+        for (const name of STORES) {
+            const objectStore = transaction.objectStore(name);
+            const keys = await requestResult(objectStore.getAllKeys());
+            const values = await requestResult(objectStore.getAll());
+            for (let index = 0; index < keys.length; index += 1) {
+                const key = keys[index];
+                const value = values[index];
+                const belongs = scope === null
+                    || (name === 'documents' ? String(key) === scope : String(key).startsWith(scope + ':'));
+                if (!belongs) continue;
+                counts[name] += 1;
+                const owner = name === 'documents' ? String(key)
+                    : String(value?.scopeId || String(key).split(':', 1)[0]);
+                if (owner) scopes.add(owner);
+                objectStore.delete(key);
+            }
+        }
+        await done;
+        return {
+            scopeId: scope,
+            scopeCount: scope === null ? scopes.size : (Object.values(counts).some(Boolean) ? 1 : 0),
+            counts,
+            total: Object.values(counts).reduce((sum, count) => sum + count, 0),
+        };
+    }
+
     async close() {
         if (!this.databasePromise) return;
         const database = await this.databasePromise;
