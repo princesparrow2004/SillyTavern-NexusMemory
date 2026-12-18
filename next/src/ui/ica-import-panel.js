@@ -1,177 +1,239 @@
+function humanizeFilename(value) {
+    return String(value || '').split('/').pop().replace(/\\.[^.]+$/, '')
+        .replace(/^(?:intimacy|intimate|alternate|alternative|alt|default|normal|portrait)[_-]+/i, '')
+        .replace(/[_-]+/g, ' ').replace(/\\s+/g, ' ').trim()
+        .replace(/\\b\\p{L}/gu, letter => letter.toLocaleUpperCase());
+}
+
+function slug(value) {
+    return String(value || '').normalize('NFKC').trim().toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+}
+
 export class IcaImportPanel {
-    constructor({ document = globalThis.document, container, importer, getScope, getCharacters, onStatus = () => {} } = {}) {
+    constructor({ document = globalThis.document, container, importer, getScope, getCharacters, settingsRepository = null, onStatus = () => {} } = {}) {
         if (!document || !container) throw new TypeError('ICA import panel requires a document and container');
         if (!importer || typeof importer.inspectZip !== 'function' || typeof importer.inspectPngCard !== 'function'
-            || typeof importer.importStandaloneImage !== 'function') {
-            throw new TypeError('ICA import panel requires an asset package importer');
-        }
+            || typeof importer.importStandaloneImage !== 'function') throw new TypeError('ICA import panel requires an asset package importer');
         this.document = document;
         this.container = container;
         this.importer = importer;
         this.getScope = getScope;
         this.getCharacters = getCharacters;
+        this.settingsRepository = settingsRepository;
         this.onStatus = onStatus;
         this.listeners = [];
+        this.objectUrls = new Set();
         this.pending = null;
         this.root = null;
     }
 
+    _listen(element, event, callback) {
+        element.addEventListener(event, callback);
+        this.listeners.push(() => element.removeEventListener(event, callback));
+    }
+
+    _element(tag, text = '', className = '') {
+        const element = this.document.createElement(tag);
+        if (text) element.textContent = text;
+        if (className) element.className = className;
+        return element;
+    }
+
     mount() {
         if (this.root?.isConnected) return this.root;
-        const root = this.document.createElement('section');
-        root.className = 'nm-next-ica-import';
-        const heading = this.document.createElement('h4');
-        heading.textContent = 'Character photo import';
-        const description = this.document.createElement('p');
-        description.textContent = 'Import PNG character cards or ZIP image packs. Review character matches before saving images locally to this chat.';
-        const input = this.document.createElement('input');
+        const root = this._element('section', '', 'nm-next-ica-import');
+        root.append(this._element('h4', 'Character portraits'));
+        root.append(this._element('p', 'Preview imported photos, assign them to story characters by name, and configure global or per-character display rules.'));
+        const input = this._element('input');
         input.type = 'file';
         input.accept = '.png,.jpg,.jpeg,.webp,.gif,.zip,image/png,image/jpeg,image/webp,image/gif,application/zip';
         input.multiple = false;
-        input.setAttribute('aria-label', 'Choose a PNG character card or ZIP image pack');
         input.className = 'nm-next-file-input';
-        input.title = 'Choose PNG, JPG, WebP, GIF or ZIP';
-        const preview = this.document.createElement('div');
-        preview.className = 'nm-next-ica-import-preview';
+        input.setAttribute('aria-label', 'Choose PNG card, image or ZIP pack');
+        root.append(input);
+        const preview = this._element('div', '', 'nm-next-ica-import-preview');
         preview.setAttribute('aria-live', 'polite');
-        const importButton = this.document.createElement('button');
+        root.append(preview);
+        const importButton = this._element('button', 'Import selected photos');
         importButton.type = 'button';
-        importButton.textContent = 'Import selected photos';
         importButton.disabled = true;
-        const status = this.document.createElement('p');
-        status.className = 'nm-next-ica-import-status';
+        root.append(importButton);
+        const status = this._element('p', '', 'nm-next-ica-import-status');
         status.setAttribute('role', 'status');
-        root.append(heading, description, input, preview, importButton, status);
+        root.append(status);
+        const config = this._buildCharacterSettings();
+        root.append(config);
         this.container.appendChild(root);
         this.root = root;
         this.previewElement = preview;
-        this.statusElement = status;
         this.importButton = importButton;
-
-        const onFile = () => void this._inspect(input.files?.[0]).catch(error => this._status('Could not inspect file: ' + String(error?.message || error)));
-        const onImport = () => void this._import().catch(error => this._status('Import failed: ' + String(error?.message || error)));
-        input.addEventListener('change', onFile);
-        importButton.addEventListener('click', onImport);
-        this.listeners.push(() => input.removeEventListener('change', onFile));
-        this.listeners.push(() => importButton.removeEventListener('click', onImport));
+        this.statusElement = status;
+        this._listen(input, 'change', () => void this._inspect(input.files?.[0]).catch(error => this._status('Could not inspect file: ' + String(error?.message || error))));
+        this._listen(importButton, 'click', () => void this._import().catch(error => this._status('Import failed: ' + String(error?.message || error))));
         return root;
     }
 
+    _makeNameInput(value, label) {
+        const input = this._element('input');
+        input.type = 'text';
+        input.value = value || '';
+        input.placeholder = 'Enter character name';
+        input.setAttribute('aria-label', label || 'Character name');
+        input.autocomplete = 'off';
+        const listId = 'nm-ica-character-names';
+        let list = this.document.getElementById(listId);
+        if (!list) {
+            list = this._element('datalist');
+            list.id = listId;
+            for (const character of this.getCharacters?.() || []) {
+                const option = this._element('option');
+                option.value = String(character.name || '');
+                list.appendChild(option);
+            }
+            this.root?.appendChild(list);
+        }
+        input.setAttribute('list', listId);
+        return input;
+    }
+
+    _buildCharacterSettings() {
+        const section = this._element('div', '', 'nm-next-ica-character-settings');
+        section.append(this._element('h4', 'ICA display settings'));
+        const globalRow = this._element('label', 'Global name matching');
+        const globalMode = this._element('select');
+        globalMode.setAttribute('aria-label', 'Global ICA name matching');
+        for (const [value, label] of [['first-and-full', 'First name + full name'], ['first-only', 'First name only'], ['full', 'Full name only'], ['last-only', 'Last name only'], ['custom', 'Custom names / aliases only']]) {
+            const option = this._element('option', label); option.value = value; globalMode.appendChild(option);
+        }
+        globalMode.value = this.settingsRepository?.get('ica.nameMatch') || 'first-and-full';
+        globalRow.appendChild(globalMode);
+        section.appendChild(globalRow);
+        const name = this._makeNameInput('', 'Character name for individual ICA settings');
+        const mode = this._element('select');
+        mode.setAttribute('aria-label', 'Individual character name matching');
+        for (const [value, label] of [['inherit', 'Use global setting'], ['first-and-full', 'First name + full name'], ['first-only', 'First name only'], ['full', 'Full name only'], ['last-only', 'Last name only'], ['custom', 'Custom names / aliases only']]) {
+            const option = this._element('option', label); option.value = value; mode.appendChild(option);
+        }
+        const aliases = this._element('input');
+        aliases.type = 'text'; aliases.placeholder = 'Custom names / aliases, comma separated';
+        aliases.setAttribute('aria-label', 'Custom character names and aliases');
+        const enabledLabel = this._element('label', 'ICA enabled for this character');
+        const enabled = this._element('input'); enabled.type = 'checkbox'; enabled.checked = true;
+        enabledLabel.prepend(enabled);
+        const save = this._element('button', 'Save character settings'); save.type = 'button';
+        const disable = this._element('button', 'Disable ICA for this character'); disable.type = 'button';
+        const load = () => {
+            const key = slug(name.value);
+            const existing = this.settingsRepository?.get('ica.characters')?.[key] || {};
+            mode.value = existing.nameMatch || 'inherit';
+            aliases.value = Array.isArray(existing.customNames) ? existing.customNames.join(', ') : '';
+            enabled.checked = existing.enabled !== false;
+        };
+        this._listen(name, 'change', load);
+        this._listen(save, 'click', () => void this._saveCharacterSettings({ name: name.value, mode: mode.value, aliases: aliases.value, enabled: enabled.checked, globalMode: globalMode.value }));
+        this._listen(disable, 'click', () => void this._saveCharacterSettings({ name: name.value, mode: mode.value, aliases: aliases.value, enabled: false, globalMode: globalMode.value }));
+        this._listen(globalMode, 'change', () => void this._saveGlobalMode(globalMode.value));
+        section.append(name, mode, aliases, enabledLabel, save, disable);
+        this.characterSettingsControls = { name, mode, aliases, enabled, globalMode };
+        return section;
+    }
+
+    async _saveGlobalMode(value) {
+        if (!this.settingsRepository) return;
+        await this.settingsRepository.update({ ica: { nameMatch: value } });
+        this._status('Global ICA name matching saved.');
+    }
+
+    async _saveCharacterSettings({ name, mode, aliases, enabled, globalMode }) {
+        const cleanName = String(name || '').trim();
+        if (!cleanName) { this._status('Enter a character name first.'); return; }
+        const key = slug(cleanName);
+        const current = this.settingsRepository?.get('ica.characters') || {};
+        const customNames = String(aliases || '').split(/[,;\\n]/).map(item => item.trim()).filter(Boolean);
+        const next = {
+            ...current,
+            [key]: { ...(current[key] || {}), id: 'story:' + key, name: cleanName, enabled: enabled !== false,
+                nameMatch: mode === 'inherit' ? '' : mode, customNames },
+        };
+        await this.settingsRepository?.update({ ica: { nameMatch: globalMode, characters: next } });
+        this._status((enabled === false ? 'ICA disabled for ' : 'ICA settings saved for ') + cleanName + '.');
+    }
+
     async _inspect(file) {
+        this._clearPreview();
         this.pending = null;
-        this.previewElement.replaceChildren();
         this.importButton.disabled = true;
         if (!file) return;
         const scope = this.getScope?.();
         if (!scope) throw new Error('Open a chat before importing character photos');
         const bytes = new Uint8Array(await file.arrayBuffer());
         const characters = this.getCharacters?.() || [];
-        if (/\.zip$/i.test(file.name) || file.type === 'application/zip') {
+        if (/\\.zip$/i.test(file.name) || file.type === 'application/zip') {
             const entries = await this.importer.previewZip(bytes, characters);
             this.pending = { kind: 'zip', bytes, entries, scopeId: scope };
             this._renderZipPreview(entries, characters);
-            this.importButton.disabled = !entries.some(entry => entry.suggestedCharacterId || entry.ambiguous || entry.unmatched);
-            this._status('Reviewed ' + entries.length + ' supported image file(s). Choose a character for each image.');
+            this.importButton.disabled = entries.length === 0;
+            this._status('Found ' + entries.length + ' image(s). Character names and variants were inferred where possible; review before importing.');
             return;
         }
-        let card = null;
-        if (/\.png$/i.test(file.name) || file.type === 'image/png') {
-            try { card = await this.importer.inspectPngCard(bytes); }
-            catch (error) {
-                if (String(error?.message || '').includes('PNG')) this._status('No readable character-card metadata; treating this as a normal image.');
-                else throw error;
+        if (/\\.png$/i.test(file.name) || file.type === 'image/png') {
+            try {
+                const card = await this.importer.inspectPngCard(bytes);
+                this.pending = { kind: 'png', bytes, card, scopeId: scope, filename: file.name };
+                this._renderSinglePreview(file, card.name, 'default');
+                this._status('PNG character card detected. Confirm or edit the character name.');
+                return;
+            } catch (error) {
+                if (!String(error?.message || '').includes('PNG')) throw error;
             }
         }
-        if (card) {
-            const matches = characters.filter(character => String(character.name || '').normalize('NFKC').toLocaleLowerCase()
-                === card.name.normalize('NFKC').toLocaleLowerCase());
-            this.pending = { kind: 'png', bytes, card, matches, scopeId: scope, filename: file.name };
-            this._renderPngPreview(card, matches, characters);
-            this.importButton.disabled = characters.length === 0;
-            this._status('PNG card detected: ' + card.name + '. Confirm its character assignment.');
-        } else {
-            const stem = String(file.name || '').replace(/\.[^.]+$/, '');
-            const matches = characters.filter(character => String(character.name || '').normalize('NFKC').toLocaleLowerCase()
-                === stem.normalize('NFKC').toLocaleLowerCase());
-            this.pending = { kind: 'image', bytes, matches, scopeId: scope, filename: file.name };
-            this._renderImagePreview(file.name, matches, characters);
-            this.importButton.disabled = characters.length === 0;
-            this._status('Image ready. Choose a character and portrait slot.');
-        }
+        this.pending = { kind: 'image', bytes, scopeId: scope, filename: file.name };
+        this._renderSinglePreview(file, humanizeFilename(file.name), 'default');
+        this._status('Image ready. Assign any story character by typing their name.');
+    }
+
+    _previewImage(data, mimeType = 'image/webp') {
+        const url = URL.createObjectURL(new Blob([data], { type: mimeType }));
+        this.objectUrls.add(url);
+        const image = this._element('img', '', 'nm-next-ica-preview-image');
+        image.src = url; image.alt = 'Portrait preview'; image.loading = 'lazy';
+        return image;
     }
 
     _renderZipPreview(entries, characters) {
-        const heading = this.document.createElement('strong');
-        heading.textContent = 'ZIP image preview';
-        this.previewElement.appendChild(heading);
+        this.previewElement.appendChild(this._element('strong', 'ZIP image preview'));
         this.pending.rows = [];
         for (const entry of entries) {
-            const row = this.document.createElement('label');
-            row.className = 'nm-next-ica-import-row';
-            const filename = this.document.createElement('span');
-            filename.textContent = entry.name + ' (' + entry.size + ' bytes)';
-            const select = this._characterSelect(characters, entry.suggestedCharacterId);
-            row.append(filename, select);
+            const row = this._element('div', '', 'nm-next-ica-import-row');
+            const mime = entry.name.toLowerCase().endsWith('.png') ? 'image/png'
+                : entry.name.toLowerCase().endsWith('.gif') ? 'image/gif'
+                    : entry.name.toLowerCase().endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+            const preview = this._previewImage(entry.data, mime);
+            const details = this._element('div', '', 'nm-next-ica-file-details');
+            const filename = this._element('strong', humanizeFilename(entry.name), 'nm-next-ica-file-title');
+            const name = this._makeNameInput(entry.suggestedCharacterName || entry.inferredCharacterName, 'Character name for ' + humanizeFilename(entry.name));
+            const variant = this._element('input'); variant.type = 'text'; variant.value = entry.suggestedVariant || 'default';
+            variant.placeholder = 'Portrait variant (default, intimacy, alternate…)'; variant.setAttribute('aria-label', 'Portrait variant');
+            details.append(filename, name, variant);
+            row.append(preview, details);
             this.previewElement.appendChild(row);
-            this.pending.rows.push({ entryName: entry.name, select });
+            this.pending.rows.push({ entryName: entry.name, name, variant, suggestedCharacterId: entry.suggestedCharacterId });
         }
     }
 
-    _renderImagePreview(filename, matches, characters) {
-        const heading = this.document.createElement('strong');
-        heading.textContent = 'Image: ' + filename;
-        const row = this.document.createElement('label');
-        row.className = 'nm-next-ica-import-row';
-        const caption = this.document.createElement('span');
-        caption.textContent = 'Assign image to';
-        const select = this._characterSelect(characters, matches.length === 1 ? String(matches[0].id) : '');
-        row.append(caption, select);
-        const variant = this._variantSelect();
-        this.previewElement.append(heading, row, variant);
-        this.pending.select = select;
+    _renderSinglePreview(file, suggestedName, suggestedVariant) {
+        const row = this._element('div', '', 'nm-next-ica-import-row');
+        const preview = this._previewImage(this.pending.bytes, file.type || 'image/png');
+        const details = this._element('div', '', 'nm-next-ica-file-details');
+        details.append(this._element('strong', humanizeFilename(file.name), 'nm-next-ica-file-title'));
+        const name = this._makeNameInput(suggestedName, 'Character name');
+        const variant = this._element('input'); variant.type = 'text'; variant.value = suggestedVariant;
+        variant.placeholder = 'Portrait variant'; variant.setAttribute('aria-label', 'Portrait variant');
+        details.append(name, variant);
+        row.append(preview, details);
+        this.previewElement.appendChild(row);
+        this.pending.name = name;
         this.pending.variant = variant;
-    }
-
-    _variantSelect() {
-        const select = this.document.createElement('select');
-        select.setAttribute('aria-label', 'Portrait slot');
-        for (const [value, label] of [['default', 'Default portrait'], ['alternate', 'Alternate portrait']]) {
-            const option = this.document.createElement('option');
-            option.value = value;
-            option.textContent = label;
-            select.appendChild(option);
-        }
-        return select;
-    }
-
-    _renderPngPreview(card, matches, characters) {
-        const heading = this.document.createElement('strong');
-        heading.textContent = 'PNG card: ' + card.name;
-        const select = this._characterSelect(characters, matches.length === 1 ? String(matches[0].id) : '');
-        const row = this.document.createElement('label');
-        row.className = 'nm-next-ica-import-row';
-        const caption = this.document.createElement('span');
-        caption.textContent = 'Assign portrait to';
-        row.append(caption, select);
-        this.previewElement.append(heading, row);
-        this.pending.select = select;
-    }
-
-    _characterSelect(characters, selectedId = '') {
-        const select = this.document.createElement('select');
-        select.setAttribute('aria-label', 'Assign image to character');
-        const empty = this.document.createElement('option');
-        empty.value = '';
-        empty.textContent = 'Choose character…';
-        select.appendChild(empty);
-        for (const character of characters) {
-            const option = this.document.createElement('option');
-            option.value = String(character.id);
-            option.textContent = String(character.name);
-            select.appendChild(option);
-        }
-        select.value = selectedId || '';
-        return select;
     }
 
     async _import() {
@@ -181,25 +243,26 @@ export class IcaImportPanel {
         if (!scope || scope !== pending.scopeId) throw new Error('Active chat changed; no images were imported');
         const characters = this.getCharacters?.() || [];
         let result;
-        if (pending.kind === 'image') {
-            const result = await this.importer.importStandaloneImage(scope, pending.bytes, pending.select.value,
-                characters, pending.variant.value, pending.filename);
-            this._status('Imported ' + pending.filename + ' as ' + pending.variant.value + ' portrait.');
-            this.onStatus(result);
-            this.importButton.disabled = true;
-            this.pending = null;
-            return result;
-        }
-        if (pending.kind === 'png') {
-            const characterId = pending.select.value;
-            if (!characterId) throw new Error('Select a character for the PNG card');
-            result = await this.importer.importPngCard(scope, pending.bytes, characterId, characters);
-            if (result.status !== 'imported') throw new Error('PNG card could not be assigned: ' + result.status);
-            this._status('Imported portrait for ' + result.cardName + '.');
-        } else {
-            const assignments = pending.rows.map(row => ({ entryName: row.entryName, characterId: row.select.value })).filter(item => item.characterId);
+        if (pending.kind === 'zip') {
+            const assignments = pending.rows.map(row => ({
+                entryName: row.entryName,
+                characterId: row.suggestedCharacterId || '',
+                characterName: row.name.value.trim(),
+                variant: row.variant.value.trim() || 'default',
+            })).filter(item => item.characterName);
             result = await this.importer.importZip(scope, pending.bytes, assignments, characters);
             this._status('Imported ' + result.imported + ' photo(s); ' + result.results.filter(item => item.status !== 'imported').length + ' skipped or rejected.');
+        } else if (pending.kind === 'png') {
+            const character = pending.name.value.trim();
+            if (!character) throw new Error('Enter a character name for this card');
+            result = await this.importer.importPngCard(scope, pending.bytes, null, characters, character);
+            if (result.status !== 'imported') throw new Error('Could not import PNG card: ' + result.status);
+            this._status('Imported portrait for ' + character + '.');
+        } else {
+            const character = pending.name.value.trim();
+            if (!character) throw new Error('Enter a character name for this image');
+            result = await this.importer.importStandaloneImage(scope, pending.bytes, null, characters, pending.variant.value || 'default', pending.filename, character);
+            this._status('Imported portrait for ' + character + '.');
         }
         this.onStatus(result);
         this.importButton.disabled = true;
@@ -207,14 +270,17 @@ export class IcaImportPanel {
         return result;
     }
 
-    _status(message) {
-        if (this.statusElement) this.statusElement.textContent = String(message);
+    _clearPreview() {
+        this.previewElement?.replaceChildren();
+        for (const url of this.objectUrls) URL.revokeObjectURL(url);
+        this.objectUrls.clear();
     }
 
+    _status(message) { if (this.statusElement) this.statusElement.textContent = String(message); }
+
     unmount() {
-        for (const remove of this.listeners.splice(0)) {
-            try { remove(); } catch { /* cleanup */ }
-        }
+        for (const remove of this.listeners.splice(0)) { try { remove(); } catch { /* cleanup */ } }
+        this._clearPreview();
         this.root?.remove();
         this.root = null;
         this.pending = null;
