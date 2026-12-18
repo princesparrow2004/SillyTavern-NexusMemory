@@ -106,7 +106,10 @@ test('Master Import recognizes the latest Scenario Exporter v6.1 JSON payload an
             { id: 'secret-1', name: 'Hidden Heir', category: 'secret', content: 'A hidden lineage is known only to the head archivist.' },
         ],
         openedModalLore: [{ id: 'event-1', title: 'The Founding', category: 'event', description: 'The academy was founded after the river treaty.' }],
-        resolvedImages: [\n            { url: 'https://fixture.invalid/seraphine.webp', label: '[Character] Seraphine Rothwell' },\n            { url: 'https://fixture.invalid/intimacy-seraphine.webp', label: '[Intimacy] Seraphine Rothwell' },\n        ],
+        resolvedImages: [
+            { url: 'https://fixture.invalid/seraphine.webp', label: '[Character] Seraphine Rothwell' },
+            { url: 'https://fixture.invalid/intimacy-seraphine.webp', label: '[Intimacy] Seraphine Rothwell' },
+        ],
         streamedMessages: [], domMessages: [], domChatTurns: [], domSnapshot: {},
         tabsData: {}, scenarioRoot: { tagline: 'A fixture scenario.' },
         apiPackets: [{ data: { lorePieces: [{ id: 'fact-1', name: 'North Wing', category: 'location', content: 'The North Wing contains the old archive.' }] } }],
