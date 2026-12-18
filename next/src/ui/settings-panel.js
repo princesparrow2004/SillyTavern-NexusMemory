@@ -482,6 +482,7 @@ export class SettingsPanel {
             ['refreshAvatars', 'Refresh character portraits'],
             ['syncLorebook', 'Preview and sync Lorebook'],
             ['exportMemory', 'Export memory package'],
+            ['exportNif', 'Export .nif.json backup'],
             ['importMemory', 'Import package / backup'],
         ];
         for (const [key, label] of actions) {
