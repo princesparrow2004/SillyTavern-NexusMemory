@@ -878,3 +878,45 @@ export function planImportedIcaAssignments(existingCharacters, assets) {
     }
     return { assignments, skipped };
 }
+
+// Consolidate legacy ICA entries whose names encode a secondary/intimacy portrait.
+// Older builds stored these as separate "Intimacy <Character>" character entries;
+// current builds keep the portrait on the owning character's altAvatar slot.
+export function pruneIcaSecondaryCharacterEntries(characters) {
+    if (!plainObject(characters)) return 0;
+    const normalize = value => String(value || '').normalize('NFKC').toLocaleLowerCase()
+        .replace(/[_-]+/g, ' ').replace(/[^\p{L}\p{N}\s']/gu, ' ').replace(/\s+/g, ' ').trim();
+    let pruned = 0;
+    for (const [legacyId, legacy] of Object.entries(characters)) {
+        if (!plainObject(legacy)) continue;
+        const match = String(legacy.name || '').trim().match(/^intimacy(?:[_\s-]+)(.+)$/i);
+        if (!match) continue;
+        const ownerKey = normalize(match[1]);
+        if (!ownerKey) continue;
+        const owner = Object.entries(characters).find(([id, entry]) =>
+            id !== legacyId && plainObject(entry) && normalize(entry.name) === ownerKey);
+        if (!owner) continue;
+        const [, primary] = owner;
+        const secondaryPortrait = legacy.defaultAvatar || legacy.altAvatar;
+        if (secondaryPortrait && !primary.altAvatar) {
+            primary.altAvatar = secondaryPortrait;
+            primary.manualAlt = Boolean(legacy.manualDefault || legacy.manualAlt);
+            primary.updatedAt = Math.max(Number(primary.updatedAt) || 0, Number(legacy.updatedAt) || Date.now());
+        }
+        if (Array.isArray(legacy.aliases) && legacy.aliases.length) {
+            const existing = new Set((Array.isArray(primary.aliases) ? primary.aliases : String(primary.aliases || '').split(/[\r\n,]+/))
+                .map(value => normalize(value)).filter(Boolean));
+            const additions = legacy.aliases.filter(value => {
+                const key = normalize(value);
+                if (!key || existing.has(key)) return false;
+                existing.add(key);
+                return true;
+            });
+            if (additions.length) primary.aliases = [...(Array.isArray(primary.aliases) ? primary.aliases : String(primary.aliases || '').split(/[\r\n,]+/).filter(Boolean)), ...additions];
+        }
+        delete characters[legacyId];
+        pruned++;
+    }
+    return pruned;
+}
+
