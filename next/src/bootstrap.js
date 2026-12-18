@@ -322,6 +322,7 @@ export async function createNexusMemoryNext({
             customNames: Array.isArray(value?.customNames) ? value.customNames : [],
             enabled: value?.enabled !== false,
             nameMatch: value?.nameMatch || undefined,
+            variantMode: value?.variantMode || 'default',
             avatarMode: 'mapped',
         }));
         const byName = new Map(nativeRoster.map(character => [character.name.normalize('NFKC').toLocaleLowerCase(), character]));
