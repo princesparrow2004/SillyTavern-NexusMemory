@@ -1,8 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemoryDocument, createMemoryRecord } from '../src/domain/memory-document.js';
-import { computeNifChecksum } from '../../v2/interchange/nif.js';
+import { readFileSync } from 'node:fs';
 import { createMemoryPackage, createMemoryPackageFromScenarioNif, importMemoryPackage, previewMemoryPackage } from '../src/application/interchange/memory-package.js';
+
+
+function stableNifStringify(value) {
+    if (value === undefined || value === null) return 'null';
+    if (typeof value !== 'object') return JSON.stringify(value);
+    if (Array.isArray(value)) return '[' + value.map(stableNifStringify).join(',') + ']';
+    const keys = Object.keys(value).filter(key => value[key] !== undefined).sort();
+    return '{' + keys.map(key => JSON.stringify(key) + ':' + stableNifStringify(value[key])).join(',') + '}';
+}
+function computeNifChecksum(nif) {
+    const payload = {
+        formatVersion: 1,
+        schemaVersion: nif?.schemaVersion ?? nif?.document?.schemaVersion ?? 1,
+        document: nif?.document || null,
+        checkpoints: Array.isArray(nif?.checkpoints) ? nif.checkpoints : [],
+        settings: nif?.settings && typeof nif.settings === 'object' && !Array.isArray(nif.settings) ? nif.settings : {},
+        lorebook: nif?.lorebook && typeof nif.lorebook === 'object' && !Array.isArray(nif.lorebook) ? nif.lorebook : {},
+        v1: nif?.v1 && typeof nif.v1 === 'object' && !Array.isArray(nif.v1) ? nif.v1 : {},
+    };
+    let hash = 0x811c9dc5;
+    const text = stableNifStringify(payload);
+    for (let index = 0; index < text.length; index += 1) { hash ^= text.charCodeAt(index); hash = Math.imul(hash, 0x01000193); }
+    return (hash >>> 0).toString(36);
+}
 
 function fixture(scopeId = 'story-a') {
     const document = createMemoryDocument({ kind: 'chat', id: scopeId }, { now: () => 100 });
@@ -175,4 +199,10 @@ test('package import reconciles full-name entities into existing short-name cano
     assert.ok(entities[0].metadata.aliases.includes('Celeste'));
     assert.equal(entities[0].sourceEvidence.length, 2);
     assert.equal(result.entityReconciliation.merged, 1);
+});
+
+
+test('Next interchange module has no runtime imports from V1 or V2 trees', () => {
+    const source = readFileSync(new URL('../src/application/interchange/memory-package.js', import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /from\\s+['\"][^'\"]*(?:\\/v1\\/|\\/v2\\/|\\.\\.\\/\\.\\.\\/\\.\\.\\/\\.\\.\\/v2\\/)/);
 });
