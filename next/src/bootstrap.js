@@ -597,6 +597,7 @@ export async function createNexusMemoryNext({
             await contextInjector.refresh();
             const recordsImported = memoryResult.added.length;
             const summary = 'Imported ' + recordsImported + ' memory records and ' + assetsImported + ' character portraits.';
+            panel?.setStatus(summary);
             return {
                 added: recordsImported,
                 conflicts: memoryResult.conflicts.length,
