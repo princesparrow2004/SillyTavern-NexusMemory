@@ -1,6 +1,6 @@
 function normalizeIdentityLabel(value) {
     return String(value || '').normalize('NFKC').toLocaleLowerCase()
-        .replace(/[^\\p{L}\\p{N}]+/gu, ' ').replace(/\\s+/g, ' ').trim();
+        .replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
 }
 
 /**
