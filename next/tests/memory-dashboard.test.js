@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { createMemoryDocument, createMemoryRecord } from '../src/domain/memory-document.js';
 import { MemoryDashboard } from '../src/ui/memory-dashboard.js';
+import { EntityIdentityResolver } from '../src/application/reconciliation/entity-identity-resolver.js';
 
 function setup() {
     const dom = new JSDOM('<!doctype html><body><main id="root"></main></body>');
@@ -239,6 +240,39 @@ test('library exposes the duplicate reconciliation action', async () => {
     h.dashboard.mount();
     await h.dashboard.refresh();
     assert.ok([...h.dashboard.root.querySelectorAll('button')].some(button => button.textContent === 'Reconcile duplicate entities'));
+    h.dashboard.unmount();
+    h.dom.window.close();
+});
+
+
+test('Library reconciliation button merges safe duplicates, persists the result and reports completion', async () => {
+    const h = setup();
+    h.document.records.push(createMemoryRecord({
+        id: 'entity-short', type: 'entity', title: 'Celeste', content: { kind: 'person' },
+        sourceEvidence: [{ kind: 'direct_statement', messageId: 'm2' }],
+        knowledge: { visibility: 'public', knownBy: [] },
+    }, h.document.scope));
+    h.document.records.push(createMemoryRecord({
+        id: 'entity-full', type: 'entity', title: 'Celeste Rothwell', content: { kind: 'person' },
+        sourceEvidence: [{ kind: 'observed_event', messageId: 'm3' }],
+        knowledge: { visibility: 'public', knownBy: [] },
+    }, h.document.scope));
+    h.dashboard.identityResolver = new EntityIdentityResolver();
+    h.dashboard.mount();
+    await h.dashboard.refresh();
+
+    const button = [...h.dashboard.root.querySelectorAll('button')]
+        .find(item => item.textContent === 'Reconcile duplicate entities');
+    assert.ok(button);
+    button.click();
+    await new Promise(resolve => setImmediate(resolve));
+
+    const activeEntities = h.document.records.filter(item => item.type === 'entity' && item.lifecycle === 'active');
+    assert.equal(activeEntities.length, 1);
+    assert.equal(activeEntities[0].title, 'Celeste Rothwell');
+    assert.equal(activeEntities[0].sourceEvidence.length, 2);
+    assert.match(h.dashboard.actionStatusElement.textContent, /1 duplicate entities merged/);
+    assert.equal(button.disabled, false);
     h.dashboard.unmount();
     h.dom.window.close();
 });
