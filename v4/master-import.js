@@ -557,7 +557,34 @@ export function projectImportedRecords(memory, records) {
         const source = sourceFor(state);
         const raw = normalizeImportedText(source || state) || String(state.content || '');
         if (isCharacterProfile(source || state, raw) || /『\s*(?:PROFILE|APPEARANCE|BIOGRAPHY)\s*』/u.test(raw.toUpperCase())) {
-            // The corresponding static profile belongs in Dynamic Wiki, never Character States.
+            // Move legacy full biographies out of Character States and into their proper Wiki slice.
+            const { main, sections } = splitStructuredSections(raw);
+            const biography = main || raw.replace(/^\s*『\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\s*』[\s\S]*$/gimu, '').trim();
+            const baseKey = String(state.importedRecordKey || state.id || 'legacy-state-bio');
+            const characterName = String(source?.name || state.character || state.name || 'Character');
+            if (biography && !next.tiers.wiki.some(item => item.importedRecordKey === baseKey || item.sourceRecordId === state.sourceRecordId)) {
+                next.tiers.wiki.push({
+                    ...structuredClone(state), id: String(state.id || 'state-bio') + '_entity',
+                    name: characterName, category: 'Entity', content: biography,
+                    importedRecordKey: baseKey, manualEdited: false,
+                });
+            }
+            const relationships = sectionValue(sections, ['RELATIONSHIPS', 'CONNECTIONS']);
+            if (relationships && !next.tiers.wiki.some(item => item.importedRecordKey === baseKey + ':relationships')) {
+                next.tiers.wiki.push({
+                    ...structuredClone(state), id: String(state.id || 'state-bio') + '_relationships',
+                    name: characterName + ' — Relationships', category: 'Relationship', content: relationships,
+                    importedRecordKey: baseKey + ':relationships', manualEdited: false,
+                });
+            }
+            const secretText = sectionValue(sections, ['SECRETS']);
+            if (secretText && !next.tiers.secrets.some(item => item.importedRecordKey === baseKey + ':secrets')) {
+                next.tiers.secrets.push({
+                    ...structuredClone(state), id: String(state.id || 'state-bio') + '_secrets',
+                    title: normalizeImportedSecretTitle({ name: characterName }, secretText), secret: secretText,
+                    content: undefined, importedRecordKey: baseKey + ':secrets', manualEdited: false,
+                });
+            }
             removedStateBio++;
             continue;
         }
