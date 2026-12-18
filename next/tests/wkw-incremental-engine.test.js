@@ -170,3 +170,16 @@ test('manual WKW selection reprocesses explicitly selected messages even when th
     assert.equal(result.processed, 1);
     assert.equal(calls, 1);
 });
+
+
+test('automatic WKW preserves newest raw turns while explicit manual selection includes them', async () => {
+    const messages = Array.from({ length: 5 }, (_, index) => msg('m' + (index + 1), index));
+    const automatic = planWkwBatch(snap(messages), null, {
+        enabled: true, triggerEveryMessages: 1, batchSize: 10, maxContextMessages: 20,
+    }, { force: true, automatic: true, rawMessageLag: 2 });
+    assert.deepEqual(automatic.selected.map(item => item.id), ['m1','m2','m3']);
+    const manual = planWkwBatch(snap(messages), null, {
+        enabled: true, triggerEveryMessages: 1, batchSize: 10, maxContextMessages: 20,
+    }, { force: true, automatic: true, rawMessageLag: 2, selectedMessageIds: ['m5'] });
+    assert.deepEqual(manual.selected.map(item => item.id), ['m5']);
+});
