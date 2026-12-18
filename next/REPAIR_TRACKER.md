@@ -676,3 +676,6 @@ User retest clarified that manual extraction does not immediately throw: it begi
 ### A13 — Mobile Library and action dialog UX
 - Status: Pending CI
 - Changed the projection filter label to “All views” to remove the duplicate “All memories” label. Added high-specificity wrapping overrides for Library toolbars and viewport-centered Manual Memory Extraction sizing at 390x844.
+
+
+- Follow-up CI correction: wrapper-level setting selectors now use a separate data attribute so existing consumers/tests continue to resolve the actual input controls. Added a direct extractor test proving canonical context injection and pre-save Celeste title normalization.

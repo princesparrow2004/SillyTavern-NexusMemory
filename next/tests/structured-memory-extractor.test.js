@@ -228,3 +228,34 @@ test('empty generation payload reports a specific empty-response failure', async
         error => error.code === 'EXTRACTION_EMPTY_RESPONSE' && /empty response payload/.test(error.message),
     );
 });
+
+
+test('grounds a short extracted entity name in the canonical imported workspace index before saving', async () => {
+    let payload;
+    const providers = registryFor(args => {
+        payload = JSON.parse(args.prompt.split('\\n\\n')[1]);
+        return JSON.stringify({ records: [{
+            type: 'entity', title: 'Celeste', content: 'Celeste speaks with the librarian.',
+            confidence: 0.9, sourceEvidence: [{ kind: 'direct_statement', messageId: 'm1' }],
+            knowledge: { visibility: 'public', knownBy: [] },
+        }] });
+    });
+    const extractor = new StructuredMemoryExtractor({ providers, getSettings: () => settings() });
+    const imported = {
+        id: 'nif-celeste', type: 'entity', lifecycle: 'active', title: 'Celeste Rothwell',
+        content: 'Younger daughter of House Rothwell.',
+        metadata: { aliases: [], sourceKeys: ['celeste'], sourceScope: 'Lunmere Magic Academy' },
+        extensions: { scenarioImporter: { originalNifRecord: {
+            aliases: [], source_key: 'celeste', entity_references: [], participants: [], scope: 'Lunmere Magic Academy',
+        } } },
+    };
+    const result = await extractor.extract([{ id: 'm1', text: 'Celeste speaks with the librarian.' }], {
+        scopeId: 'active-chat-workspace', canonicalEntities: [imported],
+    });
+    assert.equal(payload.canonicalEntities[0].name, 'Celeste Rothwell');
+    assert.equal(payload.canonicalEntities[0].source_key, 'celeste');
+    assert.equal(result.records.length, 1);
+    assert.equal(result.records[0].title, 'Celeste Rothwell');
+    assert.ok(result.records[0].metadata.aliases.includes('Celeste'));
+    assert.equal(result.records[0].metadata.canonicalEntityId, 'nif-celeste');
+});
