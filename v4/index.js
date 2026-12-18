@@ -6303,7 +6303,7 @@ function renderInspectorTierList() {
             ${item.category ? `<div class="nm-hint">Category: ${escapeHtml(item.category)}</div>` : ''}
             ${item.aliases?.length ? `<div class="nm-hint">Aliases: ${escapeHtml(item.aliases.join(', '))}</div>` : ''}
             ${item.keywords?.length ? `<div class="nm-hint">Keywords: ${escapeHtml(item.keywords.join(', '))}</div>` : ''}
-            ${item.knownBy?.length ? `<div class="nm-hint">KnownBy: ${escapeHtml(item.knownBy.join(', '))}</div>` : ''}
+            ${item.knownBy?.length ? `<div class="nm-hint">Known by: ${escapeHtml(item.knownBy.join(', '))}</div>` : ''}
             ${item.unknownTo?.length ? `<div class="nm-hint">UnknownTo: ${escapeHtml(item.unknownTo.join(', '))}</div>` : ''}
             ${item.suspectedBy?.length ? `<div class="nm-hint">SuspectedBy: ${escapeHtml(item.suspectedBy.join(', '))}</div>` : ''}
             ${item.hidingFrom?.length ? `<div class="nm-hint">HidingFrom: ${escapeHtml(item.hidingFrom.join(', '))}</div>` : ''}
@@ -7825,6 +7825,39 @@ function applyIcaAvatarSizeToDom(size) {
     return px;
 }
 
+function pruneIcaSecondaryCharacterDuplicates(characters) {
+    if (!isPlainObj(characters)) return false;
+    let changed = false;
+    const cleanOwner = value => String(value || '').normalize('NFKC').trim()
+        .replace(/^(?:(?:intimacy|alternate|secondary|alt)[ _-]+)+/i, '')
+        .replace(/\s+/g, ' ').trim();
+    const normalize = value => normalizeCharacterMatchKey(cleanOwner(value));
+    for (const [duplicateId, duplicate] of Object.entries({ ...characters })) {
+        if (!isPlainObj(duplicate)) continue;
+        const cleanName = cleanOwner(duplicate.name);
+        if (!cleanName || cleanName === String(duplicate.name || '').trim()) continue;
+        const target = Object.entries(characters).find(([id, entry]) => id !== duplicateId
+            && normalize(entry?.name) === normalize(cleanName));
+        if (target) {
+            const base = target[1];
+            const secondary = duplicate.altAvatar?.url ? duplicate.altAvatar : duplicate.defaultAvatar?.url ? duplicate.defaultAvatar : null;
+            if (secondary && !base.altAvatar?.url) base.altAvatar = deepClone(secondary);
+            if (duplicate.altAvatar?.url && duplicate.defaultAvatar?.url && !base.defaultAvatar?.url) base.defaultAvatar = deepClone(duplicate.altAvatar);
+            base.aliases = [...new Set([...parseCommaList(base.aliases || ''), ...parseCommaList(duplicate.aliases || '')]
+                .filter(alias => normalize(alias) !== normalize(duplicate.name)))].join(', ');
+            delete characters[duplicateId];
+        } else {
+            duplicate.name = cleanName;
+            if (duplicate.defaultAvatar?.url && !duplicate.altAvatar?.url) {
+                duplicate.altAvatar = deepClone(duplicate.defaultAvatar);
+                duplicate.defaultAvatar = null;
+            }
+        }
+        changed = true;
+    }
+    return changed;
+}
+
 function hydrateInlineAvatarSettings() {
     const extSettings = getActiveExtensionSettings();
     const existing = extSettings[ICA_MODULE_NAME];
@@ -7837,13 +7870,20 @@ function hydrateInlineAvatarSettings() {
     }
     if (typeof merged.avatarSizeUserSet !== 'boolean') merged.avatarSizeUserSet = false;
     merged.avatarSize = clampIcaAvatarSize(merged.avatarSize);
+    pruneIcaSecondaryCharacterDuplicates(merged.characters);
     extSettings[ICA_MODULE_NAME] = merged;
     writeIcaLocalBackup(merged);
     return merged;
 }
 function getInlineAvatarSettings() {
     const extSettings = getActiveExtensionSettings();
-    return isPlainObj(extSettings[ICA_MODULE_NAME]) ? extSettings[ICA_MODULE_NAME] : hydrateInlineAvatarSettings();
+    const settings = isPlainObj(extSettings[ICA_MODULE_NAME]) ? extSettings[ICA_MODULE_NAME] : hydrateInlineAvatarSettings();
+    if (pruneIcaSecondaryCharacterDuplicates(settings.characters)) {
+        extSettings[ICA_MODULE_NAME] = settings;
+        writeIcaLocalBackup(settings);
+        saveActiveSettings();
+    }
+    return settings;
 }
 function persistInlineAvatarSettings(showMsg = false) {
     const s = getInlineAvatarSettings();
@@ -8217,6 +8257,7 @@ function parseZipAssetFilename(filePath) {
     const sm = !pm ? stem.match(new RegExp(`^(.+?)[_\\-\\s]+(${tagAlt})$`, 'i')) : null;
     if (pm) { variant = 'alt'; variantTag = pm[1].toLowerCase(); stem = pm[2].trim(); }
     else if (sm) { variant = 'alt'; variantTag = sm[2].toLowerCase(); stem = sm[1].trim(); }
+    stem = stem.replace(/^(?:(?:character|portrait|avatar)[_-]+)+/i, '');
 
     const spaced = stem.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
     const normalizedName = normalizeCharacterMatchKey(spaced);
@@ -9025,7 +9066,7 @@ function renderIcaZipTrayUI() {
             ...(it.suggestedName && !charEntries.some(c => normalizeCharacterMatchKey(c.name) === normalizeCharacterMatchKey(it.suggestedName))
                 ? [`<option value="__new__:${escapeHtml(it.suggestedName)}" ${!selId ? 'selected' : ''}>+ New: ${escapeHtml(it.suggestedName)}</option>`] : []),
         ].join('');
-        return `<div class="nm-ica-tray-item" data-zip-id="${escapeHtml(it.id)}">${it.previewUrl ? `<img class="nm-ica-tray-thumb" src="${escapeHtml(it.previewUrl)}" alt="">` : ''}<div class="nm-ica-slot-info" style="min-width:120px;"><b>${escapeHtml(it.filename)}</b><span class="nm-hint">${escapeHtml(it.reason || '')}</span></div><div class="nm-ica-tray-controls"><select class="text_pole nm-ica-tray-char">${opts}</select><select class="text_pole nm-ica-tray-slot" style="max-width:115px;"><option value="default" ${it.variant !== 'alt' ? 'selected' : ''}>Default</option><option value="alt" ${it.variant === 'alt' ? 'selected' : ''}>Intimacy/Alt</option></select><button type="button" class="menu_button nm-btn-save nm-ica-tray-assign">Assign</button><button type="button" class="menu_button nm-ica-tray-dismiss" title="Dismiss">×</button></div></div>`;
+        return `<div class="nm-ica-tray-item" data-zip-id="${escapeHtml(it.id)}">${it.previewUrl ? `<img class="nm-ica-tray-thumb" src="${escapeHtml(it.previewUrl)}" alt="">` : ''}<div class="nm-ica-slot-info" style="min-width:120px;"><b>${escapeHtml(it.filename)}</b><span class="nm-hint">${escapeHtml(it.reason || '')}</span></div><div class="nm-ica-tray-controls"><select class="text_pole nm-ica-tray-char">${opts}</select><select class="text_pole nm-ica-tray-slot" style="max-width:115px;"><option value="default" ${it.variant !== 'alt' ? 'selected' : ''}>Default</option><option value="alt" ${it.variant === 'alt' ? 'selected' : ''}>Alternate / Secondary</option></select><button type="button" class="menu_button nm-btn-save nm-ica-tray-assign">Assign</button><button type="button" class="menu_button nm-ica-tray-dismiss" title="Dismiss">×</button></div></div>`;
     }).join('');
     tray.innerHTML = `<div class="nm-row-between"><b>Pending / Unassigned &amp; Numbered Duplicate Assets (${items.length})</b><button type="button" id="nm-ica-tray-clear" class="menu_button">Clear Tray</button></div><div class="nm-ica-tray-list">${rowsHtml}</div>`;
     tray.style.display = 'flex';
@@ -9049,7 +9090,7 @@ function renderInlineAvatarManagerUI() {
     listEl.innerHTML = entries.map(entry => {
         const d = generateDefaultTriggersForCharacter(entry.name);
         const hint = d.first ? `Auto triggers: "${d.full}", "${d.first}"` : `Auto trigger: "${d.full}"`;
-        return `<div class="nm-ica-char-card" data-char-id="${escapeHtml(entry.id)}"><div class="nm-ica-char-top"><div><b>${escapeHtml(entry.name)}</b><div class="nm-hint">${escapeHtml(hint)}</div></div><button type="button" class="menu_button nm-ica-del-char" data-char-id="${escapeHtml(entry.id)}" title="Delete character rule">Delete</button></div><div class="nm-ica-slots">${renderSlot(entry, 'defaultAvatar', 'Default Avatar', entry.manualDefault)}${renderSlot(entry, 'altAvatar', 'Intimacy / Alt', entry.manualAlt)}</div><label class="nm-field"><span>Custom Trigger Aliases (comma-separated, e.g., Seraphine Rothwell, Seraphine, Lady Sera)</span><input type="text" class="text_pole nm-ica-char-aliases" data-char-id="${escapeHtml(entry.id)}" value="${escapeHtml(entry.aliases || '')}" placeholder="Add aliases, nicknames, or explicit last name"></label><div class="nm-grid-2"><label class="nm-field"><span>Match Mode</span><select class="text_pole nm-ica-char-mode" data-char-id="${escapeHtml(entry.id)}"><option value="default" ${(!entry.matchMode || entry.matchMode === 'default') ? 'selected' : ''}>Default (Full + First)</option><option value="custom_only" ${entry.matchMode === 'custom_only' ? 'selected' : ''}>Custom Aliases Only</option><option value="include_last" ${entry.matchMode === 'include_last' ? 'selected' : ''}>Include Last Name</option><option value="disabled" ${entry.matchMode === 'disabled' ? 'selected' : ''}>Disabled</option></select></label><label class="nm-field"><span>Action / Behavior</span><select class="text_pole nm-ica-char-action" data-char-id="${escapeHtml(entry.id)}"><option value="badge" ${(!entry.action || entry.action === 'badge') ? 'selected' : ''}>Inline Avatar Badge</option><option value="highlight" ${entry.action === 'highlight' ? 'selected' : ''}>Avatar + Highlight Name</option><option value="switch_variant" ${entry.action === 'switch_variant' ? 'selected' : ''}>Switch Variant on Keyword</option></select></label></div><label class="nm-field"><span>Per-Character Variant Keywords (optional, comma-separated)</span><input type="text" class="text_pole nm-ica-char-vkw" data-char-id="${escapeHtml(entry.id)}" value="${escapeHtml(entry.variantKeywords || '')}" placeholder="Optional extra keywords for switching to Alt"></label></div>`;
+        return `<div class="nm-ica-char-card" data-char-id="${escapeHtml(entry.id)}"><div class="nm-ica-char-top"><div><b>${escapeHtml(entry.name)}</b><div class="nm-hint">${escapeHtml(hint)}</div></div><button type="button" class="menu_button nm-ica-del-char" data-char-id="${escapeHtml(entry.id)}" title="Delete character rule">Delete</button></div><div class="nm-ica-slots">${renderSlot(entry, 'defaultAvatar', 'Default Avatar', entry.manualDefault)}${renderSlot(entry, 'altAvatar', 'Alternate / Secondary', entry.manualAlt)}</div><label class="nm-field"><span>Custom Trigger Aliases (comma-separated, e.g., Seraphine Rothwell, Seraphine, Lady Sera)</span><input type="text" class="text_pole nm-ica-char-aliases" data-char-id="${escapeHtml(entry.id)}" value="${escapeHtml(entry.aliases || '')}" placeholder="Add aliases, nicknames, or explicit last name"></label><div class="nm-grid-2"><label class="nm-field"><span>Match Mode</span><select class="text_pole nm-ica-char-mode" data-char-id="${escapeHtml(entry.id)}"><option value="default" ${(!entry.matchMode || entry.matchMode === 'default') ? 'selected' : ''}>Default (Full + First)</option><option value="custom_only" ${entry.matchMode === 'custom_only' ? 'selected' : ''}>Custom Aliases Only</option><option value="include_last" ${entry.matchMode === 'include_last' ? 'selected' : ''}>Include Last Name</option><option value="disabled" ${entry.matchMode === 'disabled' ? 'selected' : ''}>Disabled</option></select></label><label class="nm-field"><span>Action / Behavior</span><select class="text_pole nm-ica-char-action" data-char-id="${escapeHtml(entry.id)}"><option value="badge" ${(!entry.action || entry.action === 'badge') ? 'selected' : ''}>Inline Avatar Badge</option><option value="highlight" ${entry.action === 'highlight' ? 'selected' : ''}>Avatar + Highlight Name</option><option value="switch_variant" ${entry.action === 'switch_variant' ? 'selected' : ''}>Switch Variant on Keyword</option></select></label></div><label class="nm-field"><span>Per-Character Variant Keywords (optional, comma-separated)</span><input type="text" class="text_pole nm-ica-char-vkw" data-char-id="${escapeHtml(entry.id)}" value="${escapeHtml(entry.variantKeywords || '')}" placeholder="Optional extra keywords for switching to Alt"></label></div>`;
     }).join('');
 }
 
