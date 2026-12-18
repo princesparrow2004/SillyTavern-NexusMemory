@@ -3,7 +3,7 @@
 **Target:** Nexus Memory V4  
 **Planning branch:** `greenfield-next`  
 **Checklist path:** `v4/IMPLEMENTATION_CHECKLIST.md`  
-**Status:** Stage 1 and Stage 2 complete and live-verified on 2026-12-18. Stage 1: commit 12b1ae6; CI Run 50254450550. Stage 2: implementation commit 8462ad1; CI Run 50258089115; user-confirmed live migration of the Lunmere Magic Academy chat into IndexedDB.  
+**Status:** Stages 1–3 complete and live-verified; Stage 4 administratively closed by explicit user override (not live-verified); Stages 5–6 in progress together. Stage 1: commit 12b1ae6; CI Run 50254450550. Stage 2: implementation commit 8462ad1; CI Run 50258089115; user-confirmed live migration of the Lunmere Magic Academy chat into IndexedDB.  
 **Last researched:** 2026-12-18
 
 > This is the living master checklist for V4. Keep it in this file and update it as implementation proceeds. Do not mark an item complete because code merely exists: require an identified implementation, tests, and the appropriate acceptance evidence. Record commit/test evidence beside completed items.
@@ -837,7 +837,7 @@ Execute these stages in order. Do not create a parallel clean-room V4. Keep all 
 
 | 2026-12-18 | Planning baseline | Created V4 master checklist after first-pass V1/V2/V3 source and documentation review. | Planning file commit: `aff423717017d8b7f2fc3eabd4931dcccf907a0e`. |
 
-**Current overall status:** Stages 1–3 complete and live-verified. Stage 4 post-live defect fixes are CI-verified and ready for live re-acceptance; Stages 5–6 remain pending.  
+**Current overall status:** Stages 1–3 complete and live-verified. Stage 4 administratively closed by explicit user override (live acceptance waived, not verified). Stages 5–6 are in progress together; automated CI is pending and live acceptance remains outstanding.  
 **Current release status:** Not release-ready; later stages and full acceptance remain outstanding.
 
 
