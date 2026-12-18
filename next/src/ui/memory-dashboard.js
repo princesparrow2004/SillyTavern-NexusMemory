@@ -1,4 +1,4 @@
-import { MEMORY_VIEW_NAMES, projectMemoryViews } from '../application/views/memory-view-projections.js';
+import { MEMORY_VIEW_NAMES, MemoryViewProjectionCache } from '../application/views/memory-view-projections.js';
 function textNode(document, tag, text, className = '') {
     const node = document.createElement(tag);
     node.textContent = String(text ?? '');
@@ -41,6 +41,7 @@ export class MemoryDashboard {
         this.listeners = [];
         this.renderListeners = [];
         this.currentDocument = null;
+        this.projectionCache = new MemoryViewProjectionCache();
         this.filter = '';
         this.typeFilter = 'all';
         this.viewFilter = 'all';
@@ -166,7 +167,7 @@ export class MemoryDashboard {
         const records = Array.isArray(this.currentDocument?.records) ? this.currentDocument.records : [];
         const query = normalize(this.filter);
         const projectedIds = this.viewFilter === 'all' ? null
-            : new Set((projectMemoryViews(this.currentDocument, this.getScope?.() || '')[this.viewFilter]?.entries || []).map(record => record.id));
+            : new Set((this.projectionCache.getViews(this.currentDocument, this.getScope?.() || '')[this.viewFilter]?.entries || []).map(record => record.id));
         return records.filter(record => {
             if (projectedIds && !projectedIds.has(record.id)) return false;
             if (this.typeFilter === 'wkw' && record.type !== 'knowledge_claim') return false;
