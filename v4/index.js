@@ -651,7 +651,8 @@ async function hydrateScopedStoryFromIndexedDB() {
         } else {
             // Never preserve an old heuristic category when semantic analysis is
             // unavailable. Use the neutral bucket rather than falling back to words.
-            target.semanticCategory = 'Worldbuilding';
+            delete target.semanticCategory;
+            target.category = 'Lore';
             target.semanticClassificationStatus = 'unavailable';
         }
     }
