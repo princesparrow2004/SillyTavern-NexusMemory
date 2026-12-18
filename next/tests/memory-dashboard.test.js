@@ -85,11 +85,11 @@ test('dashboard pin and archive actions persist only to the scoped memory docume
     h.dashboard.mount();
     await h.dashboard.refresh();
     const buttons = h.dashboard.listElement.querySelectorAll('button');
-    buttons[2].click();
+    [...buttons].find(button => button.textContent === 'Pin').click();
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(h.document.records[0].protection.pinned, true);
     const updatedButtons = h.dashboard.listElement.querySelectorAll('button');
-    updatedButtons[3].click();
+    [...updatedButtons].find(button => button.textContent === 'Archive').click();
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(h.document.records[0].lifecycle, 'archived');
     h.dashboard.unmount();
@@ -99,7 +99,7 @@ test('manual record edits are marked protected from automatic reconciliation', a
     const h = setup();
     h.dashboard.mount();
     await h.dashboard.refresh();
-    h.dashboard.listElement.querySelectorAll('button')[1].click();
+    [...h.dashboard.listElement.querySelectorAll('button')].find(button => button.textContent === 'Edit').click();
     const editor = h.dashboard.listElement.querySelector('.nm-next-dashboard-editor');
     editor.querySelector('input').value = 'Updated canon';
     editor.querySelector('textarea').value = 'Manually verified content.';
@@ -175,6 +175,67 @@ test('memory library uses compact expandable records with actions inside the exp
     assert.ok(card.querySelector('.nm-next-dashboard-actions'));
     card.querySelector(':scope > summary').click();
     assert.equal(card.open, true);
+    h.dashboard.unmount();
+    h.dom.window.close();
+});
+
+
+test('expanded memory card places compact actions before body and keeps JSON hidden until requested', async () => {
+    const h = setup();
+    h.dashboard.mount();
+    await h.dashboard.refresh();
+    const card = h.dashboard.listElement.querySelector('.nm-next-dashboard-record');
+    const actions = card.querySelector('.nm-next-dashboard-actions');
+    const content = card.querySelector('.nm-next-dashboard-content');
+    assert.ok(actions.compareDocumentPosition(content) & h.dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.deepEqual([...actions.querySelectorAll('button')].map(button => button.textContent),
+        ['Edit', 'Pin', 'Archive', 'Inspect JSON']);
+    assert.equal(card.querySelector('.nm-next-dashboard-detail'), null);
+    actions.querySelector('button[aria-label=""]').click();
+    const inspect = [...actions.querySelectorAll('button')].find(button => button.textContent === 'Inspect JSON');
+    inspect.click();
+    assert.ok(card.querySelector('.nm-next-dashboard-detail'));
+    inspect.click();
+    assert.equal(card.querySelector('.nm-next-dashboard-detail'), null);
+    h.dashboard.unmount();
+    h.dom.window.close();
+});
+
+test('ambiguous entity conflict offers one-tap canonical choices and merges evidence safely', async () => {
+    const h = setup();
+    const first = createMemoryRecord({ id: 'entity-a', type: 'entity', title: 'Ari Voss',
+        content: { kind: 'person' }, sourceEvidence: [{ kind: 'direct_statement', messageId: 'm1' }],
+        knowledge: { visibility: 'public', knownBy: [] } }, h.document.scope);
+    const candidate = createMemoryRecord({ id: 'entity-candidate', type: 'entity', title: 'Ari',
+        content: { kind: 'person' }, sourceEvidence: [{ kind: 'observed_event', messageId: 'm2' }],
+        knowledge: { visibility: 'public', knownBy: [] } }, h.document.scope);
+    const second = createMemoryRecord({ id: 'entity-b', type: 'entity', title: 'Ari Vale',
+        content: { kind: 'person' }, sourceEvidence: [], knowledge: { visibility: 'public', knownBy: [] } }, h.document.scope);
+    h.document.records.push(first, second);
+    h.document.metadata.conflicts = [{
+        id: 'identity-conflict', reason: 'ambiguous-entity-identity', status: 'pending-review',
+        candidateEntity: candidate, possibleEntityIds: ['entity-a', 'entity-b'],
+    }];
+    h.dashboard.identityResolver = { reconcileDuplicates: () => ({ document: h.document, merged: [] }) };
+    h.dashboard.mount();
+    await h.dashboard.refresh();
+    const conflict = h.dashboard.root.querySelector('.nm-next-dashboard-entity-conflicts');
+    assert.ok(conflict);
+    const mergeButton = [...conflict.querySelectorAll('button')].find(button => button.textContent === 'Merge into Ari Voss');
+    assert.ok(mergeButton);
+    await h.dashboard._resolveEntityConflict('identity-conflict', 'entity-a');
+    assert.equal(h.document.records.find(item => item.id === 'entity-a').sourceEvidence.length, 2);
+    assert.equal(h.document.metadata.conflicts[0].status, 'resolved');
+    h.dashboard.unmount();
+    h.dom.window.close();
+});
+
+test('library exposes the duplicate reconciliation action', async () => {
+    const h = setup();
+    h.dashboard.identityResolver = { reconcileDuplicates: () => ({ document: h.document, merged: [] }) };
+    h.dashboard.mount();
+    await h.dashboard.refresh();
+    assert.ok([...h.dashboard.root.querySelectorAll('button')].some(button => button.textContent === 'Reconcile duplicate entities'));
     h.dashboard.unmount();
     h.dom.window.close();
 });
