@@ -133,3 +133,16 @@ test('incremental rendering retains chat-wide first-mention frequency state', as
     assert.equal(third.querySelectorAll('.nm-next-ica-wrap').length, 0);
     dom.window.close();
 });
+
+test('does not borrow a scenario card thumbnail for a partial title mention and does not render initials alone', async () => {
+    const { dom, renderer } = setup('<div id="chat"><div class="mes"><div class="mes_text">Lunmere stepped forward.</div></div></div>', null);
+    const element = dom.window.document.querySelector('.mes');
+    const changed = await renderer.renderMessage({
+        scopeId: 'story-a', messageElement: element, message: {},
+        characters: [{ id: 'scenario', name: 'Lunmere Magic Academy', avatarId: 'scenario-card' }],
+        settings: { messageScope: 'both', nameMatch: 'first-and-full' },
+    });
+    assert.equal(changed, false);
+    assert.equal(element.querySelectorAll('.nm-next-ica-wrap').length, 0);
+    dom.window.close();
+});
