@@ -504,15 +504,28 @@ export class SettingsPanel {
         section.append(current, all, note);
         const bind = (button, key, label) => {
             const handler = async () => {
-                if (typeof this.actions[key] !== 'function') return;
                 button.disabled = true;
                 this.setStatus(label + '…');
+                this.setOperationProgress({
+                    state: 'running', operation: label, completed: 0, attempted: 0, total: 1,
+                    unit: 'steps', detail: 'In progress…',
+                });
                 try {
                     const result = await this.actions[key]();
-                    this.setStatus(result?.summary || label + ' completed');
+                    const message = result?.summary || (result?.previewReady ? 'Package preview ready.' : label + ' completed');
+                    this.setStatus(message);
+                    this.setOperationProgress({
+                        state: 'completed', operation: label, completed: 1, attempted: 1, total: 1,
+                        unit: 'steps', detail: message,
+                    });
                     this.onStatus({ action: key, result });
                 } catch (error) {
-                    this.setStatus(label + ' failed: ' + String(error?.message || error));
+                    const message = label + ' failed: ' + String(error?.message || error);
+                    this.setStatus(message);
+                    this.setOperationProgress({
+                        state: 'failed', operation: label, completed: 0, attempted: 1, total: 1,
+                        failed: 1, unit: 'steps', detail: message,
+                    });
                     this.onStatus({ action: key, error });
                 } finally {
                     button.disabled = false;
@@ -696,6 +709,14 @@ export class SettingsPanel {
         return dialog;
     }
 
+    setOperationProgress(progress = {}) {
+        this.setExtractionProgress({
+            ...progress,
+            operation: progress.operation || progress.engine || 'Memory operation',
+            unit: progress.unit || 'steps',
+        });
+    }
+
     setExtractionProgress(progress = {}) {
         if (!this.extractionProgressElement) return;
         const state = String(progress.state || 'idle');
@@ -707,10 +728,12 @@ export class SettingsPanel {
         const skipped = Math.max(0, Number(progress.skipped) || 0);
         const percentage = total ? Math.max(0, Math.min(100, attempted / total * 100)) : 100;
         this.extractionProgressElement.value = percentage;
-        this.extractionProgressLabel.textContent = 'Extraction progress'
-            + (progress.engine ? ' · ' + String(progress.engine) : '')
+        this.extractionProgressLabel.textContent = 'Operation progress'
+            + (progress.operation ? ' · ' + String(progress.operation) : progress.engine ? ' · ' + String(progress.engine) : '')
             + ': ' + state;
-        this.extractionProgressDetail.textContent = completed + ' / ' + total + ' messages processed'
+        this.extractionProgressDetail.textContent = progress.detail ? String(progress.detail)
+            : progress.unit === 'steps' ? completed + ' / ' + total + ' steps completed'
+                : completed + ' / ' + total + ' messages processed'
             + (Number(progress.recordsExtracted) ? ' · ' + Number(progress.recordsExtracted) + ' records returned' : '')
             + (Number(progress.recordsCreated) ? ' · ' + Number(progress.recordsCreated) + ' created' : '')
             + (Number(progress.recordsMerged) ? ' · ' + Number(progress.recordsMerged) + ' merged' : '')
@@ -718,7 +741,7 @@ export class SettingsPanel {
             + (failed ? ' · ' + failed + ' failed' : '')
             + (skipped ? ' · ' + skipped + ' skipped' : '')
             + (progress.deferred ? ' · ' + progress.deferred + ' deferred' : '');
-        this.extractionProgressElement.setAttribute('aria-valuetext', completed + ' of ' + total + ' messages extracted');
+        this.extractionProgressElement.setAttribute('aria-valuetext', completed + ' of ' + total + (progress.unit === 'steps' ? ' steps completed' : ' messages processed'));
         const reasons = Array.isArray(progress.failureReasons) ? progress.failureReasons : [];
         if (this.extractionProgressFailures) {
             this.extractionProgressFailures.textContent = reasons.length
