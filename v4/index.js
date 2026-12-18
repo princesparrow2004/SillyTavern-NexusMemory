@@ -428,7 +428,17 @@ function getScopedStoryKey() {
 }
 
 async function hydrateScopedStoryFromIndexedDB() {
-    const scopeKey = getScopedStoryKey();
+    // SillyTavern can boot the extension before a chat is selected. That is an
+    // expected idle state, not a storage failure; defer hydration until CHAT_CHANGED.
+    let scopeKey;
+    try {
+        scopeKey = getScopedStoryKey();
+    } catch (err) {
+        if (/Cannot determine a stable SillyTavern chat ID/.test(err?.message || '')) {
+            return { scopeKey: null, migrated: false, hasRecord: false, idle: true };
+        }
+        throw err;
+    }
     const meta = getActiveChatMetadata();
     const legacy = {
         memory: isPlainObj(meta[MODULE_NAME]) ? deepClone(meta[MODULE_NAME]) : null,
@@ -1581,6 +1591,7 @@ async function runWkwExtraction({ manual = false } = {}) {
         if (wkwRuntime.scanRunId === runId) {
             wkwRuntime.busy = false;
             wkwRuntime.activeAbortController = null;
+            setWkwStatus('System ready');
             const shouldRescan = wkwRuntime.pendingScan;
             wkwRuntime.pendingScan = false;
             if (shouldRescan) {
@@ -8928,7 +8939,7 @@ async function bootExtension() {
     registerEvents();
     registerWkwEvents();
     initInlineAvatars();
-    showSuccessBanner('Nexus Memory v1.1.0 loaded.');
+    showSuccessBanner('Nexus Memory v4.0.0 loaded.');
 }
 
 export async function onDisable() {
