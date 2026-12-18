@@ -54,7 +54,7 @@
 
 ## Important remaining configuration boundaries
 
-- Per-character ICA data is managed through the ICA import/assignment surface and migrated legacy data; a full per-character settings editor is not yet exposed.
+- Per-character ICA overrides are consumed by the renderer and can be preserved by legacy migration, but a full per-character settings editor is not yet exposed. The ICA import panel handles photo-to-character asset assignment; it does not edit every per-character recognition/display override.
 - Settings for V2-only workflows (recaps, chapter merge, six views, NIF, slash commands, advanced epistemic/timeline tools) are not shown because those workflows are not yet implemented in Next.
 - The settings panel is schema-driven. A new setting must not be added to `settingsRules` until its runtime consumer and tests are added in the same change.
 - Settings changes affecting long-lived services must be propagated by the settings subscription or explicitly marked restart-required. Current storage snapshot/asset limits, ICA registry/import limits, and scene evidence policy are propagated live.
