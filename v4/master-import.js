@@ -408,9 +408,7 @@ export function projectImportedRecords(memory, records) {
             ? recordsByKey.get(String(secret.importedRecordKey)) : null;
         const titleSource = source ? {
             ...source,
-            title: undefined, name: undefined, displayName: undefined, label: undefined,
             keys: Array.isArray(source.keys) && source.keys.length ? source.keys : [],
-            summary: source.summary,
         } : {
             keys: secret.keys,
             summary: secret.summary,
