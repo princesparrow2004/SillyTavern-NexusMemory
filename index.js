@@ -2969,6 +2969,29 @@ function getDefaultWkwChatData() {
     };
 }
 
+function buildWkwSourceRef(message, messageIndex) {
+    if (!message || message.is_system) return null;
+    const text = String(message.mes || '').trim();
+    if (!text) return null;
+    const textHash = hashString(text);
+    const identity = JSON.stringify([String(message.send_date ?? message.gen_started ?? ''), String(message.name || (message.is_user ? 'User' : 'Char')), Boolean(message.is_user), textHash]);
+    return { key: hashString(identity), sourceMsgIdx: Number(messageIndex), textHash };
+}
+
+function getWkwSourceRefsForItem(item, batch, activeChat) {
+    const raw = Array.isArray(item?.sourceMsgIdx) ? item.sourceMsgIdx : (item?.sourceMsgIdx !== undefined ? [item.sourceMsgIdx] : []);
+    const refs = [], seen = new Set();
+    for (const value of raw) {
+        const oneBased = Number(value);
+        if (!Number.isInteger(oneBased) || oneBased < 1) continue;
+        const idx = oneBased - 1;
+        if (!batch.some(message => message.idx === idx) || seen.has(idx)) continue;
+        const ref = buildWkwSourceRef(activeChat[idx], idx);
+        if (ref) { refs.push(ref); seen.add(idx); }
+    }
+    return refs;
+}
+
 function getWkwChatData() {
     const meta = getActiveChatMetadata();
     if (!isPlainObj(meta[WKW_MODULE_NAME])) {
@@ -3044,10 +3067,11 @@ function buildWkwExtractionPrompt(transcript, presentChars, allChars, existingIt
         'Transcript:',
         transcript,
         '',
+        'For EVERY item, include sourceMsgIdx: an array of the exact 1-based transcript message numbers (the numbers inside [#...]) that directly support this fact. Never cite a message that does not support it. Do not omit sourceMsgIdx.',
         'Return strict JSON ONLY:',
         JSON.stringify({
             items: [
-                { fact: 'Short one-line fact or secret', knownBy: ['CharA'], unknownTo: ['CharB'] }
+                { fact: 'Short one-line fact or secret', knownBy: ['CharA'], unknownTo: ['CharB'], sourceMsgIdx: [1] }
             ]
         }, null, 2),
         '',
@@ -3158,12 +3182,15 @@ function findWkwFactMatch(mem, fact) {
 
 function mergeWkwKnowledge(existing, knownBy, unknownTo, { knowledgeCategory, acquisitionMethod, evidence, sourceMsgIdx, reason, confidence } = {}) {
     const prev = deepClone(existing);
+    const oldRefs = Array.isArray(existing.evidence?.sourceMsgRefs) ? existing.evidence.sourceMsgRefs : [];
+    const newRefs = Array.isArray(evidence?.sourceMsgRefs) ? evidence.sourceMsgRefs : [];
+    const mergedRefs = [...new Map([...oldRefs, ...newRefs].filter(ref => ref?.key).map(ref => [ref.key, ref])).values()];
     const kb = [...new Set([...(existing.knownBy || []), ...(knownBy || [])])];
     const ut = [...new Set([...(existing.unknownTo || []), ...(unknownTo || [])])];
     const sep = separateKnownUnknown(kb, ut);
     existing.knownBy = sep.knownBy;
     existing.unknownTo = sep.unknownTo;
-    existing.evidence = isPlainObj(evidence) ? evidence : existing.evidence;
+    existing.evidence = isPlainObj(evidence) ? { ...(existing.evidence || {}), ...evidence, sourceMsgRefs: mergedRefs } : existing.evidence;
     if (knowledgeCategory) existing.knowledgeCategory = knowledgeCategory;
     if (acquisitionMethod) existing.acquisitionMethod = acquisitionMethod;
     existing.status = ENTRY_STATUS.ACTIVE;
@@ -3334,6 +3361,7 @@ async function runWkwExtraction({ manual = false } = {}) {
                     // existing entry's knowledge distribution instead of creating a duplicate.
                     const ev = {
                         sourceMsgIdx: cursorIdx >= 0 ? cursorIdx : -1,
+                        sourceMsgRefs: getWkwSourceRefsForItem(it, batch, activeChat),
                         sourceText: fact,
                         statementType: normalizeStatementType(it.statementType || 'narration'),
                         method: normalizeStatementType(it.method || 'narration'),
@@ -3360,6 +3388,7 @@ async function runWkwExtraction({ manual = false } = {}) {
                     acquisitionMethod: it.acquisitionMethod || undefined,
                     evidence: {
                         sourceMsgIdx: cursorIdx >= 0 ? cursorIdx : -1,
+                        sourceMsgRefs: getWkwSourceRefsForItem(it, batch, activeChat),
                         sourceText: fact,
                         statementType: normalizeStatementType(it.statementType || 'narration'),
                         method: normalizeStatementType(it.method || 'narration'),
@@ -3382,15 +3411,21 @@ async function runWkwExtraction({ manual = false } = {}) {
 
         const meta = getActiveChatMetadata();
         const live = getWkwChatData();
-        const nextItems = [...live.items];
+        const nextItems = deepClone(live.items);
         let committed = 0;
         for (const item of stagedItems) {
             const isDup = nextItems.some(existing => {
                 if (Boolean(existing.manualEdited)) return false;
                 return jaccardSim(item.fact, existing.fact || '') >= 0.8;
             });
-            if (isDup) continue;
-            nextItems.push(item);
+            if (isDup) {
+                const match = nextItems.find(existing => !Boolean(existing.manualEdited) && jaccardSim(item.fact, existing.fact || '') >= 0.8);
+                const oldRefs = Array.isArray(match?.evidence?.sourceMsgRefs) ? match.evidence.sourceMsgRefs : [];
+                const newRefs = Array.isArray(item.evidence?.sourceMsgRefs) ? item.evidence.sourceMsgRefs : [];
+                if (match && newRefs.length) match.evidence = { ...(match.evidence || {}), ...(item.evidence || {}), sourceMsgRefs: [...new Map([...oldRefs, ...newRefs].filter(ref => ref?.key).map(ref => [ref.key, ref])).values()] };
+                continue;
+            }
+            nextItems.push(deepClone(item));
             committed++;
         }
         const nextHash = computeWkwTailHash(cursorIdx);
@@ -3446,15 +3481,17 @@ async function runWkwExtraction({ manual = false } = {}) {
 async function commitWkwItemsIncrementally(stagedItems, mem, cursorIdx = mem.lastProcessedMsgIdx, cursorHash = mem.lastProcessedMsgHash) {
     const meta = getActiveChatMetadata();
     const live = getWkwChatData();
-    const nextItems = [...live.items];
+    const nextItems = deepClone(live.items);
     let committed = 0;
     for (const item of stagedItems) {
-        const isDup = nextItems.some(existing => {
-            if (Boolean(existing.manualEdited)) return false;
-            return jaccardSim(item.fact, existing.fact || '') >= 0.8;
-        });
-        if (isDup) continue;
-        nextItems.push(item);
+        const match = nextItems.find(existing => !Boolean(existing.manualEdited) && jaccardSim(item.fact, existing.fact || '') >= 0.8);
+        if (match) {
+            const oldRefs = Array.isArray(match.evidence?.sourceMsgRefs) ? match.evidence.sourceMsgRefs : [];
+            const newRefs = Array.isArray(item.evidence?.sourceMsgRefs) ? item.evidence.sourceMsgRefs : [];
+            if (newRefs.length) match.evidence = { ...(match.evidence || {}), ...(item.evidence || {}), sourceMsgRefs: [...new Map([...oldRefs, ...newRefs].filter(ref => ref?.key).map(ref => [ref.key, ref])).values()] };
+            continue;
+        }
+        nextItems.push(deepClone(item));
         committed++;
     }
     const nextState = {
@@ -3734,6 +3771,8 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                         fact,
                         knownBy,
                         unknownTo,
+                        status: ENTRY_STATUS.ACTIVE,
+                        evidence: { sourceMsgRefs: getWkwSourceRefsForItem(it, currentBatch, activeChat), sourceText: fact },
                         manualEdited: false,
                     });
                     batchAdded++;
@@ -3953,29 +3992,54 @@ function injectWkwPrompt() {
 
 async function reconcileWkwOnMessageChange() {
     const mem = getWkwChatData();
-    if (mem.lastProcessedMsgIdx < 0) return;
     const activeChat = getActiveChat();
-    const len = activeChat.length;
-    const currentHash = computeWkwTailHash(mem.lastProcessedMsgIdx);
-    const noChange = mem.lastProcessedMsgIdx < len && mem.lastProcessedMsgHash && currentHash === mem.lastProcessedMsgHash;
-    if (noChange) {
-        injectWkwPrompt();
-        return;
+    const currentByKey = new Map();
+    for (let idx = 0; idx < activeChat.length; idx++) {
+        const ref = buildWkwSourceRef(activeChat[idx], idx);
+        if (ref) currentByKey.set(ref.key, ref);
     }
-    setWkwStatus('History changed since last scan. Existing knowledge preserved; run "Scan Now" to re-extract.', false);
+    let changed = false;
+    let earliestStaleIdx = Infinity;
+    const nextItems = [];
+    for (const item of mem.items) {
+        const refs = Array.isArray(item?.evidence?.sourceMsgRefs) ? item.evidence.sourceMsgRefs : null;
+        // Preserve legacy/manual entries whose source messages cannot be identified safely.
+        if (!refs || !refs.length || item.manualEdited) { nextItems.push(item); continue; }
+        const kept = [];
+        for (const oldRef of refs) {
+            const current = currentByKey.get(oldRef?.key);
+            if (current) kept.push(current);
+            else {
+                changed = true;
+                const oldIdx = Number(oldRef?.sourceMsgIdx);
+                if (Number.isFinite(oldIdx) && oldIdx >= 0) earliestStaleIdx = Math.min(earliestStaleIdx, oldIdx);
+            }
+        }
+        if (!kept.length) { changed = true; continue; }
+        if (kept.length !== refs.length) item.evidence = { ...(item.evidence || {}), sourceMsgRefs: kept, sourceMsgIdx: kept[0].sourceMsgIdx };
+        else item.evidence = { ...(item.evidence || {}), sourceMsgRefs: kept };
+        nextItems.push(item);
+    }
+    const oldCursor = Number(mem.lastProcessedMsgIdx);
+    let nextCursor = Math.min(Number.isFinite(oldCursor) ? oldCursor : -1, activeChat.length - 1);
+    if (Number.isFinite(earliestStaleIdx)) nextCursor = Math.min(nextCursor, earliestStaleIdx - 1);
+    const nextHash = nextCursor >= 0 ? computeWkwTailHash(nextCursor) : 'empty';
+    if (nextCursor !== mem.lastProcessedMsgIdx || nextHash !== mem.lastProcessedMsgHash || nextItems.length !== mem.items.length) changed = true;
+    if (changed) {
+        const previous = deepClone(mem);
+        mem.items = nextItems;
+        mem.lastProcessedMsgIdx = nextCursor;
+        mem.lastProcessedMsgHash = nextHash;
+        try { await saveWkwChatData(); }
+        catch (err) { Object.assign(mem, previous); throw err; }
+        refreshWkwEntryList();
+        setWkwStatus('WKW reconciled with the current chat. Unsupported automatic entries removed; surviving evidence retained.', false);
+    } else setWkwStatus('Chat changed; no source-backed WKW entries required removal.', false);
     injectWkwPrompt();
 }
 
-async function reconcileWkwOnSwipe(swipedIdx) {
-    const mem = getWkwChatData();
-    const rawIdx = (swipedIdx && typeof swipedIdx === 'object') ? (swipedIdx.messageId ?? swipedIdx.id ?? swipedIdx.mesid) : swipedIdx;
-    const idx = Number(rawIdx);
-    if (!Number.isFinite(idx) || idx < 0 || idx > mem.lastProcessedMsgIdx) {
-        injectWkwPrompt();
-        return;
-    }
-    setWkwStatus('Message swiped; existing knowledge preserved; run "Scan Now" to re-extract.', false);
-    injectWkwPrompt();
+async function reconcileWkwOnSwipe() {
+    await reconcileWkwOnMessageChange();
 }
 
 function renderWkwEntryList() {
@@ -9722,9 +9786,15 @@ function registerWkwEvents() {
         }]);
     }
     if (evTypes.MESSAGE_SWIPED) {
-        wkwHandlers.push([evTypes.MESSAGE_SWIPED, async (idx) => {
+        wkwHandlers.push([evTypes.MESSAGE_SWIPED, async () => {
             if (wkwRuntime.scanTimer) { clearTimeout(wkwRuntime.scanTimer); wkwRuntime.scanTimer = null; }
-            try { await reconcileWkwOnSwipe(idx); } catch (err) { setWkwStatus(`Swipe reconciliation error: ${err?.message || err}`, true); }
+            try { await reconcileWkwOnSwipe(); } catch (err) { setWkwStatus(`Swipe reconciliation error: ${err?.message || err}`, true); }
+        }]);
+    }
+    if (evTypes.MESSAGE_SWIPE_DELETED) {
+        wkwHandlers.push([evTypes.MESSAGE_SWIPE_DELETED, async () => {
+            if (wkwRuntime.scanTimer) { clearTimeout(wkwRuntime.scanTimer); wkwRuntime.scanTimer = null; }
+            try { await reconcileWkwOnMessageChange(); } catch (err) { setWkwStatus(`Swipe-delete reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
     if (evTypes.MESSAGE_UPDATED) {
