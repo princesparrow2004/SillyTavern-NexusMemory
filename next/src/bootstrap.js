@@ -121,6 +121,8 @@ export async function createNexusMemoryNext({
     const store = new IndexedDbMemoryStore({
         indexedDB,
         maxSnapshots: settings.storage.maxSnapshots,
+        maxAssetBytes: settings.storage.maxAssetBytes,
+        maxTotalAssetBytes: settings.storage.maxTotalAssetBytes,
     });
     await store.open();
 
@@ -235,7 +237,11 @@ export async function createNexusMemoryNext({
         if (completed.error) throw completed.error;
         return completed.result;
     };
-    scheduler.start(platform);
+    const syncSchedulerState = current => {
+        if (current.general?.enabled !== false && current.general?.startupMode !== 'manual') scheduler.start(platform);
+        else scheduler.stop();
+    };
+    syncSchedulerState(getSettings());
 
     const retriever = new MemoryRetriever({
         tokenCounter: text => generation.countTokens(text),
@@ -277,6 +283,22 @@ export async function createNexusMemoryNext({
         logger: log,
     });
     const renderer = new InlineAvatarRenderer({ document, avatarRegistry, logger: log });
+    const unsubscribeSettings = settingsRepository.subscribe(next => {
+        syncSchedulerState(next);
+        store.maxSnapshots = next.storage.maxSnapshots;
+        store.maxAssetBytes = next.storage.maxAssetBytes;
+        store.maxTotalAssetBytes = next.storage.maxTotalAssetBytes;
+        avatarRegistry.maxImageBytes = next.ica.maxImageBytes;
+        avatarRegistry.allowRemoteUrls = next.ica.allowRemoteImages === true;
+        Object.assign(icaImporter.limits, {
+            maxArchiveBytes: next.ica.maxArchiveBytes,
+            maxEntryBytes: next.ica.maxImageBytes,
+            maxEntries: next.ica.maxZipEntries,
+            maxTotalUncompressedBytes: next.ica.maxTotalUncompressedBytes,
+            maxMetadataBytes: next.ica.maxMetadataBytes,
+        });
+        sceneEngine.requireEvidence = next.scene.requireEvidence !== false;
+    });
 
     const lorebook = new LorebookSyncService({
         adapter: createSillyTavernLorebookAdapter({ sillyTavern, getSettings }),
@@ -286,7 +308,7 @@ export async function createNexusMemoryNext({
     const context = () => sillyTavern.getContext();
     const renderIca = async () => {
         const scope = platform.getActiveScope();
-        if (!scope?.id || getSettings().ica.enabled === false) {
+        if (!scope?.id || getSettings().general?.enabled === false || getSettings().ica.enabled === false) {
             renderer.cleanup();
             return 0;
         }
@@ -339,6 +361,18 @@ export async function createNexusMemoryNext({
     }) : null;
     const chatElement = document.querySelector('#chat');
     if (observer && chatElement) observer.observe(chatElement, { childList: true, subtree: true });
+
+    const syncLorebook = async () => {
+        const scope = platform.getActiveScope();
+        if (!scope?.id) throw new Error('Open a chat before syncing the lorebook');
+        const doc = await loadOrCreateDocument(store, scope.id);
+        const preview = await lorebook.preview(doc, { scopeId: scope.id });
+        if (preview.disabled) throw new Error('Lorebook synchronization is disabled in settings');
+        if (preview.unsupported) throw new Error(preview.warnings?.join(' ') || 'This lorebook sync mode is not supported');
+        const summary = 'Lorebook: ' + preview.bookName + '\\nChanges: ' + preview.actions.length + '\\nUnchanged: ' + preview.unchanged + '\\n\\nApply these changes?';
+        if (typeof globalThis.confirm !== 'function' || !globalThis.confirm(summary)) return { cancelled: true, preview };
+        return lorebook.apply(preview, { confirmed: true });
+    };
 
     const exportMemory = async () => {
         const scope = platform.getActiveScope();
@@ -423,6 +457,7 @@ export async function createNexusMemoryNext({
             refreshAvatars: () => renderIca(),
             exportMemory,
             importMemory,
+            syncLorebook,
         },
     });
     panel.mount();
@@ -478,6 +513,7 @@ export async function createNexusMemoryNext({
         async destroy() {
             if (stopped) return;
             stopped = true;
+            unsubscribeSettings();
             scheduler.stop();
             for (const unsubscribe of unsubs.splice(0)) {
                 try { unsubscribe(); } catch { /* cleanup */ }
