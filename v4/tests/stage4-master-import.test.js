@@ -31,6 +31,7 @@ test('Scenario Importer two-manifest ZIP preserves all five NIF record types and
     assert.equal(preview.records[3].sourceEvidence[0].excerpt, 'evidence 3');
     assert.equal(preview.portraits.find(x => x.characterName === 'Seraphine Rothwell').path, 'ica/assets/characters/intimacy_seraphine_rothwell.webp');
     assert.equal(preview.portraits.find(x => x.characterName === 'Pieter Hoogstraten').path, 'ica/assets/characters/intimacy_pieter_hoogstraten.webp');
+    assert.ok(preview.portraits.every(x => x.data instanceof Uint8Array), 'portrait payloads remain binary byte arrays');
 });
 
 test('intimacy portraits never fall through to unrelated character matches', () => {

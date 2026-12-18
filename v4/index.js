@@ -6876,7 +6876,7 @@ async function commitMasterImportPreview() {
     for (const asset of preview.portraits) {
         const key = String(asset.characterKey || '') + '|' + String(asset.path || '');
         if (assetKeys.has(key)) continue;
-        nextAssets.push(deepClone(asset));
+        nextAssets.push({ ...asset, data: new Uint8Array(asset.data) });
         assetKeys.add(key);
         portraitsAdded++;
     }
