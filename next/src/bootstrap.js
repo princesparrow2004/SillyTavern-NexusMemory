@@ -490,8 +490,12 @@ export async function createNexusMemoryNext({
         }
         await store.saveDocument(scope.id, result.document, { revision: result.document.revision, snapshot: true });
         const persistedDocument = await store.loadDocument(scope.id);
-        if (!persistedDocument || persistedDocument.records.length !== result.document.records.length) {
-            throw new Error('Memory import was not fully persisted; the active story library was left unchanged in the UI.');
+        if (!persistedDocument
+            || persistedDocument.scope?.id !== scope.id
+            || persistedDocument.revision !== result.document.revision
+            || persistedDocument.records.length !== result.document.records.length
+            || persistedDocument.records.some((record, index) => record.id !== result.document.records[index]?.id)) {
+            throw new Error('Memory import persistence verification failed; the library was not refreshed.');
         }
         let assetsImported = 0;
         if (scenarioPackage) {
