@@ -8,8 +8,8 @@ Rule: read this file before every repair change and update it in the same commit
 
 | # | Item | Status | Evidence |
 |---|---|---|---|
-| 1 | Unified package import imports memory records and ICA assets together | Fixed (CI pending) | Root cause R2: bootstrap rewrote `document.records` before NIF checksum verification, invalidating the original checksum. Bootstrap now passes the original NIF object to the converter, which already supports root-level records. End-to-end regression test added in this commit. |
-| 2 | Library reconciliation button works | Fixed (CI pending) | Root cause R3: async click handler discarded its promise, had no rejection handler, and exposed no user-visible result. Added disabled/running/completed/failed feedback and a real resolver+store button-click regression test. |
+| 1 | Unified package import imports memory records and ICA assets together | CI Verified (code-level) | NIF checksum mutation fix passed runs `50215100074` and `50215131539`. Root-level records convert after original checksum validation. Actual user ZIP retest remains necessary. |
+| 2 | Library reconciliation button works | CI Verified | Real resolver+store button-click regression and UI feedback passed runs `50215175573`, `50215179677`, and `50215186358`. |
 | 3 | Full memory scan works for short chats | Pending | Job action exists; investigate transcript snapshot identity, ingestion planner and provider execution. |
 | 4 | Extract Message works | Pending | No standalone one-message action has yet been located; identify intended UI and wire a real bounded extraction operation. |
 | 5 | Extraction progress shows completed / total (e.g. 1/200) | Pending | Must be driven by actual per-message processing outcomes, not elapsed time or optimistic counts. |
@@ -30,12 +30,12 @@ Rule: read this file before every repair change and update it in the same commit
 - Note: this repairs automatic host-event delivery; it does not establish that manual extraction/full-scan actions are correct.
 
 ### R2 — Unified ZIP import skips memory records while ICA succeeds
-- Status: **Fixed (CI pending)**
+- Status: **CI Verified (code-level; live ZIP retest pending)**
 - Root cause found: `next/src/bootstrap.js` (`importMemory()` → `detectJsonPayload()`) normalized the NIF document by injecting package-root records before `createMemoryPackageFromScenarioNif()` verified the NIF checksum. The checksum covers the original NIF structure, so the mutation could make a valid NIF fail integrity validation while the independent ICA preview/import continued.
 - Repair in current commit: pass the original canonical NIF object unchanged into `createMemoryPackageFromScenarioNif()`. That converter owns root-level-vs-document-level record selection after checksum verification.
 - Regression coverage: `next/tests/memory-package.test.js` now proves that injecting root records into `document.records` before validation invalidates the checksum, while passing the untouched NIF converts and imports successfully.
-- Repair commits: `45e69c57e388c6bedb43ad1579c2069dbe209930` (bootstrap preserves original NIF structure); current regression-test commit pending.
-- CI status: pending.
+- Repair commits: `45e69c57e388c6bedb43ad1579c2069dbe209930` (bootstrap preserves original NIF structure), `c2aaf278b9890cc035b4af1991ceb40be72c65ad` (checksum-mutation regression test).
+- CI: run `50215100074` passed for bootstrap fix; run `50215131539` passed for regression test.
 - Confirmed prior repair: root-level NIF record fallback exists in `next/src/bootstrap.js` (`importMemory()` → `detectJsonPayload()`) and `next/src/application/interchange/memory-package.js` (`createMemoryPackageFromScenarioNif()`).
 - Relevant exact locations:
   - `next/src/bootstrap.js` — `importMemory()`, ZIP NIF candidate selection, `performImport()`, `icaImportPanel.openMasterZipPreview()`.
@@ -43,20 +43,19 @@ Rule: read this file before every repair change and update it in the same commit
   - `next/src/application/interchange/memory-package.js` — `createMemoryPackageFromScenarioNif()`, `previewMemoryPackage()`, `importMemoryPackage()`.
   - `next/src/persistence/indexeddb-memory-store.js` — `saveDocument()` / `loadDocument()`.
 - Existing prior CI: run `50213589025` passed for root-level NIF fallback test commit `f71e60caad4dbb0f7ff887357d27611650264200`.
-- Required next: reproduce actual ZIP path with an integration fixture containing both NIF records and ICA assets; assert preview count, selected import callback, persisted document records, and ICA asset count in one flow. Verify duplicate ZIP NIF selection and package format handling.
+- Remaining verification: retest the user's original ZIP in SillyTavern. The CI test proves checksum integrity and root-record conversion but is not a full browser ZIP/ICA end-to-end fixture.
 
 ### R3 — Library reconciliation action does not work
-- Status: **Fixed (CI pending)**
+- Status: **CI Verified**
 - Root cause: `next/src/ui/memory-dashboard.js` (`mount()` reconciliation button listener) used `void this._reconcileDuplicateEntities()` without a rejection handler and exposed results only through the debug-only `onStatus` callback. Failures were therefore unhandled/invisible, and zero-match completion appeared to be a dead button.
 - Repair: `mount()` now disables the action while running and displays running, completed/no-match, and failure messages in an accessible live status element. `_reconcileDuplicateEntities()` returns its merge count and reports zero merges explicitly.
 - Regression test: `next/tests/memory-dashboard.test.js` clicks the actual Library button with the real `EntityIdentityResolver`, then verifies persisted merge, merged evidence, visible status and restored button state.
-- Repair commit: pending this commit SHA; CI pending.
+- Repair commits: `db8e5052a77257b023878c6f491d6a80679631c3` (visible action feedback), `ff415f36111c3abb093f0a4c271f0200bf2a3d9c` (real resolver persistence test).
+- CI: runs `50215175573`, `50215179677`, and `50215186358` passed.
 - Exact locations:
   - `next/src/ui/memory-dashboard.js` — mount button listener and `_reconcileDuplicateEntities()`.
   - `next/src/application/reconciliation/entity-identity-resolver.js` — `reconcileDuplicates()`.
   - `next/src/persistence/indexeddb-memory-store.js` — `loadDocument()` / `saveDocument()`.
-- Existing code calls resolver and persists only when `result.merged.length > 0`; investigate whether the resolver returns the expected shape and whether failures are surfaced to the user.
-- Required next: integration test using real resolver + store with duplicate fixture, click actual Library button, assert persisted merge and status/error state.
 
 ### R4 — Full memory scan fails on short chats
 - Status: **Pending**
@@ -81,5 +80,6 @@ Rule: read this file before every repair change and update it in the same commit
 ## Commit log
 - `43033fd` — host event bridge lifecycle fix.
 - `bfe8222` — host event bridge regression test; CI Verified.
-- `45e69c5` — preserve original NIF structure through checksum validation; CI pending.
-- Current commit — expose Library reconciliation result/errors and test real merge persistence; CI pending.
+- `45e69c5` — preserve original NIF structure through checksum validation; CI Verified (run `50215100074`).
+- `c2aaf27` — NIF checksum mutation regression; CI Verified (run `50215131539`).
+- `db8e505` / `ff415f3` — Library reconciliation feedback and integration test; CI Verified (runs `50215175573`, `50215179677`, `50215186358`).
