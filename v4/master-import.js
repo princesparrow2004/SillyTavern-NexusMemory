@@ -530,9 +530,11 @@ export function projectImportedRecords(memory, records) {
             if (repaired && !isRawImportedId(repaired)) { entry.name = repaired; healedWikiTitles++; }
         }
         if (!entry.manualEdited && !character) {
-            const category = classifyImportedWikiCategory(source
-                ? { ...source, name: source.name || entry.name, content: entry.content || original }
-                : { ...entry, content: entry.content || original });
+            const category = entry.category === 'Relationship' && /—\\s*Relationships$/i.test(String(entry.name || ''))
+                ? 'Relationship'
+                : classifyImportedWikiCategory(source
+                    ? { ...source, name: source.name || entry.name, content: entry.content || original }
+                    : { ...entry, content: entry.content || original });
             if (entry.category !== category) { entry.category = category; reclassifiedWiki++; }
         }
         // Relationship entries must contain only their relationship slice.
