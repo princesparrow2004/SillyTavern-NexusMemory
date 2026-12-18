@@ -496,6 +496,107 @@ async function hydrateImportedIcaAssets(assets, importedRecords = []) {
     return { assigned, failed, skipped: plan.skipped.length };
 }
 
+const SEMANTIC_WIKI_CATEGORIES = [
+    'Entity', 'Location', 'Event', 'Faction', 'Rule', 'Schedule & Routine',
+    'Culture & Customs', 'Relationship', 'Item & Artifact', 'History',
+    'Worldbuilding', 'Magic & Tech',
+];
+function parseSemanticClassificationResponse(raw) {
+    const text = String(raw || '').trim().replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/u, '');
+    try { return JSON.parse(text); } catch { /* try the outermost JSON object */ }
+    const first = text.indexOf('{'), last = text.lastIndexOf('}');
+    if (first < 0 || last <= first) return null;
+    try { return JSON.parse(text.slice(first, last + 1)); } catch { return null; }
+}
+function semanticRecordText(record) {
+    return String(record?.statement || record?.content || record?.description || record?.fact
+        || record?.text || record?.summary || record?.value || '').trim();
+}
+async function classifyImportedRecordsSemantically(records, { retryUnclassified = true } = {}) {
+    const source = Array.isArray(records) ? records : [];
+    const result = source.map(record => record && typeof record === 'object' ? deepClone(record) : record);
+    const pending = [];
+    for (let i = 0; i < result.length; i++) {
+        const record = result[i];
+        if (!record || typeof record !== 'object' || !['fact', 'entity'].includes(String(record.type || record.recordType || '').toLowerCase())) continue;
+        if (record.semanticClassificationVersion === 1) continue;
+        if (!retryUnclassified && record.semanticClassificationStatus === 'unavailable') continue;
+        const content = semanticRecordText(record);
+        if (!content) continue;
+        pending.push({ index: i, record, content, id: String(record.id || record.source_key || ('record-' + i)) });
+    }
+    if (!pending.length) return { records: result, classified: 0, failed: 0 };
+
+    let classified = 0, failed = 0;
+    // Batches limit prompt overhead, not entry length. An individual entry is
+    // always sent whole; it is never truncated to fit a character threshold.
+    for (let offset = 0; offset < pending.length; offset += 3) {
+        const batch = pending.slice(offset, offset + 3);
+        const payload = batch.map(item => ({
+            id: item.id,
+            sourceType: String(item.record.type || item.record.recordType || ''),
+            sourceCategory: String(item.record.entityType || item.record.category || item.record.attributes?.sourceCategory || ''),
+            title: String(item.record.name || item.record.title || item.record.label || ''),
+            fullContent: item.content,
+        }));
+        const messages = [
+            { role: 'system', content: 'You are a careful semantic memory curator. Read every supplied memory from beginning to end. Classify by the complete meaning and primary purpose, never by isolated words, title keywords, or incidental mentions. Do not use keyword or alias metadata; none is supplied.' },
+            { role: 'user', content: [
+                'Return valid JSON only with this exact shape:',
+                '{"records":[{"id":"...","category":"...","title":"...","segments":null}]}',
+                'Allowed categories: ' + SEMANTIC_WIKI_CATEGORIES.join(', ') + '.',
+                'For each record, read the ENTIRE fullContent, including every paragraph and structured section. Decide what the memory is fundamentally about, not which words happen to occur in it. A passing mention of a topic must never control classification.',
+                'Write a concise descriptive title of at most 56 characters. Never copy the full content or a long sentence into the title.',
+                'Use segments=null for one coherent memory. Split only when the entry contains multiple independently useful subjects that genuinely belong in different categories. If splitting, segments must be ordered exact verbatim portions of fullContent; concatenating every segment content must reproduce fullContent character-for-character, with no omissions, rewriting, overlap, or added text. Give every segment its own concise title and category. If exact partitioning is not possible, use segments=null.',
+                'Do not split a character profile merely because its fields cover different aspects of the same character; existing profile slicing handles its explicit relationship and secret sections.',
+                'Input records:',
+                JSON.stringify(payload),
+            ].join('\n\n') },
+        ];
+        try {
+            const raw = await invokeBackend('heavy', messages, { jsonMode: true });
+            const parsed = parseSemanticClassificationResponse(raw);
+            if (!Array.isArray(parsed?.records)) throw new Error('Semantic classifier returned no records array.');
+            const byId = new Map(parsed.records.filter(item => item && typeof item.id === 'string').map(item => [item.id, item]));
+            for (const item of batch) {
+                const decision = byId.get(item.id);
+                if (!decision || !SEMANTIC_WIKI_CATEGORIES.includes(decision.category)) {
+                    item.record.semanticClassificationStatus = 'unavailable';
+                    failed++;
+                    continue;
+                }
+                item.record.semanticCategory = decision.category;
+                if (typeof decision.title === 'string' && decision.title.trim().length <= 56
+                    && decision.title.trim() && decision.title.trim().length < item.content.length * 0.8) {
+                    item.record.semanticTitle = decision.title.trim();
+                }
+                const segments = decision.segments;
+                if (Array.isArray(segments) && segments.length > 1
+                    && segments.every(part => part && typeof part.content === 'string'
+                        && typeof part.title === 'string' && part.title.trim().length > 0
+                        && part.title.trim().length <= 56 && SEMANTIC_WIKI_CATEGORIES.includes(part.category))
+                    && segments.map(part => part.content).join('') === item.content) {
+                    item.record.semanticSegments = segments.map(part => ({
+                        title: part.title.trim(), category: part.category, content: part.content,
+                    }));
+                } else {
+                    delete item.record.semanticSegments;
+                }
+                item.record.semanticClassificationVersion = 1;
+                item.record.semanticClassificationStatus = 'complete';
+                classified++;
+            }
+        } catch (error) {
+            for (const item of batch) {
+                item.record.semanticClassificationStatus = 'unavailable';
+                failed++;
+            }
+            debugLog('Semantic memory classification unavailable; entries will retain metadata-only fallback categories:', error?.message || error);
+        }
+    }
+    return { records: result, classified, failed };
+}
+
 async function hydrateScopedStoryFromIndexedDB() {
     // SillyTavern can boot the extension before a chat is selected. That is an
     // expected idle state, not a storage failure; defer hydration until CHAT_CHANGED.
@@ -523,11 +624,14 @@ async function hydrateScopedStoryFromIndexedDB() {
 
     // Heal older imports whose NIF records were persisted but never projected
     // into the V1 arrays consumed by Inspector, Wiki, prompts and token bars.
-    const projection = projectImportedRecords(getChatMemory(), record?.importedRecords || []);
+    const semantic = await classifyImportedRecordsSemantically(record?.importedRecords || []);
+    const importedRecords = semantic.records;
+    const projection = projectImportedRecords(getChatMemory(), importedRecords);
     if (projection.changed) {
         meta[MODULE_NAME] = projection.memory;
         await saveStoryData(scopeKey, {
             memory: projection.memory,
+            importedRecords,
             importedProjection: {
                 lastProjectedAt: new Date().toISOString(),
                 projectedRecordCount: projection.imported,
@@ -5839,7 +5943,9 @@ function classifyExporterTier(item) {
 
 async function importExporterJsonData(data) {
     await scopedStorageReady;
-    const incoming = scenarioExporterRecordsFromData(data);
+    const rawIncoming = scenarioExporterRecordsFromData(data);
+    const semanticImport = await classifyImportedRecordsSemantically(rawIncoming);
+    const incoming = semanticImport.records;
     const incomingPortraits = scenarioExporterPortraitsFromData(data);
     if (!incoming.length && !incomingPortraits.length) throw new Error('Invalid Scenario Exporter JSON: no lore records or character portraits found.');
     const scopeKey = getScopedStoryKey();
@@ -6958,7 +7064,8 @@ async function commitMasterImportPreview() {
     await scopedStorageReady;
     const scopeKey = getScopedStoryKey();
     const currentRecord = await loadStoryData(scopeKey) || {};
-    const merged = mergeImportedRecords(currentRecord.importedRecords, preview.records);
+    const semanticImport = await classifyImportedRecordsSemantically(preview.records);
+    const merged = mergeImportedRecords(currentRecord.importedRecords, semanticImport.records);
     const existingAssets = Array.isArray(currentRecord.icaAssets) ? currentRecord.icaAssets : [];
     const assetKeys = new Set(existingAssets.map(asset => String(asset?.characterKey || '') + '|' + String(asset?.path || '')));
     const nextAssets = [...existingAssets];
