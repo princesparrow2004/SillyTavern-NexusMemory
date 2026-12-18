@@ -949,6 +949,9 @@ function dedupeImportedWikiEntries(entries) {
         }
         if (String(duplicate.name || '').length > String(keep.name || '').length && !keep.name) keep.name = duplicate.name;
         for (const field of arrayFields) keep[field] = addUnique(keep[field], duplicate[field]);
+        keep.sourceRecordKeys = addUnique(keep.sourceRecordKeys, [duplicate.importedRecordKey].filter(Boolean));
+        keep.sourceRecordIds = addUnique(keep.sourceRecordIds, [duplicate.sourceRecordId].filter(Boolean));
+        keep.sourceKeys = addUnique(keep.sourceKeys, [duplicate.source_key].filter(Boolean));
         if ((!keep.evidence || (Array.isArray(keep.evidence) && !keep.evidence.length)) && duplicate.evidence) keep.evidence = structuredClone(duplicate.evidence);
         else if (duplicate.evidence && JSON.stringify(keep.evidence) !== JSON.stringify(duplicate.evidence)) {
             keep.evidenceSources = addUnique(keep.evidenceSources, [JSON.stringify(duplicate.evidence)]);
@@ -981,6 +984,9 @@ function dedupeImportedWikiEntries(entries) {
         }
         if (!match) {
             const copy = structuredClone(entry);
+            copy.sourceRecordKeys = addUnique(copy.sourceRecordKeys, [copy.importedRecordKey].filter(Boolean));
+            copy.sourceRecordIds = addUnique(copy.sourceRecordIds, [copy.sourceRecordId].filter(Boolean));
+            copy.sourceKeys = addUnique(copy.sourceKeys, [copy.source_key].filter(Boolean));
             output.push(copy);
             candidates.push({ entry: copy, title, body, keys });
             continue;
