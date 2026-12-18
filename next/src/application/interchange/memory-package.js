@@ -236,7 +236,10 @@ export function createMemoryPackageFromScenarioNif(nif, {
             settings: clone(nif.settings || {}),
             checkpoints: clone(nif.checkpoints || []),
             v1: clone(nif.v1 || {}),
-            unknownFields: clone(nif.unknownFields || {}),
+            unknownFields: {
+                ...clone(nif.unknownFields || {}),
+                ...Object.fromEntries(Object.entries(nif).filter(([key]) => !['format','formatVersion','nifVersion','version','schemaVersion','exportedAt','generator','kind','source','document','records','metadata','extensions','evidence','identity','knowledge','temporal','revisions','protection','checkpoints','settings','lorebook','v1','integrity','checksum','unknownFields'].includes(key)).map(([key, value]) => [key, clone(value)])),
+            },
             generator: clone(nif.generator || {}),
             kind: String(nif.kind || 'backup'),
             importedAt: Date.now(),
