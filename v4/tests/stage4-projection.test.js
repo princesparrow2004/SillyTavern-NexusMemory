@@ -485,7 +485,7 @@ test('Dynamic Wiki deduplicates normalized titles, shared source records and nea
         { id: 'wiki-a', type: 'fact', name: 'Moon Temple', category: 'Location', statement: common, aliases: ['Old Observatory'], keywords: ['archive'], source_key: 'shared-wiki-source' },
         { id: 'wiki-b', type: 'fact', name: 'moon-temple', category: 'Worldbuilding', statement: common, aliases: ['Moon Shrine'] },
         { id: 'wiki-c', type: 'fact', name: 'Observatory Archive', category: 'History', statement: common, source_key: 'shared-wiki-source', keywords: ['expedition'] },
-        { id: 'wiki-d', type: 'fact', name: 'Eastern Observatory', category: 'Location', statement: common.replace('royal archive', 'royal archives') },
+        { id: 'wiki-d', type: 'fact', name: 'Eastern Observatory', category: 'Location', statement: common.replace('royal archive', 'royal repository') },
     ];
     const result = projectImportedRecords({ tiers: {} }, records);
     assert.equal(result.memory.tiers.wiki.length, 1);
