@@ -91,16 +91,17 @@ const v1 = {
 };
 const zip = storedZip([
     ['memory.nif.json', JSON.stringify(zipNif)],
-    ['portraits/Ari.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6WQAAAAASUVORK5CYII=', 'base64')],
+    ['characters/Ari.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6WQAAAAASUVORK5CYII=', 'base64')],
 ]);
 
 let browser;
+let page;
 let exitCode = 0;
 const consoleErrors = [];
 try {
     await new Promise(resolveListen => server.listen(4173, '127.0.0.1', resolveListen));
     browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
     page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
     page.on('pageerror', error => consoleErrors.push(error.message));
     await page.goto('http://127.0.0.1:4173/next/tests/e2e/harness.html', { waitUntil: 'networkidle' });
@@ -179,6 +180,9 @@ try {
 } catch (error) {
     exitCode = 1;
     console.error(error);
+    if (page) {
+        try { console.error('E2E diagnostics:', await page.locator('body').innerText(), consoleErrors); } catch { /* browser may already be closed */ }
+    }
 } finally {
     if (browser) await browser.close();
     await new Promise(resolveClose => server.close(resolveClose));
