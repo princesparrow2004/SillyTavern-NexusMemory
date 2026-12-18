@@ -234,6 +234,7 @@ test('ICA portrait imports publish running and completed shared progress states'
     });
     panel.mount();
     await panel.ready;
+    panel.importButton = dom.window.document.createElement('button');
     panel.pending = {
         kind: 'image', scopeId: 'story-a', bytes: new Uint8Array([1]),
         name: { value: 'Ari' }, variant: { value: 'default' }, filename: 'ari.png',
