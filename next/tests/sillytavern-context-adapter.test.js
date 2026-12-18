@@ -104,7 +104,7 @@ test('generation adapter permits generation when host generation configuration r
 test('generation adapter uses SillyTavern current API and token counter without provider hardcoding', async () => {
     const { context } = makeContext();
     const adapter = createSillyTavernGenerationAdapter({ sillyTavern: { getContext: () => context } });
-    assert.deepEqual(adapter.getCapabilities(), { rawGeneration: true, tokenCounting: true, structuredOutput: true });
+    assert.deepEqual(adapter.getCapabilities(), { rawGeneration: true, connectionManager: false, connectionProfiles: 0, tokenCounting: true, structuredOutput: true });
     const result = await adapter.generateRaw({ prompt: 'test' });
     assert.equal(JSON.parse(result).promptLength, 4);
     assert.equal(await adapter.countTokens('hello'), 5);
