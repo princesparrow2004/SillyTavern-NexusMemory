@@ -100,6 +100,13 @@ test('imports NIF root-level records when document.records is empty', () => {
     };
     nif.integrity = { algorithm: 'fnv1a', checksum: computeNifChecksum(nif) };
     nif.checksum = nif.integrity.checksum;
+
+    // The ZIP bootstrap must not inject root records into document.records
+    // before checksum verification; doing so changes the signed NIF structure.
+    const mutatedBeforeValidation = structuredClone(nif);
+    mutatedBeforeValidation.document.records = mutatedBeforeValidation.records;
+    assert.throws(() => createMemoryPackageFromScenarioNif(mutatedBeforeValidation), /checksum/);
+
     const pkg = createMemoryPackageFromScenarioNif(nif);
     assert.equal(pkg.payload.records.length, 1);
     assert.equal(pkg.payload.records[0].title, 'Library access rule');
