@@ -834,6 +834,13 @@ export async function createNexusMemoryNext({
             total: totalWork,
             failed: failedWork,
             skipped: skippedWork,
+            failureReasons: chosen.flatMap(engine => {
+                const result = results[engine] || {};
+                if (result.error) return [{ engine, reason: result.error }];
+                return (Array.isArray(result.failed) ? result.failed : []).map(item => ({
+                    engine, messageId: item.id, stage: item.stage, reason: item.message,
+                }));
+            }),
         });
         return { results, summary:'Manual extraction finished. ' + summaries.join('; ') + '.' };
     };
