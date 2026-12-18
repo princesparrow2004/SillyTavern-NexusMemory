@@ -16,6 +16,7 @@ on:
       - 'v2/**'
       - 'style.css'
       - 'IMPLEMENTATION_SPEC.md'
+      - '.github/workflows/v2-tests.yml'
 
 jobs:
   v2-tests:
