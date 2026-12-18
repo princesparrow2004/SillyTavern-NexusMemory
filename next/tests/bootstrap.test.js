@@ -76,6 +76,14 @@ test('boots the root runtime with read-only chat access and cleans up all resour
     assert.equal(JSON.stringify(chat), transcriptBefore);
     assert.equal(promptCalls.length > 0, true);
     assert.equal(bus.count() > 0, true);
+
+    // The adapter must bridge host events into the scheduler; merely
+    // subscribing the scheduler to the adapter is not sufficient.
+    for (let index = 0; index < 4; index += 1) bus.emit('MESSAGE_RECEIVED', {});
+    await app.scheduler.inFlight;
+    const ingestionState = await app.store.loadIngestionState('story-a');
+    assert.equal(Object.values(ingestionState.messages).some(item => item.status === 'processed'), true);
+
     await app.destroy();
     assert.equal(bus.count(), 0);
     assert.equal(JSON.stringify(chat), transcriptBefore);
