@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemoryDocument, createMemoryRecord } from '../src/domain/memory-document.js';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { createMemoryPackage, createMemoryPackageFromScenarioNif, exportScenarioNif, importMemoryPackage, previewMemoryPackage } from '../src/application/interchange/memory-package.js';
 
 
@@ -202,9 +203,24 @@ test('package import reconciles full-name entities into existing short-name cano
 });
 
 
-test('Next interchange module has no runtime imports from V1 or V2 trees', () => {
-    const source = readFileSync(new URL('../src/application/interchange/memory-package.js', import.meta.url), 'utf8');
-    assert.equal(source.includes('../../../../v2/'), false, 'Next interchange must not import V2 runtime code');
+test('all Next production modules are clean-room and never import V1 or V2 runtime trees', () => {
+    const sourceRoot = new URL('../src/', import.meta.url);
+    const files = [];
+    const visit = directory => {
+        for (const name of readdirSync(directory)) {
+            const path = join(directory, name);
+            if (statSync(path).isDirectory()) visit(path);
+            else if (name.endsWith('.js')) files.push(path);
+        }
+    };
+    visit(new URL('../src/', import.meta.url).pathname);
+    for (const path of files) {
+        const source = readFileSync(path, 'utf8');
+        const specifiers = [...source.matchAll(/(?:from\\s*|import\\s*)['\"]([^'\"]+)['\"]/g)].map(match => match[1]);
+        for (const specifier of specifiers) {
+            assert.equal(/(^|\\/)(v1|v2)(\\/|$)/i.test(specifier), false, path + ' imports forbidden legacy runtime module ' + specifier);
+        }
+    }
 });
 
 
