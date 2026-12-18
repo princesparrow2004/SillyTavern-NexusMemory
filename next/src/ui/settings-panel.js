@@ -631,6 +631,7 @@ export class SettingsPanel {
         const attempted = Math.max(0, Number(progress.attempted) || 0);
         const total = Math.max(0, Number(progress.total) || 0);
         const failed = Math.max(0, Number(progress.failed) || 0);
+        const skipped = Math.max(0, Number(progress.skipped) || 0);
         const percentage = total ? Math.max(0, Math.min(100, attempted / total * 100)) : 100;
         this.extractionProgressElement.value = percentage;
         this.extractionProgressLabel.textContent = 'Extraction progress'
@@ -638,6 +639,7 @@ export class SettingsPanel {
             + ': ' + String(progress.state || 'idle');
         this.extractionProgressDetail.textContent = completed + ' / ' + total + ' extracted'
             + (failed ? ' · ' + failed + ' failed' : '')
+            + (skipped ? ' · ' + skipped + ' skipped' : '')
             + (progress.deferred ? ' · ' + progress.deferred + ' deferred' : '');
         this.extractionProgressElement.setAttribute('aria-valuetext', completed + ' of ' + total + ' messages extracted');
     }
