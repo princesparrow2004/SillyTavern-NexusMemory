@@ -530,7 +530,7 @@ export function projectImportedRecords(memory, records) {
             if (repaired && !isRawImportedId(repaired)) { entry.name = repaired; healedWikiTitles++; }
         }
         if (!entry.manualEdited && !character) {
-            const category = entry.category === 'Relationship' && /—\\s*Relationships$/i.test(String(entry.name || ''))
+            const category = entry.category === 'Relationship' && /—\s*Relationships$/i.test(String(entry.name || ''))
                 ? 'Relationship'
                 : classifyImportedWikiCategory(source
                     ? { ...source, name: source.name || entry.name, content: entry.content || original }
