@@ -199,6 +199,7 @@ export class SettingsPanel {
         brandIdentity.append(brand, intro);
         brandHeader.appendChild(brandIdentity);
         brandHeader.appendChild(status);
+        if (this.extractionProgressWrap) brandHeader.appendChild(this.extractionProgressWrap);
 
         const workspace = this.document.createElement('div');
         workspace.className = 'nm-next-workspace';
@@ -530,6 +531,7 @@ export class SettingsPanel {
         progressDetail.textContent = '0 / 0 extracted';
         progressWrap.append(progressLabel, progress, progressDetail);
         container.appendChild(progressWrap);
+        this.extractionProgressWrap = progressWrap;
         this.extractionProgressElement = progress;
         this.extractionProgressLabel = progressLabel;
         this.extractionProgressDetail = progressDetail;
