@@ -318,6 +318,12 @@ function normalizeValue(value, fallback, rule) {
 
 export function normalizeSettings(input = {}) {
     const result = merge(DEFAULT_SETTINGS, input);
+    // Preserve profiles selected by the first Next Connection Manager selector.
+    if (isObject(input?.extraction)
+        && !Object.prototype.hasOwnProperty.call(input.extraction, 'connectionMode')
+        && String(input.extraction.connectionProfileId || '').trim()) {
+        result.extraction.connectionMode = 'connection-manager';
+    }
     for (const [path, rule] of Object.entries(RULES)) {
         const fallback = getPath(DEFAULT_SETTINGS, path);
         setPath(result, path, normalizeValue(getPath(result, path), fallback, rule));
