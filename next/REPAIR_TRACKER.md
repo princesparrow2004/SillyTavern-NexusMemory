@@ -602,3 +602,11 @@ User retest clarified that manual extraction does not immediately throw: it begi
 ### Final current-head CI confirmation
 - GitHub Actions run **50232932226** passed on the tested code head. The subsequent tracker-only update is expected to run the same CI workflow; no production source changed after the passing code head.
 - Real-host acceptance remains pending for the live Termux extraction scenario, World Info behavior and native ICA decorations.
+
+
+### R2 follow-up — actual Scenario Importer v2 package shape and mixed NIF records
+- Status: **Pending CI**
+- Reproduced the real package's root manifest shape: `nexus-memory-ica-package` with a named-path `files` object. ZIP detection previously recognised only `scenario-importer-package` with a `files` array, so it silently relied on filename fallback and did not mark the archive as a Scenario Importer package.
+- ZIP detection now recognises both manifest variants and normalizes named file paths before declared-NIF selection.
+- Expanded the bootstrap-level top-preview integration fixture from fact-only records to the real five-type mixture (fact/entity/event/rule/state), using Scenario Importer field names and nested lifecycle/revision/protection metadata. It still commits through the visible package-preview button and verifies IndexedDB persistence plus selected portrait import.
+- This is a compatibility/coverage repair; live acceptance with the user's original archive remains required.
