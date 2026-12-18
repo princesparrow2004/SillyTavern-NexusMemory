@@ -48,7 +48,7 @@ test('all stored NIF record types project idempotently into the V1 visible memor
     records[10].sourceEvidence = [{ kind: 'scenario_export', excerpt: 'Preserved NIF evidence.' }];
 
     const first = projectImportedRecords({ tiers: {} }, records);
-    assert.equal(first.imported, 279);
+    assert.equal(first.imported, 279, JSON.stringify({ skipped: first.skipped, alreadyProjected: first.alreadyProjected }));
     assert.equal(first.alreadyProjected, 0);
     assert.equal(first.memory.tiers.wiki.length + first.memory.tiers.pinned.length
         + first.memory.tiers.recaps.length + first.memory.tiers.states.length
