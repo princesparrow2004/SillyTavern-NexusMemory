@@ -4345,9 +4345,9 @@ function applyReconcileOperation(tier, mem, operation, existing, candidate, msgE
             ...baseFields,
             ...(tier === 'recaps' ? { title: candidate.title, content: candidate.content, actors: candidate.meta?.actors || [], secondhand: candidate.meta?.secondhand || false, msgStart: msgEndIdx, msgEnd: msgEndIdx } : {}),
             ...(tier === 'chapters' ? { chapterNum: Math.max(0, ...mem.tiers.chapters.map(c => Number(c.chapterNum) || 0)) + 1, title: candidate.title, content: candidate.content, tags: candidate.meta?.tags || [], msgStart: msgEndIdx, msgEnd: msgEndIdx } : {}),
-            ...(tier === 'wiki' ? { name: candidate.title, category: candidate.meta?.category || 'Lore', aliases: candidate.meta?.aliases || [], keywords: candidate.meta?.keywords || [candidate.title], content: candidate.content, knownBy: candidate.meta?.knownBy || [], secondhand: candidate.meta?.secondhand || false } : {}),
+            ...(tier === 'wiki' ? { name: candidate.title, category: classifyImportedWikiCategory({ type: 'entity', category: candidate.meta?.category || 'Lore' }), aliases: candidate.meta?.aliases || [], keywords: candidate.meta?.keywords || [candidate.title], content: candidate.content, knownBy: candidate.meta?.knownBy || [], secondhand: candidate.meta?.secondhand || false } : {}),
             ...(tier === 'states' ? { character: candidate.meta?.character || candidate.title, location: candidate.meta?.location || '', mood: candidate.meta?.mood || '', status: candidate.meta?.status || '', inventory: candidate.meta?.inventory || '', relationships: candidate.meta?.relationships || '', goals: candidate.meta?.goals || '', content: candidate.content } : {}),
-            ...(tier === 'secrets' ? { title: candidate.title, secret: candidate.content, knownBy: candidate.meta?.knownBy || [], unknownTo: candidate.meta?.unknownTo || [], severity: candidate.meta?.severity || 'medium', keywords: candidate.meta?.keywords || [], suspectedBy: candidate.meta?.suspectedBy || [], falseBeliefs: candidate.meta?.falseBeliefs || [], hidingFrom: candidate.meta?.hidingFrom || [] } : {}),
+            ...(tier === 'secrets' ? { title: normalizeImportedSecretTitle({ title: candidate.title, name: candidate.meta?.name, keys: candidate.meta?.keys || candidate.meta?.keywords, summary: candidate.meta?.summary }, candidate.content), secret: candidate.content, knownBy: candidate.meta?.knownBy || [], unknownTo: candidate.meta?.unknownTo || [], severity: candidate.meta?.severity || 'medium', keywords: candidate.meta?.keywords || [], suspectedBy: candidate.meta?.suspectedBy || [], falseBeliefs: candidate.meta?.falseBeliefs || [], hidingFrom: candidate.meta?.hidingFrom || [] } : {}),
             ...(tier === 'pinned' ? { title: candidate.title, content: candidate.content, category: candidate.meta?.category || 'Canon', pinned: true } : {}),
         };
         if (candidate.knowledgeCategory) entry.knowledgeCategory = candidate.knowledgeCategory;
@@ -4361,13 +4361,13 @@ function applyReconcileOperation(tier, mem, operation, existing, candidate, msgE
     if (op === RECONCILE_OPS.UPDATE) {
         const prev = deepClone(existing);
         const updated = { ...existing, ...baseFields, evidence };
-        if (tier === 'wiki') { updated.name = candidate.title; updated.content = candidate.content; if (candidate.meta) { updated.category = candidate.meta.category || updated.category; updated.aliases = candidate.meta.aliases || updated.aliases; updated.keywords = candidate.meta.keywords || updated.keywords; } }
+        if (tier === 'wiki') { updated.name = candidate.title; updated.content = candidate.content; if (candidate.meta) { updated.category = classifyImportedWikiCategory({ type: 'entity', category: candidate.meta.category || updated.category || 'Lore' }); updated.aliases = candidate.meta.aliases || updated.aliases; updated.keywords = candidate.meta.keywords || updated.keywords; } }
         else if (tier === 'states') {
             updated.character = candidate.meta?.character || candidate.title;
             for (const k of STATE_FIELDS) { if (candidate.meta && candidate.meta[k] !== undefined) updated[k] = candidate.meta[k]; }
             updated.content = candidate.content;
         }
-        else if (tier === 'secrets') { updated.title = candidate.title; updated.secret = candidate.content; if (candidate.meta) { updated.knownBy = candidate.meta.knownBy || updated.knownBy; updated.unknownTo = candidate.meta.unknownTo || updated.unknownTo; updated.severity = candidate.meta.severity || updated.severity; updated.keywords = candidate.meta.keywords || updated.keywords; } }
+        else if (tier === 'secrets') { updated.title = normalizeImportedSecretTitle({ title: candidate.title, name: candidate.meta?.name, keys: candidate.meta?.keys || candidate.meta?.keywords, summary: candidate.meta?.summary }, candidate.content); updated.secret = candidate.content; if (candidate.meta) { updated.knownBy = candidate.meta.knownBy || updated.knownBy; updated.unknownTo = candidate.meta.unknownTo || updated.unknownTo; updated.severity = candidate.meta.severity || updated.severity; updated.keywords = candidate.meta.keywords || updated.keywords; } }
         else { updated.title = candidate.title; updated.content = candidate.content; }
         pushRevision(updated, revisionRecord(RECONCILE_OPS.UPDATE, prev, updated, msgEndIdx, evidence, operation.reason, operation.confidence));
         const idx = mem.tiers[tier].findIndex(e => e.id === existing.id);
@@ -4389,7 +4389,7 @@ function applyReconcileOperation(tier, mem, operation, existing, candidate, msgE
             ...baseFields,
             ...(tier === 'recaps' ? { title: candidate.title, content: candidate.content, actors: candidate.meta?.actors || [], secondhand: candidate.meta?.secondhand || false, msgStart: msgEndIdx, msgEnd: msgEndIdx } : {}),
             ...(tier === 'chapters' ? { chapterNum: Math.max(0, ...mem.tiers.chapters.map(c => Number(c.chapterNum) || 0)) + 1, title: candidate.title, content: candidate.content, tags: candidate.meta?.tags || [], msgStart: msgEndIdx, msgEnd: msgEndIdx } : {}),
-            ...(tier === 'wiki' ? { name: candidate.title, category: candidate.meta?.category || 'Lore', aliases: candidate.meta?.aliases || [], keywords: candidate.meta?.keywords || [candidate.title], content: candidate.content, knownBy: candidate.meta?.knownBy || [], secondhand: candidate.meta?.secondhand || false } : {}),
+            ...(tier === 'wiki' ? { name: candidate.title, category: classifyImportedWikiCategory({ type: 'entity', category: candidate.meta?.category || 'Lore' }), aliases: candidate.meta?.aliases || [], keywords: candidate.meta?.keywords || [candidate.title], content: candidate.content, knownBy: candidate.meta?.knownBy || [], secondhand: candidate.meta?.secondhand || false } : {}),
             ...(tier === 'states' ? { character: candidate.meta?.character || candidate.title, location: candidate.meta?.location || '', mood: candidate.meta?.mood || '', status: candidate.meta?.status || '', inventory: candidate.meta?.inventory || '', relationships: candidate.meta?.relationships || '', goals: candidate.meta?.goals || '', content: candidate.content } : {}),
             ...(tier === 'secrets' ? { title: candidate.title, secret: candidate.content, knownBy: candidate.meta?.knownBy || [], unknownTo: candidate.meta?.unknownTo || [], severity: candidate.meta?.severity || 'medium', keywords: candidate.meta?.keywords || [], suspectedBy: candidate.meta?.suspectedBy || [], falseBeliefs: candidate.meta?.falseBeliefs || [], hidingFrom: candidate.meta?.hidingFrom || [] } : {}),
             ...(tier === 'pinned' ? { title: candidate.title, content: candidate.content, category: candidate.meta?.category || 'Canon', pinned: true } : {}),
@@ -4505,7 +4505,7 @@ function reconcileDiffItems(diffItems, msgEndIdx, presentChars, mem) {
             tier = 'wiki';
             it.tier = 'wiki';
             candidate.tier = 'wiki';
-            candidate.meta = { ...candidate.meta, category: candidate.meta?.category || 'Lore' };
+            candidate.meta = { ...candidate.meta, category: classifyImportedWikiCategory({ type: 'entity', category: candidate.meta?.category || 'Lore' }) };
             existing = null;
             existing = findReconcileMatch('wiki', candidate, mem);
         }
