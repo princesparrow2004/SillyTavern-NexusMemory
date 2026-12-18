@@ -2,10 +2,10 @@ function words(value) {
     return new Set(String(value ?? '').normalize('NFKC').toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
 }
 
-function lexicalRelevance(record, query) {
+function lexicalRelevance(record, query, indexedWords = null) {
     const queryWords = words(query);
     if (!queryWords.size) return 0;
-    const recordWords = words([
+    const recordWords = indexedWords || words([
         record.title,
         typeof record.content === 'string' ? record.content : JSON.stringify(record.content ?? ''),
         ...(Array.isArray(record.tags) ? record.tags : []),
@@ -44,8 +44,8 @@ function normalizedWeights(input = {}) {
     return weights;
 }
 
-function scoreRecord(record, query, settings, now) {
-    const relevance = lexicalRelevance(record, query);
+function scoreRecord(record, query, settings, now, indexedWords = null) {
+    const relevance = lexicalRelevance(record, query, indexedWords);
     const ageDays = Math.max(0, (now - Number(record.updatedAt || record.createdAt || now)) / 86400000);
     const recency = 1 / (1 + ageDays / 30);
     const confidence = Math.max(0, Math.min(1, Number(record.confidence) || 0));
@@ -62,6 +62,59 @@ export class MemoryRetriever {
     constructor({ tokenCounter = null, now = () => Date.now() } = {}) {
         this.tokenCounter = tokenCounter;
         this.now = now;
+        this.indexes = new Map();
+    }
+
+    _indexSignature(document, scopeId) {
+        return JSON.stringify((Array.isArray(document?.records) ? document.records : [])
+            .filter(record => record?.scope?.id === scopeId)
+            .map(record => [record.id, record.type, record.revision, record.updatedAt, record.lifecycle,
+                record.title, record.content, record.tags]));
+    }
+
+    buildIndex(document, scopeId) {
+        const scope = String(scopeId ?? '').trim();
+        if (!scope || String(document?.scope?.id ?? '') !== scope) {
+            throw new TypeError('Search indexing requires a matching story-scoped memory document');
+        }
+        const records = (Array.isArray(document.records) ? document.records : []).filter(record => record?.scope?.id === scope);
+        const recordWords = new Map();
+        const inverted = new Map();
+        for (const record of records) {
+            const tokens = words([record.title, typeof record.content === 'string' ? record.content : JSON.stringify(record.content ?? ''), ...(record.tags || [])].join(' '));
+            recordWords.set(String(record.id), tokens);
+            for (const token of tokens) {
+                if (!inverted.has(token)) inverted.set(token, new Set());
+                inverted.get(token).add(String(record.id));
+            }
+        }
+        const index = {
+            signature: this._indexSignature(document, scope),
+            recordWords,
+            inverted,
+            recordsIndexed: records.length,
+            termsIndexed: inverted.size,
+            builtAt: this.now(),
+        };
+        this.indexes.set(scope, index);
+        return { scopeId: scope, recordsIndexed: index.recordsIndexed, termsIndexed: index.termsIndexed, builtAt: index.builtAt };
+    }
+
+    _getIndex(document, scopeId) {
+        const scope = String(scopeId);
+        const existing = this.indexes.get(scope);
+        const signature = this._indexSignature(document, scope);
+        return existing?.signature === signature ? existing : (this.buildIndex(document, scope), this.indexes.get(scope));
+    }
+
+    getIndexStatus(scopeId) {
+        const index = this.indexes.get(String(scopeId));
+        return index ? { scopeId: String(scopeId), recordsIndexed: index.recordsIndexed, termsIndexed: index.termsIndexed, builtAt: index.builtAt } : null;
+    }
+
+    invalidateIndex(scopeId = null) {
+        if (scopeId === null || scopeId === undefined) this.indexes.clear();
+        else this.indexes.delete(String(scopeId));
     }
 
     async _countTokens(text) {
@@ -101,6 +154,7 @@ export class MemoryRetriever {
             const documentScope = document?.scope;
             const isGlobal = documentScope?.kind === 'global' && documentScope?.shared === true;
             if (isGlobal ? !includeGlobal : documentScope?.id !== scope) continue;
+            const searchIndex = this._getIndex(document, scope);
             for (const record of Array.isArray(document.records) ? document.records : []) {
                 if (record.lifecycle !== 'active') continue;
                 if (!knowledgeAllowed(record, characterId, settings.includeUnknownKnowledge === true)) continue;
@@ -112,7 +166,7 @@ export class MemoryRetriever {
                     const active = sceneContext.activeCharacterIds;
                     if (!record.scene.activeCharacterIds.some(id => active.has(String(id)))) continue;
                 }
-                const score = scoreRecord(record, query, settings, now);
+                const score = scoreRecord(record, query, settings, now, searchIndex.recordWords.get(String(record.id)) || null);
                 candidates.push({ record, score, isStatic: record.protection?.pinned === true || record.protection?.manual === true });
             }
         }
