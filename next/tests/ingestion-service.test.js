@@ -189,7 +189,7 @@ test('reports accurate extraction progress for successful and failed messages', 
 
 test('forced full scans queue behind an in-flight incremental ingestion instead of reusing it', async () => {
     const messages = [message('m1','r1'), message('m2','r1')];
-    let stored = null;
+    let stored = state([message('m1','r1')]);
     let releaseFirst;
     const gate = new Promise(resolve => { releaseFirst = resolve; });
     let signalStarted;
@@ -214,7 +214,7 @@ test('forced full scans queue behind an in-flight incremental ingestion instead 
     const fullScan = service.ingest({ forceFullScan: true });
     releaseFirst();
     const [incrementalResult, fullScanResult] = await Promise.all([incremental, fullScan]);
-    assert.equal(incrementalResult.fullScan, true);
+    assert.equal(incrementalResult.fullScan, false);
     assert.equal(fullScanResult.fullScan, true);
-    assert.equal(extractionCalls, 4);
+    assert.equal(extractionCalls, 3);
 });
