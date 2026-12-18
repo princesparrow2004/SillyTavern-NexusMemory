@@ -916,6 +916,35 @@ export async function createNexusMemoryNext({
                 return ingestion.ingest({ scopeId: scope.id, forceFullScan: true, enabledCategories: ['chapters', 'recaps'] });
             },
             sync: () => syncLorebook(),
+            migrate: () => importMemory(),
+            reset: () => clearCurrentChat(),
+            reconcile: async (recordId, proposed = {}) => {
+                const scope = platform.getActiveScope();
+                if (!scope?.id) throw new Error('Open a chat before reconciling memory');
+                if (!proposed || typeof proposed !== 'object' || Array.isArray(proposed)) throw new TypeError('Proposed fields must be a JSON object');
+                const allowed = new Set(['title', 'content', 'confidence', 'knowledge', 'metadata', 'tags']);
+                const entries = Object.entries(proposed);
+                if (!entries.length) throw new TypeError('Provide at least one supported field to reconcile');
+                for (const [key, value] of entries) {
+                    if (!allowed.has(key)) throw new TypeError('Field cannot be changed through slash reconciliation: ' + key);
+                    if ((key === 'title' || key === 'content') && typeof value !== 'string') throw new TypeError(key + ' must be text');
+                    if (key === 'confidence' && (!Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 1)) throw new TypeError('confidence must be between 0 and 1');
+                    if (key === 'knowledge' && (!value || typeof value !== 'object' || Array.isArray(value))) throw new TypeError('knowledge must be an object');
+                    if (key === 'metadata' && (!value || typeof value !== 'object' || Array.isArray(value))) throw new TypeError('metadata must be an object');
+                    if (key === 'tags' && (!Array.isArray(value) || value.some(item => typeof item !== 'string'))) throw new TypeError('tags must be an array of strings');
+                }
+                const document = await loadOrCreateDocument(store, scope.id);
+                const record = document.records.find(item => String(item.id) === String(recordId));
+                if (!record) throw new Error('Memory record not found: ' + recordId);
+                for (const [key, value] of entries) record[key] = structuredClone(value);
+                record.revision = Math.max(1, Number(record.revision) || 1) + 1;
+                record.updatedAt = Date.now();
+                document.revision += 1;
+                document.updatedAt = Date.now();
+                await store.saveDocument(scope.id, document, { revision: document.revision, snapshot: true });
+                await dashboard?.refresh();
+                return { recordId: record.id, updatedFields: entries.map(([key]) => key) };
+            },
             preview: async query => {
                 const result = await contextInjector.refresh();
                 return { refreshed: true, query: String(query || ''), result: result ?? null };
