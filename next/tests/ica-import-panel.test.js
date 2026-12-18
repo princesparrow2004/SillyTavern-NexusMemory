@@ -82,6 +82,7 @@ test('Portraits tab offers the same master importer instead of a second file pic
         onMasterImport: () => { calls += 1; },
     });
     panel.mount();
+    await panel.ready;
     assert.equal(panel.root.querySelector('input[type="file"]').hidden, true);
     assert.equal(panel.root.querySelector('button.nm-next-ica-master-import').textContent, 'Import package / backup');
     panel.root.querySelector('button.nm-next-ica-master-import').click();
