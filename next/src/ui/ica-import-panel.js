@@ -29,6 +29,8 @@ export class IcaImportPanel {
         input.accept = '.png,.jpg,.jpeg,.webp,.gif,.zip,image/png,image/jpeg,image/webp,image/gif,application/zip';
         input.multiple = false;
         input.setAttribute('aria-label', 'Choose a PNG character card or ZIP image pack');
+        input.className = 'nm-next-file-input';
+        input.title = 'Choose PNG, JPG, WebP, GIF or ZIP';
         const preview = this.document.createElement('div');
         preview.className = 'nm-next-ica-import-preview';
         preview.setAttribute('aria-live', 'polite');
