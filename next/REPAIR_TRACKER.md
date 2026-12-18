@@ -70,7 +70,8 @@ Rule: read this file before every repair change and update it in the same commit
 - Regression coverage: two-message bootstrap scan and ingestion progress success/failure test added in this repair batch. First CI pass found only a test expectation omission: the service intentionally emits a final terminal progress event after the last per-message event; the expected sequence now includes it.
 
 ### R5 — Extract Message action does not work; accurate progress required
-- Status: **Fixed (CI pending for progress foundation; unified manual extraction dialog remains pending)**
+- Status: **In progress (CI pending)**
+- Manual range backend: `next/src/application/ingestion/ingestion-service.js` now accepts explicit selected message IDs, bypasses prior processed-state for those selected messages, and suppresses unrelated deletion reconciliation during a bounded manual selection. `next/src/application/extraction/structured-memory-extractor.js` accepts an enabled-category filter. `next/src/application/extraction/wkw-incremental-engine.js` accepts selected message IDs while retaining bounded contextual windows.
 - Progress root cause: `next/src/application/ingestion/ingestion-service.js` had no per-message progress callback and `next/src/ui/settings-panel.js` had no progress UI.
 - Repair: `IngestionService._run()` emits completed/attempted/total/failed/deferred progress; `SettingsPanel.setExtractionProgress()` renders a live bar and `completed / total extracted` label; bootstrap connects the callback.
 - Exact locations:
@@ -78,7 +79,7 @@ Rule: read this file before every repair change and update it in the same commit
   - `next/src/application/ingestion/ingestion-service.js` — per-message loop in `_run()`.
   - `next/src/application/extraction/structured-memory-extractor.js` — `extract()`.
   - `next/src/ui/memory-dashboard.js` and `next/src/ui/settings-panel.js` — user-facing action/progress display.
-- Manual extraction requirements retained from prior specification: one unified `Manual Memory Extraction` interface, not separate buttons; engine choices All, Dynamic Wiki, Character States, WKW, or custom combination; message selection First N, Last N, or custom inclusive start/end range; `Start Extraction`; preserve bounded batching/context, failure isolation, and per-engine progress/results. Do not replace this with a last-message-only action.
+- Manual extraction requirements retained from prior specification: one unified `Manual Memory Extraction` interface, not separate buttons; engine choices All, Dynamic Wiki, Character States, WKW, or custom combination; message selection First N, Last N, or custom inclusive start/end range; `Start Extraction`; preserve bounded batching/context, failure isolation, and per-engine progress/results. Do not replace this with a last-message-only action. UI orchestration remains pending.
 
 ## Commit log
 - `43033fd` — host event bridge lifecycle fix.
@@ -86,4 +87,5 @@ Rule: read this file before every repair change and update it in the same commit
 - `45e69c5` — preserve original NIF structure through checksum validation; CI Verified (run `50215100074`).
 - `c2aaf27` — NIF checksum mutation regression; CI Verified (run `50215131539`).
 - `db8e505` / `ff415f3` — Library reconciliation feedback and integration test; CI Verified (runs `50215175573`, `50215179677`, `50215186358`).
-- Current repair batch — short-chat scan integration, scan summary and accurate progress UI; CI pending. Initial run `50215466946` exposed a test-only mismatch (missing terminal progress event in expected array); corrected in the follow-up test commit.
+- `b3714cd` — correct terminal progress-event expectation after initial test-only failure; CI pending.
+- Current repair batch — manual selected-message/category support for ingestion, extractor and WKW; CI pending.
