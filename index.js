@@ -6678,7 +6678,7 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
         pinned: 'static',
         recaps: 'dynamic',
         states: 'dynamic',
-        secrets: 'static',
+        secrets: 'dynamic',
         wiki: 'static',
     }, s.injectionZone || {});
 
