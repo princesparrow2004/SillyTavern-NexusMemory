@@ -40,7 +40,8 @@ import { MemoryDashboard } from './ui/memory-dashboard.js';
 import { migrateLegacyIcaSettings } from './migration/legacy-ica-migration.js';
 import { createMemoryDocument, createMemoryRecord, MemoryTypeRegistry, validateMemoryDocument } from './domain/memory-document.js';
 import { SceneContextEngine } from './application/scene/scene-context-engine.js';
-import { createMemoryPackage, createMemoryPackageFromScenarioNif, previewMemoryPackage, importMemoryPackage } from './application/interchange/memory-package.js';
+import { createMemoryPackage, createMemoryPackageFromScenarioNif, exportScenarioNif, previewMemoryPackage, importMemoryPackage } from './application/interchange/memory-package.js';
+import { createMemoryPackageFromV1Backup } from './migration/v1-backup-migration.js';
 
 function logger(enabled) {
     return {
@@ -550,6 +551,10 @@ export async function createNexusMemoryNext({
                 // before validation invalidates otherwise-valid root-level-record NIFs.
                 return { pkg: createMemoryPackageFromScenarioNif(raw, { sourceLabel }), label: sourceLabel };
             }
+            const v1Backup = createMemoryPackageFromV1Backup(raw, {
+                scope: { kind: 'story', id: 'v1-import-staging' }, sourceLabel,
+            });
+            if (v1Backup) return { pkg: v1Backup, label: sourceLabel };
             const legacy = packageFromLegacyRecords(raw, sourceLabel);
             if (legacy) return { pkg: legacy, label: sourceLabel };
             return null;
