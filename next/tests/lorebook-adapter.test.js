@@ -75,3 +75,20 @@ test('supports a configured destination but never creates an unbound lorebook si
     const h = fixture({ bookName: 'chat-book', configuredName: 'missing-book' });
     await assert.rejects(h.adapter.listEntries(), /could not be loaded/);
 });
+
+
+test('deletes only the requested managed Lorebook entry and preserves unrelated entries', async () => {
+    const h = fixture();
+    await h.adapter.upsertEntry({
+        comment: 'Managed gate',
+        key: ['Gate'],
+        content: 'The gate is sealed.',
+        extensions: { nexusMemoryNext: { recordId: 'record-delete', managed: true } },
+    });
+    assert.equal(await h.adapter.deleteEntryByRecordId('record-delete'), true);
+    assert.equal(await h.adapter.deleteEntryByRecordId('record-delete'), false);
+    const entries = Object.values(h.books.get('chat-book').entries);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].comment, 'Existing');
+    assert.equal(h.getChatSaves(), 0);
+});
