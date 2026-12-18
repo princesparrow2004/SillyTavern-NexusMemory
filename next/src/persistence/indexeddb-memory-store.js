@@ -86,8 +86,8 @@ export class IndexedDbMemoryStore {
         this.version = version;
         this.now = now;
         this.maxSnapshots = Math.max(1, Math.min(100, Math.trunc(Number(maxSnapshots) || 8)));
-        this.maxAssetBytes = Math.max(1024, Math.trunc(Number(maxAssetBytes) || 33554432));
-        this.maxTotalAssetBytes = Math.max(1024, Math.trunc(Number(maxTotalAssetBytes) || 268435456));
+        this.maxAssetBytes = Math.max(1, Math.trunc(Number(maxAssetBytes) || 33554432));
+        this.maxTotalAssetBytes = Math.max(1, Math.trunc(Number(maxTotalAssetBytes) || 268435456));
         this.databasePromise = null;
     }
 
