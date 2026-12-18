@@ -83,3 +83,32 @@ test('safe undo is refused after either entity changes', () => {
     result.document.records.find(record => record.id === 'ari').revision += 1;
     assert.throws(() => resolver.undoMerge(result.document, result.historyId), /safe undo is unavailable/);
 });
+
+
+test('duplicate cleanup merges only an unambiguous short-name/full-name pair', () => {
+    const document = documentWith([
+        entity('short', 'Ari'),
+        entity('full', 'Ari Voss', { messageId: 'm2' }),
+        entity('other', 'Mira Sol'),
+    ]);
+    const resolver = new EntityIdentityResolver({ now: () => 1200 });
+    const result = resolver.reconcileDuplicates(document);
+    assert.equal(result.merged.length, 1);
+    assert.equal(result.merged[0].canonicalId, 'full');
+    assert.equal(result.merged[0].duplicateId, 'short');
+    assert.equal(result.document.records.find(item => item.id === 'short').lifecycle, 'superseded');
+    assert.equal(result.document.records.find(item => item.id === 'full').sourceEvidence.length, 2);
+});
+
+test('duplicate cleanup leaves ambiguous first-name matches untouched', () => {
+    const document = documentWith([
+        entity('short', 'Ari'),
+        entity('full-a', 'Ari Voss'),
+        entity('full-b', 'Ari Vale'),
+    ]);
+    const resolver = new EntityIdentityResolver();
+    assert.deepEqual(resolver.findUnambiguousDuplicates(document), []);
+    const result = resolver.reconcileDuplicates(document);
+    assert.equal(result.merged.length, 0);
+    assert.equal(result.document.records.filter(item => item.lifecycle === 'active').length, 3);
+});
