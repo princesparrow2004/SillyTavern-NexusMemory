@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemoryDocument, createMemoryRecord } from '../src/domain/memory-document.js';
-import { createMemoryPackage, importMemoryPackage, previewMemoryPackage } from '../src/application/interchange/memory-package.js';
+import { computeNifChecksum } from '../../v2/interchange/nif.js';
+import { createMemoryPackage, createMemoryPackageFromScenarioNif, importMemoryPackage, previewMemoryPackage } from '../src/application/interchange/memory-package.js';
 
 function fixture(scopeId = 'story-a') {
     const document = createMemoryDocument({ kind: 'chat', id: scopeId }, { now: () => 100 });
@@ -80,4 +81,42 @@ test('persists same-ID content collisions for later manual review', () => {
     assert.equal(result.document.metadata.conflicts.length, 1);
     assert.equal(result.document.metadata.conflicts[0].reason, 'import-id-collision');
     assert.equal(result.document.metadata.conflicts[0].status, 'pending-review');
+});
+
+test('converts a valid Scenario Importer v2 NIF into portable Nexus Memory records', () => {
+    const record = {
+        id: 'scenario-fact-1', type: 'fact', name: 'The academy is hidden',
+        statement: 'The academy is hidden by a veil.',
+        sourceEvidence: [{ kind: 'scenario_export', excerpt: 'The academy is hidden by a veil.' }],
+        confidence: 1, lifecycle: { status: 'active' }, protection: { level: 'none' },
+        revision: { number: 1, createdAt: '2026-12-18T00:00:00.000Z', updatedAt: '2026-12-18T00:00:00.000Z' },
+        metadata: { sourceCategory: 'World' }, extensions: { scenarioImporter: { sourceEntryName: 'Academy' } },
+    };
+    const nif = {
+        format: 'nexus-interchange', formatVersion: 1, schemaVersion: 1,
+        source: { scenarioName: 'Lunmere Magic Academy' },
+        document: { schemaVersion: 1, records: [record], metadata: { scenarioName: 'Lunmere Magic Academy' }, extensions: {} },
+        records: [record], checkpoints: [], settings: {}, lorebook: { entries: { '0': { content: 'World lore' } } }, v1: {},
+    };
+    nif.integrity = { algorithm: 'fnv1a', checksum: computeNifChecksum(nif) };
+    nif.checksum = nif.integrity.checksum;
+    const pkg = createMemoryPackageFromScenarioNif(nif);
+    const destination = fixture('lunmere-chat');
+    const result = importMemoryPackage(pkg, destination);
+    assert.equal(result.added.length, 1);
+    assert.equal(result.document.records.at(-1).title, 'The academy is hidden');
+    assert.equal(result.document.records.at(-1).content, 'The academy is hidden by a veil.');
+    assert.equal(result.document.records.at(-1).scope.id, 'lunmere-chat');
+    assert.equal(pkg.payload.scenarioImporter.lorebook.entries['0'].content, 'World lore');
+    assert.equal(result.warnings.length, 0);
+});
+
+test('rejects Scenario Importer NIF checksum tampering', () => {
+    const nif = {
+        format: 'nexus-interchange', formatVersion: 1, schemaVersion: 1,
+        document: { schemaVersion: 1, records: [], metadata: {}, extensions: {} },
+        records: [], checkpoints: [], settings: {}, lorebook: {}, v1: {},
+        integrity: { algorithm: 'fnv1a', checksum: 'tampered' }, checksum: 'tampered',
+    };
+    assert.throws(() => createMemoryPackageFromScenarioNif(nif), /checksum/);
 });
