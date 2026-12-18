@@ -4017,11 +4017,12 @@ async function reconcileWkwOnMessageChange() {
         nextItems.push(item);
     }
     const oldCursor = Number(mem.lastProcessedMsgIdx);
-    let nextCursor = Math.min(Number.isFinite(oldCursor) ? oldCursor : -1, activeChat.length - 1);
-    const historyChanged = oldCursor >= 0
-        && computeWkwTailHash(Math.min(oldCursor, activeChat.length - 1)) !== mem.lastProcessedMsgHash;
-    if (Number.isFinite(earliestStaleIdx)) nextCursor = Math.min(nextCursor, earliestStaleIdx - 1);
-    else if (historyChanged) nextCursor = -1; // No trustworthy source-level diff: reprocess from the beginning.
+    // A chat mutation can shift indices even when it did not support a WKW fact.
+    // If we cannot pinpoint a stale source, rewind fully rather than skip messages.
+    let nextCursor = -1;
+    if (Number.isFinite(earliestStaleIdx)) {
+        nextCursor = Math.min(Number.isFinite(oldCursor) ? oldCursor : -1, earliestStaleIdx - 1);
+    }
     const nextHash = nextCursor >= 0 ? computeWkwTailHash(nextCursor) : 'empty';
     if (nextCursor !== mem.lastProcessedMsgIdx || nextHash !== mem.lastProcessedMsgHash || nextItems.length !== mem.items.length) changed = true;
     if (changed) {
