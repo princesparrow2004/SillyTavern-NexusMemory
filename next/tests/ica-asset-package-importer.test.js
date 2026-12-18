@@ -36,25 +36,43 @@ function crc32(bytes) {
     }
     return (crc ^ 0xffffffff) >>> 0;
 }
-function makeStoredZip(filename, payload) {
-    const name = new TextEncoder().encode(filename);
-    const checksum = crc32(payload);
-    const local = new Uint8Array([
-        ...u32le(0x04034b50), ...u16le(20), ...u16le(0), ...u16le(0),
-        ...u16le(0), ...u16le(0), ...u32le(checksum), ...u32le(payload.length),
-        ...u32le(payload.length), ...u16le(name.length), ...u16le(0), ...name, ...payload,
-    ]);
-    const central = new Uint8Array([
-        ...u32le(0x02014b50), ...u16le(20), ...u16le(20), ...u16le(0),
-        ...u16le(0), ...u16le(0), ...u16le(0), ...u32le(checksum), ...u32le(payload.length),
-        ...u32le(payload.length), ...u16le(name.length), ...u16le(0), ...u16le(0),
-        ...u16le(0), ...u16le(0), ...u32le(0), ...u32le(0), ...name,
-    ]);
+function makeStoredZipFiles(files) {
+    const locals = [];
+    const centrals = [];
+    let offset = 0;
+    for (const file of files) {
+        const name = new TextEncoder().encode(file.name);
+        const payload = file.data;
+        const checksum = crc32(payload);
+        const local = new Uint8Array([
+            ...u32le(0x04034b50), ...u16le(20), ...u16le(0), ...u16le(0),
+            ...u16le(0), ...u16le(0), ...u32le(checksum), ...u32le(payload.length),
+            ...u32le(payload.length), ...u16le(name.length), ...u16le(0), ...name, ...payload,
+        ]);
+        const central = new Uint8Array([
+            ...u32le(0x02014b50), ...u16le(20), ...u16le(20), ...u16le(0),
+            ...u16le(0), ...u16le(0), ...u16le(0), ...u32le(checksum), ...u32le(payload.length),
+            ...u32le(payload.length), ...u16le(name.length), ...u16le(0), ...u16le(0),
+            ...u16le(0), ...u16le(0), ...u32le(0), ...u32le(offset), ...name,
+        ]);
+        locals.push(local);
+        centrals.push(central);
+        offset += local.length;
+    }
+    const localBytes = new Uint8Array(locals.reduce((sum, item) => sum + item.length, 0));
+    let localOffset = 0;
+    for (const item of locals) { localBytes.set(item, localOffset); localOffset += item.length; }
+    const centralBytes = new Uint8Array(centrals.reduce((sum, item) => sum + item.length, 0));
+    let centralOffset = 0;
+    for (const item of centrals) { centralBytes.set(item, centralOffset); centralOffset += item.length; }
     const end = new Uint8Array([
-        ...u32le(0x06054b50), ...u16le(0), ...u16le(0), ...u16le(1),
-        ...u16le(1), ...u32le(central.length), ...u32le(local.length), ...u16le(0),
+        ...u32le(0x06054b50), ...u16le(0), ...u16le(0), ...u16le(files.length),
+        ...u16le(files.length), ...u32le(centralBytes.length), ...u32le(localBytes.length), ...u16le(0),
     ]);
-    return new Uint8Array([...local, ...central, ...end]);
+    return new Uint8Array([...localBytes, ...centralBytes, ...end]);
+}
+function makeStoredZip(filename, payload) {
+    return makeStoredZipFiles([{ name: filename, data: payload }]);
 }
 const validPng = new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,0]);
 
@@ -226,4 +244,57 @@ test('reads character names and intimacy variants from Scenario Importer ICA man
     assert.equal(metadata.get('ica/assets/characters/celeste_rothwell.webp').characterName, 'Celeste Rothwell');
     assert.equal(metadata.get('ica/assets/characters/celeste_rothwell.webp').assetType, 'intimacy_portrait');
     assert.equal(metadata.get('ica/assets/characters/arjun.webp').characterName, 'Arjun');
+});
+
+
+test('filename identity wins over conflicting ICA manifest character metadata during ZIP preview and import', async () => {
+    const { store, registry } = makeRegistry();
+    const importer = new IcaAssetPackageImporter({ avatarRegistry: registry });
+    const image = new Uint8Array([0x52,0x49,0x46,0x46,0,0,0,0,0x57,0x45,0x42,0x50]);
+    const manifest = new TextEncoder().encode(JSON.stringify({
+        format: 'ica-asset-package',
+        assets: [{
+            path: 'ica/assets/characters/intimacy_seraphine_rothwell.webp',
+            characterName: 'Leopold Holl Sy',
+            assetType: 'intimacy_portrait',
+        }],
+    }));
+    const zip = makeStoredZipFiles([
+        { name: 'manifest.json', data: manifest },
+        { name: 'ica/assets/characters/intimacy_seraphine_rothwell.webp', data: image },
+    ]);
+    const roster = [
+        { id: 'leopold', name: 'Leopold Holl Sy' },
+        { id: 'seraphine', name: 'Seraphine Rothwell' },
+    ];
+    const preview = await importer.previewZip(zip, roster);
+    assert.equal(preview.length, 1);
+    assert.equal(preview[0].inferredCharacterName, 'Seraphine Rothwell');
+    assert.equal(preview[0].suggestedCharacterId, 'seraphine');
+    assert.equal(preview[0].identityConflict, true);
+    assert.equal(preview[0].manifestCharacterName, 'Leopold Holl Sy');
+    const result = await importer.importZip('story-a', zip, [{
+        entryName: preview[0].name,
+        characterName: preview[0].suggestedCharacterName,
+        variant: preview[0].suggestedVariant,
+    }], roster);
+    assert.equal(result.imported, 1);
+    const assets = await store.listAssets('story-a');
+    assert.equal(assets.length, 1);
+    assert.equal(assets[0].characterId, 'seraphine');
+    assert.equal(assets[0].characterName, 'Seraphine Rothwell');
+    assert.equal(assets[0].variant, 'mapped:intimacy');
+    await store.close();
+});
+
+test('manifest asset paths resolve through a unique archive-root prefix without basename guessing', () => {
+    const assets = new Map([
+        ['ica/assets/characters/seraphine.webp', { characterName: 'Seraphine Rothwell' }],
+    ]);
+    assert.equal(icaPackageImporterInternals.findManifestAssetMetadata(assets, 'scenario-root/ica/assets/characters/seraphine.webp').characterName, 'Seraphine Rothwell');
+    const ambiguous = new Map([
+        ['one/seraphine.webp', { characterName: 'One' }],
+        ['two/seraphine.webp', { characterName: 'Two' }],
+    ]);
+    assert.deepEqual(icaPackageImporterInternals.findManifestAssetMetadata(ambiguous, 'three/seraphine.webp'), {});
 });
