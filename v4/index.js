@@ -2,7 +2,7 @@ import { eventSource, event_types, chat, chat_metadata, saveSettingsDebounced, s
 import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../../../extensions.js';
 import { loadWorldInfo, saveWorldInfo, createNewWorldInfo, world_names } from '../../../../world-info.js';
 import { buildStoryScopeKey, loadStoryData, migrateLegacyStory, saveStoryData } from './scoped-storage.js';
-import { inspectMasterImport, mergeImportedRecords } from './master-import.js';
+import { inspectMasterImport, mergeImportedRecords, projectImportedRecords, scenarioExporterRecordsFromData, isScenarioExporterJson, planImportedIcaAssignments } from './master-import.js';
 
 const MODULE_NAME = 'nexusMemory';
 function detectExtFolder() {
@@ -429,6 +429,69 @@ function getScopedStoryKey() {
     return key;
 }
 
+async function hydrateImportedIcaAssets(assets, importedRecords = []) {
+    const settings = getInlineAvatarSettings();
+    const plan = planImportedIcaAssignments(settings.characters || {}, assets || []);
+    let assigned = 0, failed = 0;
+    const recordByName = new Map();
+    for (const record of importedRecords || []) {
+        if (record?.type !== 'entity' || !record.name) continue;
+        recordByName.set(normalizeCharacterMatchKey(record.name), record);
+    }
+    for (const item of plan.assignments) {
+        const asset = item.asset;
+        const bytes = asset.data instanceof Uint8Array ? asset.data : new Uint8Array(asset.data || []);
+        if (!bytes.length) { failed++; continue; }
+        const path = String(asset.path || asset.filename || 'portrait.png');
+        let ext = (path.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
+        if (ext === 'jpeg') ext = 'jpg';
+        if (!ICA_SUPPORTED_IMAGE_EXTS.has(ext)) {
+            debugLog('Skipping unsupported imported ICA portrait format:', path);
+            failed++;
+            continue;
+        }
+        const char = upsertIcaCharacter(item.characterName);
+        if (!char) { failed++; continue; }
+        const sourceEntity = recordByName.get(normalizeCharacterMatchKey(item.characterName));
+        if (sourceEntity && Array.isArray(sourceEntity.aliases)) {
+            const aliases = new Set(parseCommaList(char.entry.aliases || '').map(normalizeCharacterMatchKey));
+            for (const alias of sourceEntity.aliases) {
+                const clean = String(alias || '').trim();
+                const key = normalizeCharacterMatchKey(clean);
+                if (clean && key && !aliases.has(key)) {
+                    char.entry.aliases = [char.entry.aliases, clean].filter(Boolean).join(', ');
+                    aliases.add(key);
+                }
+            }
+        }
+        const slotKey = item.slot === 'alt' ? 'altAvatar' : 'defaultAvatar';
+        if (char.entry[slotKey]?.url) continue;
+        try {
+            const stem = path.split('/').pop().replace(/\.[^.]+$/, '') || item.characterName;
+            const uploaded = await uploadPersistentImage(bytes, ext, stem, item.characterName);
+            if (!uploaded?.ok) {
+                failed++;
+                addPendingZipAsset({
+                    filename: stem + '.' + ext, ext, bytes, variant: item.slot,
+                    suggestedCharId: char.id, suggestedName: item.characterName,
+                    reason: uploaded?.error || 'Imported portrait upload failed',
+                });
+                continue;
+            }
+            await assignImageToCharacterSlot(char.id, item.slot, uploaded, { manual: false, confirmOverwrite: false });
+            assigned++;
+        } catch (error) {
+            failed++;
+            debugLog('Imported ICA portrait hydration failed:', item.characterName, path, error?.message || error);
+        }
+    }
+    persistInlineAvatarSettings(false);
+    renderInlineAvatarManagerUI();
+    renderIcaZipTrayUI();
+    if (settings.enabled) scheduleIcaReprocess({ force: true });
+    return { assigned, failed, skipped: plan.skipped.length };
+}
+
 async function hydrateScopedStoryFromIndexedDB() {
     // SillyTavern can boot the extension before a chat is selected. That is an
     // expected idle state, not a storage failure; defer hydration until CHAT_CHANGED.
@@ -453,7 +516,26 @@ async function hydrateScopedStoryFromIndexedDB() {
     }
     if (record?.memory && isPlainObj(record.memory)) meta[MODULE_NAME] = deepClone(record.memory);
     if (record?.wkw && isPlainObj(record.wkw)) meta[WKW_MODULE_NAME] = deepClone(record.wkw);
-    return { scopeKey, migrated: Boolean(record?.migration?.verified), hasRecord: Boolean(record) };
+
+    // Heal older imports whose NIF records were persisted but never projected
+    // into the V1 arrays consumed by Inspector, Wiki, prompts and token bars.
+    const projection = projectImportedRecords(getChatMemory(), record?.importedRecords || []);
+    if (projection.imported > 0) {
+        meta[MODULE_NAME] = projection.memory;
+        await saveStoryData(scopeKey, {
+            memory: projection.memory,
+            importedProjection: {
+                lastProjectedAt: new Date().toISOString(),
+                projectedRecordCount: projection.imported,
+            },
+        });
+    }
+
+    // Stored portrait bytes are authoritative for this chat. Bind them to the
+    // existing ICA character manager without replacing manually assigned slots.
+    await hydrateImportedIcaAssets(record?.icaAssets || [], record?.importedRecords || []);
+    return { scopeKey, migrated: Boolean(record?.migration?.verified), hasRecord: Boolean(record),
+        projectedRecords: projection.imported, alreadyProjectedRecords: projection.alreadyProjected };
 }
 
 async function persistScopedMemoryPatch(patch) {
@@ -5635,9 +5717,7 @@ function exportMemoryJson({ includeSettings = true } = {}) {
 }
 
 function isExporterJson(data) {
-    return isPlainObj(data)
-        && isPlainObj(data.exportMeta)
-        && ('fullLoreAndCharacters' in data || 'openedModalLore' in data || 'apiPackets' in data);
+    return isScenarioExporterJson(data);
 }
 
 function exporterItemText(item) {
@@ -5737,94 +5817,49 @@ function classifyExporterTier(item) {
 }
 
 async function importExporterJsonData(data) {
-    const loreItems = collectExporterLoreItems(data);
-    if (!loreItems.length) {
-        throw new Error('Invalid exporter JSON: no lore, character, or modal records found.');
-    }
+    const incoming = scenarioExporterRecordsFromData(data);
+    if (!incoming.length) throw new Error('Invalid Scenario Exporter JSON: no lore or canonical records found.');
+    const scopeKey = getScopedStoryKey();
+    const currentRecord = await loadStoryData(scopeKey) || {};
+    const previousMemory = deepClone(getChatMemory());
     const mem = getChatMemory();
-    createCheckpoint('Pre-Exporter Import');
-    const now = Date.now();
-    const counts = { wiki: 0, pinned: 0, secrets: 0, skipped: 0 };
-
-    const upsert = (tier, title, patch) => {
-        const key = String(title || '').toLowerCase();
-        const list = mem.tiers[tier];
-        const existing = list.find(e => String(
-            tier === 'wiki' ? e.name : e.title,
-        ).toLowerCase() === key);
-        if (existing) {
-            if (existing.manualEdited || existing.pinned) {
-                counts.skipped++;
-                return;
-            }
-            Object.assign(existing, patch, { msgIndex: existing.msgIndex ?? 0, timestamp: now });
-            counts[tier]++;
-            return;
-        }
-        list.push(patch);
-        counts[tier]++;
-    };
-
-    for (const { item, title, content } of loreItems) {
-        const tier = classifyExporterTier(item);
-        const keywords = normalizeStringArray(item?.keys ?? item?.triggers ?? item?.keywords);
-        const aliases = normalizeStringArray(item?.aliases);
-        if (tier === 'secrets') {
-            upsert('secrets', title, {
-                id: uid('sec'),
-                title,
-                secret: content,
-                knownBy: normalizeStringArray(item?.knownBy),
-                unknownTo: normalizeStringArray(item?.unknownTo),
-                severity: item?.severity || 'medium',
-                keywords: keywords.length ? keywords : [title],
-                msgIndex: 0,
-                timestamp: now,
-                pinned: false,
-                manualEdited: false,
-            });
-        } else if (tier === 'pinned') {
-            upsert('pinned', title, {
-                id: uid('pin'),
-                title,
-                content,
-                category: item?.category || 'Canon',
-                msgIndex: 0,
-                timestamp: now,
-                pinned: true,
-                manualEdited: false,
-            });
-        } else {
-            upsert('wiki', title, {
-                id: uid('wik'),
-                name: title,
-                category: item?.category || 'Lore',
-                aliases,
-                keywords: keywords.length ? keywords : [title],
-                content,
-                knownBy: normalizeStringArray(item?.knownBy),
-                msgIndex: 0,
-                timestamp: now,
-                pinned: false,
-                manualEdited: false,
-            });
-        }
+    createCheckpoint('Pre-Scenario Exporter Import');
+    const merged = mergeImportedRecords(currentRecord.importedRecords, incoming);
+    const projection = projectImportedRecords(mem, merged.records);
+    const nextMemory = projection.memory;
+    const tierCounts = {};
+    for (const tier of ['wiki', 'pinned', 'recaps', 'states', 'secrets']) {
+        tierCounts[tier] = Math.max(0, (nextMemory.tiers[tier]?.length || 0) - (mem.tiers[tier]?.length || 0));
     }
-
-    await saveChatMemory();
+    try {
+        await saveStoryData(scopeKey, {
+            importedRecords: merged.records,
+            memory: nextMemory,
+            masterImport: {
+                lastImportedAt: new Date().toISOString(),
+                sourceFileName: 'Scenario Exporter v' + String(data.exportMeta?.version || 'unknown') + ' JSON',
+                detected: ['Scenario Exporter JSON'],
+                importedRecordCount: merged.imported,
+                duplicateRecordCount: merged.duplicates,
+                projectedRecordCount: projection.imported,
+            },
+        });
+        getActiveChatMetadata()[MODULE_NAME] = nextMemory;
+    } catch (error) {
+        getActiveChatMetadata()[MODULE_NAME] = previousMemory;
+        throw error;
+    }
     buildInjectionPrompts({ forceRefreshStatic: true });
+    updateTokenBarUI();
     if (document.getElementById('nm-inspector-modal')?.style.display === 'flex') {
         renderInspectorTabs();
         renderInspectorBody();
     }
-    showSuccessBanner(`Imported exporter JSON (${counts.wiki} wiki, ${counts.pinned} pinned, ${counts.secrets} secrets; ${counts.skipped} protected skipped).`, { toast: true });
-    return {
-        importedSettings: false,
-        importedMemory: true,
-        cancelled: false,
-        exporterImport: true,
-        counts,
-    };
+    showSuccessBanner(
+        `Imported Scenario Exporter JSON (${tierCounts.wiki} wiki, ${tierCounts.pinned} pinned, ${tierCounts.recaps} recaps, ${tierCounts.states} states; ${merged.duplicates} duplicate record(s) skipped).`,
+        { toast: true },
+    );
+    return { importedSettings: false, importedMemory: true, cancelled: false, exporterImport: true, counts: tierCounts, projection };
 }
 
 async function importMemoryJson(file) {
@@ -6763,10 +6798,10 @@ function openMasterImportPreview(preview) {
     const overlay = document.createElement('div');
     overlay.id = 'nm-master-import-preview';
     overlay.className = 'nm-modal-overlay';
-    overlay.style.cssText = 'display:flex;z-index:100050;position:fixed;inset:0;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.78);';
+    overlay.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;z-index:100050;background:rgba(0,0,0,.78);';
     const panel = document.createElement('div');
     panel.className = 'nm-modal-box';
-    panel.style.cssText = 'display:flex;flex-direction:column;width:min(760px,96vw);max-height:88vh;overflow:hidden;';
+    panel.style.cssText = 'display:flex;flex-direction:column;width:min(760px,96vw);max-height:calc(100dvh - 24px);overflow:hidden;';
     const header = document.createElement('div');
     header.className = 'nm-modal-header';
     const title = document.createElement('h3');
@@ -6774,7 +6809,7 @@ function openMasterImportPreview(preview) {
     header.appendChild(title);
     const body = document.createElement('div');
     body.className = 'nm-modal-body';
-    body.style.cssText = 'overflow:auto;white-space:normal;';
+    body.style.cssText = 'overflow-y:auto;min-height:0;white-space:normal;';
     const lines = [
         'File: ' + preview.fileName,
         'Detected: ' + preview.detected.join(', '),
@@ -6886,6 +6921,8 @@ async function commitMasterImportPreview() {
     if (preview.backupMemory) {
         importedMemory = mergeBackupMemoryPreservingCursor(getChatMemory(), preview.backupMemory);
     }
+    const projection = projectImportedRecords(importedMemory || getChatMemory(), merged.records);
+    const projectedMemory = projection.memory;
     const importedPackages = Array.isArray(currentRecord.importedPackages) ? [...currentRecord.importedPackages] : [];
     if (preview.nifPackage && !importedPackages.some(item => item?.packageKey && item.packageKey === preview.nifPackage.packageKey)) importedPackages.push(deepClone(preview.nifPackage));
     const importedLorebooks = Array.isArray(currentRecord.importedLorebooks) ? [...currentRecord.importedLorebooks] : [];
@@ -6908,12 +6945,12 @@ async function commitMasterImportPreview() {
             skippedPortraitCount: preview.counts.skippedPortraits,
         },
     };
-    if (importedMemory) patch.memory = importedMemory;
+    if (importedMemory || projection.imported > 0) patch.memory = projectedMemory;
     try {
         // A single story-row transaction preserves all unrelated fields, including
         // destination ingestion cursors, WKW state and existing canonical records.
         await saveStoryData(scopeKey, patch);
-        if (importedMemory) meta[MODULE_NAME] = deepClone(importedMemory);
+        if (importedMemory || projection.imported > 0) meta[MODULE_NAME] = deepClone(projectedMemory);
     } catch (error) {
         if (previousMemory) meta[MODULE_NAME] = previousMemory;
         throw error;
@@ -6926,9 +6963,19 @@ async function commitMasterImportPreview() {
         getActiveExtensionSettings()[ICA_MODULE_NAME] = deepMerge(ICA_DEFAULT_SETTINGS, preview.inlineAvatars);
         saveActiveSettings();
     }
-    if (importedMemory) buildInjectionPrompts({ forceRefreshStatic: true });
-    showSuccessBanner('Master import complete: ' + merged.imported + ' record(s), ' + portraitsAdded + ' portrait(s), ' + merged.duplicates + ' duplicate record(s) skipped.', { toast: true });
-    return { importedRecords: merged.imported, portraitsAdded, duplicates: merged.duplicates };
+    // Also hydrate already-stored assets on a duplicate/retry import: duplicate
+    // detection must never prevent the first successful projection into ICA.
+    await hydrateImportedIcaAssets(nextAssets, merged.records);
+    if (importedMemory || projection.imported > 0) {
+        buildInjectionPrompts({ forceRefreshStatic: true });
+        updateTokenBarUI();
+        if (document.getElementById('nm-inspector-modal')?.style.display === 'flex') {
+            renderInspectorTabs();
+            renderInspectorBody();
+        }
+    }
+    showSuccessBanner('Master import complete: ' + merged.imported + ' record(s), ' + portraitsAdded + ' portrait(s), ' + merged.duplicates + ' duplicate record(s) skipped; ' + projection.imported + ' record(s) projected into visible memory.', { toast: true });
+    return { importedRecords: merged.imported, portraitsAdded, duplicates: merged.duplicates, projectedRecords: projection.imported };
 }
 
 async function inspectSelectedMasterImport(file) {
