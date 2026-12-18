@@ -67,7 +67,7 @@ Rule: read this file before every repair change and update it in the same commit
   - `next/src/application/ingestion/ingestion-service.js` — `ingest()`, `_run()`, `IngestionPlanner.plan()`.
   - `next/src/platform/sillytavern/read-only-adapter.js` — `getTranscriptSnapshot()`.
   - `next/src/application/extraction/structured-memory-extractor.js` — `extract()`.
-- Regression coverage: two-message bootstrap scan and ingestion progress success/failure test added in this repair batch.
+- Regression coverage: two-message bootstrap scan and ingestion progress success/failure test added in this repair batch. First CI pass found only a test expectation omission: the service intentionally emits a final terminal progress event after the last per-message event; the expected sequence now includes it.
 
 ### R5 — Extract Message action does not work; accurate progress required
 - Status: **Fixed (CI pending for progress foundation; unified manual extraction dialog remains pending)**
@@ -86,4 +86,4 @@ Rule: read this file before every repair change and update it in the same commit
 - `45e69c5` — preserve original NIF structure through checksum validation; CI Verified (run `50215100074`).
 - `c2aaf27` — NIF checksum mutation regression; CI Verified (run `50215131539`).
 - `db8e505` / `ff415f3` — Library reconciliation feedback and integration test; CI Verified (runs `50215175573`, `50215179677`, `50215186358`).
-- Current repair batch — short-chat scan integration, scan summary and accurate progress UI; CI pending.
+- Current repair batch — short-chat scan integration, scan summary and accurate progress UI; CI pending. Initial run `50215466946` exposed a test-only mismatch (missing terminal progress event in expected array); corrected in the follow-up test commit.
