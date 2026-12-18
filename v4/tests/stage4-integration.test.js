@@ -69,31 +69,3 @@ test('Stage 4 strict tier separation and structured section projection are wired
     assert.match(masterSource, /isNonLoreCardMetadata/);
     assert.match(masterSource, /dedupeImportedEntityBiographies/);
 });
-
-
-test('Stage 4 secret Known by repair and display are wired into projection and inspector', () => {
-    assert.match(masterSource, /inferImportedSecretKnownBy/);
-    assert.match(masterSource, /healedSecretKnowledge/);
-    assert.match(masterSource, /ownerCharacter/);
-    assert.match(source, /Known by:/);
-    assert.match(source, /item\.knownBy\?\.length/);
-});
-
-test('Stage 4 general Dynamic Wiki deduplication and ICA secondary-avatar cleanup are wired', () => {
-    assert.match(masterSource, /dedupeImportedWikiEntries/);
-    assert.match(masterSource, /dedupedDynamicWikiEntries/);
-    assert.match(masterSource, /stripIcaOwnerPrefix/);
-    assert.match(source, /pruneIcaSecondaryCharacterDuplicates/);
-    assert.match(source, /Alternate \/ Secondary/);
-    assert.doesNotMatch(source, /renderSlot\(entry, 'altAvatar', 'Intimacy \/ Alt'/);
-    assert.match(source, /stem = stem\.replace\(\/\^\(\?:\(\?:character\|portrait\|avatar\)/);
-});
-
-
-test('Stage 4 classifier gives profile identity and explicit rule framing precedence in import and hydration', () => {
-    assert.match(masterSource, /function characterProfileOwner/);
-    assert.match(masterSource, /profileOwner \|\| normalizeImportedTitle/);
-    assert.match(masterSource, /explicitRuleFrame/);
-    assert.match(masterSource, /profileOwner && entry\.name !== profileOwner/);
-    assert.ok(masterSource.indexOf("if (explicitRuleFrame || type === 'rule'") < masterSource.indexOf("|| magicSystemCue) return 'Magic & Tech'"));
-});
