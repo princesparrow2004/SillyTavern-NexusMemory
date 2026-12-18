@@ -691,13 +691,16 @@ export function projectImportedRecords(memory, records) {
             const semanticPart = Array.isArray(classificationSource?.semanticSegments)
                 ? classificationSource.semanticSegments.find(part => part?.content === String(entry.content || ''))
                 : null;
+            const savedSemanticCategory = canonicalWikiCategory(classificationSource?.semanticCategory);
             const category = entry.category === 'Relationship' && /—\s*Relationships$/i.test(String(entry.name || ''))
                 ? 'Relationship'
                 : semanticPart
                     ? canonicalWikiCategory(semanticPart.category)
-                    : classifyImportedWikiCategory(classificationSource
-                        ? { ...classificationSource, name: classificationSource.name || entry.name, content: entry.content || original }
-                        : { ...entry, content: entry.content || original });
+                    : savedSemanticCategory
+                        ? savedSemanticCategory
+                        : classifyImportedWikiCategory(classificationSource
+                            ? { ...classificationSource, name: classificationSource.name || entry.name, content: entry.content || original }
+                            : { ...entry, content: entry.content || original });
             if (category && entry.category !== category) { entry.category = category; reclassifiedWiki++; }
         }
         // Relationship entries must contain only their relationship slice.
