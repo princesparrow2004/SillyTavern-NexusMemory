@@ -258,3 +258,9 @@ Reference comparison:
 - Regression: next/tests/v1-backup-migration.test.js verifies an unrelated {settings:{theme:'dark'}} payload is not treated as a V1 backup.
 - Exact locations: next/src/migration/v1-backup-migration.js — normalizeV1BackupSnapshot(); next/tests/v1-backup-migration.test.js — conservative detection test.
 - Commits: c66aeac (detector correction), 703265a (regression test).
+
+
+### A18 CI verification
+- Status: **CI Verified**
+- Conservative V1 backup detection and its generic-settings false-positive regression passed GitHub Actions run 50221489818 for commit 703265a4efde630a04df53efafe1f733d5487af1.
+- All clean-room tests passed at that code head, including V1 tier/WKW migration and NIF round-trip.
