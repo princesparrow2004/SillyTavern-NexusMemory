@@ -660,7 +660,7 @@ async function hydrateScopedStoryFromIndexedDB() {
     for (const classified of semantic.records.slice(importedCount)) {
         const target = memoryBeforeClassification.tiers.wiki.find(entry => String(entry?.id || '') === classified.semanticMemoryEntryId);
         if (!target) continue;
-        if (classified.semanticClassificationVersion === 1) {
+        if (classified.semanticClassificationVersion === SEMANTIC_CLASSIFICATION_VERSION) {
             target.semanticCategory = classified.semanticCategory;
             target.semanticTitle = classified.semanticTitle;
             target.semanticSegments = classified.semanticSegments;
