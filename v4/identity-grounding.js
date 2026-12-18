@@ -1,6 +1,6 @@
 function normalizeIdentityLabel(value) {
     return String(value || '').normalize('NFKC').toLocaleLowerCase()
-        .replace(/[^\\p{L}\\p{N}]+/gu, ' ').replace(/\\s+/g, ' ').trim();
+        .replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function identityValues(value) {
@@ -99,7 +99,7 @@ export function buildWorkspaceIdentityContext(memory = {}, icaSettings = {}) {
     const chars = icaSettings?.characters && typeof icaSettings.characters === 'object' ? Object.entries(icaSettings.characters) : [];
     for (const [id, entry] of chars) {
         if (!entry || typeof entry !== 'object') continue;
-        const aliases = String(entry.aliases || '').split(/[\\r\\n,]+/).map(s => s.trim()).filter(Boolean);
+        const aliases = String(entry.aliases || '').split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean);
         add(entry.name, aliases, [], [id, entry.characterKey, entry.icaKey].filter(Boolean));
     }
     return entities.slice(0, 500);
