@@ -85,12 +85,20 @@ test('ZIP preview rows can be unchecked or removed before import', async () => {
     panel.pending = { kind: 'zip', rows: [] };
     const webp = new Uint8Array([0x52,0x49,0x46,0x46,0,0,0,0,0x57,0x45,0x42,0x50]);
     panel._renderZipPreview([
-        { name: 'ica/assets/characters/celeste.webp', data: webp, suggestedCharacterName: 'Celeste', inferredCharacterName: 'Celeste', suggestedVariant: 'default' },
-        { name: 'ica/assets/characters/arjun.webp', data: webp, suggestedCharacterName: 'Arjun', inferredCharacterName: 'Arjun', suggestedVariant: 'default' },
+        { name: 'ica/assets/characters/celeste.webp', data: webp, defaultIncluded: true, suggestedCharacterName: 'Celeste', inferredCharacterName: 'Celeste', suggestedVariant: 'default' },
+        { name: 'ica/assets/characters/arjun.webp', data: webp, defaultIncluded: true, suggestedCharacterName: 'Arjun', inferredCharacterName: 'Arjun', suggestedVariant: 'default' },
+        { name: 'ica/assets/dom/scene.webp', data: webp, defaultIncluded: false, suggestedCharacterName: 'Scene', inferredCharacterName: 'Scene', suggestedVariant: 'default' },
     ], []);
     const rows = [...panel.previewElement.querySelectorAll('.nm-next-ica-import-row')];
-    assert.equal(rows.length, 2);
+    assert.equal(rows.length, 3);
     const checkboxes = rows.map(row => row.querySelector('input[type="checkbox"]'));
+    assert.deepEqual(checkboxes.map(input => input.checked), [true, true, false]);
+    const bulkButtons = [...panel.previewElement.querySelectorAll('.nm-next-ica-selection-actions button')];
+    assert.equal(bulkButtons.length, 2);
+    bulkButtons[0].click();
+    assert.deepEqual(checkboxes.map(input => input.checked), [true, true, true]);
+    bulkButtons[1].click();
+    assert.deepEqual(checkboxes.map(input => input.checked), [false, false, false]);
     checkboxes[0].checked = false;
     checkboxes[0].dispatchEvent(new dom.window.Event('change'));
     assert.equal(panel.pending.rows[0].selected, false);
