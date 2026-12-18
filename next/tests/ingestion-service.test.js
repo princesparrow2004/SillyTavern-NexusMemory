@@ -185,3 +185,36 @@ test('reports accurate extraction progress for successful and failed messages', 
     ]);
     assert.equal(events.at(-1).state, 'completed-with-errors');
 });
+
+
+test('forced full scans queue behind an in-flight incremental ingestion instead of reusing it', async () => {
+    const messages = [message('m1','r1'), message('m2','r1')];
+    let stored = null;
+    let releaseFirst;
+    const gate = new Promise(resolve => { releaseFirst = resolve; });
+    let signalStarted;
+    const started = new Promise(resolve => { signalStarted = resolve; });
+    let extractionCalls = 0;
+    const service = new IngestionService({
+        platform: { getTranscriptSnapshot: () => snapshot(messages) },
+        store: {
+            async loadIngestionState() { return stored; },
+            async saveIngestionState(_scope, value) { stored = structuredClone(value); },
+        },
+        async extractMessage(item) {
+            extractionCalls += 1;
+            if (extractionCalls === 1) { signalStarted(); await gate; }
+            return { messageId: item.id };
+        },
+        async applyExtraction() {},
+        getSettings: () => ({ ingestion: { batchSize: 2, maxPendingMessages: 10 } }),
+    });
+    const incremental = service.ingest();
+    await started;
+    const fullScan = service.ingest({ forceFullScan: true });
+    releaseFirst();
+    const [incrementalResult, fullScanResult] = await Promise.all([incremental, fullScan]);
+    assert.equal(incrementalResult.fullScan, true);
+    assert.equal(fullScanResult.fullScan, true);
+    assert.equal(extractionCalls, 4);
+});
