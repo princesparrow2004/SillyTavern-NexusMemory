@@ -166,6 +166,10 @@ test('chat hydration heals existing IndexedDB NIF records and rebinds existing I
     assert.match(indexSource, /saveStoryData\(scopeKey, \{\s*memory: projection\.memory/);
     assert.match(indexSource, /uploadPersistentImage\(bytes, ext, stem, item\.characterName\)/);
     assert.match(indexSource, /assignImageToCharacterSlot\(char\.id, item\.slot, uploaded/);
+    assert.match(indexSource, /const validSegments = Array\.isArray\(w\.segments\)/);
+    assert.match(indexSource, /w\.segments\.map\(part => part\.content\)\.join\(''\) === fullContent/);
+    assert.match(indexSource, /const parts = validSegments \? w\.segments : \[w\]/);
+    assert.match(indexSource, /semanticClassificationVersion: 1, semanticClassificationStatus: 'complete'/);
 });
 
 test('Scenario Exporter import action persists normalized records and visible V1 memory to IndexedDB', () => {
