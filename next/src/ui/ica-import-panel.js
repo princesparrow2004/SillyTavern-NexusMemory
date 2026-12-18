@@ -263,6 +263,11 @@ export class IcaImportPanel {
             const details = this._element('div', '', 'nm-next-ica-file-details');
             const filename = this._element('strong', humanizeFilename(entry.name), 'nm-next-ica-file-title');
             const name = this._makeNameInput(entry.suggestedCharacterName || entry.inferredCharacterName, 'Character name for ' + humanizeFilename(entry.name));
+            const identityWarning = entry.identityConflict
+                ? this._element('small', 'Filename identifies ' + entry.inferredCharacterName
+                    + ', but the manifest says ' + entry.manifestCharacterName
+                    + '. The filename identity is used; verify before importing.', 'nm-next-ica-identity-warning')
+                : null;
             const variant = this._element('input'); variant.type = 'text'; variant.value = entry.suggestedVariant || 'default';
             variant.placeholder = 'Portrait variant (default, intimacy, alternate…)'; variant.setAttribute('aria-label', 'Portrait variant');
             const includeLabel = this._element('label', 'Include');
@@ -278,7 +283,9 @@ export class IcaImportPanel {
                 if (item) item.selected = false;
                 this._updateImportAvailability();
             });
-            details.append(filename, name, variant, includeLabel, remove);
+            details.append(filename, name);
+            if (identityWarning) details.appendChild(identityWarning);
+            details.append(variant, includeLabel, remove);
             row.append(preview, details);
             this.previewElement.appendChild(row);
             this.pending.rows.push({ entryName: entry.name, name, variant, include, selected: include.checked, suggestedCharacterId: entry.suggestedCharacterId, suggestedCharacterName: entry.suggestedCharacterName });
