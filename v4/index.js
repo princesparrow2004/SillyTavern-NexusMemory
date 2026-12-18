@@ -712,6 +712,7 @@ async function hydrateScopedStoryFromIndexedDB() {
         wkw: isPlainObj(meta[WKW_MODULE_NAME]) ? deepClone(meta[WKW_MODULE_NAME]) : null,
     };
     const migration = await migrateLegacyStory(scopeKey, legacy);
+    if (hydrationEpoch !== runtime.chatEpoch) return { scopeKey, cancelled: true, hasRecord: false };
     const record = migration.record || await loadStoryData(scopeKey);
     if (migration.migrated) {
         debugLog('Migrated or completed V1 chat_metadata migration into scoped IndexedDB:', scopeKey);
@@ -6515,7 +6516,8 @@ function clearImportedIcaForStory(scopeKey, legacyAssets = []) {
             }
         }
         const hasAvatar = Boolean(entry.defaultAvatar?.url || entry.altAvatar?.url);
-        if (entry.importedOnly === true && !entry.importedStoryKeys.length && !hasAvatar) {
+        if ((entry.importedOnly === true || legacy.length > 0) && !entry.importedStoryKeys.length && !hasAvatar
+            && !entry.manualDefault && !entry.manualAlt) {
             delete settings.characters[id];
             changed = true;
         }
