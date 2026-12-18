@@ -527,7 +527,7 @@ function conciseImportedTitle(value, maxLength = 64) {
     const boundary = clipped.lastIndexOf(' ');
     return (boundary >= Math.floor(maxLength * 0.55) ? clipped.slice(0, boundary) : clipped.slice(0, maxLength)).replace(/[,:;—-]+$/u, '').trim();
 }
-function normalizeImportedTitle(record, content) {
+export function normalizeImportedTitle(record, content) {
     const semanticTitle = typeof record?.semanticTitle === 'string' ? record.semanticTitle.trim() : '';
     if (semanticTitle && !isRawImportedId(semanticTitle)) return conciseImportedTitle(semanticTitle, 56) || 'Imported Knowledge';
 
