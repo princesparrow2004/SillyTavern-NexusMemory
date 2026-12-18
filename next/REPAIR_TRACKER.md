@@ -442,21 +442,21 @@ Execution rule: proceed through Stages 1–5 without treating a partial implemen
 - Tests cover default/clamping/zero, automatic exclusion, deferred state, manual immediate inclusion, and WKW manual bypass. Mobile E2E checks default and persistence after editing the setting.
 - Key commits: `3c31d35`, `b186eb7`, `f9da8df`, `8d3197a`, `3111aa6`, `2a1724e`, `3742732`, `4944bd1`.
 
-### Stage 4 — A11 parity progress (not complete)
-- Six story-scoped projection filters are now present in the Memory Library: rolling recaps, chapter archives, Dynamic Wiki, character states, secrets and pinned canon. This is an initial Next-owned projection implementation; it is not yet full semantic parity with V2's evidence-aware cached view builders.
-- Added durable `recap` and `chapter-merge` handlers and Settings actions. Chapter merge requires explicit IDs, preserves source evidence, updates the primary chapter and archives merged source chapters.
-- Lorebook now supports memory-to-Lorebook, Lorebook-to-memory and bidirectional preview/confirmed apply. Reverse imports create/update scoped fact records. Opt-in `lorebook.autoSync` runs after automatic ingestion completion; default is off.
-- Existing ICA registry/import/renderer and persistence paths remain; mobile E2E now rejects invalid portrait bytes and checks portrait persistence across reload. Full alternate-portrait, group-chat, chat-switch/re-render and native SillyTavern message-decoration parity still needs broader live acceptance.
-- Still outstanding from A11: full V2 epistemic/temporal/scene projection semantics; recap/chapter merge parity beyond the initial jobs; indexing, maintenance and view-refresh durable handlers; job inspection/management UI; comprehensive two-way Lorebook conflict/deletion semantics and real World Info acceptance; full portrait parity including group chat and chat-switch behavior.
-- Key commits: `ae0b592` (six projections), `7eda7cb` (projection selector), `87ae43f` (recap/chapter jobs), `558fc59` (actions), `ef72c03` (bidirectional Lorebook), `cea749b` and `bc8fc38` (direction/auto-sync settings and wiring), `4648cc6` (Lorebook tests), `c5b4576` (mobile workflow E2E).
+### Stage 4 — A11 parity progress
+- Status: **Targeted parity items implemented and CI Verified; full V2 semantic parity and live acceptance remain open**
+- Six story-scoped projections are now available: rolling recaps, chapter archives, Dynamic Wiki, character states, secrets and pinned canon. The Next-owned cache is evidence-aware, bounded by story count, and invalidates only affected views when evidence, knowledge, scene, temporal, lifecycle, protection, reconciliation metadata, content or record ordering changes.
+- Durable jobs now include recap, chapter merge, indexing, reconciliation, view refresh and maintenance, alongside ingestion and WKW. Settings exposes index rebuild, job inspection and cancellation.
+- Lorebook supports memory-to-Lorebook, Lorebook-to-memory and bidirectional preview/confirmed apply. Managed sync hashes handle one-sided edits, simultaneous conflicts, stale deletions and hard-deleted memory records; foreign scopes and disabled categories are protected.
+- ICA alternate portrait selection, message decoration idempotence, saved-message immutability, group-chat matching, chat-switch cleanup and portrait persistence have automated coverage.
+- Remaining: full parity for all V2 epistemic/temporal/scene engine semantics and real SillyTavern World Info / portrait-decoration acceptance. Do not claim full V2 semantic parity solely from these workflow implementations.
+- Latest integrated verification: GitHub Actions run **50232932226** passed 256 clean-room tests and the 390x844 Playwright E2E.
 
 ### Stage 5 — verification status
-- Added unit and 390×844 Playwright coverage for the two generation signatures with a three-message scenario, global progress visibility, failure detail display, lag setting default/persistence, all six projections, recap job, chapter merge, bidirectional Lorebook import/write, invalid portrait rejection and reload persistence.
-- GitHub Actions run `50226671675` on commit `48d2ade51caefcabb1ec594566f7131297dd67a6`: clean-room unit tests completed successfully; mobile E2E was still running at the time of this entry.
-- Earlier failed CI attempts exposed three test-only issues: the existing host lifecycle fixture needed lag=0 to continue testing its single-message automatic event; the projection fixture needed to use supported secret metadata; and response normalization needed the full response envelope rather than only `response.content`. These were corrected in later commits.
-- Latest E2E adjustment: `118a9e7` opens the collapsed Ingestion settings group before editing the lag field. Await the workflow run for this exact head before marking Stage 5 CI Verified.
-- Do not treat GitHub's simulated SillyTavern host as proof of live testing against the user's `127.0.0.1:8000` instance.
-
+- Status: **CI Verified (simulated SillyTavern host; live acceptance remains separate)**
+- GitHub Actions run **50232932226**, head `1fa978c41af03a294fee50d538cbbd7ba31841d2`, passed all 256 clean-room tests and the 390x844 Playwright mobile E2E.
+- The browser suite covers Connection Manager profile selection/test/extraction, direct OpenAI-compatible API test/extraction, manual extraction zero-record reporting, mobile dialog fit, progress visibility/dismissal, navigation/header ordering, indexing, Lorebook flows, ICA alternate portrait rendering, slash commands, settings persistence and reload.
+- Earlier CI attempts exposed test-only fixture/selector/migration timing issues; each was corrected and the final head passed.
+- Do not equate simulated-host CI with live testing against the user's `127.0.0.1:8000` SillyTavern instance.
 
 ### Final Stage 4/5 follow-up and CI evidence
 - Additional durable handlers registered: `reconciliation`, `view-refresh`, and `maintenance`; the Memory Library's duplicate reconciliation action now runs through the durable queue.
@@ -466,11 +466,11 @@ Execution rule: proceed through Stages 1–5 without treating a partial implemen
 - Final Actions evidence for the current implementation and parity documentation: workflow run **50227088936**, head `53f97f0685fef6bb9699c9fe02c3231118a22526`, completed **success**. Both clean-room unit tests and the `390x844` Playwright E2E step passed.
 - The previous run `50227035834` on `e2a2e709efa58b0848f175bca2d50109e42d23e1` also completed success after the new job handlers and group-chat renderer test were added.
 - Final Stage classification:
-  - Stage 1: implementation and simulated-host tests pass; **real SillyTavern live retest still required** to establish whether the original two-message “No message generated” symptom is resolved on the user's installed host/version.
-  - Stage 2: implemented and automated tests pass.
-  - Stage 3: implemented and unit/mobile-setting tests pass; manual-vs-automatic lag behavior is covered by unit tests.
-  - Stage 4: the requested workflow categories now have initial Next-owned implementations and tests, but **full V2 semantic parity and live acceptance remain incomplete** (notably six-view evidence/epistemic semantics, indexing handler, Lorebook deletion/conflict parity, and full ICA alternate/group/native message decoration acceptance).
-  - Stage 5: unit and mobile E2E suites pass in Actions for run `50227088936`; do not equate simulated-host CI with the unavailable local live SillyTavern test.
+  - Stage 1: dual-signature generation adapter and response normalization are implemented and simulated-host tests pass; **real SillyTavern live retest remains required** to confirm the original two-message no-record symptom is resolved on the user's installed host/version.
+  - Stage 2: global contextual progress is implemented; idle is hidden and terminal progress can be dismissed.
+  - Stage 3: automatic raw-message safety lag is implemented and unit/mobile-setting tests pass.
+  - Stage 4: the specifically identified projection cache, indexing job, Lorebook conflict/deletion and ICA alternate-portrait/message-decoration items are implemented and CI Verified. Full V2 epistemic/temporal/scene semantic parity and real-host acceptance remain open.
+  - Stage 5: 256 clean-room tests and the 390x844 Playwright E2E passed in run `50232932226`; live SillyTavern testing is still separate.
 
 
 ## 2026-12-18 — Live mobile retest recovery (starting from e66297f)
@@ -499,7 +499,7 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - CSS commit: `155263b`; E2E coverage: `e1ef1a9`.
 
 ### M4 — Native Next Connection Profile support
-- Status: **Implemented; CI verification pending**
+- Status: **CI Verified; expanded direct API modes documented below**
 - Added `extraction.connectionProfileId` as a persisted Next setting. The default empty value preserves the existing Active Platform behavior.
 - Next now discovers SillyTavern Connection Manager profiles from the host context/settings, displays a profile selector in Settings, and offers a Test AI Connection action.
 - Extraction routes through the selected profile using SillyTavern's ConnectionManagerRequestService. Profile credentials remain owned by SillyTavern; Next stores only the selected profile ID and does not copy API keys/secrets.
@@ -597,3 +597,8 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - Playwright mobile E2E at **390×844** passed.
 - Coverage includes Connection Manager profile test and extraction routing, direct OpenAI-compatible connection test and extraction routing, empty extraction output reporting, mobile dialog viewport fit, idle/active/dismissed progress, navigation/header ordering, indexing job, Lorebook workflows, alternate portrait selection and message-decoration idempotence.
 - This remains simulated-host CI. Live SillyTavern/Termux extraction and World Info acceptance are still required.
+
+
+### Final current-head CI confirmation
+- GitHub Actions run **50232932226** passed on the tested code head. The subsequent tracker-only update is expected to run the same CI workflow; no production source changed after the passing code head.
+- Real-host acceptance remains pending for the live Termux extraction scenario, World Info behavior and native ICA decorations.
