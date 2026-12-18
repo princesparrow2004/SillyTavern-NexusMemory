@@ -11,7 +11,7 @@ Rule: read this file before every repair change and update it in the same commit
 | 1 | Unified package import imports memory records and ICA assets together | CI Verified (code-level) | NIF checksum mutation fix passed runs `50215100074` and `50215131539`. Root-level records convert after original checksum validation. Actual user ZIP retest remains necessary. |
 | 2 | Library reconciliation button works | CI Verified | Real resolver+store button-click regression and UI feedback passed runs `50215175573`, `50215179677`, and `50215186358`. |
 | 3 | Full memory scan works for short chats | Fixed (CI pending) | In addition to the two-message end-to-end test, fixed a concurrency defect: forced full scans now queue behind an in-flight incremental scan instead of silently reusing its promise. Regression test verifies a forced scan performs its own full pass. |
-| 4 | Extract Message works | Fixed (CI pending) | Added the unified Manual Memory Extraction dialog with All/Dynamic Wiki/Character States/WKW/custom engines and First N/Last N/custom inclusive ranges. Bootstrap runs selected IDs through category-filtered ingestion and bounded WKW batches with per-engine failure isolation. |
+| 4 | Extract Message works | Fixed (CI pending) | Unified dialog and backend are covered by a bootstrap integration test proving a custom inclusive range extracts and persists only the selected messages. Engine choices and First N/Last N/custom ranges are tested separately; WKW reprocessing has its own regression test. |
 | 5 | Extraction progress shows completed / total (e.g. 1/200) | Fixed (CI pending) | Ingestion emits per-message progress and Settings renders a live progress bar with completed/total, failed and deferred counts. Progress advances only after extract/apply reaches a terminal outcome. |
 
 ## Root causes and repairs
@@ -91,4 +91,5 @@ Rule: read this file before every repair change and update it in the same commit
 - `db8e505` / `ff415f3` — Library reconciliation feedback and integration test; CI Verified (runs `50215175573`, `50215179677`, `50215186358`).
 - `b3714cd` — correct terminal progress-event expectation; CI Verified (run `50215583305`).
 - `150e2cc` / `0df3776` / `bcb4ac7` / `9f6fd05` — selected WKW reprocessing and manual extraction progress aggregation; CI Verified (runs `50215939614`, `50215944207`, `50215948871`, `50215955078`, `50215961251`).
-- Current repair batch — serialize forced full scans/manual selected-range runs behind in-flight same-scope jobs; CI pending.
+- `b4c6074` / `808086f` / `a6f2f2f` — queue forced full scans and selected-range jobs behind active same-scope work; CI pending.
+- Current repair batch — manual range end-to-end integration test; CI pending.
