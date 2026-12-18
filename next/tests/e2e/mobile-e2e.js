@@ -179,6 +179,12 @@ try {
     await page.locator('.nm-next-settings-status').filter({ hasText: 'Imported 7 memory records' }).waitFor({ timeout: 15000 });
 
     await page.locator('#nm-next-tab-button-memories').click();
+    const projection = page.getByLabel('Memory projection view');
+    for (const view of ['rolling_recaps','chapter_archives','dynamic_wiki','character_states','secrets','pinned_canon']) {
+        await projection.selectOption(view);
+        assert.equal(await projection.inputValue(), view, 'projection view should be selectable: ' + view);
+    }
+    await projection.selectOption('all');
     await page.getByRole('button', { name: 'Reconcile duplicate entities' }).click();
     await page.locator('.nm-next-dashboard-action-status').waitFor();
 
