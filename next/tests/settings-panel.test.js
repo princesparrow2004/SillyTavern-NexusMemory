@@ -264,7 +264,7 @@ test('settings panel displays live completed/total extraction progress', () => {
     assert.ok(progress);
     assert.equal(progress.querySelector('progress').max, 100);
     assert.equal(progress.querySelector('progress').value, 0.5);
-    assert.equal(progress.querySelector('small').textContent, '1 / 200 extracted');
+    assert.equal(progress.querySelector('small').textContent, '1 / 200 messages processed');
     assert.match(progress.querySelector('div').textContent, /running/);
     panel.unmount();
     dom.window.close();
@@ -351,6 +351,22 @@ test('settings panel selects and tests a SillyTavern Connection Manager profile'
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(calls, ['profile-1']);
     assert.match(root.querySelector('.nm-next-settings-status').textContent, /Connection successful: Story API/);
+    panel.unmount();
+    dom.window.close();
+});
+
+
+test('progress explains when messages process but produce no memory records', () => {
+    const dom = new JSDOM('<div id="extensions_settings"></div>');
+    const panel = new SettingsPanel({ document: dom.window.document, repository: makeRepository() });
+    const root = panel.mount();
+    panel.setExtractionProgress({
+        state: 'completed', completed: 2, attempted: 2, total: 2,
+        recordsExtracted: 0, recordsCreated: 0, recordsMerged: 0, emptyExtractions: 2,
+    });
+    const detail = root.querySelector('.nm-next-extraction-progress-detail').textContent;
+    assert.match(detail, /2 \/ 2 messages processed/);
+    assert.match(detail, /2 messages produced no records/);
     panel.unmount();
     dom.window.close();
 });
