@@ -90,10 +90,13 @@ export class MemoryViewProjectionCache {
         const types = new Map(records.map(record => [String(record.id), record.type]));
         let state = this.stories.get(storyId);
         if (!state) {
-            state = { signatures: new Map(), types: new Map(), views: new Map(), status: 'ready' };
+            state = { signatures: new Map(), types: new Map(), orderedIds: [], views: new Map(), status: 'ready' };
             this.stories.set(storyId, state);
         }
         const changedTypes = new Set();
+        const orderedIds = records.map(record => String(record.id));
+        const orderChanged = state.orderedIds.length > 0 && JSON.stringify(state.orderedIds) !== JSON.stringify(orderedIds);
+        if (orderChanged) for (const typesForView of Object.values(VIEW_DEPENDENCIES)) for (const type of typesForView) changedTypes.add(type);
         for (const [id, signature] of signatures) {
             if (state.signatures.get(id) !== signature) {
                 changedTypes.add(types.get(id));
@@ -114,6 +117,7 @@ export class MemoryViewProjectionCache {
         }
         state.signatures = signatures;
         state.types = types;
+        state.orderedIds = orderedIds;
         state.recordCount = records.length;
         state.lastUpdatedAt = Date.now();
         this.stories.delete(storyId);
