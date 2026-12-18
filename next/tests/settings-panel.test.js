@@ -120,6 +120,26 @@ test('Overview exposes one master import action and displays its completion summ
     dom.window.close();
 });
 
+test('modern workspace tabs expose correct ARIA state and Overview metrics update', () => {
+    const dom = new JSDOM('<div id="extensions_settings"></div>');
+    const panel = new SettingsPanel({ document: dom.window.document, repository: makeRepository() });
+    const root = panel.mount();
+    assert.ok(root.querySelector('.nm-next-brand'));
+    assert.ok(root.querySelector('.nm-next-overview-hero'));
+    assert.equal(panel.tabButtons.overview.getAttribute('role'), 'tab');
+    assert.equal(panel.tabButtons.overview.getAttribute('aria-selected'), 'true');
+    panel.tabButtons.memories.click();
+    assert.equal(panel.tabButtons.memories.getAttribute('aria-selected'), 'true');
+    assert.equal(panel.tabButtons.memories.tabIndex, 0);
+    panel.setOverviewStats({ records: 279, active: 270, pinned: 4, conflicts: 2 });
+    assert.equal(root.querySelector('[data-metric="records"]').textContent, '279');
+    assert.equal(root.querySelector('[data-metric="active"]').textContent, '270');
+    assert.equal(root.querySelector('[data-metric="pinned"]').textContent, '4');
+    assert.equal(root.querySelector('[data-metric="conflicts"]').textContent, '2');
+    panel.unmount();
+    dom.window.close();
+});
+
 test('Lorebook sync action is rendered only when a real handler is supplied', async () => {
     const dom = new JSDOM('<div id="extensions_settings"></div>');
     const repository = makeRepository();
