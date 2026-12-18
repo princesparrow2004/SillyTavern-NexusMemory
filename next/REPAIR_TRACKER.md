@@ -226,3 +226,11 @@ Reference comparison:
 - NIF round-trip assertions now verify preservation of the original record, checkpoints, settings, Lorebook, V1 source data, unknown top-level fields and checksum.
 - V1 migration assertions now verify all six known tiers, WKW knowledge boundaries and metadata, unknown-tier preservation, valid and malformed checkpoints, settings, WKW settings, inline avatar settings, Lorebook and original raw backup retention.
 - Clean-room guard: the Next interchange module has no direct V2 runtime import; its NIF checksum implementation is Next-owned. The new V1 migration module is also Next-owned and imports no archive runtime modules.
+
+
+### A17 — Repository-wide clean-room import regression guard
+- Status: **Fixed; CI verification pending**
+- Expanded the guard from only memory-package.js to recursively inspect every JavaScript production module under next/src.
+- The test extracts static and dynamic import specifiers and rejects any path segment rooted at v1/ or v2/. This prevents future Next production modules from silently depending on archived runtime code.
+- Exact location: next/tests/memory-package.test.js — “all Next production modules are clean-room and never import V1 or V2 runtime trees”.
+- Commit: b1fe0ae.
