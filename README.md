@@ -20,6 +20,7 @@ This repository contains multiple generations of Nexus Memory. Use this index as
 - **V3 release acceptance gates:** [v3/ACCEPTANCE.md](v3/ACCEPTANCE.md)
 - **V3 CI workflow:** [.github/workflows/nexus-v3.yml](.github/workflows/nexus-v3.yml)
 - **V2 persistent implementation record:** [IMPLEMENTATION_SPEC.md](IMPLEMENTATION_SPEC.md)
+- **V4 project overview:** [v4/README.md](v4/README.md)
 - **V4 master checklist:** [v4/IMPLEMENTATION_CHECKLIST.md](v4/IMPLEMENTATION_CHECKLIST.md)
 
 ## Working rules

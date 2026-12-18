@@ -21,6 +21,7 @@ Canonical project map for future work in this repository.
 | V3 release gates | `v3/ACCEPTANCE.md` |
 | V3 CI definition | `.github/workflows/nexus-v3.yml` |
 | V2 implementation record | `IMPLEMENTATION_SPEC.md` |
+| V4 project overview | `v4/README.md` |
 | V4 work plan and completion tracking | `v4/IMPLEMENTATION_CHECKLIST.md` |
 
 ## Naming and safety rules
