@@ -95,3 +95,15 @@ test('settings migration preserves profiles selected before connection modes wer
     assert.equal(settings.extraction.connectionMode, 'connection-manager');
     assert.equal(settings.extraction.connectionProfileId, 'legacy-profile-id');
 });
+
+
+test('repository load migrates an old selected Connection Manager profile before merging defaults', async () => {
+    const adapter = {
+        async read() { return { extraction: { connectionProfileId: 'saved-profile' } }; },
+        async write() {},
+    };
+    const repository = new SettingsRepository({ adapter });
+    await repository.load();
+    assert.equal(repository.get('extraction.connectionMode'), 'connection-manager');
+    assert.equal(repository.get('extraction.connectionProfileId'), 'saved-profile');
+});
