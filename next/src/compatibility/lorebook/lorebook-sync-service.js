@@ -161,7 +161,7 @@ export class LorebookSyncService {
                 if (baseHash && lorebookHash !== baseHash && direction === 'bidirectional') {
                     conflictIds.add(recordId);
                     conflicts.push({
-                        action: 'delete-conflict', recordId, title: record.title || entry.comment || 'Archived memory',
+                        action: 'delete-conflict', recordId, title: record?.title || entry.comment || 'Deleted memory',
                         reason: 'The memory record is no longer active, but its Lorebook entry was edited after the last sync.',
                     });
                     continue;
