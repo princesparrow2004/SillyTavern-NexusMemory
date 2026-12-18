@@ -1010,6 +1010,9 @@ export function pruneIcaSecondaryCharacterEntries(characters) {
     const stripSecondaryPrefix = value => String(value || '').normalize('NFKC').trim()
         .replace(/^(?:(?:intimacy|alternate|secondary|alt)[ _-]+)+/i, '')
         .replace(/\s+/g, ' ').trim();
+    const safeAliases = values => [...new Set((Array.isArray(values) ? values : String(values || '').split(/[,;]/))
+        .map(value => String(value || '').trim())
+        .filter(value => value && !/^(?:(?:intimacy|intimate|alternate|secondary|alt)(?:[ _-]+|$))/i.test(value)))];
     for (const [duplicateId, duplicate] of Object.entries({ ...characters })) {
         if (!plainObject(duplicate)) continue;
         const cleanName = stripSecondaryPrefix(duplicate.name);
@@ -1020,13 +1023,13 @@ export function pruneIcaSecondaryCharacterEntries(characters) {
             const base = target[1];
             const secondary = duplicate.altAvatar?.url ? duplicate.altAvatar : duplicate.defaultAvatar?.url ? duplicate.defaultAvatar : null;
             if (secondary && !base.altAvatar?.url) base.altAvatar = structuredClone(secondary);
-            base.aliases = [...new Set([
-                ...(Array.isArray(base.aliases) ? base.aliases : String(base.aliases || '').split(/[,;]/)),
-                ...(Array.isArray(duplicate.aliases) ? duplicate.aliases : String(duplicate.aliases || '').split(/[,;]/)),
-            ].map(value => String(value || '').trim()).filter(value => value && normalizeIcaName(value) !== normalizeIcaName(duplicate.name)))];
+            base.aliases = safeAliases([...(Array.isArray(base.aliases) ? base.aliases : String(base.aliases || '').split(/[,;]/)),
+                ...(Array.isArray(duplicate.aliases) ? duplicate.aliases : String(duplicate.aliases || '').split(/[,;]/))])
+                .filter(value => normalizeIcaName(value) !== normalizeIcaName(duplicate.name));
             delete characters[duplicateId];
         } else {
             duplicate.name = cleanName;
+            duplicate.aliases = safeAliases(duplicate.aliases);
             if (duplicate.defaultAvatar?.url && !duplicate.altAvatar?.url) {
                 duplicate.altAvatar = structuredClone(duplicate.defaultAvatar);
                 duplicate.defaultAvatar = null;
