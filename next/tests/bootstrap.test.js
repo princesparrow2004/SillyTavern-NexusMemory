@@ -24,7 +24,7 @@ function makeStoredZip(files) {
             ...zipU16(0), ...zipU16(0), ...zipU32(crc), ...zipU32(data.length), ...zipU32(data.length),
             ...zipU16(name.length), ...zipU16(0), ...name, ...data]);
         const central = new Uint8Array([...zipU32(0x02014b50), ...zipU16(20), ...zipU16(20), ...zipU16(0),
-            ...zipU16(0), ...zipU16(0), ...zipU32(crc), ...zipU32(data.length), ...zipU32(data.length),
+            ...zipU16(0), ...zipU16(0), ...zipU16(0), ...zipU32(crc), ...zipU32(data.length), ...zipU32(data.length),
             ...zipU16(name.length), ...zipU16(0), ...zipU16(0), ...zipU16(0), ...zipU16(0),
             ...zipU32(0), ...zipU32(offset), ...name]);
         locals.push(local); centrals.push(central); offset += local.length;
