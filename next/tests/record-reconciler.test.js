@@ -186,3 +186,43 @@ test('invalid temporal intervals are rejected before reconciliation', () => {
     assert.equal(result.stats.rejected, 1);
     assert.equal(result.document.records.length, 0);
 });
+
+
+test('short-name observations reconcile into one unambiguous full-name entity', () => {
+    const existing = makeRecord('entity-full', 'entity', { kind: 'person' }, {
+        title: 'Celeste Rothwell',
+        sourceEvidence: [{ kind: 'direct_statement', messageId: 'import-1' }],
+    });
+    const incoming = makeRecord('entity-short', 'entity', { kind: 'person' }, {
+        title: 'Celeste',
+        sourceEvidence: [{ kind: 'observed_event', messageId: 'chat-2' }],
+    });
+    const result = new RecordReconciler({ now: () => 300 }).reconcile(makeDocument([existing]), [incoming]);
+    assert.equal(result.document.records.length, 1);
+    assert.equal(result.document.records[0].title, 'Celeste Rothwell');
+    assert.ok(result.document.records[0].metadata.aliases.includes('Celeste'));
+    assert.equal(result.document.records[0].sourceEvidence.length, 2);
+    assert.equal(result.stats.merged, 1);
+    assert.equal(result.stats.conflicts, 0);
+});
+
+test('full-name imports reconcile into an existing short-name entity and promote canonical title', () => {
+    const existing = makeRecord('entity-short', 'entity', { kind: 'person' }, { title: 'Julian' });
+    const incoming = makeRecord('entity-full', 'entity', { kind: 'person' }, { title: 'Julian Cross' });
+    const result = new RecordReconciler().reconcile(makeDocument([existing]), [incoming]);
+    assert.equal(result.document.records.length, 1);
+    assert.equal(result.document.records[0].title, 'Julian Cross');
+    assert.ok(result.document.records[0].metadata.aliases.includes('Julian'));
+});
+
+test('ambiguous short-name identity creates a review conflict without merging or duplicating', () => {
+    const first = makeRecord('entity-a', 'entity', { kind: 'person' }, { title: 'Celeste Rothwell' });
+    const second = makeRecord('entity-b', 'entity', { kind: 'person' }, { title: 'Celeste Voss' });
+    const incoming = makeRecord('entity-observed', 'entity', { kind: 'person' }, { title: 'Celeste' });
+    const result = new RecordReconciler().reconcile(makeDocument([first, second]), [incoming]);
+    assert.equal(result.document.records.length, 2);
+    assert.equal(result.stats.conflicts, 1);
+    assert.equal(result.conflicts[0].reason, 'ambiguous-entity-identity');
+    assert.deepEqual(result.conflicts[0].possibleEntityIds.sort(), ['entity-a', 'entity-b']);
+    assert.equal(result.conflicts[0].candidateEntity.id, 'entity-observed');
+});
