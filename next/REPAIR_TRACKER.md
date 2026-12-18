@@ -1,7 +1,7 @@
 # Greenfield Next Repair Tracker
 
 Branch: `greenfield-next`
-Scope: repair reported issues 1–5 only in `/next/`. Never modify `main` or `archive-v1-v2`.
+Scope: Greenfield Next repairs and release-readiness audit in `/next/`, compared with `archive-v1-v2` at `95a1a9b`. Never modify `main` or `archive-v1-v2`.
 Rule: read this file before every repair change and update it in the same commit as the code/test change. Status values: Pending, Fixed, CI Verified.
 
 ## Status summary
@@ -99,3 +99,79 @@ Rule: read this file before every repair change and update it in the same commit
 - `3cdb146` — tracker status update; CI Verified (run `50216274498`).
 - `c14603d` / `b0a21da` / `14680bb` / `e3a0c5c` — progress denominator reflects all transcript messages during full scans and reports policy-skipped user messages separately; CI Verified (run `50216445004`).
 - `18f7e35` — final repair tracker update; CI Verified (run `50216450535`).
+
+
+## 2026-12-18 — Full parity, import-preview and mobile UX audit
+
+Reference comparison:
+- Archive: `archive-v1-v2` commit `95a1a9bae3b09ed49faea61fa133b3f44a0a91dd`.
+- Greenfield Next audit head before this pass: `52295b1b4dab2c763751dc447b4e98c9bb3d6794`.
+- Git compare reports `greenfield-next` is 476 commits ahead and 0 behind the archive snapshot.
+- The archive branch was read-only throughout this pass.
+
+### A6 — Package preview commit action was below the ZIP image list
+- Status: **Fixed; CI verification pending**
+- Root cause: `next/src/ui/ica-import-panel.js` — `openMasterZipPreview()` rendered the `Package import preview` heading and image selection controls, but the only commit button was the shared `importButton` appended after the preview list. A ZIP containing many portraits pushed the action below all cards on mobile.
+- Fix: `_renderZipPreview()` now inserts an `Import selected package` button into the preview's selection-action row, adjacent to `Select all` / `Deselect all`. It uses the same `_import()` path and selected assignment list as the existing commit action; the redundant bottom button is hidden for master package previews. It is enabled from the live selected-row state and disabled while committing.
+- Exact paths/functions:
+  - `next/src/ui/ica-import-panel.js` — `openMasterZipPreview()`, `_renderZipPreview()`, `_updateImportAvailability()`, `_import()`, `_clearPreview()`.
+  - `next/tests/ica-import-panel.test.js` — top-level commit action and selected-assignment regression.
+  - `next/tests/bootstrap.test.js` — synthetic 279-record NIF + one portrait ZIP end-to-end persistence test, exercising the top-level button and IndexedDB.
+- Commits: `4cc2b41`, `bbb66b0`, `a621dc9`; subsequent listener/error handling commits `fe6209d`, `a9b6b85`, `7d5f380`, `60c0802`, `e333b70`.
+- Test note: first end-to-end fixture run failed because the synthetic ZIP did not reach preview; diagnostics were added and the fixture is being corrected. Do not mark this item CI Verified until a later workflow passes the new bootstrap integration test.
+- Acceptance target: click the top button in a package preview showing `Records in file: 279`; verify 279 records and the selected portrait both exist after reloading the IndexedDB-backed app. The automated integration fixture is intended to prove both stores; the user's original ZIP still needs a live retest.
+
+### A7 — Portraits actions needed async error handling
+- Status: **Fixed; CI verification pending**
+- Root cause: `IcaImportPanel._listen()` and `_listenSaved()` previously registered callbacks directly. Promise rejections from settings writes, saved-portrait toggles/deletes, and similar actions could become unhandled console errors. The `Import package / backup` handler also invoked the async picker action without consistently surfacing rejection.
+- Fix: both listener helpers now guard synchronous exceptions and promise rejections and report a visible Portraits action status. The master package picker preserves synchronous invocation while catching its returned promise and displaying a package-specific failure.
+- Exact locations: `next/src/ui/ica-import-panel.js` — `_listen()`, `_listenSaved()`, `mount()`, `_buildCharacterSettings()`.
+- Regression: `next/tests/ica-import-panel.test.js` verifies visible error feedback for a rejected package-picker action.
+- CI pending for latest code/test commits.
+
+### A8 — V1 tier and WKW backup migration is still missing
+- Status: **Pending — parity blocker**
+- Archive implementation: `v2/migration/v1-migration.js` — `normalizeV1BackupSnapshot()`, tier conversion/migration, WKW knowledge conversion and raw-source preservation; `v2/migration/v1-settings.js` — legacy settings mapping.
+- Next implementation: `next/src/migration/legacy-ica-migration.js` migrates ICA settings/assets only. `next/src/bootstrap.js` — `importMemory()` / `packageFromLegacyRecords()` accepts generic record arrays (`records`, `memories`, `data.records`, `backup.records`) but does not migrate the V1 `chatMemory.tiers` envelope or its WKW backup data/checkpoints/settings.
+- Impact: importing a full V1 tier/WKW backup is not yet equivalent to archive migration. The generic record-array path is not a substitute for tier mapping.
+- Required work: port the supported migration semantics into Next-owned modules (without importing V2 runtime code), preserve the original backup payload, preview mapping/conflicts, and test every V1 tier plus WKW states, settings and repeat-import idempotence.
+
+### A9 — .nif.json support is import-only; round-trip parity is not complete
+- Status: **Pending — parity blocker**
+- Next import path: `next/src/bootstrap.js` — `importMemory()`, `detectJsonPayload()`, ZIP NIF candidate selection and `performImport()`; `next/src/application/interchange/memory-package.js` — `createMemoryPackageFromScenarioNif()`.
+- Next export path: `next/src/bootstrap.js` — `exportMemory()` currently writes `nexus-memory-package` JSON, not a V2 `.nif.json` document.
+- Archive reference: `v2/interchange/nif.js` — `exportNif()`, `importNif()`, `previewNifImport()`, NIF validation/checksum and preservation of evidence, identity, knowledge, temporal, checkpoints, settings, Lorebook, V1 and unknown fields.
+- Additional clean-room concern: `next/src/application/interchange/memory-package.js` imports `computeNifChecksum` from `../../../../v2/interchange/nif.js`. Next runtime therefore still has a direct dependency on a V2 module despite the clean-room documentation saying no V1/V2 executable modules are imported. Replace with a Next-owned checksum implementation and add a guard test against imports from `/v2/` and V1 root modules.
+- Required work: implement Next-owned NIF export and loss-aware import/export round-trip tests covering all supported sections and unknown fields; clearly report sections that cannot be represented instead of silently dropping them.
+
+### A10 — Slash commands and generation-config protection are absent
+- Status: **Pending — parity blockers unless explicitly descoped**
+- Archive references:
+  - `v2/compatibility/slash-commands.js` — `/nm` and `/nm-clip` registration and subcommands.
+  - `v2/compatibility/generation-config.js` — snapshot/verification protection for SillyTavern generation settings.
+- Next tree/source inventory has no equivalent slash-command registrar or generation-config guard under `next/src/`; `next/src/bootstrap.js` does not register these integrations.
+- Required work: implement equivalents using Next-owned interfaces and tests, or record an explicit product decision to remove each capability from the supported release scope. Do not claim parity while they remain absent.
+
+### A11 — Job, Lorebook, portrait and view workflow parity is partial
+- Status: **Pending — parity blocker / live acceptance**
+- Jobs: `next/src/application/jobs/durable-job-runner.js` provides durable queue, retries, leases and cancellation; bootstrap currently registers ingestion and WKW work. Archive `v2/jobs/job-handlers.js` and `v2/jobs/job-scheduler.js` also cover recap, indexing, maintenance and view refresh workflows. Next does not yet provide equivalent recap/chapter, indexing/maintenance and projection-refresh jobs.
+- Lorebook: `next/src/compatibility/lorebook/lorebook-sync-service.js` and `next/src/platform/sillytavern/lorebook-adapter.js` implement preview-and-confirm memory-to-Lorebook writes. Reverse/bidirectional sync and automatic event-driven sync are deliberately unsupported; real chat-bound and explicitly named World Info books still need live acceptance.
+- Portraits: `next/src/compatibility/ica/asset-package-importer.js`, `avatar-registry.js`, `inline-renderer.js`, `next/src/migration/legacy-ica-migration.js` cover the new core workflow and ICA-only V1 migration. Full V1 alternate-portrait semantics, real message decoration, group chat behavior, chat switching/re-render, reload persistence and mobile display have not been proven in live SillyTavern.
+- Views/engines: `next/src/ui/memory-dashboard.js` is a searchable memory library, not the six V2 projection views. Recap/chapter merge workflows are absent; epistemic, temporal and scene engines implement subsets, not full V2 semantics. See `next/FEATURE_PARITY.md` for the complete matrix.
+
+### A12 — Dead-handler, console and mobile audit boundary
+- Status: **Partially audited; live acceptance Pending**
+- Automated UI coverage exists in `next/tests/settings-panel.test.js`, `next/tests/settings-wiring.test.js`, `next/tests/memory-dashboard.test.js`, `next/tests/ica-import-panel.test.js` and `next/tests/bootstrap.test.js`. These cover representative tabs/actions, persistence and teardown; they are not proof that every rendered control has been clicked under a real SillyTavern host.
+- Static event binding inventory reviewed:
+  - `next/src/ui/settings-panel.js` — tab click handlers, drawer click/keyboard handlers, setting change handlers, action handlers, manual extraction submit/cancel and progress display.
+  - `next/src/ui/memory-dashboard.js` — reconciliation, search/filter/pagination, edit/pin/archive/inspect, identity-match/merge/undo and conflict resolution handlers.
+  - `next/src/ui/ica-import-panel.js` — file selection/import, bulk select/deselect, row removal, portrait settings, saved portrait enable/edit/delete.
+- CSS includes responsive rules at `next/style.css` for max-width 600px, sticky tab navigation, flexible action buttons, stacked portrait rows, bounded detail content and wrapping long strings. This is source-level evidence only; no real mobile viewport screenshot/tap-through or browser console session was available.
+- Outstanding checks: all action error paths in the dashboard (some async button callbacks still use fire-and-forget `void` calls), focus/keyboard behavior for dialogs, small-screen overflow/overlap, tab/drawer state across reload, real IndexedDB reload persistence, browser console and SillyTavern API-version compatibility.
+- Do not mark “zero dead handlers / zero console errors / zero overlap” CI Verified based on unit tests alone.
+
+### A13 — Release cleanup and merge gate
+- Status: **Pending**
+- Do not remove `next/REPAIR_TRACKER.md` until the final release audit is signed off and the merge decision is made. The tracker must remain during repair work.
+- Before merge: resolve A8–A12 or explicitly descope and document accepted differences; pass all Actions runs for the exact final head; run real ZIP import acceptance and verify records + portraits after reload; test .nif.json round-trip if retained; test V1 tier/WKW migration if retained; test all UI tabs/actions and mobile layout in SillyTavern; verify no V1/V2 runtime imports from Next; inspect console; then remove the tracker in a final cleanup commit and merge only after final CI.
+- No changes have been made to `main` or `archive-v1-v2`.
