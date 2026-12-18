@@ -578,3 +578,14 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - archive-v1-v2 remains read-only.
 - All changes are confined to /next/.
 - Simulated SillyTavern and Playwright passing do not replace live-host acceptance.
+
+
+### M4 — Expanded V1-style AI connection modes (follow-up)
+- Status: **Implemented; direct-mode unit tests passed; final mobile E2E pending**
+- After inspecting the historical V1 implementation, the first Connection Manager-only selector was identified as incomplete.
+- Added Next-native modes: Active SillyTavern Platform, SillyTavern Connection Manager, direct OpenAI-compatible endpoint, and direct Gemini REST endpoint.
+- Direct configuration includes endpoint URL, model, temperature, output-token limit and API key; API keys are masked in the UI. The UI warns that direct API keys are stored in extension settings and recommends Connection Manager when SillyTavern should manage credentials.
+- Added OpenAI-compatible chat-completions routing, Gemini generateContent routing, JSON-mode retry without the optional JSON constraint, response normalization and explicit connection tests.
+- Added migration so a profile selected using the earlier Next selector continues to use Connection Manager mode after upgrade.
+- The direct API and Connection Manager adapters are Next-owned implementations; V1 source was used as a behavior reference, not copied.
+- Unit tests for OpenAI-compatible and Gemini requests, response parsing, JSON-mode fallback and profile migration are included. Mobile E2E now exercises both Connection Manager and direct OpenAI-compatible modes.
