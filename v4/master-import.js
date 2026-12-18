@@ -683,12 +683,22 @@ export function projectImportedRecords(memory, records) {
             if (repaired && repaired !== currentTitle && !isRawImportedId(repaired)) { entry.name = repaired; healedWikiTitles++; }
         }
         if (!entry.manualEdited && !character) {
+            // Derived semantic slices retain the original source key. Resolve that
+            // source for classification only; never use its full text to re-split
+            // every derived slice during projection.
+            const classificationSource = source || (entry.sourceRecordKeys || [])
+                .map(key => recordsByKey.get(String(key))).find(Boolean);
+            const semanticPart = Array.isArray(classificationSource?.semanticSegments)
+                ? classificationSource.semanticSegments.find(part => part?.content === String(entry.content || ''))
+                : null;
             const category = entry.category === 'Relationship' && /—\s*Relationships$/i.test(String(entry.name || ''))
                 ? 'Relationship'
-                : classifyImportedWikiCategory(source
-                    ? { ...source, name: source.name || entry.name, content: entry.content || original }
-                    : { ...entry, content: entry.content || original });
-            if (entry.category !== category) { entry.category = category; reclassifiedWiki++; }
+                : semanticPart
+                    ? canonicalWikiCategory(semanticPart.category)
+                    : classifyImportedWikiCategory(classificationSource
+                        ? { ...classificationSource, name: classificationSource.name || entry.name, content: entry.content || original }
+                        : { ...entry, content: entry.content || original });
+            if (category && entry.category !== category) { entry.category = category; reclassifiedWiki++; }
         }
         // Relationship entries must contain only their relationship slice.
         if (entry.category === 'Relationship' && !character) {
