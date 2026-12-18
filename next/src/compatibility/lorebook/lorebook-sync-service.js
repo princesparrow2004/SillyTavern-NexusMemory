@@ -152,7 +152,7 @@ export class LorebookSyncService {
                     title: String(entry.comment || entry.key?.[0] || ''),
                     content: String(entry.content || ''),
                 });
-                if (record && baseHash && lorebookHash !== baseHash && direction === 'bidirectional') {
+                if (baseHash && lorebookHash !== baseHash && direction === 'bidirectional') {
                     conflictIds.add(recordId);
                     conflicts.push({
                         action: 'delete-conflict', recordId, title: record.title || entry.comment || 'Archived memory',
