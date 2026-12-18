@@ -366,6 +366,7 @@ test('progress explains when messages process but produce no memory records', ()
     });
     const detail = root.querySelector('.nm-next-extraction-progress-detail').textContent;
     assert.match(detail, /2 \/ 2 messages processed/);
+    assert.match(detail, /0 records returned/);
     assert.match(detail, /2 messages produced no records/);
     panel.unmount();
     dom.window.close();
