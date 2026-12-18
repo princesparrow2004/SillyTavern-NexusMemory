@@ -236,7 +236,7 @@ export function scenarioExporterRecordsFromData(data) {
         }
         const name = scenarioExporterItemTitle(value);
         const statement = scenarioExporterItemText(value);
-        const hasLoreMarkers = Boolean(value.category || value.type || value.triggers || value.keys
+        const hasLoreMarkers = Boolean(value.category || value.triggers || value.keys
             || value.importance !== undefined || value.isAlwaysActive !== undefined
             || /lore|character|entries|story|world|npc|cast/i.test(parentKey));
         if (hasLoreMarkers && (name || statement)) push(value, 'apiPackets');
@@ -251,7 +251,7 @@ export function scenarioExporterRecordsFromData(data) {
         const category = String(item.category || item.type || '').trim();
         const categoryKey = category.toLowerCase();
         const type = /secret|hidden|clue|mystery/.test(categoryKey) ? 'fact'
-            : /^(character|characters|npc|npcs|person|people|cast|protagonist|antagonist)$/.test(categoryKey) ? 'entity'
+            : /^(character|characters|npc|npcs|person|people|cast|protagonist|antagonist|creature|creatures|location|locations|place|places|faction|factions|organization|organizations|organisation|organisations)$/.test(categoryKey) ? 'entity'
                 : /rule|law|policy/.test(categoryKey) ? 'rule'
                     : /event|history|incident/.test(categoryKey) ? 'event'
                         : /state|status/.test(categoryKey) ? 'state' : 'fact';
@@ -272,7 +272,7 @@ export function scenarioExporterRecordsFromData(data) {
             importance: item.importance,
             pinned: item.isAlwaysActive === true || item.pinned === true,
         };
-        if (type === 'entity') record.entityType = 'character';
+        if (type === 'entity') record.entityType = categoryKey || 'entity';
         if (/secret|hidden|clue|mystery/.test(categoryKey)) record.protection = { level: 'secret' };
         if (Array.isArray(item.knownBy)) record.knownBy = structuredClone(item.knownBy);
         if (Array.isArray(item.unknownTo)) record.unknownTo = structuredClone(item.unknownTo);
