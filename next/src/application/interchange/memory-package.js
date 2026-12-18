@@ -233,7 +233,12 @@ export function createMemoryPackageFromScenarioNif(nif, {
             metadata: clone(nif.document.metadata || {}),
             extensions: clone(nif.document.extensions || {}),
             lorebook: clone(nif.lorebook || { entries: {} }),
+            settings: clone(nif.settings || {}),
+            checkpoints: clone(nif.checkpoints || []),
+            v1: clone(nif.v1 || {}),
+            unknownFields: clone(nif.unknownFields || {}),
             generator: clone(nif.generator || {}),
+            kind: String(nif.kind || 'backup'),
             importedAt: Date.now(),
         },
     };
@@ -243,6 +248,52 @@ export function createMemoryPackageFromScenarioNif(nif, {
     const { checksum: ignored, warnings: ignoredWarnings, ...unsigned } = pkg;
     pkg.checksum = checksum(unsigned);
     return pkg;
+}
+
+
+
+/** Export a Next memory document as a checksum-compatible Scenario Importer NIF v1 file. */
+export function exportScenarioNif(document, {
+    source = null, settings = null, checkpoints = null, lorebook = null, v1 = null,
+    kind = null, now = Date.now(),
+} = {}) {
+    validateMemoryDocument(document);
+    const imported = document.metadata?.scenarioImporter || {};
+    const exportedDocument = clone(document);
+    exportedDocument.records = document.records.map(record => {
+        const original = record.extensions?.scenarioImporter?.originalNifRecord;
+        if (original && typeof original === 'object' && !Array.isArray(original)) return clone(original);
+        const portable = clone(record);
+        delete portable.scope;
+        return portable;
+    });
+    const nif = {
+        format: 'nexus-interchange', formatVersion: 1, nifVersion: 1, version: 1,
+        schemaVersion: exportedDocument.schemaVersion || 1,
+        exportedAt: new Date(Number.isFinite(now) ? now : Date.now()).toISOString(),
+        generator: { name: 'Nexus Memory Next', version: '3.0.0-dev' },
+        kind: String(kind || imported.kind || 'backup'),
+        source: clone(source || imported.source || { platform: 'sillytavern', extension: 'Nexus Memory' }),
+        document: exportedDocument,
+        records: clone(exportedDocument.records),
+        metadata: clone(exportedDocument.metadata || {}),
+        extensions: clone(exportedDocument.extensions || {}),
+        checkpoints: clone(checkpoints ?? imported.checkpoints ?? []),
+        settings: clone(settings ?? imported.settings ?? {}),
+        lorebook: clone(lorebook ?? imported.lorebook ?? { entries: {} }),
+        v1: clone(v1 ?? imported.v1 ?? {}),
+    };
+    for (const [key, value] of Object.entries(imported.unknownFields || {})) {
+        if (!Object.prototype.hasOwnProperty.call(nif, key)) nif[key] = clone(value);
+    }
+    const checksumValue = computeNextNifChecksum(nif);
+    nif.integrity = {
+        algorithm: 'fnv1a', checksum: checksumValue,
+        recordCount: nif.document.records.length,
+        schemaVersion: nif.document.schemaVersion,
+    };
+    nif.checksum = checksumValue;
+    return nif;
 }
 
 export function previewMemoryPackage(pkg, destinationDocument, {
@@ -345,6 +396,12 @@ export function importMemoryPackage(pkg, destinationDocument, {
         status: 'pending-review',
     }));
     const existingConflictIds = new Set((next.metadata.conflicts || []).map(item => item.id));
+    if (payload.scenarioImporter && typeof payload.scenarioImporter === 'object') {
+        next.metadata = {
+            ...next.metadata,
+            scenarioImporter: clone(payload.scenarioImporter),
+        };
+    }
     next.metadata = {
         ...next.metadata,
         conflicts: [
