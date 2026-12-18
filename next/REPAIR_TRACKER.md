@@ -360,3 +360,18 @@ Reference comparison:
 - Exact locations: next/src/compatibility/slash-commands.js — handle(); next/src/bootstrap.js — NextSlashCommands actions.migrate/reset/reconcile; next/tests/slash-commands.test.js — subcommand dispatch and malformed JSON tests.
 - Commits: 12bbddb (command handling), 8e1967b (Next action wiring), 7ea9f2d (tests).
 - This expands A19 beyond the initial CI-verified subset; do not treat the expanded command set as CI Verified until a run for this head passes.
+
+
+### A21 CI verification — full 390x844 browser E2E passed
+- Status: **CI Verified (simulated host; live SillyTavern acceptance remains separate)**
+- GitHub Actions run 50223289226 passed for commit 3ce09eaccda646dd79552f8542079565daff3542.
+- All 213 Node regression tests passed; Playwright Chromium completed the 390x844 flow.
+- Verified in browser: all four tabs; ZIP preview showing 279 records; top-level Import selected package; 279 memory records and selected Ari portrait persisted; standalone .nif.json import; V1 JSON migration; Library reconciliation button; Manual Memory Extraction and aggregate progress; Settings change persisted through reload; /nm status and /nm-clip; IndexedDB records and portrait persisted after reload; zero browser console/page errors; document scroll width did not exceed the 390px viewport.
+- Exact evidence: Actions run 50223289226 step “Run 390x844 mobile browser E2E” completed successfully and emitted the PASS summary. The run’s unit-test step reports 213 passed, 0 failed.
+- The browser host is intentionally a simulated SillyTavern #extensions_settings harness. It does not replace a final real-install check against the user's live SillyTavern version and original ZIP.
+
+### A22 CI verification — manual extraction progress aggregation
+- Status: **CI Verified**
+- Manual selected-range bootstrap regression now proves successful engine work aggregates to 2 / 2 extracted, progress reaches 100%, and terminal state remains completed rather than resetting to 0 / total.
+- Verified by the 213-test suite in GitHub Actions run 50223289226.
+- Exact paths: next/src/bootstrap.js — runManualExtraction(); next/tests/bootstrap.test.js — manual selected-range integration test.
