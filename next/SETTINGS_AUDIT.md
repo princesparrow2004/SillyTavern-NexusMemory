@@ -59,10 +59,15 @@
 - The settings panel is schema-driven. A new setting must not be added to `settingsRules` until its runtime consumer and tests are added in the same change.
 - Settings changes affecting long-lived services must be propagated by the settings subscription or explicitly marked restart-required. Current storage snapshot/asset limits, ICA registry/import limits, and scene evidence policy are propagated live.
 
+## Verification status
+
+- CI passed at commit `734f88952a4d307f02cee6ee55551d38e5c2c840`: **151 tests passed, 0 failed** ([run 50191089214](https://github.com/princesparrow2004/SillyTavern-NexusMemory/actions/runs/50191089214)).
+- Settings-panel tests verify ranking/category controls, removal of unsupported prompt/profile controls and actual Lorebook action wiring.
+- Storage tests verify per-asset rejection, per-chat quota rejection and replacement accounting.
+
 ## Verification still required
 
-1. CI must pass with the new settings and quota tests.
-2. Confirm each setting control's effect through the runtime acceptance harness, not only by checking that it saves.
-3. Test quota updates, replacing an existing asset, rejected writes, and storage recovery in a real browser IndexedDB.
-4. Test startup-mode transitions and global enable/disable in a live SillyTavern session.
-5. Test Lorebook preview, book selection changes, scope changes and confirmed writes against real World Info APIs.
+1. Confirm each setting control's effect through the live runtime acceptance harness, not only by checking that it saves.
+2. Test quota updates, replacing an existing asset, rejected writes, and storage recovery in a real browser IndexedDB.
+3. Test startup-mode transitions and global enable/disable in a live SillyTavern session.
+4. Test Lorebook preview, book selection changes, scope changes and confirmed writes against real World Info APIs.
