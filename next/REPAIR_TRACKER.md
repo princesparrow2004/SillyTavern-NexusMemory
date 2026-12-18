@@ -530,3 +530,51 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - Both workflow steps passed: all clean-room Node tests and the full 390x844 Playwright mobile E2E.
 - The E2E covers idle progress hidden, mobile header/navigation ordering, both generateRaw signatures, selecting/testing a Connection Manager profile, routing extraction through that selected profile, and the manual extraction dialog fitting within the viewport.
 - This verifies the simulated SillyTavern host only. Real-host extraction at `127.0.0.1:8000` remains an external acceptance requirement.
+
+
+## 2026-12-18 — Stage 4 parity and shared operation progress recovery
+
+### M6 — Shared operation progress
+- Status: **Implemented; baseline mobile E2E passed; final dismiss/zero-output checks pending**
+- The header progress card supports extraction, automatic scans, full scans, new-message processing, WKW, recap, indexing, package import/export, Lorebook sync, ICA portrait import and reconciliation.
+- Idle starts hidden; operations publish running and terminal states; Dismiss returns the card to idle.
+- Progress distinguishes messages processed from records returned/created/merged and explicitly displays zero records returned.
+- Baseline simulated-host mobile E2E run **50231167865** passed, including the 390x844 viewport checks. Later dismiss/zero-output tests are pending.
+
+### S4-1 — Evidence-aware V2 projection caching
+- Status: **Implemented; unit tests passed**
+- Added a bounded, story-scoped projection cache. Signatures include evidence, knowledge, scene, temporal, lifecycle, protection, reconciliation metadata, content and record order.
+- Only affected projections are rebuilt; unaffected views retain cached references.
+- Evidence-free records are excluded unless explicitly user-protected/pinned.
+- GitHub Actions run **50230821270** passed.
+
+### S4-2 — Indexing job handler
+- Status: **Implemented; simulated-host CI passed**
+- Added a reusable story-scoped inverted lexical index to MemoryRetriever. Retrieval reuses it and rebuilds it when indexed record fields change; global memory uses its own scope.
+- Registered durable indexing job, persisted index status/metadata, and added a Rebuild memory search index action.
+- Bootstrap and mobile E2E coverage passed in run **50231167865**.
+
+### S4-3 — Lorebook conflict/deletion parity
+- Status: **Implemented; latest hard-delete conflict regression pending**
+- Managed Lorebook entries retain a shared sync hash.
+- Bidirectional sync detects simultaneous edits and avoids destructive overwrites; one-sided edits propagate in the correct direction.
+- Stale managed entries are deleted only for the active story scope. Edited Lorebook entries are protected from deletion and reported as conflicts, including archived or hard-deleted memory records.
+- The UI summary reports written, deleted and unresolved-conflict counts. Users can resolve conflicts by selecting the intended one-way sync direction.
+- Tests cover simultaneous edits, one-sided edits, archived records, stale managed-entry deletion, foreign-scope protection and hard-deleted-record conflicts.
+
+### S4-4 — ICA alternate portrait/message-decoration acceptance
+- Status: **Implemented; unit and mobile E2E passed**
+- Triggered alternate-portrait selection is tested; DOM decoration is idempotent and saved message text remains unchanged.
+- ICA portrait import reports running/completed/failed state through shared operation progress.
+- GitHub Actions run **50231167865** passed.
+
+### M5 — Live manual extraction with an actual API profile
+- Status: **Still requires user-host acceptance**
+- Automated coverage verifies profile discovery, selection, connection test, selected-profile generation routing, empty-response errors and JSON-mode fallback.
+- Extraction now distinguishes processed messages from generated/persisted records; valid empty model output is explicitly reported.
+- The exact live Termux/SillyTavern two-message scenario has not been run from this environment. Do not mark it fixed until the user repeats it with the intended Connection Manager profile and confirms records are persisted.
+
+### Final verification rules
+- archive-v1-v2 remains read-only.
+- All changes are confined to /next/.
+- Simulated SillyTavern and Playwright passing do not replace live-host acceptance.
