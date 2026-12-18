@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { indexedDB } from 'fake-indexeddb';
 import { IndexedDbMemoryStore } from '../src/persistence/indexeddb-memory-store.js';
 import { AvatarRegistry } from '../src/compatibility/ica/avatar-registry.js';
-import { IcaAssetPackageImporter } from '../src/compatibility/ica/asset-package-importer.js';
+import { IcaAssetPackageImporter, icaPackageImporterInternals } from '../src/compatibility/ica/asset-package-importer.js';
 
 let sequence = 0;
 function makeRegistry() {
@@ -164,4 +164,15 @@ test('ZIP preview excludes scene images and card covers outside character portra
     assert.equal(portrait.length, 1);
     assert.equal(portrait[0].inferredCharacterName, 'Celeste Rothwell');
     await store.close();
+});
+
+test('manifest filtering accepts declared character portraits but ignores generic scene assets', () => {
+    const paths = icaPackageImporterInternals.collectManifestImagePaths({
+        characters: [{ name: 'Celeste Rothwell', image: 'custom/celeste.webp' }],
+        assets: [
+            { type: 'character_portrait', file: 'portraits/arjun.png' },
+            { type: 'scene', file: 'scenes/academy.webp' },
+        ],
+    });
+    assert.deepEqual([...paths].sort(), ['custom/celeste.webp', 'portraits/arjun.png']);
 });
