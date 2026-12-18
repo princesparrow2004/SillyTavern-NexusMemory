@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { indexedDB } from 'fake-indexeddb';
-import { createNexusMemoryNext } from '../src/bootstrap.js';
+import { createNexusMemoryNext, ensureNextStylesheet } from '../src/bootstrap.js';
 
 function eventBus() {
     const listeners = new Map();
@@ -81,4 +81,18 @@ test('boots the root runtime with read-only chat access and cleans up all resour
     assert.equal(JSON.stringify(chat), transcriptBefore);
     assert.equal(dom.window.document.querySelector('#nexus-memory-next-settings'), null);
     assert.equal(settingsSaves, 0);
+});
+
+
+test('injects the nested Greenfield stylesheet into document.head with a cache-busting version', () => {
+    const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>');
+    const first = ensureNextStylesheet(dom.window.document);
+    assert.ok(first);
+    assert.equal(first.parentElement, dom.window.document.head);
+    assert.equal(first.rel, 'stylesheet');
+    assert.match(first.href, /\/next\/style\.css\?v=/);
+    const second = ensureNextStylesheet(dom.window.document);
+    assert.equal(second, first);
+    assert.equal(dom.window.document.head.querySelectorAll('#nexus-memory-next-stylesheet').length, 1);
+    dom.window.close();
 });
