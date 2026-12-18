@@ -512,7 +512,7 @@ function semanticRecordText(record) {
     return String(record?.statement || record?.content || record?.description || record?.fact
         || record?.text || record?.summary || record?.value || '').trim();
 }
-async function classifyImportedRecordsSemantically(records, { retryUnclassified = true } = {}) {
+async function classifyImportedRecordsSemantically(records, { retryUnclassified = false } = {}) {
     const source = Array.isArray(records) ? records : [];
     const result = source.map(record => record && typeof record === 'object' ? deepClone(record) : record);
     const pending = [];
@@ -5190,7 +5190,7 @@ async function scanAndExtract({ manual = false } = {}) {
             let raw;
             try {
                 raw = await invokeBackend('fast', [
-                    { role: 'system', content: 'You are a precise structured JSON memory extractor.' },
+                    { role: 'system', content: 'You are a precise structured JSON memory extractor. For every Wiki entry, read the complete extracted content before assigning its category. Classify by the memory\'s actual subject and purpose, not isolated words or incidental mentions. The keywords and aliases fields are retrieval metadata only and MUST NOT influence category assignment. Do not classify a character profile as History merely because it contains a History field, or classify a rule as Magic & Tech because it mentions a technical or scientific term. Keep one coherent memory intact; split only genuinely independent subjects into separate entries when necessary. Give every entry a concise descriptive title, never a copy of its full content or a long opening sentence.' },
                     { role: 'user', content: prompt },
                 ], { jsonMode: true });
             } catch (err) {
