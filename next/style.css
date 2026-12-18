@@ -596,3 +596,264 @@
 @media (prefers-reduced-motion: reduce) {
     .nm-next-settings *, .nm-next-settings *::before, .nm-next-settings *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+
+/* Greenfield Next — responsive workspace overhaul v2
+   Expands the host extension dialog as well as the app surface; avoids the
+   narrow, scroll-within-scroll presentation on phones. */
+.popup:has(.nm-next-settings),
+.popup-content:has(.nm-next-settings),
+#extensions_settings:has(> .nm-next-settings) {
+    width: min(1080px, calc(100vw - 28px)) !important;
+    max-width: min(1080px, calc(100vw - 28px)) !important;
+}
+.popup:has(.nm-next-settings),
+.popup-content:has(.nm-next-settings) {
+    max-height: calc(100dvh - 28px) !important;
+}
+.nm-next-settings {
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    max-height: calc(100dvh - 52px);
+    margin: 0 auto !important;
+    padding: clamp(18px, 3vw, 30px) !important;
+    border-radius: 18px !important;
+    overflow-x: hidden !important;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    font-size: 15px !important;
+    line-height: 1.6 !important;
+}
+.nm-next-settings .nm-next-brand {
+    gap: 15px;
+    padding: 4px 2px 20px;
+}
+.nm-next-settings .nm-next-brand-mark {
+    flex-basis: 48px;
+    width: 48px;
+    height: 48px;
+    border-radius: 15px;
+    font-size: 22px;
+}
+.nm-next-settings .nm-next-brand-copy h3 {
+    font-size: 23px !important;
+    letter-spacing: -.035em;
+}
+.nm-next-settings .nm-next-brand-copy small {
+    font-size: 10px;
+}
+.nm-next-settings .nm-next-settings-intro {
+    max-width: 70ch;
+    font-size: 14px !important;
+    line-height: 1.65 !important;
+}
+.nm-next-settings .nm-next-settings-status {
+    min-height: 42px;
+    margin: 0 0 20px;
+    padding: 10px 13px;
+    font-size: 13px;
+}
+.nm-next-settings .nm-next-tabs {
+    position: sticky;
+    top: -1px;
+    z-index: 5;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 7px;
+    margin: 0 0 22px;
+    padding: 6px;
+    border-radius: 13px;
+    backdrop-filter: blur(14px);
+    background: rgba(7, 11, 16, .94);
+}
+.nm-next-settings .nm-next-tab {
+    min-height: 48px;
+    padding: 10px 12px;
+    font-size: 13px;
+    border-radius: 9px;
+}
+.nm-next-settings .nm-next-tab-panel {
+    min-width: 0;
+    padding: 2px 1px 8px;
+}
+.nm-next-settings .nm-next-overview-hero {
+    gap: 9px;
+    padding: clamp(20px, 4vw, 30px);
+    margin-bottom: 17px;
+    border-radius: 16px;
+}
+.nm-next-settings .nm-next-overview-hero h2 {
+    font-size: clamp(25px, 4vw, 32px);
+}
+.nm-next-settings .nm-next-overview-hero p {
+    font-size: 15px;
+    line-height: 1.65;
+}
+.nm-next-settings .nm-next-overview-metrics {
+    gap: 11px;
+    margin-bottom: 25px;
+}
+.nm-next-settings .nm-next-metric {
+    min-height: 98px;
+    gap: 8px;
+    padding: 17px;
+    border-radius: 13px;
+}
+.nm-next-settings .nm-next-metric strong {
+    display: block;
+    font-size: clamp(26px, 4vw, 32px);
+}
+.nm-next-settings .nm-next-metric span {
+    display: block;
+    font-size: 11px;
+    letter-spacing: .08em;
+}
+.nm-next-settings .nm-next-section-heading {
+    margin: 0 0 12px !important;
+    font-size: 12px !important;
+}
+.nm-next-settings .nm-next-settings-actions {
+    gap: 10px;
+    margin-bottom: 20px;
+}
+.nm-next-settings .nm-next-settings-actions button {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 58px;
+    padding: 13px 16px;
+    text-align: left;
+    font-size: 14px;
+    line-height: 1.4;
+    border-radius: 11px;
+}
+.nm-next-settings .nm-next-settings-group {
+    margin: 11px 0;
+    border-radius: 12px;
+}
+.nm-next-settings .nm-next-settings-group > summary {
+    min-height: 54px;
+    padding: 13px 16px;
+    font-size: 14px;
+}
+.nm-next-settings .nm-next-settings-fields {
+    gap: 14px;
+    padding: 16px;
+}
+.nm-next-settings .nm-next-setting-label {
+    font-size: 12px;
+}
+.nm-next-settings .nm-next-setting input:not([type="checkbox"]),
+.nm-next-settings .nm-next-setting select,
+.nm-next-settings .nm-next-setting textarea {
+    min-height: 46px;
+    padding: 10px 12px;
+    font-size: 15px;
+}
+.nm-next-settings .nm-next-dashboard {
+    gap: 15px;
+}
+.nm-next-settings .nm-next-dashboard-title {
+    font-size: 25px;
+}
+.nm-next-settings .nm-next-dashboard-intro {
+    font-size: 14px;
+    line-height: 1.65;
+}
+.nm-next-settings .nm-next-dashboard-health {
+    padding: 12px 14px;
+    font-size: 13px;
+}
+.nm-next-settings .nm-next-dashboard-record {
+    gap: 11px;
+    padding: 16px;
+    border-radius: 13px;
+}
+.nm-next-settings .nm-next-dashboard-record-heading strong {
+    font-size: 15px;
+}
+.nm-next-settings .nm-next-dashboard-content {
+    font-size: 14px;
+    line-height: 1.7;
+}
+.nm-next-settings .nm-next-dashboard-evidence {
+    font-size: 11px;
+}
+.nm-next-settings .nm-next-dashboard-actions button,
+.nm-next-settings .nm-next-dashboard-pagination button {
+    min-height: 42px;
+    font-size: 13px;
+}
+.nm-next-settings .nm-next-ica-saved-character {
+    padding: 14px;
+    border-radius: 12px;
+}
+.nm-next-settings button {
+    -webkit-tap-highlight-color: transparent;
+}
+@media (max-width: 720px) {
+    .popup:has(.nm-next-settings),
+    .popup-content:has(.nm-next-settings),
+    #extensions_settings:has(> .nm-next-settings) {
+        width: calc(100vw - 16px) !important;
+        max-width: calc(100vw - 16px) !important;
+    }
+    .popup:has(.nm-next-settings),
+    .popup-content:has(.nm-next-settings) {
+        max-height: calc(100dvh - 16px) !important;
+    }
+    .nm-next-settings {
+        max-height: calc(100dvh - 36px);
+        padding: 14px !important;
+        border-radius: 14px !important;
+        font-size: 15px !important;
+    }
+    .nm-next-settings .nm-next-tabs {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 7px;
+        margin-bottom: 18px;
+    }
+    .nm-next-settings .nm-next-tab {
+        min-height: 48px;
+        font-size: 13px;
+    }
+    .nm-next-settings .nm-next-overview-hero {
+        padding: 20px 17px;
+    }
+    .nm-next-settings .nm-next-overview-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 9px;
+        margin-bottom: 21px;
+    }
+    .nm-next-settings .nm-next-metric {
+        min-height: 88px;
+        padding: 14px;
+    }
+    .nm-next-settings .nm-next-settings-actions {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 9px;
+    }
+    .nm-next-settings .nm-next-settings-actions button {
+        min-height: 52px;
+        font-size: 14px;
+    }
+    .nm-next-settings .nm-next-settings-fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .nm-next-settings .nm-next-dashboard-list,
+    .nm-next-settings .nm-next-ica-saved-list {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .nm-next-settings .nm-next-dashboard-controls {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .nm-next-settings .nm-next-dashboard-record {
+        padding: 15px;
+    }
+}
+@media (max-width: 380px) {
+    .nm-next-settings { padding: 11px !important; }
+    .nm-next-settings .nm-next-brand-copy h3 { font-size: 20px !important; }
+    .nm-next-settings .nm-next-tab { padding: 8px 5px; font-size: 12px; }
+}
