@@ -1201,30 +1201,26 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null) {
     const start = Math.max(0, maxIdx - lookback + 1);
     const allChars = getKnownChatCharacters(ctx);
     const presence = {};
+    const physicalAction = /\\b(?:walk(?:s|ed|ing)?|run(?:s|ning)?|stand(?:s|ing)?|sit(?:s|ting)?|enter(?:s|ed|ing)?|leave(?:s|ing)?|arrive(?:s|d)?|approach(?:es|ed|ing)?|attack(?:s|ed|ing)?|throw(?:s|n|ing)?|grab(?:s|bed|bing)?|touch(?:es|ed|ing)?|hold(?:s|ing)?|speak(?:s|ing)?|say(?:s|ing)?|shout(?:s|ing)?|look(?:s|ing)?|turn(?:s|ing)?|smile(?:s|d)?|frown(?:s|ed)?|nod(?:s|ding)?|fall(?:s|en|ing)?)\\b/i;
     for (let i = start; i <= maxIdx; i++) {
         const m = msgs[i];
         if (!m) continue;
         const speaker = String(m.name || '').trim();
         if (speaker && allChars.includes(speaker)) presence[normalizeName(speaker)] = i;
         const text = String(m.mes || '');
-        if (text.trim()) {
-            for (const c of allChars) {
-                if (!c) continue;
-                const escaped = String(c).replace(/[.*+?^${}()|[\]\\]/g, '\\        if (text.trim()) {
-            const lower = text.toLowerCase();
-            for (const c of allChars) {
-                if (c && textContainsTerm(lower, normalizeName(c))) presence[normalizeName(c)] = i;
-            }
-        }');
-                const actionPattern = new RegExp('\\b' + escaped + '\\b.{0,100}\\b(?:walk(?:s|ed|ing)?|run(?:s|ning)?|stand(?:s|ing)?|sit(?:s|ting)?|enter(?:s|ed|ing)?|leave(?:s|s|ing)?|arrive(?:s|d)?|approach(?:es|ed|ing)?|attack(?:s|ed|ing)?|throw(?:s|n|ing)?|grab(?:s|bed|bing)?|touch(?:es|ed|ing)?|hold(?:s|ing)?|speak(?:s|ing)?|say(?:s|ing)?|shout(?:s|ing)?|look(?:s|ing)?|turn(?:s|ing)?|smile(?:s|d)?|frown(?:s|ed)?|nod(?:s|ded|ding)?|fall(?:s|en|ing)?)\\b', 'i');
-                if (actionPattern.test(String(m.mes || ''))) presence[normalizeName(c)] = i;
-            }
+        if (!text.trim()) continue;
+        const lower = text.toLowerCase();
+        for (const character of allChars) {
+            const name = normalizeName(character);
+            if (!name || !textContainsTerm(lower, name)) continue;
+            const mentionAt = lower.indexOf(name);
+            const context = lower.slice(Math.max(0, mentionAt - 80), Math.min(lower.length, mentionAt + name.length + 120));
+            if (physicalAction.test(context)) presence[name] = i;
         }
     }
-    const presentChars = allChars.filter(c => presence[normalizeName(c)] !== undefined);
+    const presentChars = allChars.filter(character => presence[normalizeName(character)] !== undefined);
     return { presentChars, allChars, maxIdx };
 }
-
 function buildWkwInjectionText(items, presentChars, s) {
     if (!items || !items.length) return '';
     const presentLower = new Set(presentChars.map(c => normalizeName(c)));
