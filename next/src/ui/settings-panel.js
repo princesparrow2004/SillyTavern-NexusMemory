@@ -533,6 +533,7 @@ export class SettingsPanel {
             ['manualExtraction', 'Manual Memory Extraction'],
             ['generateRecap', 'Generate recap'],
             ['mergeChapters', 'Merge chapters by record ID'],
+            ['indexMemory', 'Rebuild memory search index'],
             ['inspectJobs', 'Inspect background jobs'],
             ['cancelJob', 'Cancel background job by ID'],
             ['refreshAvatars', 'Refresh character portraits'],
