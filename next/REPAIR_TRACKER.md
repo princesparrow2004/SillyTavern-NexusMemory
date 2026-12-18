@@ -9,7 +9,7 @@ Rule: read this file before every repair change and update it in the same commit
 | # | Item | Status | Evidence |
 |---|---|---|---|
 | 1 | Unified package import imports memory records and ICA assets together | Fixed (CI pending) | Root cause R2: bootstrap rewrote `document.records` before NIF checksum verification, invalidating the original checksum. Bootstrap now passes the original NIF object to the converter, which already supports root-level records. End-to-end regression test added in this commit. |
-| 2 | Library reconciliation button works | Pending | Button and handler exist; investigate runtime callback, store save and UI error reporting. |
+| 2 | Library reconciliation button works | Fixed (CI pending) | Root cause R3: async click handler discarded its promise, had no rejection handler, and exposed no user-visible result. Added disabled/running/completed/failed feedback and a real resolver+store button-click regression test. |
 | 3 | Full memory scan works for short chats | Pending | Job action exists; investigate transcript snapshot identity, ingestion planner and provider execution. |
 | 4 | Extract Message works | Pending | No standalone one-message action has yet been located; identify intended UI and wire a real bounded extraction operation. |
 | 5 | Extraction progress shows completed / total (e.g. 1/200) | Pending | Must be driven by actual per-message processing outcomes, not elapsed time or optimistic counts. |
@@ -46,7 +46,11 @@ Rule: read this file before every repair change and update it in the same commit
 - Required next: reproduce actual ZIP path with an integration fixture containing both NIF records and ICA assets; assert preview count, selected import callback, persisted document records, and ICA asset count in one flow. Verify duplicate ZIP NIF selection and package format handling.
 
 ### R3 — Library reconciliation action does not work
-- Status: **Pending**
+- Status: **Fixed (CI pending)**
+- Root cause: `next/src/ui/memory-dashboard.js` (`mount()` reconciliation button listener) used `void this._reconcileDuplicateEntities()` without a rejection handler and exposed results only through the debug-only `onStatus` callback. Failures were therefore unhandled/invisible, and zero-match completion appeared to be a dead button.
+- Repair: `mount()` now disables the action while running and displays running, completed/no-match, and failure messages in an accessible live status element. `_reconcileDuplicateEntities()` returns its merge count and reports zero merges explicitly.
+- Regression test: `next/tests/memory-dashboard.test.js` clicks the actual Library button with the real `EntityIdentityResolver`, then verifies persisted merge, merged evidence, visible status and restored button state.
+- Repair commit: pending this commit SHA; CI pending.
 - Exact locations:
   - `next/src/ui/memory-dashboard.js` — mount button listener and `_reconcileDuplicateEntities()`.
   - `next/src/application/reconciliation/entity-identity-resolver.js` — `reconcileDuplicates()`.
@@ -77,4 +81,5 @@ Rule: read this file before every repair change and update it in the same commit
 ## Commit log
 - `43033fd` — host event bridge lifecycle fix.
 - `bfe8222` — host event bridge regression test; CI Verified.
-- Current commit — preserve original NIF bytes/structure through checksum validation; CI pending.
+- `45e69c5` — preserve original NIF structure through checksum validation; CI pending.
+- Current commit — expose Library reconciliation result/errors and test real merge persistence; CI pending.
