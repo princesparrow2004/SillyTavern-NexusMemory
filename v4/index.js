@@ -535,7 +535,6 @@ async function classifyImportedRecordsSemantically(records, { retryUnclassified 
         const payload = batch.map(item => ({
             id: item.id,
             sourceType: String(item.record.type || item.record.recordType || ''),
-            sourceCategory: String(item.record.entityType || item.record.category || item.record.attributes?.sourceCategory || ''),
             title: String(item.record.name || item.record.title || item.record.label || ''),
             fullContent: item.content,
         }));
@@ -646,8 +645,8 @@ async function hydrateScopedStoryFromIndexedDB() {
         target.semanticCategory = classified.semanticCategory;
         target.semanticTitle = classified.semanticTitle;
         target.semanticSegments = classified.semanticSegments;
-        target.semanticClassificationVersion = 1;
-        target.semanticClassificationStatus = 'complete';
+        if (classified.semanticClassificationVersion === 1) target.semanticClassificationVersion = 1;
+        target.semanticClassificationStatus = classified.semanticClassificationStatus || 'unavailable';
     }
     const projection = projectImportedRecords(memoryBeforeClassification, importedRecords);
     if (projection.changed || semantic.classified || semantic.failed) {
