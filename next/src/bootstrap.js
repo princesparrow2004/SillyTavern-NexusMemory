@@ -42,6 +42,7 @@ import { createMemoryDocument, createMemoryRecord, MemoryTypeRegistry, validateM
 import { SceneContextEngine } from './application/scene/scene-context-engine.js';
 import { createMemoryPackage, createMemoryPackageFromScenarioNif, exportScenarioNif, previewMemoryPackage, importMemoryPackage } from './application/interchange/memory-package.js';
 import { createMemoryPackageFromV1Backup, normalizeV1BackupSnapshot } from './migration/v1-backup-migration.js';
+import { NextSlashCommands } from './compatibility/slash-commands.js';
 
 function logger(enabled) {
     return {
@@ -872,6 +873,54 @@ export async function createNexusMemoryNext({
     await renderIca();
     await contextInjector.refresh().catch(error => log.warn('Initial context refresh failed', error));
 
+    const slashCommands = new NextSlashCommands({
+        getHostContext: () => sillyTavern.getContext(),
+        getStatus: async () => {
+            const scope = platform.getActiveScope();
+            const doc = scope?.id ? await store.loadDocument(scope.id) : null;
+            return {
+                scopeId: scope?.id || null,
+                enabled: getSettings().general?.enabled !== false,
+                records: doc?.records?.length || 0,
+                commands: ['nm', 'nm-clip'],
+            };
+        },
+        notify: (level, message) => context().toastr?.[level]?.(message),
+        actions: {
+            ingest: () => runDurableJob('ingestion', { forceFullScan: true }),
+            wkw: () => runDurableJob('wkw', { force: true }),
+            recap: async () => {
+                const scope = platform.getActiveScope();
+                if (!scope?.id) throw new Error('Open a chat before generating a recap');
+                return ingestion.ingest({ scopeId: scope.id, forceFullScan: true, enabledCategories: ['chapters', 'recaps'] });
+            },
+            sync: () => syncLorebook(),
+            preview: async query => {
+                const result = await contextInjector.refresh();
+                return { refreshed: true, query: String(query || ''), result: result ?? null };
+            },
+            clip: async text => {
+                const scope = platform.getActiveScope();
+                if (!scope?.id) throw new Error('Open a chat before extracting a clip');
+                const messageId = 'slash-clip-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+                const extraction = await extractor.extract([{
+                    id: messageId,
+                    name: 'User supplied clip',
+                    text: String(text),
+                    isUser: false,
+                }], {
+                    scopeId: scope.id,
+                    selectedMessageIds: [messageId],
+                    characterRoster: roster(),
+                });
+                const stats = await applyCandidates(scope.id, extraction.records);
+                await dashboard?.refresh();
+                return { extracted: extraction.records.length, stats };
+            },
+        },
+    });
+    slashCommands.register();
+
     let stopped = false;
     return {
         platform,
@@ -891,11 +940,13 @@ export async function createNexusMemoryNext({
         panel,
         icaImportPanel,
         dashboard,
+        slashCommands,
         async destroy() {
             if (stopped) return;
             stopped = true;
             unsubscribeSettings();
             unsubscribeIcaSettings();
+            slashCommands.unregister();
             scheduler.stop();
             platform.stop();
             for (const unsubscribe of unsubs.splice(0)) {
