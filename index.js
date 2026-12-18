@@ -5958,7 +5958,8 @@ async function applyDiffItems(items, msgEndIdx, label = 'Extraction Apply') {
     if (staticTouched && !s.cacheLockMode) invalidateCacheLock();
 
     await saveChatMemory();
-    buildInjectionPrompts();
+    // A changed static tier must replace the cached snapshot immediately.
+    buildInjectionPrompts({ forceRefreshStatic: staticTouched });
     updateStatusPill();
     return { applied, skipped, deduped };
 }
@@ -6562,7 +6563,9 @@ async function applyReconciledItems(items, msgEndIdx, label = 'Reconciliation Ap
         mem.stats = statsSnapshot;
         throw err;
     }
-    buildInjectionPrompts();
+    // Reconciliation can update existing static entries as well as create them.
+    // Refresh only when one of those static tiers was actually touched.
+    buildInjectionPrompts({ forceRefreshStatic: staticTouched });
     updateStatusPill();
     return { applied, created, skipped, deduped };
 }
@@ -6686,6 +6689,12 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
         autoTune: Boolean(s.autoTuneBudgets),
         spoilerGuard: Boolean(s.spoilerGuard),
         strictCanonGrounding: Boolean(s.strictCanonGrounding),
+        // These options affect rendered memory text. Include them so changing a
+        // setting invalidates a cached static snapshot instead of reusing stale text.
+        filterSecretsByPresentChars: Boolean(s.filterSecretsByPresentChars),
+        omitHiddenSecrets: Boolean(s.omitHiddenSecrets),
+        filterWikiByRecentMention: Boolean(s.filterWikiByRecentMention),
+        lookbackWindowMsgs: Number(s.lookbackWindowMsgs) || 10,
     }));
 
     const { combined: recentText, presentChars } = getRecentChatWindow(Number(s.lookbackWindowMsgs) || 10);
@@ -7274,7 +7283,9 @@ async function mergeChapters({ manual = true, _withinScan = false } = {}) {
             mem.checkpoints = checkpointsBeforeMerge;
             throw saveErr;
         }
-        buildInjectionPrompts();
+        // Chapter Archives are static by design; publish the new chapter now
+        // rather than waiting for the previous cache-lock window to expire.
+        buildInjectionPrompts({ forceRefreshStatic: true });
         if (s.lorebook?.enabled) await syncLorebook({ silent: true });
         if (manual) showSuccessBanner(`Merged Chapter ${chapterNum}: ${ch.title || ''}`);
         return true;
