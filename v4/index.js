@@ -4517,10 +4517,8 @@ function hasConflictingCanonicalIdentity(candidate, existing) {
     const existingSources = values(existing?.sourceRecordKeys || existing?.sourceKeys || existing?.source_key);
     const candidateIca = values(candidate?.icaCharacterKeys || candidate?.icaKeys);
     const existingIca = values(existing?.icaCharacterKeys || existing?.icaKeys || existing?.icaKey || existing?.characterKey);
-    return Boolean(
-        (candidateSources.length && existingSources.length && !overlap(candidateSources, existingSources))
-        || (candidateIca.length && existingIca.length && !overlap(candidateIca, existingIca))
-    );
+    if (overlap(candidateSources, existingSources) || overlap(candidateIca, existingIca)) return false;
+    return Boolean((candidateSources.length && existingSources.length) || (candidateIca.length && existingIca.length));
 }
 
 function findReconcileMatch(tier, candidate, mem) {
