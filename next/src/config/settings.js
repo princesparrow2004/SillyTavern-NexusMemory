@@ -26,9 +26,9 @@ const DEFAULT_SETTINGS = {
         maxInputTokens: 12000,
         maxInputMessages: 50,
         maxRecordsPerRun: 100,
-        timeoutMs: 90000,
-        maxRetries: 3,
-        retryDelayMs: 1000,
+        timeoutMs: 30000,
+        maxRetries: 1,
+        retryDelayMs: 500,
         categories: {
             entities: true,
             facts: true,
