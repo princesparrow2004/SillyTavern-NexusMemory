@@ -225,7 +225,7 @@ export class IcaAssetPackageImporter {
         return decodePngText(bytes, this.limits);
     }
 
-    async inspectZip(input) {
+    async inspectZip(input, { includeNonImages = false } = {}) {
         const bytes = bytesOf(input);
         if (bytes.byteLength > this.limits.maxArchiveBytes) throw new RangeError('ZIP package exceeds the configured archive size limit');
         const eocd = findEocd(bytes);
@@ -276,13 +276,18 @@ export class IcaAssetPackageImporter {
                     const manifest = JSON.parse(decodeUtf8(data));
                     for (const path of collectManifestImagePaths(manifest)) manifestPaths.add(path);
                 } catch { /* malformed optional manifest is ignored; folder filtering remains active */ }
+                if (includeNonImages) entries.push({ name, data, size: data.byteLength });
                 continue;
             }
-            if (!/\.(png|jpe?g|webp|gif)$/i.test(name)) continue;
+            if (!includeNonImages && !/\.(png|jpe?g|webp|gif)$/i.test(name)) continue;
             entries.push({ name, data, size: data.byteLength });
         }
         Object.defineProperty(entries, 'manifestPaths', { value: manifestPaths, enumerable: false });
         return entries;
+    }
+
+    async inspectPackageZip(input) {
+        return this.inspectZip(input, { includeNonImages: true });
     }
 
     async previewZip(input, characters = []) {
