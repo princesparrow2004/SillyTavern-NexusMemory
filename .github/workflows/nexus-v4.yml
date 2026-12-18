@@ -1,7 +1,7 @@
 name: Nexus Memory V4 checks
 on:
   push:
-    branches: [greenfield-next]
+    branches: [greenfield-next, main]
     paths:
       - "v4/**"
       - ".github/workflows/nexus-v4.yml"
