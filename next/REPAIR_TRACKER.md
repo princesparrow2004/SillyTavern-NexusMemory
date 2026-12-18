@@ -10,7 +10,7 @@ Rule: read this file before every repair change and update it in the same commit
 |---|---|---|---|
 | 1 | Unified package import imports memory records and ICA assets together | CI Verified (code-level) | NIF checksum mutation fix passed runs `50215100074` and `50215131539`. Root-level records convert after original checksum validation. Actual user ZIP retest remains necessary. |
 | 2 | Library reconciliation button works | CI Verified | Real resolver+store button-click regression and UI feedback passed runs `50215175573`, `50215179677`, and `50215186358`. |
-| 3 | Full memory scan works for short chats | Fixed (CI pending) | Added a bootstrap-level two-message scan test through the durable job, raw-generation adapter, extractor, reconciliation and IndexedDB persistence. Scan summaries now expose extracted/failed/deferred counts instead of generic completion. |
+| 3 | Full memory scan works for short chats | Fixed (CI pending) | In addition to the two-message end-to-end test, fixed a concurrency defect: forced full scans now queue behind an in-flight incremental scan instead of silently reusing its promise. Regression test verifies a forced scan performs its own full pass. |
 | 4 | Extract Message works | Fixed (CI pending) | Added the unified Manual Memory Extraction dialog with All/Dynamic Wiki/Character States/WKW/custom engines and First N/Last N/custom inclusive ranges. Bootstrap runs selected IDs through category-filtered ingestion and bounded WKW batches with per-engine failure isolation. |
 | 5 | Extraction progress shows completed / total (e.g. 1/200) | Fixed (CI pending) | Ingestion emits per-message progress and Settings renders a live progress bar with completed/total, failed and deferred counts. Progress advances only after extract/apply reaches a terminal outcome. |
 
@@ -59,6 +59,8 @@ Rule: read this file before every repair change and update it in the same commit
 
 ### R4 — Full memory scan fails on short chats
 - Status: **Fixed (CI pending)**
+- Additional root cause found: `next/src/application/ingestion/ingestion-service.js` (`ingest()`) deduplicated every same-scope call by returning the current promise, ignoring `forceFullScan` and selected-message options. If an automatic incremental job was active when the user requested a full scan, the manual request silently reused the narrower job. The same collision existed in `WkwIncrementalEngine.run()` for forced/manual selected-range runs.
+- Repair: forced full scans and explicit selected-message runs now wait for the active same-scope operation to finish, then execute their own requested run. Ordinary incremental duplicate calls still share the in-flight promise.
 - Investigation: no short-chat limit was found in `IngestionPlanner.plan()` or `IngestionService.ingest()`. The durable job path is structurally valid, but the Settings action previously hid per-message failures in `result.failed` behind a generic completed label.
 - Repair: `next/src/bootstrap.js` (`runDurableJob()`) now summarizes extracted, failed and deferred messages. `next/tests/bootstrap.test.js` exercises a two-message scan through bootstrap, raw generation, extraction, reconciliation and IndexedDB persistence.
 - Exact locations:
@@ -67,7 +69,7 @@ Rule: read this file before every repair change and update it in the same commit
   - `next/src/application/ingestion/ingestion-service.js` — `ingest()`, `_run()`, `IngestionPlanner.plan()`.
   - `next/src/platform/sillytavern/read-only-adapter.js` — `getTranscriptSnapshot()`.
   - `next/src/application/extraction/structured-memory-extractor.js` — `extract()`.
-- Regression coverage: two-message bootstrap scan and ingestion progress success/failure test added in this repair batch. First CI pass found only a test expectation omission: the service intentionally emits a final terminal progress event after the last per-message event; the expected sequence now includes it.
+- Regression coverage: `next/tests/bootstrap.test.js` covers a two-message full scan; `next/tests/ingestion-service.test.js` covers a forced scan queued behind incremental ingestion and per-message progress success/failure. First CI pass found a test expectation omission for the terminal progress event; corrected in `b3714cd`.
 
 ### R5 — Extract Message action does not work; accurate progress required
 - Status: **In progress (CI pending)**
@@ -87,5 +89,6 @@ Rule: read this file before every repair change and update it in the same commit
 - `45e69c5` — preserve original NIF structure through checksum validation; CI Verified (run `50215100074`).
 - `c2aaf27` — NIF checksum mutation regression; CI Verified (run `50215131539`).
 - `db8e505` / `ff415f3` — Library reconciliation feedback and integration test; CI Verified (runs `50215175573`, `50215179677`, `50215186358`).
-- `b3714cd` — correct terminal progress-event expectation after initial test-only failure; CI pending.
-- Current repair batch — unified manual extraction dialog, selected-range orchestration, WKW manual reprocessing and accurate per-engine progress aggregation; CI pending.
+- `b3714cd` — correct terminal progress-event expectation; CI Verified (run `50215583305`).
+- `150e2cc` / `0df3776` / `bcb4ac7` / `9f6fd05` — selected WKW reprocessing and manual extraction progress aggregation; CI Verified (runs `50215939614`, `50215944207`, `50215948871`, `50215955078`, `50215961251`).
+- Current repair batch — serialize forced full scans/manual selected-range runs behind in-flight same-scope jobs; CI pending.
