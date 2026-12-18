@@ -71,7 +71,11 @@ function collectIcaAssets(entries, icaManifest, records) {
     const descriptors = assets.length ? assets : entries
         .filter(entry => /\.(png|webp|jpe?g|gif|avif)$/i.test(entry.name)
             && /(^|\/)ica\/assets\/characters\//i.test(normalizePath(entry.name)))
-        .map(entry => ({ path: entry.name, assetType: 'character_avatar' }));
+        .map(entry => {
+            const base = normalizePath(entry.name).split('/').pop() || '';
+            const secondary = /^(?:intimacy|intimate|alt|secondary)[_-]/i.test(base);
+            return { path: entry.name, assetType: secondary ? 'intimacy_portrait' : 'character_avatar' };
+        });
     const mapped = [], skipped = [];
     for (const descriptor of descriptors) {
         if (!plainObject(descriptor)) { skipped.push({ reason: 'invalid-asset-descriptor' }); continue; }
@@ -82,9 +86,12 @@ function collectIcaAssets(entries, icaManifest, records) {
         if (!entry) { skipped.push({ path, reason: 'asset-file-missing' }); continue; }
         const owner = assetOwner(descriptor, path, entityCandidates);
         if (!owner.name) { skipped.push({ path, reason: owner.reason }); continue; }
+        const filename = path.split('/').pop() || '';
+        const secondary = /^(?:intimacy|intimate|alt|secondary)[_-]/i.test(filename)
+            || /intimacy|intimate|alt|secondary/i.test(String(descriptor.assetType || descriptor.category || ''));
         mapped.push({
             path, characterName: owner.name, characterKey: owner.key,
-            assetType: descriptor.assetType || descriptor.category || 'character_avatar',
+            assetType: secondary ? 'intimacy_portrait' : (descriptor.assetType || descriptor.category || 'character_avatar'),
             category: descriptor.category || 'character',
             mimeType: descriptor.mimeType || descriptor.mime || 'application/octet-stream',
             label: descriptor.label || owner.name, sourceUrl: descriptor.sourceUrl || '',
