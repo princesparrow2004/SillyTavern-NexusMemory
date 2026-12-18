@@ -2034,3 +2034,100 @@
         font-size: 14px !important;
     }
 }
+
+
+/* Mobile navigation belongs above the content, never in a floating footer. */
+@media (max-width: 760px) {
+    #nexus-memory-next-settings .nm-next-workspace {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    #nexus-memory-next-settings .nm-next-sidebar {
+        position: static !important;
+        inset: auto !important;
+        order: 0 !important;
+        width: 100%;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        backdrop-filter: none !important;
+    }
+    #nexus-memory-next-settings .nm-next-sidebar .nm-next-tabs {
+        position: static !important;
+        display: grid;
+        grid-template-columns: repeat(4,minmax(0,1fr));
+        gap: 4px;
+        width: 100%;
+        margin: 0 0 8px;
+        padding: 0;
+        border: 0;
+        background: transparent !important;
+    }
+    #nexus-memory-next-settings .nm-next-main { order: 1 !important; width: 100%; }
+    #nexus-memory-next-settings .nm-next-sidebar-foot { display: none !important; }
+}
+
+/* Compact action toolbar appears immediately below the card title. */
+#nexus-memory-next-settings .nm-next-dashboard-record {
+    display: flex;
+    flex-direction: column;
+}
+#nexus-memory-next-settings .nm-next-dashboard-actions {
+    order: 1;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+    padding: 8px 12px;
+    border-top: 0;
+    border-bottom: 1px solid var(--g-line);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+#nexus-memory-next-settings .nm-next-dashboard-actions::-webkit-scrollbar { display: none; }
+#nexus-memory-next-settings .nm-next-dashboard-actions button {
+    flex: 0 0 auto;
+    min-height: 30px;
+    padding: 5px 9px !important;
+    border-radius: 7px !important;
+    font-size: 10px;
+    white-space: nowrap;
+}
+#nexus-memory-next-settings .nm-next-dashboard-content {
+    order: 2;
+}
+#nexus-memory-next-settings .nm-next-dashboard-evidence { order: 3; }
+#nexus-memory-next-settings .nm-next-dashboard-detail { order: 4; }
+#nexus-memory-next-settings .nm-next-dashboard-editor,
+#nexus-memory-next-settings .nm-next-dashboard-identity-matches { order: 5; }
+#nexus-memory-next-settings .nm-next-dashboard-reconcile {
+    align-self: flex-start;
+    min-height: 34px;
+    margin: 2px 0 8px;
+    padding: 7px 11px !important;
+    border-radius: 8px !important;
+    font-size: 11px;
+}
+#nexus-memory-next-settings .nm-next-dashboard-entity-conflicts {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin: 0 0 12px;
+    padding: 13px;
+    border: 1px solid rgba(235,181,99,.3);
+    border-radius: 12px;
+    background: rgba(125,83,34,.1);
+}
+#nexus-memory-next-settings .nm-next-dashboard-entity-conflicts > p {
+    color: var(--g-muted);
+    font-size: 11px;
+}
+#nexus-memory-next-settings .nm-next-dashboard-entity-conflicts button {
+    min-height: 32px;
+    font-size: 10px;
+}
