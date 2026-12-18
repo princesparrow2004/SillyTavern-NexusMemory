@@ -828,7 +828,22 @@ This is the recommended sequence. Reorder only when a dependency or verified fin
 
 | Date | Stage / item | Change | Evidence (commit, tests, live check) |
 |---|---|---|---|
-| 2026-12-18 | Planning baseline | Created V4 master checklist after first-pass V1/V2/V3 source and documentation review. | Checklist commit to be recorded here after creation. |
+| 2026-12-18 | Planning baseline | Created V4 master checklist after first-pass V1/V2/V3 source and documentation review. | Planning file commit: `aff423717017d8b7f2fc3eabd4931dcccf907a0e`. |
 
 **Current overall status:** Planning baseline created. V4 code implementation: **not started**.  
 **Current release status:** Not applicable; no V4 release candidate exists.
+
+
+## 25. External research references
+
+These are the official/current references reviewed for the initial plan. Re-check them against the exact SillyTavern release supported by V4 before implementation.
+
+- [SillyTavern UI Extensions — official contributor documentation](https://docs.sillytavern.app/for-contributors/writing-extensions/) — extension context, settings, chat metadata, events, prompt interceptors and generation APIs.
+- [SillyTavern Extensions — official documentation](https://docs.sillytavern.app/extensions/) — extension installation and compatibility context.
+- [SillyTavern World Info — official documentation](https://docs.sillytavern.app/usage/worldinfo/) — lorebook activation, scan depth, context budget and recursion behaviour.
+- [SillyTavern API Connections — official documentation](https://docs.sillytavern.app/usage/api-connections/) — supported API families and request model distinctions.
+- [SillyTavern Prompts — official documentation](https://docs.sillytavern.app/usage/prompts/) — prompt construction and context composition.
+- [SillyTavern Function Calling — official contributor documentation](https://docs.sillytavern.app/for-contributors/function-calling/) — structured function/tool support and provider limitations.
+- [SillyTavern Prompt Inspector — official extension repository](https://github.com/SillyTavern/Extension-PromptInspector) — useful reference for observing and validating constructed prompts.
+
+Research note: the documentation describes supported extension surfaces, but V4 must still verify actual event payloads, API signatures and behaviour against the tested SillyTavern source version. Documentation alone is not runtime acceptance evidence.
