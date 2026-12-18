@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemoryDocument, createMemoryRecord } from '../src/domain/memory-document.js';
-import { MEMORY_VIEW_NAMES, projectMemoryViews } from '../src/application/views/memory-view-projections.js';
+import { MEMORY_VIEW_NAMES, MemoryViewProjectionCache, projectMemoryViews } from '../src/application/views/memory-view-projections.js';
 
 test('all six projections are story-scoped and classify their canonical record types', () => {
     const doc = createMemoryDocument({ kind: 'chat', id: 'story-a' });
@@ -32,4 +32,40 @@ test('projection engine returns no entries when requested scope does not match d
         assert.equal(views[name].entries.length, 0);
         assert.ok(views[name].warning);
     }
+});
+
+
+test('projection cache reuses unchanged views and invalidates views when evidence changes', () => {
+    const doc = createMemoryDocument({ kind: 'chat', id: 'story-cache' });
+    doc.records.push(createMemoryRecord({
+        id: 'fact-cache', type: 'fact', title: 'The archive is sealed', content: 'The archive is sealed.',
+        sourceEvidence: [{ kind: 'direct_statement', messageId: 'm1' }],
+    }, doc.scope));
+    const cache = new MemoryViewProjectionCache();
+    const first = cache.getViews(doc, 'story-cache');
+    const second = cache.getViews(doc, 'story-cache');
+    assert.equal(second.dynamic_wiki, first.dynamic_wiki, 'unchanged dynamic wiki projection should be reused');
+    assert.equal(second.chapter_archives, first.chapter_archives, 'unaffected chapter projection should be reused');
+    doc.records[0].sourceEvidence = [{ kind: 'observed_event', messageId: 'm2' }];
+    const third = cache.getViews(doc, 'story-cache');
+    assert.notEqual(third.dynamic_wiki, first.dynamic_wiki, 'evidence changes must invalidate dependent projections');
+    assert.notEqual(third.secrets, first.secrets, 'fact evidence changes must invalidate the secrets projection');
+    assert.equal(third.chapter_archives, first.chapter_archives, 'unaffected projections should retain their cache');
+    assert.equal(third.dynamic_wiki.entries[0].sourceEvidence[0].messageId, 'm2');
+    assert.equal(cache.getStatus('story-cache').recordCount, 1);
+});
+
+test('projection cache excludes unsupported evidence-free records unless explicitly protected', () => {
+    const doc = createMemoryDocument({ kind: 'chat', id: 'story-evidence' });
+    doc.records.push(createMemoryRecord({
+        id: 'unsupported', type: 'fact', title: 'Unsubstantiated', content: 'No evidence.',
+        sourceEvidence: [],
+    }, doc.scope));
+    doc.records.push(createMemoryRecord({
+        id: 'manual', type: 'fact', title: 'Manual canon', content: 'User-protected.',
+        sourceEvidence: [], protection: { manual: true, pinned: true },
+    }, doc.scope));
+    const views = projectMemoryViews(doc, 'story-evidence');
+    assert.deepEqual(views.dynamic_wiki.entries.map(record => record.id), ['manual']);
+    assert.deepEqual(views.pinned_canon.entries.map(record => record.id), ['manual']);
 });
