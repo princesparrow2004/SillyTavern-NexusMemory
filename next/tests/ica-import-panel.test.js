@@ -45,9 +45,9 @@ test('Portraits tab loads saved IndexedDB portraits and supports edit, disable a
         settingsRepository: repository,
     });
     panel.mount();
-    await new Promise(resolve => setImmediate(resolve));
+    await panel.ready;
     const card = dom.window.document.querySelector('.nm-next-ica-saved-character');
-    assert.ok(card);
+    assert.ok(card, panel.statusElement.textContent || 'Saved portrait list did not render');
     assert.match(card.textContent, /Celeste Rothwell/);
     assert.equal(card.querySelectorAll('.nm-next-ica-saved-variant').length, 2);
     assert.equal(card.querySelectorAll('img').length, 2);
