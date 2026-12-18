@@ -243,3 +243,46 @@ test('full-scan progress uses the complete transcript count and reports excluded
     assert.equal(final.attempted,2);
     assert.equal(final.percentage,100);
 });
+
+
+test('automatic ingestion preserves the newest raw turns while manual selection bypasses the lag', async () => {
+    const messages = [message('m1','r1'), message('m2','r1'), message('m3','r1'), message('m4','r1'), message('m5','r1')];
+    const planner = new IngestionPlanner();
+    const automatic = planner.plan(snapshot(messages), null, { automatic: true, autoExtractLagMessages: 2 });
+    assert.deepEqual(automatic.added.map(item => item.message.id), ['m1','m2','m3']);
+    assert.deepEqual(automatic.deferredLagMessages.map(item => item.id), ['m4','m5']);
+    assert.equal(automatic.deleted.length, 0);
+    const manual = planner.plan(snapshot(messages), null, {
+        automatic: true, autoExtractLagMessages: 2, selectedMessageIds: ['m5'],
+    });
+    assert.deepEqual(manual.added.map(item => item.message.id), ['m5']);
+    assert.equal(manual.deferredLagMessages.length, 0);
+});
+
+test('automatic ingestion reports safety-lag messages as deferred without marking them processed', async () => {
+    const messages = [message('m1','r1'), message('m2','r1'), message('m3','r1')];
+    let stored = null;
+    const calls = [];
+    const events = [];
+    const service = new IngestionService({
+        platform: { getTranscriptSnapshot: () => snapshot(messages) },
+        store: {
+            async loadIngestionState() { return stored; },
+            async saveIngestionState(_scope, value) { stored = structuredClone(value); },
+        },
+        async extractMessage(item) { calls.push(item.id); return {}; },
+        async applyExtraction() {},
+        getSettings: () => ({ ingestion: { autoExtractLagMessages: 2, batchSize: 10, maxPendingMessages: 20 } }),
+        onProgress: event => events.push(event),
+    });
+    const result = await service.ingest({ automatic: true });
+    assert.deepEqual(calls, ['m1']);
+    assert.equal(result.deferred, 2);
+    assert.equal(stored.messages.m1.status, 'processed');
+    assert.equal(stored.messages.m2, undefined);
+    assert.equal(stored.messages.m3, undefined);
+    assert.equal(events.at(-1).deferred, 2);
+    const manual = await service.ingest({ selectedMessageIds: ['m3'] });
+    assert.equal(manual.added, 1);
+    assert.ok(stored.messages.m3);
+});
