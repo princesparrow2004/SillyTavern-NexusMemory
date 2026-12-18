@@ -1,37 +1,36 @@
-# Nexus Memory — Project Index
+# Nexus Memory
 
-This repository contains multiple generations of Nexus Memory. Use this index as the canonical starting point; do not assume that the repository root is the current development generation.
+The active SillyTavern extension generation on `main` is **Nexus Memory V4**.
 
-## Generation map
+## Active version
 
-| Generation | Location | Purpose | Status |
-|---|---|---|---|
-| V1 | Repository root runtime files | Original, battle-tested implementation and behavioural baseline | Preserved; do not modify during V3/V4 work |
-| V2 | `v2/` | Modular implementation with canonical domain model and expanded memory semantics | Archived/reference generation |
-| V3 | `v3/` | Clean-room successor with read-only transcript integration, scoped persistence and current stability/CI work | Active development; not release-ready |
-| V4 | `v4/` | V1-led redesign with selectively recovered V2 semantics and V3 safety/engineering | Planning only; implementation has not started |
+- Runtime entry point: root `index.js`, which loads `v4/index.js`.
+- Extension manifest: root `manifest.json`.
+- V4 settings and runtime: `v4/`.
+- V4 project status and acceptance gates: [v4/README.md](v4/README.md) and [v4/IMPLEMENTATION_CHECKLIST.md](v4/IMPLEMENTATION_CHECKLIST.md).
 
-## Start here
+## Generation and branch map
 
-- **V3 implementation and documentation:** [v3/README.md](v3/README.md)
-- **V3 architecture:** [v3/ARCHITECTURE.md](v3/ARCHITECTURE.md)
-- **V3 repair/stability tracker:** [v3/REPAIR_TRACKER.md](v3/REPAIR_TRACKER.md)
-- **V3 feature parity audit:** [v3/FEATURE_PARITY.md](v3/FEATURE_PARITY.md)
-- **V3 release acceptance gates:** [v3/ACCEPTANCE.md](v3/ACCEPTANCE.md)
-- **V3 CI workflow:** [.github/workflows/nexus-v3.yml](.github/workflows/nexus-v3.yml)
-- **V2 persistent implementation record:** [IMPLEMENTATION_SPEC.md](IMPLEMENTATION_SPEC.md)
-- **V4 project overview:** [v4/README.md](v4/README.md)
-- **V4 master checklist:** [v4/IMPLEMENTATION_CHECKLIST.md](v4/IMPLEMENTATION_CHECKLIST.md)
+| Branch | Purpose |
+|---|---|
+| `main` | Active V4 extension |
+| `greenfield-next` | Development branch retained for continued V3/V4 work |
+| `archive/main-before-v4-promotion` | Preserves the exact former `main` head before V4 promotion; legacy V2 root and its tests |
+| `archive-v1-v2` | Historical V1/V2 archive |
 
-## Working rules
+The V4 promotion was performed on 2026-12-18. The former `main` head `95a1a9bae3b09ed49faea61fa133b3f44a0a91dd` is preserved on `archive/main-before-v4-promotion`. The old V2 release-gate workflow is scoped to that archive branch so it does not incorrectly require V2 to remain the active root generation.
 
-1. When referring to a generation, use only V1, V2, V3 or V4—not the temporary folder name `next`.
-2. V3 source and documentation live under `v3/`; V4 planning and implementation live under `v4/`.
-3. Keep `main` and `archive-v1-v2` read-only unless the user explicitly authorizes otherwise.
-4. Keep V3's existing stability and CI coverage intact while V4 is planned or developed.
-5. Never mark work complete without evidence. Distinguish code written, CI-verified and live SillyTavern-verified.
-6. Update this index when canonical project locations or status change.
+## Stage status
 
-## Branch note
+- Stages 1–3: complete and user live-verified.
+- Stage 4: administratively closed by explicit user override; live verification waived, not claimed.
+- Stage 5: implementation complete and CI-verified.
+- Stage 6: automated regression complete (87/87 tests); live SillyTavern acceptance remains outstanding.
 
-The current V3/V4 working branch is `greenfield-next` for historical continuity. The branch name is not the generation name: its V3 code is under `v3/`, and V4 planning is under `v4/`.
+**V4 is not marked release-ready until live acceptance is performed in a real SillyTavern instance.**
+
+## Historical references
+
+- V2 implementation record: [IMPLEMENTATION_SPEC.md](IMPLEMENTATION_SPEC.md).
+- V3 documentation and implementation: `v3/`.
+- V4 implementation and tests: `v4/`.
