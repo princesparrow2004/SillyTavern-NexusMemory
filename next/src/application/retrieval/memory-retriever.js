@@ -154,7 +154,8 @@ export class MemoryRetriever {
             const documentScope = document?.scope;
             const isGlobal = documentScope?.kind === 'global' && documentScope?.shared === true;
             if (isGlobal ? !includeGlobal : documentScope?.id !== scope) continue;
-            const searchIndex = this._getIndex(document, scope);
+            const indexScopeId = String(documentScope?.id ?? scope);
+            const searchIndex = this._getIndex(document, indexScopeId);
             for (const record of Array.isArray(document.records) ? document.records : []) {
                 if (record.lifecycle !== 'active') continue;
                 if (!knowledgeAllowed(record, characterId, settings.includeUnknownKnowledge === true)) continue;
