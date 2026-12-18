@@ -52,21 +52,24 @@ export async function saveStoryData(scopeKey, patch, indexedDBImpl = globalThis.
     try {
         const tx = db.transaction(STORY_STORE, 'readwrite');
         const store = tx.objectStore(STORY_STORE);
-        const current = await requestResult(store.get(scopeKey));
-        const next = {
-            ...(current || {}),
-            ...patch,
-            scopeKey,
-            schemaVersion: SCHEMA_VERSION,
-            updatedAt: Date.now(),
+        let next = null;
+        const getRequest = store.get(scopeKey);
+        getRequest.onsuccess = () => {
+            next = {
+                ...(getRequest.result || {}),
+                ...patch,
+                scopeKey,
+                schemaVersion: SCHEMA_VERSION,
+                updatedAt: Date.now(),
+            };
+            store.put(next);
         };
-        store.put(next);
         await new Promise((resolve, reject) => {
-            tx.oncomplete = resolve;
+            tx.oncomplete = () => resolve(next);
             tx.onerror = () => reject(tx.error || new Error('Nexus Memory story transaction failed.'));
             tx.onabort = () => reject(tx.error || new Error('Nexus Memory story transaction was aborted.'));
+            getRequest.onerror = () => reject(getRequest.error || new Error('Unable to read the current story record.'));
         });
-        return next;
     } finally {
         db.close();
     }
