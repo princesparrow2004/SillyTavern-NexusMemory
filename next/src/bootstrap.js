@@ -173,6 +173,7 @@ export async function createNexusMemoryNext({
             characterRoster: roster(),
         }),
         applyExtraction: async (extraction, message, context) => applyCandidates(context.scopeId, extraction.records),
+        onProgress: progress => panel?.setExtractionProgress(progress),
         retractMessage: async (messageId, context) => {
             const document = await store.loadDocument(context.scopeId);
             if (!document) return;
@@ -255,6 +256,15 @@ export async function createNexusMemoryNext({
         const completed = results.find(item => item.job.id === queued.id);
         if (!completed) throw new Error('The queued memory job could not be started');
         if (completed.error) throw completed.error;
+        if (type === 'ingestion') {
+            const result = completed.result || {};
+            const extracted = Number(result.added || 0) + Number(result.edited || 0);
+            const failures = Array.isArray(result.failed) ? result.failed.length : 0;
+            const deferred = Number(result.deferred || 0);
+            return { ...result, summary: 'Memory scan finished: ' + extracted + ' messages extracted'
+                + (failures ? ', ' + failures + ' failed' : '')
+                + (deferred ? ', ' + deferred + ' deferred' : '') + '.' };
+        }
         return completed.result;
     };
     const syncSchedulerState = current => {
