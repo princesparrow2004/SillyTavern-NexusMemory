@@ -100,11 +100,15 @@ export function inspectMasterImport(entries, fileName = 'package.zip') {
     const icaManifestEntry = findManifestEntry(normalized, 'ica/manifest.json');
     const rootManifest = rootManifestEntry ? decodeJson(rootManifestEntry) : null;
     const icaManifest = icaManifestEntry ? decodeJson(icaManifestEntry) : null;
-    let nifEntry = null, nif = null, backupEntry = null, backup = null;
+    let nifEntry = null, nif = null, backupEntry = null, backup = null, exporterEntry = null, exporterRecords = [];
     for (const item of jsonEntries) {
         if (!nif && (item.value.format === 'nexus-interchange' || item.value.format === 'NIF'
             || item.value.format === 'nexus-nif' || item.value.nifVersion !== undefined)) {
             nifEntry = item.entry; nif = item.value;
+        }
+        if (!exporterEntry && isScenarioExporterJson(item.value)) {
+            exporterEntry = item.entry;
+            exporterRecords = scenarioExporterRecordsFromData(item.value);
         }
         if (!backup && (plainObject(item.value.chatMemory)
             || (plainObject(item.value.settings) && Object.keys(item.value.settings).length > 0)
@@ -120,7 +124,8 @@ export function inspectMasterImport(entries, fileName = 'package.zip') {
         }
     }
     const nifResult = nif ? recordsFromNif(nif) : { accepted: [], skipped: [] };
-    const characters = nifResult.accepted.filter(record => record.type === 'entity' && record.entityType === 'character');
+    const importedRecords = [...nifResult.accepted, ...exporterRecords];
+    const characters = importedRecords.filter(record => record.type === 'entity' && (record.entityType === 'character' || record.attributes?.role === 'player' || record.attributes?.role === 'character'));
     const ica = collectIcaAssets(normalized, icaManifest, characters);
     const importerExtension = nif?.document?.extensions?.scenarioImporter || nif?.extensions?.scenarioImporter || {};
     const nifPackage = nif ? {
@@ -142,26 +147,27 @@ export function inspectMasterImport(entries, fileName = 'package.zip') {
     const settings = backupSettings;
     const detected = [];
     if (nif) detected.push('NIF');
+    if (exporterEntry) detected.push('Scenario Exporter v6.1 JSON');
     if (backup) detected.push('V1 backup');
     if (icaManifest || ica.mapped.length) detected.push('ICA portrait pack');
     if (rootManifest) detected.push('Scenario Importer package manifest');
     if (!detected.length) throw new Error('Unrecognized package. Select a Scenario Importer ZIP, NIF JSON, V1 backup JSON, or ICA portrait ZIP.');
     return {
         fileName, detected, rootManifest, icaManifest, nif, nifFileName: nifEntry?.name || null,
-        records: nifResult.accepted, skippedRecords: nifResult.skipped, nifPackage,
+        exporterFileName: exporterEntry?.name || null, records: importedRecords, skippedRecords: nifResult.skipped, nifPackage,
         backup, backupFileName: backupEntry?.name || null, backupMemory, settings,
         inlineAvatars: backup && plainObject(backup.inlineAvatars) ? backup.inlineAvatars : null,
         portraits: ica.mapped, skippedPortraits: ica.skipped,
         counts: {
-            records: nifResult.accepted.length,
-            byType: Object.fromEntries([...RECORD_TYPES].map(type => [type, nifResult.accepted.filter(record => record.type === type).length])),
+            records: importedRecords.length,
+            byType: Object.fromEntries([...RECORD_TYPES].map(type => [type, importedRecords.filter(record => record.type === type).length])),
             skippedRecords: nifResult.skipped.length,
             portraits: ica.mapped.length,
             skippedPortraits: ica.skipped.length,
             settingsKeys: settings ? Object.keys(settings).length : 0,
             hasMemoryBackup: Boolean(backupMemory)
         },
-        packageKind: nif && backup ? 'combined' : nif ? 'nif' : backup ? 'v1-backup' : 'ica'
+        packageKind: nif && backup ? 'combined' : nif ? 'nif' : exporterEntry ? 'scenario-exporter' : backup ? 'v1-backup' : 'ica'
     };
 }
 export function mergeImportedRecords(existing, incoming) {
@@ -176,4 +182,239 @@ export function mergeImportedRecords(existing, incoming) {
         imported++;
     }
     return { records: result, imported, duplicates };
+}
+
+
+function scenarioExporterItemText(item) {
+    return String(item?.description || item?.content || item?.entry || item?.text
+        || item?.value || item?.details || item?.backstory || item?.summary || '').trim();
+}
+function scenarioExporterItemTitle(item) {
+    return String(item?.name || item?.title || item?.displayName || item?.entryName
+        || (typeof item?.key === 'string' ? item.key : '') || '').trim();
+}
+function stableImportHash(value) {
+    let hash = 2166136261;
+    const input = String(value || '');
+    for (let i = 0; i < input.length; i++) {
+        hash ^= input.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0).toString(16);
+}
+export function isScenarioExporterJson(data) {
+    return plainObject(data) && plainObject(data.exportMeta)
+        && (data.exportMeta.version !== undefined)
+        && (data.fullLoreAndCharacters !== undefined || data.openedModalLore !== undefined || data.apiPackets !== undefined);
+}
+export function scenarioExporterRecordsFromData(data) {
+    if (!isScenarioExporterJson(data)) return [];
+    const collected = [], seenObjects = new WeakSet(), seenContent = new Set();
+    const push = (item, source) => {
+        if (!plainObject(item)) return;
+        const name = scenarioExporterItemTitle(item);
+        const statement = scenarioExporterItemText(item);
+        if (!name && !statement) return;
+        const key = (name.toLowerCase() + '::' + statement.slice(0, 220).toLowerCase());
+        if (seenContent.has(key)) return;
+        seenContent.add(key);
+        collected.push({ item, name: name || statement.slice(0, 72) || 'Exporter Entry', statement, source });
+    };
+    const full = data.fullLoreAndCharacters;
+    if (Array.isArray(full)) full.forEach(item => push(item, 'fullLoreAndCharacters'));
+    else if (plainObject(full)) Object.values(full).forEach(item => push(item, 'fullLoreAndCharacters'));
+    if (Array.isArray(data.openedModalLore)) data.openedModalLore.forEach(item => push(item, 'openedModalLore'));
+    const visit = (value, parentKey = '', depth = 0) => {
+        if (!value || typeof value !== 'object' || depth > 8 || seenObjects.has(value)) return;
+        seenObjects.add(value);
+        if (Array.isArray(value)) {
+            for (const child of value) visit(child, parentKey, depth + 1);
+            return;
+        }
+        const name = scenarioExporterItemTitle(value);
+        const statement = scenarioExporterItemText(value);
+        const hasLoreMarkers = Boolean(value.category || value.type || value.triggers || value.keys
+            || value.importance !== undefined || value.isAlwaysActive !== undefined
+            || /lore|character|entries|story|world|npc|cast/i.test(parentKey));
+        if (hasLoreMarkers && (name || statement)) push(value, 'apiPackets');
+        for (const [key, child] of Object.entries(value)) {
+            if (child && typeof child === 'object') visit(child, key, depth + 1);
+        }
+    };
+    if (Array.isArray(data.apiPackets)) {
+        for (const packet of data.apiPackets) visit(packet?.data ?? packet, '', 0);
+    }
+    return collected.map(({ item, name, statement, source }) => {
+        const category = String(item.category || item.type || '').trim();
+        const categoryKey = category.toLowerCase();
+        const type = /secret|hidden|clue|mystery/.test(categoryKey) ? 'fact'
+            : /^(character|characters|npc|npcs|person|people|cast|protagonist|antagonist)$/.test(categoryKey) ? 'entity'
+                : /rule|law|policy/.test(categoryKey) ? 'rule'
+                    : /event|history|incident/.test(categoryKey) ? 'event'
+                        : /state|status/.test(categoryKey) ? 'state' : 'fact';
+        const id = String(item.id || item.source_key || item.sourceKey
+            || ('scenario-exporter-v6.1-' + stableImportHash(source + '|' + name + '|' + statement)));
+        const record = {
+            id, type, name, statement, category: category || 'Lore',
+            source_key: item.source_key ?? item.sourceKey ?? item.id ?? id,
+            aliases: Array.isArray(item.aliases) ? structuredClone(item.aliases) : [],
+            keywords: Array.isArray(item.keys) ? structuredClone(item.keys)
+                : Array.isArray(item.triggers) ? structuredClone(item.triggers)
+                    : Array.isArray(item.keywords) ? structuredClone(item.keywords) : [],
+            scope: item.scope ?? null,
+            evidence: item.evidence ?? null,
+            provenance: item.provenance ?? { source: 'Scenario Exporter', collection: source, version: String(data.exportMeta.version) },
+            metadata: { source: 'Scenario Exporter', collection: source, exportVersion: String(data.exportMeta.version) },
+            attributes: plainObject(item.attributes) ? structuredClone(item.attributes) : {},
+            importance: item.importance,
+            pinned: item.isAlwaysActive === true || item.pinned === true,
+        };
+        if (type === 'entity') record.entityType = 'character';
+        if (/secret|hidden|clue|mystery/.test(categoryKey)) record.protection = { level: 'secret' };
+        if (Array.isArray(item.knownBy)) record.knownBy = structuredClone(item.knownBy);
+        if (Array.isArray(item.unknownTo)) record.unknownTo = structuredClone(item.unknownTo);
+        if (Array.isArray(item.actors)) record.actors = structuredClone(item.actors);
+        return record;
+    });
+}
+
+function normalizeImportedText(record) {
+    return String(record?.statement || record?.content || record?.description || record?.fact
+        || record?.text || record?.summary || record?.value || '').trim();
+}
+function normalizeImportedTitle(record, content) {
+    return String(record?.name || record?.title || record?.label || record?.displayName
+        || record?.attributes?.name || record?.id || content.slice(0, 72) || 'Imported record').trim();
+}
+function normalizeImportedKey(record) {
+    const raw = record?.id !== undefined && record?.id !== null && String(record.id).trim()
+        ? String(record.id) : JSON.stringify(record);
+    return 'nif:' + stableImportHash(raw);
+}
+function importedRecordTier(record) {
+    const type = String(record?.type || '').toLowerCase();
+    const protection = String(record?.protection?.level || record?.protectionLevel || '').toLowerCase();
+    const explicitCanon = protection === 'canon' || record?.pinned === true
+        || record?.isPinned === true || record?.metadata?.pinned === true;
+    if (protection === 'secret') return 'secrets';
+    if (type === 'state') return 'states';
+    if (type === 'event') return 'recaps';
+    if (type === 'entity' || type === 'fact' || type === 'rule') return explicitCanon ? 'pinned' : 'wiki';
+    return null;
+}
+export function projectImportedRecords(memory, records) {
+    const next = plainObject(memory) ? structuredClone(memory) : {};
+    if (!plainObject(next.tiers)) next.tiers = {};
+    for (const tier of ['recaps', 'chapters', 'wiki', 'states', 'secrets', 'pinned']) {
+        if (!Array.isArray(next.tiers[tier])) next.tiers[tier] = [];
+    }
+    const entityNames = new Map();
+    for (const record of records || []) {
+        if (String(record?.type || '').toLowerCase() === 'entity' && record?.id && record?.name) {
+            entityNames.set(String(record.id), String(record.name));
+        }
+    }
+    const projected = new Set();
+    for (const list of Object.values(next.tiers)) {
+        for (const entry of Array.isArray(list) ? list : []) {
+            if (entry?.importedRecordKey) projected.add(String(entry.importedRecordKey));
+        }
+    }
+    let imported = 0, alreadyProjected = 0, skipped = 0;
+    const now = Date.now();
+    for (const record of records || []) {
+        if (!plainObject(record)) { skipped++; continue; }
+        const tier = importedRecordTier(record);
+        const content = normalizeImportedText(record);
+        if (!tier || (!content && tier !== 'states')) { skipped++; continue; }
+        const key = normalizeImportedKey(record);
+        if (projected.has(key)) { alreadyProjected++; continue; }
+        const title = normalizeImportedTitle(record, content);
+        const originalId = record.id === undefined || record.id === null ? '' : String(record.id);
+        const common = {
+            ...structuredClone(record),
+            id: 'nif_' + stableImportHash(key),
+            importedRecordKey: key,
+            sourceRecordId: originalId,
+            source_key: record.source_key ?? record.sourceKey ?? record.metadata?.source_key ?? null,
+            scope: record.scope ?? null,
+            evidence: record.evidence ?? null,
+            provenance: record.provenance ?? record.metadata?.provenance ?? null,
+            msgIndex: 0,
+            timestamp: now,
+            manualEdited: false,
+            status: 'active',
+        };
+        if (tier === 'wiki') {
+            next.tiers.wiki.push({
+                ...common, name: title, category: record.category || record.entityType || 'Imported',
+                aliases: Array.isArray(record.aliases) ? structuredClone(record.aliases) : [],
+                keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [],
+                content, knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [],
+                pinned: false,
+            });
+        } else if (tier === 'pinned') {
+            next.tiers.pinned.push({
+                ...common, title, content, category: record.category || record.entityType || 'Canon',
+                pinned: true,
+            });
+        } else if (tier === 'recaps') {
+            const actors = Array.isArray(record.actors) ? structuredClone(record.actors)
+                : Array.isArray(record.participants) ? structuredClone(record.participants) : [];
+            next.tiers.recaps.push({ ...common, title, content, actors, pinned: false });
+        } else if (tier === 'states') {
+            const attrs = plainObject(record.attributes) ? record.attributes : {};
+            const subject = record.subjectName || record.characterName || entityNames.get(String(record.subjectId || ''))
+                || attrs.character || attrs.name || record.subject || title;
+            next.tiers.states.push({
+                ...common, character: String(subject), location: record.location ?? attrs.location ?? '',
+                mood: record.mood ?? attrs.mood ?? '', status: record.state ?? record.status ?? attrs.status ?? '',
+                inventory: record.inventory ?? attrs.inventory ?? '', relationships: record.relationships ?? attrs.relationships ?? '',
+                goals: record.goals ?? attrs.goals ?? '', content,
+            });
+        } else if (tier === 'secrets') {
+            next.tiers.secrets.push({
+                ...common, title, secret: content,
+                knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [],
+                unknownTo: Array.isArray(record.unknownTo) ? structuredClone(record.unknownTo) : [],
+                severity: record.severity || 'medium', keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [],
+                suspectedBy: [], falseBeliefs: [], hidingFrom: [],
+            });
+        }
+        projected.add(key);
+        imported++;
+    }
+    return { memory: next, imported, alreadyProjected, skipped };
+}
+
+function normalizeIcaName(value) {
+    return String(value || '').normalize('NFKC').toLocaleLowerCase()
+        .replace(/[_-]+/g, ' ').replace(/[^\\p{L}\\p{N}\\s']/gu, ' ').replace(/\\s+/g, ' ').trim();
+}
+export function planImportedIcaAssignments(existingCharacters, assets) {
+    const characters = plainObject(existingCharacters) ? existingCharacters : {};
+    const occupied = new Set();
+    for (const entry of Object.values(characters)) {
+        const name = normalizeIcaName(entry?.name);
+        if (!name) continue;
+        if (entry?.defaultAvatar?.url) occupied.add(name + '|default');
+        if (entry?.altAvatar?.url) occupied.add(name + '|alt');
+    }
+    const assignments = [], skipped = [];
+    for (const asset of assets || []) {
+        if (!plainObject(asset)) { skipped.push({ asset, reason: 'invalid-asset' }); continue; }
+        const type = String(asset.assetType || asset.category || '').toLowerCase();
+        if (!/character_avatar|intimacy_portrait|intimacy|avatar/.test(type)) {
+            skipped.push({ asset, reason: 'non-character-asset' }); continue;
+        }
+        const name = String(asset.characterName || '').trim();
+        const key = normalizeIcaName(name);
+        if (!key) { skipped.push({ asset, reason: 'missing-character-owner' }); continue; }
+        const slot = /intimacy|alt|secondary/.test(type) ? 'alt' : 'default';
+        const slotKey = key + '|' + slot;
+        if (occupied.has(slotKey)) { skipped.push({ asset, reason: 'slot-already-occupied' }); continue; }
+        occupied.add(slotKey);
+        assignments.push({ asset, characterName: name, slot });
+    }
+    return { assignments, skipped };
 }
