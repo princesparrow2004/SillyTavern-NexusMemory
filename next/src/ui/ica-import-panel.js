@@ -84,7 +84,7 @@ export class IcaImportPanel {
         this.statusElement = status;
         this._listen(input, 'change', () => void this._inspect(input.files?.[0]).catch(error => this._status('Could not inspect file: ' + String(error?.message || error))));
         this._listen(importButton, 'click', () => void this._import().catch(error => this._status('Import failed: ' + String(error?.message || error))));
-        void this.refreshSavedPortraits().catch(error => this._status('Could not load saved portraits: ' + String(error?.message || error)));
+        this.ready = this.refreshSavedPortraits().catch(error => { this._status('Could not load saved portraits: ' + String(error?.message || error)); throw error; });
         return root;
     }
 
