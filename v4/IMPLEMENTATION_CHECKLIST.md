@@ -3,7 +3,7 @@
 **Target:** Nexus Memory V4  
 **Planning branch:** `greenfield-next`  
 **Checklist path:** `v4/IMPLEMENTATION_CHECKLIST.md`  
-**Status:** Planning baseline created; V4 implementation has not started.  
+**Status:** V1 baseline restored into v4/; Stage 1 targeted fixes started. Automated and live acceptance remain pending.  
 **Last researched:** 2026-12-18
 
 > This is the living master checklist for V4. Keep it in this file and update it as implementation proceeds. Do not mark an item complete because code merely exists: require an identified implementation, tests, and the appropriate acceptance evidence. Record commit/test evidence beside completed items.
@@ -24,7 +24,7 @@ Do not change a box to checked until the acceptance criteria for that item are m
 - V1 is the functional/behavioural foundation, not a command to copy its old implementation line-for-line.
 - Selectively recover V2's richer domain semantics and modular services.
 - Retain V3's strongest safety and engineering improvements: transcript-read-only integration, extension-owned scoped persistence, bounded processing, validated settings, durable jobs, explicit import previews, and regression guards.
-- Never wholesale-merge V1, V2, or V3. Reimplement or adapt only after understanding dependencies and proving behaviour.
+- **V1 is the actual V4 starting codebase, not merely a behavioural reference.** Stage 1 copies the exact V1 snapshot 52a09bb51b2e4650b48d351a1001c51a51f50d70 files (index.js, settings.html, style.css, manifest.json) directly into v4/ as the working baseline, then applies targeted fixes and upgrades incrementally. Do not replace this with a clean-room rewrite.
 - Preserve working features. No feature removal, architectural rewrite, or simplification without a documented reason and explicit acceptance.
 - No story-, character-, site-, platform-, provider-, or user's-project-specific hardcoding in universal functionality.
 - Every visible setting must have a real runtime consumer and a test.
@@ -738,18 +738,12 @@ Do not change a box to checked until the acceptance criteria for that item are m
 
 ## 20. Documentation deliverables
 
-- [ ] `v4/README.md` — V4 scope, status, setup and links to project documents.
-- [ ] `v4/ARCHITECTURE.md` — module boundaries, data flow and dependency map.
-- [ ] `v4/DATA_MODEL.md` — canonical schema, evidence, lifecycle and knowledge semantics.
-- [ ] `v4/MIGRATION.md` — V1/V2/V3 to V4 migration and compatibility.
-- [ ] `v4/CONNECTIONS.md` — shared Connection Manager, providers, fallbacks and credential handling.
-- [ ] `v4/TEST_PLAN.md` — unit, integration, browser, live-host and release acceptance.
-- [ ] `v4/REGRESSION_LEDGER.md` — issue reproduction, fixes and evidence.
-- [ ] `v4/DECISIONS.md` — dated architectural decisions and rationale.
-- [ ] `v4/RELEASE_CHECKLIST.md` — final release gate and rollback instructions.
-- [ ] Update this master checklist in the same commit as each meaningful milestone.
+Keep project planning, implementation status, regression cases, decisions and acceptance evidence inside only these two V4 documents:
 
----
+- [ ] v4/IMPLEMENTATION_CHECKLIST.md — the single source of truth for requirements, stage progress, regression ledger and acceptance evidence.
+- [ ] v4/README.md — concise project entry point, baseline commit, six-stage plan, current status and links to relevant repository documents.
+
+Do not generate the nine additional standalone documents previously listed here. Update these two files as work proceeds; add code/tests/assets only when required by implementation.
 
 ## 21. Initial V1 audit findings to carry into V4
 
@@ -770,6 +764,16 @@ These are source-level findings from the V1 snapshot, not all live-reproduced. K
 
 ---
 
+### 21.2 Mandatory live SillyTavern acceptance requirements
+
+These six requirements are release-blocking. Verify them in an actual SillyTavern instance with reproduction fixtures and evidence recorded here. Unit tests alone do not satisfy them.
+
+- [ ] **Scenario Importer two-manifest ZIP + NIF:** Import a ZIP containing root manifest.json, ica/manifest.json, and all five supported record types. Verify every record imports correctly and ICA portrait assets are grouped to the correct character. Explicit negative checks: intimacy_seraphine_rothwell.webp and intimacy_pieter_hoogstraten.webp must never be attached to unrelated characters such as Leopold Holl Sy or Priya Chettiar.
+- [ ] **Extraction-time canonical entity and ICA grounding + safe reconciliation:** Supply existing workspace entities, their source_key values, and ICA character keys in extraction context. Resolve unique first names (Celeste → Celeste Rothwell), unique surnames (Rothwell → Celeste Rothwell), and source_key; block surname-only resolution only when two or more workspace characters share that surname. Resolve multi-message scene speaker pronouns (for example, “he threw a boot at her” → Julian / Celeste Rothwell) only with sufficient contextual evidence. Never automatically merge two distinct imported ZIP canonical entities; include a regression for the House Sisodia merge defect.
+- [ ] **Connection Manager profile sync and reasoning/flash compatibility:** Sync model and execution configuration directly from the selected SillyTavern Connection Manager profile. Do not leak unrelated OpenAI defaults or send unsupported response_format / artificially low max_tokens values. Verify non-empty responses using reasoning/flash models, including Sarvam AI · deepseekv4.1-flash.
+- [ ] **Modal portal:** Every modal dialog must be mounted directly under document.body, not inside SillyTavern’s CSS-transformed extension drawer. Verify no top clipping on mobile.
+- [ ] **Mobile UI at 390×844:** Action-button rows wrap with flex-wrap: wrap; portrait cards become single-column at widths <= 640px; no duplicate filter dropdowns appear. Verify on a real mobile viewport and device.
+- [ ] **Operation status cleanup:** Every scan/operation resets its visible status pill to System ready in finally and error paths. Verify successful, failed, cancelled, retried and chat-switched operations never remain stuck at running....
 ## 22. Version comparison: what V4 should take from each generation
 
 ### V1 — behavioural foundation
@@ -801,30 +805,20 @@ These are source-level findings from the V1 snapshot, not all live-reproduced. K
 
 ---
 
-## 23. Suggested implementation order
+## 23. Six-stage implementation plan
 
-This is the recommended sequence. Reorder only when a dependency or verified finding justifies it.
+Execute these stages in order. Do not create a parallel clean-room V4. Keep all status and evidence in this checklist and v4/README.md.
 
-- [ ] **Stage 0 — Freeze references:** confirm V1 source snapshot, keep V1/V2/V3 references read-only, capture V3 current CI and repository state.
-- [ ] **Stage 1 — Complete audits:** finish V1 function map, V2 module map, V3 current-head/repair audit and live API research.
-- [ ] **Stage 2 — Requirements and architecture:** approve feature inventory, safety invariants, storage model, schema and module boundaries.
-- [ ] **Stage 3 — Data foundation:** canonical schema, validation, storage, snapshots, migrations and rollback.
-- [ ] **Stage 4 — Host foundation:** read-only transcript adapter, lifecycle, events, prompt integration and transcript immutability.
-- [ ] **Stage 5 — Main extraction:** incremental ingestion, bounded AI extraction, reconciliation and manual review.
-- [ ] **Stage 6 — WKW/epistemic:** incremental WKW, knowledge index, evidence and epistemic transitions.
-- [ ] **Stage 7 — Scene/temporal:** presence, scene lifecycle, character states and chronology.
-- [ ] **Stage 8 — Views/recaps/chapters:** six views, recap generation, chapter archive and transactional merge.
-- [ ] **Stage 9 — Retrieval/injection:** bounded character-aware retrieval, prompt slots, budgets and preview.
-- [ ] **Stage 10 — Connections/jobs:** shared Connection Manager, provider adapters, durable jobs, retries and cancellation.
-- [ ] **Stage 11 — ICA/Lorebook:** avatar assets/rendering, per-character settings and safe World Info sync.
-- [ ] **Stage 12 — Interchange/UI:** V1/V2/V3 migration, NIF/package round trips, dashboard, editors, slash commands and diagnostics.
-- [ ] **Stage 13 — Hardening:** security, performance, mobile, accessibility, recovery and regression suite.
-- [ ] **Stage 14 — Live acceptance:** clean SillyTavern install, real stories, long sessions, migration and transcript immutability.
-- [ ] **Stage 15 — Release candidate:** docs, release notes, rollback, version metadata and final acceptance sign-off.
-
----
+- [ ] **Stage 1 — Restore and repair the V1 baseline.** Restore the exact V1 snapshot 52a09bb51b2e4650b48d351a1001c51a51f50d70 (index.js, settings.html, style.css, manifest.json) directly into v4/. Fix V1 critical defects: onDisable listener teardown; autoReconcile: false dropping operation-less diff rows; WKW full-scan cursor persistence and failed-batch reporting; unbounded WKW context; mention-only presence detection; long-chat hashing memory growth; chapter-merge rollback; Lorebook no-op writes. Portal every modal to document.body; apply mobile action-row wrapping and single-column portrait-card layout. Add focused regression tests. Current work: baseline files restored and targeted fixes applied in the V4 working tree; CI and live acceptance remain pending. Confirm each fix against tests before checking this stage complete.
+- [ ] **Stage 2 — Scoped IndexedDB storage and V1 migration.** Add chat/story-scoped extension-owned IndexedDB persistence, backups/snapshots and migration from V1 chat_metadata plus exported backups. Preserve V1 data losslessly; do not mutate, reorder or save SillyTavern transcript messages.
+- [ ] **Stage 3 — Shared Connection Manager and operation status.** Read/sync model and execution settings from the selected SillyTavern Connection Manager profile. Remove unrelated provider defaults and unsupported request fields; support reasoning/flash models without empty responses. Ensure all operation status pills reset to System ready in finally/error paths.
+- [ ] **Stage 4 — Scenario Importer interoperability, NIF and ICA.** Port the two-manifest ZIP + NIF import/export contract, including root and ica/manifest.json manifests, all five record types, exact per-character ICA portrait grouping, safe previews and round-trip validation.
+- [ ] **Stage 5 — Canonical extraction and safe reconciliation.** Inject existing workspace entities, source_key and ICA character keys into extraction context. Resolve unique first names, unique surnames, source keys and context-grounded multi-message pronouns. Prevent automatic merging of distinct imported ZIP canonical entities; preserve ambiguity when identity is not proven.
+- [ ] **Stage 6 — Regression suite and live acceptance.** Run the full automated regression suite, then verify all Section 21.2 gates in a clean/live SillyTavern instance at 127.0.0.1:8000. Record exact build/commit, fixtures, steps, results and remaining blockers. Do not claim release readiness until every release-blocking live gate passes.
 
 ## 24. Progress log
+
+- 2026-12-18 — V1 baseline restored directly from 52a09bb51b2e4650b48d351a1001c51a51f50d70 into v4/. Initial Stage 1 patches: teardown ordering, explicit add/update operations when auto-reconcile is disabled, bounded WKW existing-knowledge context, action-evidence presence, streamed full-history hashing, WKW cursor+facts atomic save and save-failure retry, chapter merge rollback, Lorebook no-op suppression, modal body portal and mobile layout. Automated test and live SillyTavern verification remain pending.
 
 | Date | Stage / item | Change | Evidence (commit, tests, live check) |
 |---|---|---|---|

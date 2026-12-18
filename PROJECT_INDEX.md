@@ -7,7 +7,7 @@ Canonical project map for future work in this repository.
 - **V1:** repository root runtime files. Historical behavioural baseline; preserve.
 - **V2:** `v2/`. Modular reference implementation; preserve as historical source.
 - **V3:** `v3/`. Active clean-room development generation, including source, tests, architecture, parity audit, repair tracker and acceptance docs.
-- **V4:** `v4/`. V4 planning and eventual implementation. Current master checklist: `v4/IMPLEMENTATION_CHECKLIST.md`.
+- **V4:** `v4/`. V4 implementation based directly on V1 commit 52a09bb51b2e4650b48d351a1001c51a51f50d70. Working files: v4/index.js, v4/settings.html, v4/style.css, v4/manifest.json; master checklist: v4/IMPLEMENTATION_CHECKLIST.md; project entry point: v4/README.md.
 
 ## Important entry points
 
