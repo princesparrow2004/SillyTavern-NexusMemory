@@ -234,3 +234,12 @@ Reference comparison:
 - The test extracts static and dynamic import specifiers and rejects any path segment rooted at v1/ or v2/. This prevents future Next production modules from silently depending on archived runtime code.
 - Exact location: next/tests/memory-package.test.js — “all Next production modules are clean-room and never import V1 or V2 runtime trees”.
 - Commit: b1fe0ae.
+
+
+### A17 CI correction — portable import-path matching
+- Status: **Fixed; CI verification pending**
+- The first repository-wide guard attempt failed at test parse time because the regular-expression literal escaped its slash delimiter incorrectly. No product module failed; the test file itself did not parse.
+- Replaced the path regex with a simple slash-separated specifier segment check for exact v1 or v2 segments. This is clearer and avoids escaping ambiguity.
+- Failed run: 50221321279 (head b1fe0aeb8b842d93c3c62eb12d680eee41d0c506).
+- Fix commit: ce88e031ddce532e67c586d199215993ff18bfaa.
+- Do not mark A17 CI Verified until the Actions run for this commit or a later head passes.
