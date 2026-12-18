@@ -258,7 +258,7 @@ export function exportScenarioNif(document, {
     kind = null, now = Date.now(),
 } = {}) {
     validateMemoryDocument(document);
-    const imported = document.metadata?.scenarioImporter || {};
+    const imported = document.metadata?.scenarioImporter || document.extensions?.v1Migration || {};
     const exportedDocument = clone(document);
     exportedDocument.records = document.records.map(record => {
         const original = record.extensions?.scenarioImporter?.originalNifRecord;
@@ -281,7 +281,7 @@ export function exportScenarioNif(document, {
         checkpoints: clone(checkpoints ?? imported.checkpoints ?? []),
         settings: clone(settings ?? imported.settings ?? {}),
         lorebook: clone(lorebook ?? imported.lorebook ?? { entries: {} }),
-        v1: clone(v1 ?? imported.v1 ?? {}),
+        v1: clone(v1 ?? imported.v1 ?? imported.raw ?? {}),
     };
     for (const [key, value] of Object.entries(imported.unknownFields || {})) {
         if (!Object.prototype.hasOwnProperty.call(nif, key)) nif[key] = clone(value);
@@ -401,6 +401,13 @@ export function importMemoryPackage(pkg, destinationDocument, {
             ...next.metadata,
             scenarioImporter: clone(payload.scenarioImporter),
         };
+    }
+    if (payload.v1Migration && typeof payload.v1Migration === 'object') {
+        next.extensions = { ...next.extensions, v1Migration: clone(payload.v1Migration) };
+        next.metadata = { ...next.metadata, v1Migration: {
+            sourceFormat: payload.v1Migration.sourceFormat || 'v1-legacy-backup',
+            mappedEntryCount: Array.isArray(payload.v1Migration.mapping) ? payload.v1Migration.mapping.filter(item => item.recordId).length : 0,
+        } };
     }
     next.metadata = {
         ...next.metadata,
