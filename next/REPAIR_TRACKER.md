@@ -303,3 +303,12 @@ Reference comparison:
 - Exact location: next/tests/e2e/mobile-e2e.js — ZIP fixture path and catch diagnostics.
 - Commit: efe1a6d.
 - The first run did pass all 213 unit tests; only the browser E2E fixture failed.
+
+
+### A21 second CI finding — Playwright accessible-name selector ambiguity
+- Status: **Fixed; CI verification pending**
+- The corrected browser fixture now reached the actual Package import preview and displayed the expected “Records in file: 279” summary plus the Ari portrait. The next failure was a strict-mode selector ambiguity: accessible name “Select all” also matched “Deselect all”.
+- Fix: use exact accessible-name matching for the Select all control.
+- Run: 50222505689 (all 213 unit tests passed; browser test reached preview and failed only on selector ambiguity).
+- Exact location: next/tests/e2e/mobile-e2e.js — Select all button click.
+- Commit: da5e3b2.
