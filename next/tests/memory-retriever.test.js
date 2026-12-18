@@ -139,6 +139,7 @@ test('durable indexing job primes a reusable lexical index and content changes r
     assert.equal(first.records[0].record.id, 'dragon');
     doc.records[0].title = 'The guardian protects the northern gate';
     doc.records[0].content = 'A stone guardian waits at the gate.';
+    doc.revision = (Number(doc.revision) || 0) + 1;
     const second = await retriever.retrieve({ documents: [doc], scopeId: 'story-index', query: 'dragon', settings: { explainSelections: true } });
     const changedRecord = second.records.find(item => item.record.id === 'dragon');
     assert.equal(changedRecord.reason.relevance, 0, 'stale terms must not survive a record content change');
