@@ -5,6 +5,7 @@ import {
     inspectMasterImport,
     projectImportedRecords,
     planImportedIcaAssignments,
+    pruneIcaSecondaryCharacterEntries,
     classifyImportedWikiCategory,
 } from '../master-import.js';
 
@@ -518,4 +519,25 @@ test('ICA manifest owner and filename prefixes resolve intimacy portraits to the
     assert.equal(preview.portraits[0].characterName, 'Seraphine Rothwell');
     assert.equal(preview.portraits[0].characterKey, 'seraphine rothwell');
     assert.equal(preview.portraits[0].assetType, 'intimacy_portrait');
+});
+
+
+test('ICA load repair merges Intimacy-prefixed duplicates into the canonical secondary slot', () => {
+    const characters = {
+        primary: { id: 'primary', name: 'Seraphine Rothwell', aliases: [], defaultAvatar: { url: '/default.webp' }, altAvatar: null },
+        duplicate: { id: 'duplicate', name: 'Intimacy Seraphine Rothwell', aliases: ['Intimacy'], defaultAvatar: { url: '/secondary.webp' }, altAvatar: null },
+    };
+    assert.equal(pruneIcaSecondaryCharacterEntries(characters), 1);
+    assert.deepEqual(Object.keys(characters), ['primary']);
+    assert.equal(characters.primary.defaultAvatar.url, '/default.webp');
+    assert.equal(characters.primary.altAvatar.url, '/secondary.webp');
+    assert.deepEqual(characters.primary.aliases, []);
+
+    const orphan = {
+        duplicate: { id: 'duplicate', name: 'Intimacy Pieter Hoogstraten', defaultAvatar: { url: '/pieter-secondary.webp' }, altAvatar: null },
+    };
+    assert.equal(pruneIcaSecondaryCharacterEntries(orphan), 1);
+    assert.equal(orphan.duplicate.name, 'Pieter Hoogstraten');
+    assert.equal(orphan.duplicate.defaultAvatar, null);
+    assert.equal(orphan.duplicate.altAvatar.url, '/pieter-secondary.webp');
 });
