@@ -1754,7 +1754,12 @@ async function runWkwExtraction({ manual = false } = {}) {
         }
 
         const mem = getWkwChatData();
-        const maxProcessable = activeChat.length - 1;
+        // Match Secrets & Known By's automatic message lag: leave the newest
+        // shortTermKeptMsgs messages unprocessed until a later scan. Manual
+        // scans intentionally bypass the lag, just like Secrets.
+        const nmSettings = getSettings();
+        const keptMessages = manual ? 0 : Math.max(0, Number(nmSettings.shortTermKeptMsgs) || 0);
+        const maxProcessable = activeChat.length - 1 - keptMessages;
         if (maxProcessable <= mem.lastProcessedMsgIdx) {
             setWkwStatus('Idle');
             return { ok: true, processed: 0 };
