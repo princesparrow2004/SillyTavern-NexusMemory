@@ -389,7 +389,7 @@ export function projectImportedRecords(memory, records) {
 
 function normalizeIcaName(value) {
     return String(value || '').normalize('NFKC').toLocaleLowerCase()
-        .replace(/[_-]+/g, ' ').replace(/[^\\p{L}\\p{N}\\s']/gu, ' ').replace(/\\s+/g, ' ').trim();
+        .replace(/[_-]+/g, ' ').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 export function planImportedIcaAssignments(existingCharacters, assets) {
     const characters = plainObject(existingCharacters) ? existingCharacters : {};
