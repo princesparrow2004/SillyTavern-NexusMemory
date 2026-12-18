@@ -421,13 +421,40 @@ function scenarioExporterRecordsFromData(data) {
     if (Array.isArray(data.apiPackets)) {
         for (const packet of data.apiPackets) visit(packet?.data ?? packet, '', 0);
     }
+    // Keep direct Scenario Exporter JSON imports aligned with the NIF builder's
+    // category vocabulary. Secret-like categories always retain explicit protection.
+    const root = plainObject(data.scenarioRoot) ? data.scenarioRoot : {};
+    const rootFields = [
+        ['Tagline', root.tagline, 'Lore'], ['Description', root.description, 'Lore'],
+        ['Scenario', root.scenario, 'World'], ['Personality', root.personality, 'Canon'],
+        ['Character Definition', root.definition, 'Canon'], ['System Prompt', root.systemPrompt, 'Canon'],
+        ['Rules', root.rules, 'Rules'], ['Plot Components', root.plotComponents, 'Plot'],
+        ['Example Dialogue', root.example_dialogs, 'Example'],
+        ['Opening / Greeting', root.customGreeting || root.greeting || root.first_message, 'Opening'],
+    ];
+    const rootText = value => {
+        if (typeof value === 'string') return value.trim();
+        if (Array.isArray(value)) return value.map(rootText).filter(Boolean).join('\\n\\n');
+        if (plainObject(value)) return ['title','name','content','text','description','summary','body','prompt','scenario']
+            .map(key => value[key]).filter(v => typeof v === 'string' && v.trim()).join('\\n\\n');
+        return '';
+    };
+    for (const [name, value, category] of rootFields) {
+        const statement = rootText(value);
+        if (!statement) continue;
+        const key = name.toLowerCase() + '::' + statement.slice(0, 220).toLowerCase();
+        if (seenContent.has(key)) continue;
+        seenContent.add(key);
+        collected.push({ item: { name, category, source_key: 'scenario-root-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-') }, name, statement, source: 'scenarioRoot' });
+    }
     return collected.map(({ item, name, statement, source }) => {
         const category = String(item.category || item.type || '').trim();
         const categoryKey = category.toLowerCase();
-        const type = /secret|hidden|clue|mystery/.test(categoryKey) ? 'fact'
-            : /^(character|characters|npc|npcs|person|people|cast|protagonist|antagonist|creature|creatures|location|locations|place|places|faction|factions|organization|organizations|organisation|organisations)$/.test(categoryKey) ? 'entity'
-                : /rule|law|policy/.test(categoryKey) ? 'rule'
-                    : /event|history|incident/.test(categoryKey) ? 'event'
+        const isSecret = /secret|hidden|clue|mystery|classified|spoiler/.test(categoryKey);
+        const type = isSecret ? 'fact'
+            : /^(character|characters|npc|npcs|person|people|individual|cast|protagonist|antagonist|creature|creatures|species|location|locations|place|places|region|city|town|country|building|landmark|district|faction|factions|guild|organization|organizations|organisation|organisations|clan|house|order)$/.test(categoryKey) ? 'entity'
+                : /rule|law|policy|protocol|doctrine|regulation|restriction|mechanic|guideline|system/.test(categoryKey) ? 'rule'
+                    : /event|history|incident|chronology/.test(categoryKey) ? 'event'
                         : /state|status/.test(categoryKey) ? 'state' : 'fact';
         const id = String(item.id || item.source_key || item.sourceKey
             || ('scenario-exporter-v6.1-' + stableImportHash(source + '|' + name + '|' + statement)));
@@ -447,7 +474,7 @@ function scenarioExporterRecordsFromData(data) {
             pinned: item.isAlwaysActive === true || item.pinned === true,
         };
         if (type === 'entity') record.entityType = categoryKey || 'entity';
-        if (/secret|hidden|clue|mystery/.test(categoryKey)) record.protection = { level: 'secret' };
+        if (isSecret) record.protection = { level: 'secret' };
         if (Array.isArray(item.knownBy)) record.knownBy = structuredClone(item.knownBy);
         if (Array.isArray(item.unknownTo)) record.unknownTo = structuredClone(item.unknownTo);
         if (Array.isArray(item.actors)) record.actors = structuredClone(item.actors);
