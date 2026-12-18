@@ -501,7 +501,7 @@ async function hydrateImportedIcaAssets(assets, importedRecords = []) {
     return { assigned, failed, skipped: plan.skipped.length };
 }
 
-const SEMANTIC_CLASSIFICATION_VERSION = 3;
+const SEMANTIC_CLASSIFICATION_VERSION = 4;
 const SEMANTIC_WIKI_CATEGORIES = [
     'Entity', 'Location', 'Event', 'Faction', 'Rule', 'Schedule & Routine',
     'Culture & Customs', 'Relationship', 'Item & Artifact', 'History',
@@ -515,8 +515,31 @@ function parseSemanticClassificationResponse(raw) {
     try { return JSON.parse(text.slice(first, last + 1)); } catch { return null; }
 }
 function semanticRecordText(record) {
-    return String(record?.statement || record?.content || record?.description || record?.fact
-        || record?.text || record?.summary || record?.value || '').trim();
+    const parts = [];
+    const seen = new Set();
+    const append = (label, value) => {
+        if (value === undefined || value === null || value === '') return;
+        const text = typeof value === 'string' ? value.trim()
+            : (typeof value === 'object' ? JSON.stringify(value) : String(value));
+        if (!text || seen.has(text)) return;
+        seen.add(text);
+        parts.push(label ? label + ': ' + text : text);
+    };
+    for (const field of ['statement', 'content', 'description', 'fact', 'text', 'summary', 'details', 'backstory', 'value']) {
+        append(field, record?.[field]);
+    }
+    // State and other structured records may carry their substance in attributes
+    // rather than a prose statement. Include these fields instead of silently
+    // excluding such records from semantic classification.
+    for (const field of ['attributes', 'stateType', 'subjectName', 'characterName', 'subject',
+        'ownerCharacter', 'actors', 'participants', 'date', 'eventDate', 'location',
+        'mood', 'status', 'inventory', 'goals', 'relationships', 'entityType']) {
+        append(field, record?.[field]);
+    }
+    if (!parts.length) {
+        append('Record title', record?.name || record?.title || record?.label || record?.displayName);
+    }
+    return parts.join('\n\n') || 'No descriptive content or semantic fields were supplied for this imported record.';
 }
 async function invokeBackendWithTimeout(roleKey, messages, opts = {}, timeoutMs = 120000) {
     let timeoutId;
@@ -992,7 +1015,7 @@ function buildSemanticStoryContext(importedCard = null) {
             ['Scenario', readCardField(card, 'scenario')],
             ['First Message', readCardField(card, 'first_mes') || readCardField(card, 'firstMessage')],
         ].filter(([, value]) => String(value || '').trim());
-        characterCard = trim(fields.map(([label, value]) => label + ':\\n' + value).join('\\n\\n'), 12000);
+        characterCard = trim(fields.map(([label, value]) => label + ':\n' + value).join('\n\n'), 12000);
         if (!characterCard) characterCard = trim(JSON.stringify(card), 12000);
     } else {
         const active = extractActiveCardCanon();
@@ -1002,13 +1025,13 @@ function buildSemanticStoryContext(importedCard = null) {
             ['Personality', active.personality],
             ['Scenario', active.scenario],
         ].filter(([, value]) => String(value || '').trim());
-        characterCard = trim(fields.map(([label, value]) => label + ':\\n' + value).join('\\n\\n'), 12000);
+        characterCard = trim(fields.map(([label, value]) => label + ':\n' + value).join('\n\n'), 12000);
     }
     const first = getActiveChat().find(message => message
         && typeof (message.mes ?? message.content ?? message.text) === 'string'
         && String(message.mes ?? message.content ?? message.text).trim());
     const openingText = first ? String(first.mes ?? first.content ?? first.text).trim() : '';
-    const openingMessage = trim((first?.name ? String(first.name) + ':\\n' : '') + openingText, 8000);
+    const openingMessage = trim((first?.name ? String(first.name) + ':\n' : '') + openingText, 8000);
     return { characterCard, openingMessage };
 }
 
