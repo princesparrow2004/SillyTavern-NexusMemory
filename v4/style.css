@@ -1080,3 +1080,34 @@ button.menu_button, input.text_pole, select.text_pole, textarea.text_pole {
     min-height: 0;
     overflow-y: auto;
 }
+
+
+.nm-wiki-category-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 0 4px;
+}
+.nm-wiki-filter-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2));
+    border-radius: 999px;
+    padding: 5px 10px;
+    background: rgba(255, 255, 255, 0.045);
+    color: inherit;
+    font-size: 0.78em;
+    line-height: 1.2;
+    cursor: pointer;
+}
+.nm-wiki-filter-pill span {
+    opacity: 0.72;
+    font-variant-numeric: tabular-nums;
+}
+.nm-wiki-filter-pill.active {
+    border-color: var(--SmartThemeQuoteColor, #38bdf8);
+    background: color-mix(in srgb, var(--SmartThemeQuoteColor, #38bdf8) 18%, transparent);
+    font-weight: 700;
+}
