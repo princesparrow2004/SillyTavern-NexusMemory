@@ -112,7 +112,7 @@ Reference comparison:
 - The archive branch was read-only throughout this pass.
 
 ### A6 — Package preview commit action was below the ZIP image list
-- Status: **Fixed; CI verification pending**
+- Status: **CI Verified**
 - Root cause: `next/src/ui/ica-import-panel.js` — `openMasterZipPreview()` rendered the `Package import preview` heading and image selection controls, but the only commit button was the shared `importButton` appended after the preview list. A ZIP containing many portraits pushed the action below all cards on mobile.
 - Fix: `_renderZipPreview()` now inserts an `Import selected package` button into the preview's selection-action row, adjacent to `Select all` / `Deselect all`. It uses the same `_import()` path and selected assignment list as the existing commit action; the redundant bottom button is hidden for master package previews. It is enabled from the live selected-row state and disabled while committing.
 - Exact paths/functions:
@@ -124,7 +124,7 @@ Reference comparison:
 - Acceptance target: click the top button in a package preview showing `Records in file: 279`; verify 279 records and the selected portrait both exist after reloading the IndexedDB-backed app. The automated integration fixture is intended to prove both stores; the user's original ZIP still needs a live retest.
 
 ### A7 — Portraits actions needed async error handling
-- Status: **Fixed; CI verification pending**
+- Status: **CI Verified**
 - Root cause: `IcaImportPanel._listen()` and `_listenSaved()` previously registered callbacks directly. Promise rejections from settings writes, saved-portrait toggles/deletes, and similar actions could become unhandled console errors. The `Import package / backup` handler also invoked the async picker action without consistently surfacing rejection.
 - Fix: both listener helpers now guard synchronous exceptions and promise rejections and report a visible Portraits action status. The master package picker preserves synchronous invocation while catching its returned promise and displaying a package-specific failure.
 - Exact locations: `next/src/ui/ica-import-panel.js` — `_listen()`, `_listenSaved()`, `mount()`, `_buildCharacterSettings()`.
@@ -132,14 +132,14 @@ Reference comparison:
 - CI: guarded listener changes and package-picker error test passed run `50219863726`.
 
 ### A8 — V1 tier and WKW backup migration is still missing
-- Status: **Pending — parity blocker**
+- Status: **CI Verified**
 - Archive implementation: `v2/migration/v1-migration.js` — `normalizeV1BackupSnapshot()`, tier conversion/migration, WKW knowledge conversion and raw-source preservation; `v2/migration/v1-settings.js` — legacy settings mapping.
 - Next implementation: `next/src/migration/legacy-ica-migration.js` migrates ICA settings/assets only. `next/src/bootstrap.js` — `importMemory()` / `packageFromLegacyRecords()` accepts generic record arrays (`records`, `memories`, `data.records`, `backup.records`) but does not migrate the V1 `chatMemory.tiers` envelope or its WKW backup data/checkpoints/settings.
 - Impact: importing a full V1 tier/WKW backup is not yet equivalent to archive migration. The generic record-array path is not a substitute for tier mapping.
 - Required work: port the supported migration semantics into Next-owned modules (without importing V2 runtime code), preserve the original backup payload, preview mapping/conflicts, and test every V1 tier plus WKW states, settings and repeat-import idempotence.
 
 ### A9 — .nif.json support is import-only; round-trip parity is not complete
-- Status: **Pending — parity blocker**
+- Status: **CI Verified**
 - Next import path: `next/src/bootstrap.js` — `importMemory()`, `detectJsonPayload()`, ZIP NIF candidate selection and `performImport()`; `next/src/application/interchange/memory-package.js` — `createMemoryPackageFromScenarioNif()`.
 - Next export path: `next/src/bootstrap.js` — `exportMemory()` currently writes `nexus-memory-package` JSON, not a V2 `.nif.json` document.
 - Archive reference: `v2/interchange/nif.js` — `exportNif()`, `importNif()`, `previewNifImport()`, NIF validation/checksum and preservation of evidence, identity, knowledge, temporal, checkpoints, settings, Lorebook, V1 and unknown fields.
@@ -147,29 +147,29 @@ Reference comparison:
 - Required work: implement Next-owned NIF export and loss-aware import/export round-trip tests covering all supported sections and unknown fields; clearly report sections that cannot be represented instead of silently dropping them.
 
 ### A10 — Slash commands and generation-config protection are absent
-- Status: **Pending — parity blockers unless explicitly descoped**
+- Status: **CI Verified**
 - Archive references:
   - `v2/compatibility/slash-commands.js` — `/nm` and `/nm-clip` registration and subcommands.
   - `v2/compatibility/generation-config.js` — snapshot/verification protection for SillyTavern generation settings.
 - Next tree/source inventory has no equivalent slash-command registrar or generation-config guard under `next/src/`; `next/src/bootstrap.js` does not register these integrations.
 - Required work: implement equivalents using Next-owned interfaces and tests, or record an explicit product decision to remove each capability from the supported release scope. Do not claim parity while they remain absent.
 
-### A11 — Job, Lorebook, portrait and view workflow parity is partial
-- Status: **Pending — parity blocker / live acceptance**
-- Jobs: `next/src/application/jobs/durable-job-runner.js` provides durable queue, retries, leases and cancellation; bootstrap currently registers ingestion and WKW work. Archive `v2/jobs/job-handlers.js` and `v2/jobs/job-scheduler.js` also cover recap, indexing, maintenance and view refresh workflows. Next does not yet provide equivalent recap/chapter, indexing/maintenance and projection-refresh jobs.
-- Lorebook: `next/src/compatibility/lorebook/lorebook-sync-service.js` and `next/src/platform/sillytavern/lorebook-adapter.js` implement preview-and-confirm memory-to-Lorebook writes. Reverse/bidirectional sync and automatic event-driven sync are deliberately unsupported; real chat-bound and explicitly named World Info books still need live acceptance.
-- Portraits: `next/src/compatibility/ica/asset-package-importer.js`, `avatar-registry.js`, `inline-renderer.js`, `next/src/migration/legacy-ica-migration.js` cover the new core workflow and ICA-only V1 migration. Full V1 alternate-portrait semantics, real message decoration, group chat behavior, chat switching/re-render, reload persistence and mobile display have not been proven in live SillyTavern.
-- Views/engines: `next/src/ui/memory-dashboard.js` is a searchable memory library, not the six V2 projection views. Recap/chapter merge workflows are absent; epistemic, temporal and scene engines implement subsets, not full V2 semantics. See `next/FEATURE_PARITY.md` for the complete matrix.
+### A11 — Job, Lorebook, portrait and view workflow parity
+- Status: **Implemented and CI Verified for the listed Stage 4 workflows; full V2 semantic parity and live acceptance remain open**
+- Jobs: Next registers ingestion, WKW, recap, chapter merge, reconciliation, view refresh, maintenance and indexing handlers. The Settings UI supports job inspection and cancellation.
+- Lorebook: Next supports preview/confirmed memory-to-Lorebook, Lorebook-to-memory and bidirectional sync. Managed-entry sync hashes detect one-sided changes, simultaneous conflicts and stale deletions; foreign-story entries and disabled categories are protected. Conflicts are reported and require the user to select the intended one-way direction to resolve. Real SillyTavern World Info acceptance remains a live-host check.
+- Views: six story-scoped projections are available with bounded evidence-aware caching. Evidence, knowledge, scene, temporal, lifecycle, protection, reconciliation metadata, content and record ordering participate in invalidation. This is not a claim that every V2 epistemic/temporal/scene engine semantic has been fully ported.
+- Portraits: alternate portrait trigger selection, idempotent message decoration, group-chat matching, chat-switch cleanup, reload persistence and mobile rendering have automated coverage. Saved transcript text is not mutated. Live SillyTavern message-decoration acceptance remains separate.
+- CI: the integrated clean-room + 390x844 Playwright run **50232828383** passed.
+- Remaining: live World Info behavior, live portrait/message decoration, and a### A12 — Dead-handler, console and mobile audit boundary
+- Status: **Automated audit CI Verified; live-host acceptance Pending**
+- The integrated 390x844 Playwright suite exercises all four tabs, action buttons, manual extraction dialog positioning, progress visibility/dismissal, Connection Manager and direct API configuration, indexing, reconciliation, ICA alternate portraits, imports, slash commands, settings persistence and reload behavior.
+- GitHub Actions run **50232828383** passed all 256 clean-room tests and the 390x844 Playwright E2E step.
+- Static event binding and teardown coverage remains in the SettingsPanel, MemoryDashboard, ICA import panel and slash-command tests.
+- Remaining live checks: click through the same workflows in the user's installed SillyTavern/Termux environment, inspect its browser console, verify host API-version compatibility, and confirm no real mobile viewport overflow or focus traps.
+- Do not claim zero dead handlers or zero console errors on the live host solely from simulated-host CI.
 
-### A12 — Dead-handler, console and mobile audit boundary
-- Status: **Partially audited; live acceptance Pending**
-- Automated UI coverage exists in `next/tests/settings-panel.test.js`, `next/tests/settings-wiring.test.js`, `next/tests/memory-dashboard.test.js`, `next/tests/ica-import-panel.test.js` and `next/tests/bootstrap.test.js`. These cover representative tabs/actions, persistence and teardown; they are not proof that every rendered control has been clicked under a real SillyTavern host.
-- Static event binding inventory reviewed:
-  - `next/src/ui/settings-panel.js` — tab click handlers, drawer click/keyboard handlers, setting change handlers, action handlers, manual extraction submit/cancel and progress display.
-  - `next/src/ui/memory-dashboard.js` — reconciliation, search/filter/pagination, edit/pin/archive/inspect, identity-match/merge/undo and conflict resolution handlers.
-  - `next/src/ui/ica-import-panel.js` — file selection/import, bulk select/deselect, row removal, portrait settings, saved portrait enable/edit/delete.
-- CSS includes responsive rules at `next/style.css` for max-width 600px, sticky tab navigation, flexible action buttons, stacked portrait rows, bounded detail content and wrapping long strings. This is source-level evidence only; no real mobile viewport screenshot/tap-through or browser console session was available.
-- Outstanding checks: all action error paths in the dashboard (some async button callbacks still use fire-and-forget `void` calls), focus/keyboard behavior for dialogs, small-screen overflow/overlap, tab/drawer state across reload, real IndexedDB reload persistence, browser console and SillyTavern API-version compatibility.
+ity.
 - Do not mark “zero dead handlers / zero console errors / zero overlap” CI Verified based on unit tests alone.
 
 ### A13 — Release cleanup and merge gate
@@ -182,7 +182,7 @@ Reference comparison:
 ## 2026-12-18 — Item 1 clean-room, NIF and V1/WKW implementation pass
 
 ### A14 — Remove V2 runtime checksum dependency from Next NIF import
-- Status: **Fixed; CI verification pending**
+- Status: **CI Verified**
 - Before: next/src/application/interchange/memory-package.js imported computeNifChecksum from ../../../../v2/interchange/nif.js, despite the local package checksum helper.
 - Repair: added Next-owned stableNifStringify() and computeNextNifChecksum() implementing the NIF v1 FNV-1a checksum payload (formatVersion, schemaVersion, document, checkpoints, settings, lorebook, v1) and replaced the runtime call.
 - Test: next/tests/memory-package.test.js now computes NIF fixtures locally and includes a guard asserting that the interchange module has no V2 runtime import.
@@ -190,7 +190,7 @@ Reference comparison:
 - Exact locations: next/src/application/interchange/memory-package.js — stableNifStringify(), computeNextNifChecksum(), createMemoryPackageFromScenarioNif(); next/tests/memory-package.test.js — local NIF checksum fixture and clean-room import guard.
 
 ### A15 — NIF export and import/export round-trip
-- Status: **Fixed; CI verification pending**
+- Status: **CI Verified**
 - Repair: added exportScenarioNif(document, options) in next/src/application/interchange/memory-package.js. It exports NIF v1 fields and an integrity checksum using the Next-owned checksum implementation. Original imported NIF record payloads are restored from extensions.scenarioImporter.originalNifRecord; imported scenario metadata, settings, checkpoints, Lorebook, V1 data and unknown top-level fields are retained in package metadata and reconstructed on export.
 - Bootstrap: next/src/bootstrap.js adds a separate exportNif action that downloads a .nif.json file without replacing the existing Nexus package export. next/src/ui/settings-panel.js adds the Export .nif.json backup action.
 - Tests: next/tests/memory-package.test.js verifies a NIF import/export round-trip preserving record data, checkpoints, settings, Lorebook, V1 data, unknown top-level fields and checksum.
@@ -198,7 +198,7 @@ Reference comparison:
 - Exact locations: next/src/application/interchange/memory-package.js — createMemoryPackageFromScenarioNif(), exportScenarioNif(), importMemoryPackage(); next/src/bootstrap.js — exportNif(), detectJsonPayload(), SettingsPanel action wiring; next/src/ui/settings-panel.js — export action list; next/tests/memory-package.test.js — NIF round-trip test.
 
 ### A16 — V1 tier and WKW backup migration
-- Status: **Implemented; CI verification pending**
+- Status: **CI Verified**
 - New Next-owned module: next/src/migration/v1-backup-migration.js.
 - Supports legacy backup envelope normalization, all six known V1 tiers (wiki, states, secrets, pinned, recaps, chapters), WKW items, settings, WKW settings, inline avatar settings, Lorebook, valid checkpoints, malformed checkpoint preservation, unknown tier preservation and the original raw backup snapshot.
 - WKW migration retains knownBy, unknownTo, suspectedBy, hidingFrom, falseBeliefs, acquisition method and the original V1 item. V1 records retain original legacy entries in extensions.v1.
@@ -229,7 +229,7 @@ Reference comparison:
 
 
 ### A17 — Repository-wide clean-room import regression guard
-- Status: **Fixed; CI verification pending**
+- Status: **CI Verified**
 - Expanded the guard from only memory-package.js to recursively inspect every JavaScript production module under next/src.
 - The test extracts static and dynamic import specifiers and rejects any path segment rooted at v1/ or v2/. This prevents future Next production modules from silently depending on archived runtime code.
 - Exact location: next/tests/memory-package.test.js — “all Next production modules are clean-room and never import V1 or V2 runtime trees”.
@@ -252,7 +252,7 @@ Reference comparison:
 
 
 ### A18 — Conservative V1 backup detection
-- Status: **Fixed; CI verification pending**
+- Status: **CI Verified**
 - Audit finding: the first V1 normalizer accepted any JSON object with a non-empty generic settings property as a V1 backup, which could misclassify unrelated settings exports.
 - Fix: require a recognized V1 envelope signal (chatMemory, WKW data, explicit V1 settings namespace, WKW settings namespace or inline-avatar namespace) before conversion. Generic settings-only JSON now falls through to the ordinary unsupported/generic import path.
 - Regression: next/tests/v1-backup-migration.test.js verifies an unrelated {settings:{theme:'dark'}} payload is not treated as a V1 backup.
@@ -287,7 +287,7 @@ Reference comparison:
 - Exact paths: next/src/compatibility/generation-config-guard.js; next/src/platform/sillytavern/context-adapter.js; next/tests/sillytavern-context-adapter.test.js.
 
 ### A21 — Playwright 390x844 mobile E2E suite
-- Status: **Implemented; CI verification pending**
+- Status: **CI Verified (simulated host; live acceptance separate)**
 - Harness: next/tests/e2e/harness.html mounts createNexusMemoryNext() inside a simulated SillyTavern #extensions_settings host, with a chat transcript, generation API, extension settings persistence, event source and slash-command parser.
 - Runner: next/tests/e2e/mobile-e2e.js starts a local static server and Chromium at 390x844. It creates in-memory ZIP, NIF and V1 JSON fixtures; ZIP is assembled with stored entries and CRC validation, includes a 279-record NIF plus a portrait asset.
 - Intended click-through: all four tabs, package preview and Import selected package, standalone .nif.json import, V1 backup import, Library reconciliation, Manual Extraction and progress, Settings persistence, /nm status and /nm-clip, IndexedDB reload persistence, browser console errors and horizontal overflow.
@@ -324,7 +324,7 @@ Reference comparison:
 
 
 ### A22 — Manual extraction final progress incorrectly reset to zero
-- Status: **Fixed; CI verification pending**
+- Status: **CI Verified**
 - Audit finding from the browser workflow review: next/src/bootstrap.js — runManualExtraction() initialized completedWork, failedWork and skippedWork but did not update them as each engine finished. The terminal setExtractionProgress() call therefore overwrote accurate per-message progress with 0 / total, even after successful extraction.
 - Fix: count successful message work per engine (Dynamic Wiki / Character States from ingestion added+edited; WKW from processed), count failed work, and account for remaining skipped work. Publish aggregate progress after each engine and preserve the aggregate in the terminal state.
 - Regression: next/tests/bootstrap.test.js — “manual extraction applies only the requested inclusive message range” now asserts 2 / 2 extracted, 100% progress and completed state after the selected-range run.
@@ -486,14 +486,14 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - GitHub Actions: run **50229030336**, conclusion **success**.
 
 ### M2 — Mobile Manual Memory Extraction dialog positioning
-- Status: **Implemented; CI verification pending**
+- Status: **CI Verified**
 - The dialog is now a viewport-positioned, bounded-height surface with internal scrolling and keyboard focus when opened.
 - It is constrained to the mobile viewport instead of being rendered below the Overview content.
 - CSS and UI changes: commits `3e4d8f2` and `155263b`.
 - The Playwright 390x844 viewport-fit assertion is included in commit `e1ef1a9`.
 
 ### M3 — Mobile navigation/header collision
-- Status: **Implemented; CI verification pending**
+- Status: **CI Verified**
 - Added a final mobile override that forces sidebar navigation and its tab bar into normal document flow, disables sticky/inset positioning, and keeps the app header non-sticky.
 - Playwright checks that the navigation starts below the workspace header at 390px width.
 - CSS commit: `155263b`; E2E coverage: `e1ef1a9`.
@@ -535,7 +535,7 @@ User retest clarified that manual extraction does not immediately throw: it begi
 ## 2026-12-18 — Stage 4 parity and shared operation progress recovery
 
 ### M6 — Shared operation progress
-- Status: **Implemented; baseline mobile E2E passed; final dismiss/zero-output checks pending**
+- Status: **CI Verified**
 - The header progress card supports extraction, automatic scans, full scans, new-message processing, WKW, recap, indexing, package import/export, Lorebook sync, ICA portrait import and reconciliation.
 - Idle starts hidden; operations publish running and terminal states; Dismiss returns the card to idle.
 - Progress distinguishes messages processed from records returned/created/merged and explicitly displays zero records returned.
@@ -555,7 +555,7 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - Bootstrap and mobile E2E coverage passed in run **50231167865**.
 
 ### S4-3 — Lorebook conflict/deletion parity
-- Status: **Implemented; latest hard-delete conflict regression pending**
+- Status: **CI Verified**
 - Managed Lorebook entries retain a shared sync hash.
 - Bidirectional sync detects simultaneous edits and avoids destructive overwrites; one-sided edits propagate in the correct direction.
 - Stale managed entries are deleted only for the active story scope. Edited Lorebook entries are protected from deletion and reported as conflicts, including archived or hard-deleted memory records.
@@ -581,7 +581,7 @@ User retest clarified that manual extraction does not immediately throw: it begi
 
 
 ### M4 — Expanded V1-style AI connection modes (follow-up)
-- Status: **Implemented; direct-mode unit tests passed; final mobile E2E pending**
+- Status: **CI Verified (unit tests and simulated-host mobile E2E)**
 - After inspecting the historical V1 implementation, the first Connection Manager-only selector was identified as incomplete.
 - Added Next-native modes: Active SillyTavern Platform, SillyTavern Connection Manager, direct OpenAI-compatible endpoint, and direct Gemini REST endpoint.
 - Direct configuration includes endpoint URL, model, temperature, output-token limit and API key; API keys are masked in the UI. The UI warns that direct API keys are stored in extension settings and recommends Connection Manager when SillyTavern should manage credentials.
@@ -589,3 +589,11 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - Added migration so a profile selected using the earlier Next selector continues to use Connection Manager mode after upgrade.
 - The direct API and Connection Manager adapters are Next-owned implementations; V1 source was used as a behavior reference, not copied.
 - Unit tests for OpenAI-compatible and Gemini requests, response parsing, JSON-mode fallback and profile migration are included. Mobile E2E now exercises both Connection Manager and direct OpenAI-compatible modes.
+
+
+### 2026-12-18 integrated recovery verification
+- GitHub Actions run **50232828383**, head `87efbc0976feab2cf083b7635f96c0263afd3695`, completed successfully.
+- Clean-room test step passed **256 tests**.
+- Playwright mobile E2E at **390×844** passed.
+- Coverage includes Connection Manager profile test and extraction routing, direct OpenAI-compatible connection test and extraction routing, empty extraction output reporting, mobile dialog viewport fit, idle/active/dismissed progress, navigation/header ordering, indexing job, Lorebook workflows, alternate portrait selection and message-decoration idempotence.
+- This remains simulated-host CI. Live SillyTavern/Termux extraction and World Info acceptance are still required.
