@@ -22,6 +22,7 @@ export class MemoryDashboard {
         getSettings = () => ({}),
         identityResolver = null,
         onStatus = () => {},
+        onStats = () => {},
     } = {}) {
         if (!document || !container || !store || typeof store.loadDocument !== 'function') {
             throw new TypeError('MemoryDashboard requires document, container and memory store');
@@ -33,6 +34,7 @@ export class MemoryDashboard {
         this.getSettings = getSettings;
         this.identityResolver = identityResolver;
         this.onStatus = onStatus;
+        this.onStats = onStats;
         this.listeners = [];
         this.renderListeners = [];
         this.currentDocument = null;
@@ -46,7 +48,7 @@ export class MemoryDashboard {
         if (this.root?.isConnected) return this.root;
         const root = this.document.createElement('section');
         root.className = 'nm-next-dashboard';
-        const header = textNode(this.document, 'h3', 'Memory Library');
+        const header = textNode(this.document, 'h3', 'Memory Library', 'nm-next-dashboard-title');
         const summary = textNode(this.document, 'p', 'Browse and protect story memory without touching the chat transcript.', 'nm-next-dashboard-intro');
         const health = textNode(this.document, 'div', 'Loading memory…', 'nm-next-dashboard-health');
         const controls = this.document.createElement('div');
@@ -132,6 +134,7 @@ export class MemoryDashboard {
             ? this.currentDocument.metadata.conflicts.length : 0;
         this.healthElement.textContent = records.length + ' records · ' + active + ' active · ' + pinned
             + ' pinned · ' + conflicts + ' conflicts';
+        this.onStats({ records: records.length, active, pinned, conflicts });
         for (const remove of this.renderListeners.splice(0)) {
             try { remove(); } catch { /* detach old record actions */ }
         }
