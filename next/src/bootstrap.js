@@ -362,14 +362,14 @@ export async function createNexusMemoryNext({
     }
     subscribe(eventTypes.CHAT_CHANGED, () => {
         void dashboard?.refresh().catch(error => log.warn('Memory dashboard refresh failed', error));
-        void icaImportPanel?.refreshSavedPortraits?.().catch(error => log.warn('Saved ICA portrait refresh failed', error));
         void migrateLegacyIcaSettings({
             context: context(),
             settingsRepository,
             platform,
             store,
             avatarRegistry,
-        }).catch(error => log.warn('Legacy ICA migration failed', error));
+        }).then(() => icaImportPanel?.refreshSavedPortraits?.())
+            .catch(error => log.warn('Legacy ICA migration or portrait refresh failed', error));
     });
 
     let mutationFrame = null;
@@ -516,6 +516,7 @@ export async function createNexusMemoryNext({
         store,
         avatarRegistry,
     });
+    await icaImportPanel.refreshSavedPortraits();
     await renderIca();
     await contextInjector.refresh().catch(error => log.warn('Initial context refresh failed', error));
 
