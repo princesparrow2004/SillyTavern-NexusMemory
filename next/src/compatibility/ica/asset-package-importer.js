@@ -182,8 +182,10 @@ function collectManifestAssetMetadata(value, output = new Map()) {
         return output;
     }
     if (!value || typeof value !== 'object') return output;
-    const path = typeof value.path === 'string' ? value.path.split(String.fromCharCode(92)).join('/').replace(/^\\.?\\//, '') : '';
-    if (/\\.(?:png|jpe?g|webp|gif)$/i.test(path)) {
+    let path = typeof value.path === 'string' ? value.path.split(String.fromCharCode(92)).join('/') : '';
+    if (path.startsWith('./')) path = path.slice(2);
+    const extension = path.toLowerCase().split('.').pop();
+    if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(extension)) {
         output.set(path, {
             characterName: String(value.characterName || value.character || ''),
             assetType: String(value.assetType || value.kind || value.type || ''),
