@@ -4168,7 +4168,6 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
                         e => !distinctIdentity(e) && e.name?.toLowerCase() === name.toLowerCase(),
                         { disableNearDuplicate: Boolean(sourceKeys.length || icaKeys.length) })
                     : checkProtectedOrDup('wiki', name, content, e => e.name?.toLowerCase() === name.toLowerCase()));
-                : checkProtectedOrDup('wiki', name, content, e => e.name?.toLowerCase() === name.toLowerCase());
             items.push({
                 id: uid('diff'),
                 tier: 'wiki',
