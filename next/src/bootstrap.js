@@ -685,6 +685,7 @@ export async function createNexusMemoryNext({
         getSettings,
         identityResolver,
         onStatus: status => log.debug('Memory dashboard action', status),
+        onStats: stats => panel.setOverviewStats(stats),
     });
     dashboard.mount();
 
