@@ -84,11 +84,13 @@ test('only available action handlers are rendered and actions report completion'
     const panel = new SettingsPanel({
         document: dom.window.document,
         repository,
-        actions: { ingestNow: async () => { calls += 1; return { processed: 2 }; } },
+        actions: { manualExtraction: async config => { calls += 1; return { summary: 'Started ' + config.selection.count + ' messages.' }; } },
+        getTranscriptCount: () => 12,
     });
     const root = panel.mount();
     const buttons = [...root.querySelectorAll('.nm-next-settings-actions button')];
     assert.equal(buttons.length, 1);
+    assert.equal(buttons[0].textContent, 'Manual Memory Extraction');
     assert.equal(root.querySelectorAll('.nm-next-tab').length, 4);
     assert.ok(panel.getTabContainer('memories'));
     assert.ok(panel.getTabContainer('portraits'));
@@ -96,9 +98,17 @@ test('only available action handlers are rendered and actions report completion'
     assert.equal(panel.getTabContainer('settings').hidden, false);
     assert.equal(panel.getTabContainer('overview').hidden, true);
     buttons[0].click();
+    const dialog = root.querySelector('.nm-next-manual-extraction-dialog');
+    assert.ok(dialog);
+    assert.equal(dialog.hidden, false);
+    assert.equal(dialog.querySelector('[aria-label="Number of messages"]').value, '12');
+    const mode = dialog.querySelector('[aria-label="Message selection"]');
+    mode.value = 'last'; mode.dispatchEvent(new dom.window.Event('change'));
+    dialog.querySelector('[aria-label="Number of messages"]').value = '5';
+    [...dialog.querySelectorAll('button')].find(item => item.textContent === 'Start Extraction').click();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(calls, 1);
-    assert.match(panel.statusElement.textContent, /completed/);
+    assert.match(panel.statusElement.textContent, /Started 5 messages/);
     panel.unmount();
     dom.window.close();
 });
@@ -258,4 +268,29 @@ test('settings panel displays live completed/total extraction progress', () => {
     assert.match(progress.querySelector('div').textContent, /running/);
     panel.unmount();
     dom.window.close();
+});
+
+
+test('manual extraction dialog supports custom inclusive ranges and engine combinations', async () => {
+    const dom = new JSDOM('<div id="extensions_settings"></div>');
+    let submitted = null;
+    const panel = new SettingsPanel({
+        document: dom.window.document, repository: makeRepository(), getTranscriptCount: () => 20,
+        actions: { manualExtraction: async value => { submitted = value; return { summary:'Custom range accepted.' }; } },
+    });
+    const root = panel.mount();
+    root.querySelector('.nm-next-settings-actions button').click();
+    const dialog = root.querySelector('.nm-next-manual-extraction-dialog');
+    const engine = dialog.querySelector('[aria-label="Extraction engines"]');
+    engine.value = 'custom'; engine.dispatchEvent(new dom.window.Event('change'));
+    dialog.querySelector('input[value="dynamicWiki"]').checked = false;
+    dialog.querySelector('input[value="wkw"]').checked = true;
+    const range = dialog.querySelector('[aria-label="Message selection"]');
+    range.value = 'custom'; range.dispatchEvent(new dom.window.Event('change'));
+    dialog.querySelector('[aria-label="Start message"]').value = '4';
+    dialog.querySelector('[aria-label="End message"]').value = '9';
+    [...dialog.querySelectorAll('button')].find(item => item.textContent === 'Start Extraction').click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(submitted, { engines:['characterStates','wkw'], selection:{mode:'custom',start:4,end:9} });
+    panel.unmount(); dom.window.close();
 });
