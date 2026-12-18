@@ -857,3 +857,192 @@
     .nm-next-settings .nm-next-brand-copy h3 { font-size: 20px !important; }
     .nm-next-settings .nm-next-tab { padding: 8px 5px; font-size: 12px; }
 }
+
+/* Greenfield Next — presentation shell */
+.nm-next-settings {
+    --nm-app-bg: #0b1118;
+    --nm-panel: #121c26;
+    --nm-panel-raised: #182532;
+    --nm-border: rgba(157, 181, 199, .14);
+    --nm-accent: #56c8c1;
+    --nm-accent-soft: rgba(86, 200, 193, .12);
+    color: #e7eef4 !important;
+    background: var(--nm-app-bg) !important;
+    border: 1px solid var(--nm-border);
+    box-shadow: 0 24px 70px rgba(0,0,0,.38);
+}
+.nm-next-app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 8px 4px 22px;
+    border-bottom: 1px solid var(--nm-border);
+    margin-bottom: 20px;
+}
+.nm-next-app-identity { min-width: 0; }
+.nm-next-app-identity .nm-next-brand { padding: 0 0 5px; }
+.nm-next-app-identity .nm-next-settings-intro { margin: 0; color: #9eafbd; }
+.nm-next-app-header .nm-next-settings-status {
+    flex: 0 1 340px;
+    margin: 0;
+    border: 1px solid var(--nm-border);
+    background: rgba(22, 34, 45, .85);
+    border-radius: 12px;
+}
+.nm-next-workspace {
+    display: grid;
+    grid-template-columns: 214px minmax(0, 1fr);
+    align-items: start;
+    gap: 22px;
+    min-width: 0;
+}
+.nm-next-sidebar {
+    position: sticky;
+    top: 8px;
+    min-width: 0;
+}
+.nm-next-sidebar .nm-next-tabs {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid var(--nm-border);
+    border-radius: 15px;
+    background: #101923;
+}
+.nm-next-sidebar .nm-next-tab {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 48px;
+    padding: 11px 13px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: #aebdca;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    transition: background .16s ease, color .16s ease, border-color .16s ease;
+}
+.nm-next-sidebar .nm-next-tab:hover {
+    color: #f2f7fa;
+    background: rgba(255,255,255,.045);
+}
+.nm-next-sidebar .nm-next-tab[aria-selected="true"] {
+    color: #eafffd;
+    border-color: rgba(86,200,193,.26);
+    background: var(--nm-accent-soft);
+    box-shadow: inset 3px 0 0 var(--nm-accent);
+}
+.nm-next-main { min-width: 0; }
+.nm-next-main .nm-next-tab-panel { min-width: 0; padding: 2px 0 20px; }
+.nm-next-overview-hero {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid rgba(86,200,193,.19) !important;
+    background: radial-gradient(ellipse at 100% 0%, rgba(54,151,157,.17), transparent 48%), linear-gradient(135deg,#172733,#111c27) !important;
+}
+.nm-next-overview-hero .nm-next-eyebrow { color: #71d5cf; letter-spacing: .13em; }
+.nm-next-overview-hero h2 { color: #f2f7fa; letter-spacing: -.04em; }
+.nm-next-overview-hero p { max-width: 58ch; color: #b0c0cc; }
+.nm-next-overview-metrics { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.nm-next-metric {
+    background: linear-gradient(155deg,#1a2935,#131f2a) !important;
+    border: 1px solid var(--nm-border) !important;
+}
+.nm-next-metric strong { color: #f0f6fa !important; }
+.nm-next-metric span { color: #9eafbd !important; }
+.nm-next-settings-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.nm-next-settings-actions button {
+    position: relative;
+    min-height: 66px !important;
+    padding: 15px 17px !important;
+    border: 1px solid var(--nm-border) !important;
+    border-radius: 13px !important;
+    background: #15222e !important;
+    color: #e6eef4 !important;
+    font-weight: 600;
+    text-align: left;
+    box-shadow: 0 3px 12px rgba(0,0,0,.12);
+}
+.nm-next-settings-actions button:hover {
+    border-color: rgba(86,200,193,.4) !important;
+    background: #1a303b !important;
+    transform: translateY(-1px);
+}
+.nm-next-settings-actions button:disabled { opacity: .55; transform: none; }
+.nm-next-settings-group {
+    overflow: hidden;
+    border: 1px solid var(--nm-border) !important;
+    background: #121d27 !important;
+}
+.nm-next-settings-group > summary { color: #e3edf3 !important; }
+.nm-next-dashboard-health {
+    border: 1px solid var(--nm-border);
+    background: #13212c !important;
+    border-radius: 12px;
+}
+.nm-next-dashboard-controls input,
+.nm-next-dashboard-controls select {
+    min-height: 48px !important;
+    border: 1px solid var(--nm-border) !important;
+    border-radius: 11px !important;
+    background: #111d27 !important;
+    color: #e8f0f5 !important;
+}
+.nm-next-dashboard-list { gap: 13px; }
+.nm-next-dashboard-record {
+    border: 1px solid var(--nm-border) !important;
+    border-radius: 14px !important;
+    background: linear-gradient(145deg,#172430,#121d27) !important;
+}
+.nm-next-dashboard-record-heading strong { color: #f0f5f8; }
+.nm-next-dashboard-content { color: #c0ccd5 !important; }
+.nm-next-dashboard-actions button,
+.nm-next-dashboard-pagination button {
+    min-height: 42px;
+    border: 1px solid var(--nm-border);
+    border-radius: 9px;
+    background: #22313e;
+    color: #e5edf3;
+    font-weight: 600;
+}
+.nm-next-dashboard-actions button:hover,
+.nm-next-dashboard-pagination button:hover { border-color: rgba(86,200,193,.45); background: #29434b; }
+.nm-next-dashboard-actions button:disabled,
+.nm-next-dashboard-pagination button:disabled { opacity: .4; }
+.nm-next-settings button:focus-visible,
+.nm-next-settings input:focus-visible,
+.nm-next-settings select:focus-visible,
+.nm-next-settings textarea:focus-visible {
+    outline: 2px solid var(--nm-accent) !important;
+    outline-offset: 2px;
+}
+@media (max-width: 760px) {
+    .nm-next-app-header { align-items: flex-start; flex-direction: column; gap: 12px; padding-bottom: 15px; }
+    .nm-next-app-header .nm-next-settings-status { flex-basis: auto; width: 100%; }
+    .nm-next-workspace { grid-template-columns: minmax(0,1fr); gap: 13px; }
+    .nm-next-sidebar { position: sticky; top: 0; z-index: 8; }
+    .nm-next-sidebar .nm-next-tabs {
+        display: grid;
+        grid-template-columns: repeat(2,minmax(0,1fr));
+        gap: 6px;
+        padding: 6px;
+        border-radius: 12px;
+        backdrop-filter: blur(16px);
+        background: rgba(12,19,27,.96);
+    }
+    .nm-next-sidebar .nm-next-tab {
+        justify-content: center;
+        min-height: 45px;
+        padding: 9px 7px;
+        font-size: 12px;
+        text-align: center;
+    }
+    .nm-next-sidebar .nm-next-tab[aria-selected="true"] { box-shadow: inset 0 -2px 0 var(--nm-accent); }
+    .nm-next-overview-metrics { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+    .nm-next-settings-actions { grid-template-columns: minmax(0,1fr) !important; }
+    .nm-next-main .nm-next-tab-panel { padding-top: 3px; }
+}
