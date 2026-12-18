@@ -222,6 +222,29 @@ function collectManifestImagePaths(value, key = '', output = new Set(), inherite
     return output;
 }
 
+function normalizeAssetPath(path) {
+    return String(path || '').replace(/\\\\/g, '/').replace(/^\\.\\//, '').replace(/\\/{2,}/g, '/');
+}
+
+function findManifestAssetMetadata(manifestAssets, entryPath) {
+    const normalized = normalizeAssetPath(entryPath);
+    if (manifestAssets.has(normalized)) return manifestAssets.get(normalized);
+    const suffixMatches = [...manifestAssets.entries()].filter(([path]) => {
+        const candidate = normalizeAssetPath(path);
+        return normalized.endsWith('/' + candidate) || candidate.endsWith('/' + normalized);
+    });
+    if (suffixMatches.length === 1) return suffixMatches[0][1];
+    if (suffixMatches.length > 1) return {};
+    const basename = normalized.split('/').pop();
+    const basenameMatches = [...manifestAssets.entries()].filter(([path]) => normalizeAssetPath(path).split('/').pop() === basename);
+    return basenameMatches.length === 1 ? basenameMatches[0][1] : {};
+}
+
+function hasMeaningfulFilenameIdentity(value) {
+    const normalized = normalizeCharacterName(value);
+    return Boolean(normalized) && !/^(?:portrait|image|avatar|character|asset|photo|cover)(?:\\s+\\d+)?$/i.test(normalized);
+}
+
 function isCharacterPortraitPath(path) {
     const normalized = String(path || '').replace(/\\/g, '/').toLocaleLowerCase();
     return /(?:^|\/)characters\/(?:[^/]+\/)*[^/]+\.(?:png|jpe?g|webp|gif)$/i.test(normalized);
@@ -327,22 +350,29 @@ export class IcaAssetPackageImporter {
         const roster = Array.isArray(characters) ? characters : [];
         return entries.map(entry => {
             const inferred = inferFilenameIdentity(entry.name);
-            const entryPath = entry.name.split(String.fromCharCode(92)).join('/');
-            const manifestPath = entryPath.startsWith('./') ? entryPath.slice(2) : entryPath;
-            const manifest = allEntries.manifestAssets?.get(manifestPath) || {};
+            const entryPath = normalizeAssetPath(entry.name);
+            const manifest = findManifestAssetMetadata(allEntries.manifestAssets || new Map(), entryPath);
             const manifestName = normalizeCharacterName(manifest.characterName || '');
-            const inferredCharacterName = manifestName || inferred.characterName;
+            // A descriptive character filename is the asset's own identity. Manifest metadata
+            // is a fallback, never an override that can silently cross-assign another character.
+            const filenameIsIdentifiable = hasMeaningfulFilenameIdentity(inferred.characterName);
+            const inferredCharacterName = filenameIsIdentifiable ? inferred.characterName : manifestName;
+            const identityConflict = Boolean(filenameIsIdentifiable && manifestName
+                && inferredCharacterName.toLocaleLowerCase() !== manifestName.toLocaleLowerCase());
+            const resolvedName = inferredCharacterName || manifestName;
             const assetKind = (manifest.assetType + ' ' + manifest.category).toLocaleLowerCase();
             const suggestedVariant = manifest.variant || (/intimacy|intimate/.test(assetKind) ? 'intimacy' : inferred.variant);
             const matches = roster.filter(character => normalizeCharacterName(character.name).toLocaleLowerCase()
-                === inferredCharacterName.toLocaleLowerCase());
+                === resolvedName.toLocaleLowerCase());
             return {
                 ...entry,
                 defaultIncluded: isDefaultCharacterPortrait(entry.name, manifest),
-                inferredCharacterName,
+                inferredCharacterName: resolvedName,
                 suggestedVariant,
                 suggestedCharacterId: matches.length === 1 ? String(matches[0].id) : null,
-                suggestedCharacterName: matches.length === 1 ? String(matches[0].name) : inferredCharacterName,
+                suggestedCharacterName: matches.length === 1 ? String(matches[0].name) : resolvedName,
+                identityConflict,
+                manifestCharacterName: manifestName || '',
                 ambiguous: matches.length > 1,
                 unmatched: matches.length === 0,
             };
@@ -406,4 +436,4 @@ export class IcaAssetPackageImporter {
     }
 }
 
-export const icaPackageImporterInternals = Object.freeze({ safeZipPath, findEocd, decodePngText, crc32, collectManifestImagePaths, collectManifestAssetMetadata, isCharacterPortraitPath, isDefaultCharacterPortrait });
+export const icaPackageImporterInternals = Object.freeze({ safeZipPath, findEocd, decodePngText, crc32, collectManifestImagePaths, collectManifestAssetMetadata, isCharacterPortraitPath, isDefaultCharacterPortrait, normalizeAssetPath, findManifestAssetMetadata, hasMeaningfulFilenameIdentity });
