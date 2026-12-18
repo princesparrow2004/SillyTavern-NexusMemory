@@ -63,7 +63,11 @@ export class IcaImportPanel {
         const masterImportButton = this._element('button', 'Import package / backup');
         masterImportButton.type = 'button';
         masterImportButton.className = 'nm-next-ica-master-import';
-        masterImportButton.addEventListener('click', () => this.onMasterImport?.());
+        this._listen(masterImportButton, 'click', () => {
+            Promise.resolve().then(() => this.onMasterImport?.()).catch(error => {
+                this._status('Package import failed: ' + String(error?.message || error));
+            });
+        });
         root.append(masterImportButton);
         const preview = this._element('div', '', 'nm-next-ica-import-preview');
         preview.setAttribute('aria-live', 'polite');
@@ -144,9 +148,9 @@ export class IcaImportPanel {
             enabled.checked = existing.enabled !== false;
         };
         this._listen(name, 'change', load);
-        this._listen(save, 'click', () => void this._saveCharacterSettings({ name: name.value, mode: mode.value, aliases: aliases.value, variant: variant.value, enabled: enabled.checked, globalMode: globalMode.value }));
-        this._listen(disable, 'click', () => void this._saveCharacterSettings({ name: name.value, mode: mode.value, aliases: aliases.value, variant: variant.value, enabled: false, globalMode: globalMode.value }));
-        this._listen(globalMode, 'change', () => void this._saveGlobalMode(globalMode.value));
+        this._listen(save, 'click', () => this._saveCharacterSettings({ name: name.value, mode: mode.value, aliases: aliases.value, variant: variant.value, enabled: enabled.checked, globalMode: globalMode.value }));
+        this._listen(disable, 'click', () => this._saveCharacterSettings({ name: name.value, mode: mode.value, aliases: aliases.value, variant: variant.value, enabled: false, globalMode: globalMode.value }));
+        this._listen(globalMode, 'change', () => this._saveGlobalMode(globalMode.value));
         section.append(name, mode, aliases, variant, enabledLabel, save, disable);
         this.characterSettingsControls = { name, mode, aliases, variant, enabled, globalMode };
         return section;
