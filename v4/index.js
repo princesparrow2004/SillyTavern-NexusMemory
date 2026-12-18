@@ -1,6 +1,7 @@
 import { eventSource, event_types, chat, chat_metadata, saveChatConditional, saveSettingsDebounced, setExtensionPrompt, extension_prompt_types } from '../../../../../script.js';
 import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../../../extensions.js';
 import { loadWorldInfo, saveWorldInfo, createNewWorldInfo, world_names } from '../../../../world-info.js';
+import { buildStoryScopeKey, loadStoryData, migrateLegacyStory, saveStoryData } from './scoped-storage.js';
 
 const MODULE_NAME = 'nexusMemory';
 function detectExtFolder() {
@@ -416,6 +417,42 @@ function getActiveChat() {
 function getActiveChatMetadata() {
     const ctx = getActiveContext();
     return isPlainObj(ctx.chatMetadata) ? ctx.chatMetadata : chat_metadata;
+}
+
+function getScopedStoryKey() {
+    const ctx = getActiveContext();
+    const key = buildStoryScopeKey(ctx, getActiveChatMetadata());
+    if (!key) throw new Error('Cannot determine a stable SillyTavern chat ID. Scoped memory storage is paused to prevent cross-chat data leakage.');
+    return key;
+}
+
+async function hydrateScopedStoryFromIndexedDB() {
+    const scopeKey = getScopedStoryKey();
+    const meta = getActiveChatMetadata();
+    const legacy = {
+        memory: isPlainObj(meta[MODULE_NAME]) ? deepClone(meta[MODULE_NAME]) : null,
+        wkw: isPlainObj(meta[WKW_MODULE_NAME]) ? deepClone(meta[WKW_MODULE_NAME]) : null,
+    };
+    const current = await loadStoryData(scopeKey);
+    let record = current;
+    if (!current) {
+        const migration = await migrateLegacyStory(scopeKey, legacy);
+        record = migration.record;
+        if (migration.migrated) {
+            debugLog('Migrated V1 chat_metadata memory into scoped IndexedDB:', scopeKey);
+        }
+    }
+    if (record?.memory && isPlainObj(record.memory)) meta[MODULE_NAME] = deepClone(record.memory);
+    if (record?.wkw && isPlainObj(record.wkw)) meta[WKW_MODULE_NAME] = deepClone(record.wkw);
+    return { scopeKey, migrated: Boolean(record?.migration?.verified), hasRecord: Boolean(record) };
+}
+
+async function persistScopedMemoryPatch(patch) {
+    const scopeKey = getScopedStoryKey();
+    const snapshot = {};
+    if (Object.prototype.hasOwnProperty.call(patch, 'memory')) snapshot.memory = deepClone(patch.memory);
+    if (Object.prototype.hasOwnProperty.call(patch, 'wkw')) snapshot.wkw = deepClone(patch.wkw);
+    return await saveStoryData(scopeKey, snapshot);
 }
 
 function getActiveExtensionSettings() {
@@ -1136,14 +1173,9 @@ function getWkwChatData() {
 }
 
 async function saveWkwChatData() {
-    getWkwChatData();
-    try {
-        const res = await saveActiveChatMetadata();
-        if (res === false) throw new Error('Failed to save chat metadata.');
-        return true;
-    } catch (err) {
-        throw err;
-    }
+    const data = getWkwChatData();
+    await persistScopedMemoryPatch({ wkw: data });
+    return true;
 }
 
 const EPISTEMIC_PREFIX = '[EPISTEMIC RULE: Characters may ONLY act on facts listed under Known By for them. Never leak facts to characters in Unknown To.]';
@@ -2501,15 +2533,12 @@ function getChatMemory() {
 }
 
 async function saveChatMemory() {
-    getChatMemory();
+    const memory = getChatMemory();
     try {
-        const res = await saveActiveChatMetadata();
-        if (res === false) {
-            throw new Error('Failed to save chat metadata.');
-        }
+        await persistScopedMemoryPatch({ memory });
         return true;
     } catch (err) {
-        debugLog('saveChatMemory error:', err?.message);
+        debugLog('saveChatMemory IndexedDB error:', err?.message);
         throw err;
     }
 }
@@ -2750,19 +2779,13 @@ async function autoHideSummarizedMessages(maxIdx) {
     const activeChat = getActiveChat();
     const mem = getChatMemory();
     if (!s.autoHideSummarized || !s.autoExtract || !activeChat.length) return;
-    // Only hide messages that were actually extracted into memory; never hide beyond the
-    // last processed watermark, otherwise unextracted messages are silently dropped.
+    // Transcript data is SillyTavern-owned. Only adjust rendered message elements;
+    // never mutate chat objects or call a transcript save API.
     const hideLimit = Math.min(maxIdx, mem.lastProcessedMsgIdx, activeChat.length - 1 - Math.max(0, Number(s.shortTermKeptMsgs) || 0));
-    let changed = false;
     for (let i = 0; i <= hideLimit; i++) {
-        if (activeChat[i] && !activeChat[i].is_system) {
-            activeChat[i].is_system = true;
-            const el = document.querySelector(`#chat .mes[mesid="${i}"]`);
-            if (el) el.setAttribute('is_system', 'true');
-            changed = true;
-        }
+        const el = document.querySelector(`#chat .mes[mesid="${i}"]`);
+        if (el) el.setAttribute('is_system', 'true');
     }
-    if (changed) await saveChatConditional();
 }
 
 async function unhideAllMessages() {
@@ -2770,15 +2793,13 @@ async function unhideAllMessages() {
     if (!activeChat.length) return 0;
     let count = 0;
     for (let i = 0; i < activeChat.length; i++) {
-        if (activeChat[i]?.is_system) {
-            activeChat[i].is_system = false;
-            const el = document.querySelector(`#chat .mes[mesid="${i}"]`);
-            if (el) el.setAttribute('is_system', 'false');
+        const el = document.querySelector(`#chat .mes[mesid="${i}"]`);
+        if (el?.getAttribute('is_system') === 'true') {
+            el.setAttribute('is_system', 'false');
             count++;
         }
     }
-    if (count > 0) await saveChatConditional();
-    showSuccessBanner(`Unhid ${count} message(s).`);
+    showSuccessBanner(`Unhid ${count} rendered message(s).`);
     return count;
 }
 
@@ -7235,7 +7256,7 @@ function registerEvents() {
         if (!__nmActive) return;
         try { await handleMessageSwiped(idx); } catch (err) { showErrorBanner(err?.message || err); }
     };
-    const onChatChanged = () => {
+    const onChatChanged = async () => {
         if (!__nmActive) return;
         abortActiveRequest();
         runtime.chatEpoch++;
@@ -7252,6 +7273,11 @@ function registerEvents() {
         const diffModal = document.getElementById('nm-diff-modal');
         if (diffModal) diffModal.style.display = 'none';
         clearErrorBanner();
+        try {
+            await hydrateScopedStoryFromIndexedDB();
+        } catch (err) {
+            showErrorBanner('Scoped memory load failed: ' + (err?.message || err), { toast: true });
+        }
         buildInjectionPrompts();
         updateStatusPill();
         updateTokenBarUI();
@@ -8881,6 +8907,12 @@ async function bootExtension() {
     hydrateSettings();
     hydrateWkwSettings();
     hydrateInlineAvatarSettings();
+    try {
+        await hydrateScopedStoryFromIndexedDB();
+    } catch (err) {
+        console.error('[NexusMemory] Scoped IndexedDB initialization failed:', err);
+        showErrorBanner('Scoped storage unavailable: ' + (err?.message || err), { toast: true });
+    }
     getChatMemory();
     getWkwChatData();
     try {
