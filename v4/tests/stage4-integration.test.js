@@ -36,17 +36,21 @@ test('NIF record metadata and per-character portrait bytes are stored in scoped 
 
 
 
-test('Stage 4 Dynamic Wiki category pills filter all six canonical categories', () => {
+test('Stage 4 Dynamic Wiki category pills expose the expanded canonical category set', () => {
     assert.match(source, /nm-wiki-category-filters/);
     assert.match(source, /data-nm-wiki-category/);
     assert.match(source, /inspectorWikiCategory/);
     assert.match(source, /classifyImportedWikiCategory\(item\)/);
     assert.match(source, /wikiCategoryBtn/);
+    for (const category of ['Schedule & Routine', 'Culture & Customs', 'Relationship', 'Item & Artifact', 'Worldbuilding']) {
+        assert.ok(source.includes(category), 'filter/editor exposes ' + category);
+    }
     assert.match(source, /normalizeImportedSecretTitle/);
     assert.match(source, /projection\.movedEvents/);
     assert.match(source, /projection\.healedSecrets/);
+    assert.match(source, /projection\.healedWikiTitles/);
+    assert.match(source, /projection\.reclassifiedWiki/);
     assert.match(source, /projection\.changed/);
-    assert.match(source, /category: classifyImportedWikiCategory\(\{ type: 'entity'/);
     assert.match(css, /\.nm-wiki-category-filters/);
     assert.match(css, /\.nm-wiki-filter-pill\.active/);
 });
