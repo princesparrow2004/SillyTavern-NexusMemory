@@ -2,7 +2,7 @@ import { eventSource, event_types, chat, chat_metadata, saveSettingsDebounced, s
 import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../../../extensions.js';
 import { loadWorldInfo, saveWorldInfo, createNewWorldInfo, world_names } from '../../../../world-info.js';
 import { buildStoryScopeKey, loadStoryData, migrateLegacyStory, saveStoryData } from './scoped-storage.js';
-import { inspectMasterImport, mergeImportedRecords, projectImportedRecords, scenarioExporterRecordsFromData, scenarioExporterPortraitsFromData, isScenarioExporterJson, planImportedIcaAssignments, pruneIcaSecondaryCharacterEntries, classifyImportedWikiCategory, normalizeImportedSecretTitle } from './master-import.js';
+import { inspectMasterImport, mergeImportedRecords, projectImportedRecords, scenarioExporterRecordsFromData, scenarioExporterPortraitsFromData, isScenarioExporterJson, planImportedIcaAssignments, pruneIcaSecondaryCharacterEntries, classifyImportedWikiCategory, normalizeImportedSecretTitle, normalizeImportedTitle } from './master-import.js';
 
 const MODULE_NAME = 'nexusMemory';
 function detectExtFolder() {
@@ -4095,7 +4095,7 @@ async function applyDiffItems(items, msgEndIdx, label = 'Extraction Apply') {
                     }
                 }
                 const updated = { ...prev, ...baseFields, ...cleanMeta, pinned: prev.pinned || it.tier === 'pinned' };
-                if (it.tier === 'wiki') { updated.name = it.title; updated.content = it.content; updated.category = classifyImportedWikiCategory({ type: 'entity', category: cleanMeta.category || prev.category || 'Lore' }); }
+                if (it.tier === 'wiki') { updated.name = normalizeImportedTitle({ name: it.title }, it.content); updated.content = it.content; updated.category = classifyImportedWikiCategory({ type: 'entity', category: cleanMeta.category || prev.category || 'Lore' }); updated.semanticCategory = updated.category; updated.semanticTitle = updated.name; updated.semanticClassificationVersion = 1; updated.semanticClassificationStatus = 'complete'; delete updated.semanticSegments; }
                 else if (it.tier === 'secrets') { updated.title = normalizeImportedSecretTitle({ title: it.title, name: cleanMeta.name, keys: cleanMeta.keys || cleanMeta.keywords, summary: cleanMeta.summary }, it.content); updated.secret = it.content; }
                 else if (it.tier === 'states') { updated.character = it.meta?.character || it.title; updated.content = it.content; }
                 else { updated.title = it.title; updated.content = it.content; }
@@ -4111,7 +4111,13 @@ async function applyDiffItems(items, msgEndIdx, label = 'Extraction Apply') {
             const chapterNum = Math.max(0, ...mem.tiers.chapters.map(c => Number(c.chapterNum) || 0)) + 1;
             mem.tiers.chapters.push({ id: uid('chap'), chapterNum, title: it.title, content: it.content, tags: it.meta?.tags || [], msgStart: msgEndIdx, msgEnd: msgEndIdx, ...baseFields });
         } else if (it.tier === 'wiki') {
-            mem.tiers.wiki.push({ id: uid('wik'), name: it.title, category: classifyImportedWikiCategory({ type: 'entity', category: it.meta?.category || 'Lore' }), aliases: it.meta?.aliases || [], keywords: it.meta?.keywords || [it.title], content: it.content, knownBy: it.meta?.knownBy || [], secondhand: it.meta?.secondhand || false, ...baseFields });
+            const wikiCategory = classifyImportedWikiCategory({ type: 'entity', category: it.meta?.category || 'Lore' });
+            const wikiTitle = normalizeImportedTitle({ name: it.title }, it.content);
+            mem.tiers.wiki.push({ id: uid('wik'), name: wikiTitle, category: wikiCategory,
+                semanticCategory: wikiCategory, semanticTitle: wikiTitle,
+                semanticClassificationVersion: 1, semanticClassificationStatus: 'complete',
+                aliases: it.meta?.aliases || [], keywords: it.meta?.keywords || [it.title], content: it.content,
+                knownBy: it.meta?.knownBy || [], secondhand: it.meta?.secondhand || false, ...baseFields });
         } else if (it.tier === 'states') {
             mem.tiers.states.push({ id: uid('sta'), character: it.meta?.character || it.title, location: it.meta?.location || '', mood: it.meta?.mood || '', status: it.meta?.status || '', inventory: it.meta?.inventory || '', relationships: it.meta?.relationships || '', goals: it.meta?.goals || '', content: it.content, ...baseFields });
         } else if (it.tier === 'secrets') {
