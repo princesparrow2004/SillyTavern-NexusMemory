@@ -273,12 +273,29 @@ test('Portraits top-level Import selected package persists all 279 NIF records a
         async getTokenCountAsync(value) { return String(value).length; }, setExtensionPrompt() {},
         async loadWorldInfo() { return null; }, async saveWorldInfo() {},
     };
-    const records = Array.from({ length: 279 }, (_, index) => ({
-        id: 'fixture-record-' + index, type: 'fact', title: 'Fixture record ' + index,
-        content: 'Portable memory entry ' + index, confidence: 0.9,
-        sourceEvidence: [{ kind: 'direct_statement', excerpt: 'Portable memory entry ' + index }],
-        lifecycle: { status: 'active' }, revision: { number: 1 }, metadata: {}, extensions: {},
-    }));
+    const recordTypes = ['fact', 'entity', 'event', 'rule', 'state'];
+    const records = Array.from({ length: 279 }, (_, index) => {
+        const type = recordTypes[index % recordTypes.length];
+        const common = {
+            id: 'fixture-record-' + index, type, scope: { kind: 'scenario', id: 'fixture-scenario' },
+            confidence: 1,
+            sourceEvidence: [{ kind: 'scenario_export', excerpt: 'Portable scenario memory entry ' + index,
+                metadata: { sourceEntryId: 'entry-' + index, sourceCategory: type } }],
+            temporalValidity: {}, lifecycle: { status: 'active', metadata: {} },
+            protection: { level: 'none', locked: false, metadata: {} },
+            revision: { number: 1, createdAt: '2026-12-17T08:44:40.324Z', updatedAt: '2026-12-17T08:44:40.324Z' },
+            metadata: { sourceEntryName: 'Fixture ' + index }, extensions: { scenarioImporter: { sourceEntry: { sourcePath: 'lorebook' } } },
+            commitments: [],
+        };
+        if (type === 'fact') return { ...common, statement: 'Portable fact ' + index, qualifiers: [] };
+        if (type === 'entity') return { ...common, name: 'Fixture entity ' + index, entityType: 'character',
+            aliases: [], titles: [], pronouns: {}, references: [], classification: {}, description: 'Entity description ' + index, attributes: {} };
+        if (type === 'event') return { ...common, title: 'Fixture event ' + index, description: 'Event description ' + index,
+            participants: [], causes: [], effects: [] };
+        if (type === 'rule') return { ...common, name: 'Fixture rule ' + index, description: 'Rule description ' + index,
+            ruleType: 'general', conditions: [], effects: [], appliesToIds: [], exceptions: [] };
+        return { ...common, subjectId: 'fixture-entity', stateType: 'status', value: 'Active', description: 'State description ' + index };
+    });
     const nif = {
         format: 'nexus-interchange', formatVersion: 1, schemaVersion: 1,
         source: { scenarioName: 'Generic fixture' },
@@ -290,12 +307,9 @@ test('Portraits top-level Import selected package persists all 279 NIF records a
     const nifPath = 'scenario/fixture.nif.json';
     const portraitPath = 'ica/assets/characters/Ari.webp';
     const manifest = {
-        format: 'scenario-importer-package', formatVersion: 2,
+        format: 'nexus-memory-ica-package', formatVersion: 2,
         scenario: { name: 'Generic fixture' },
-        files: [
-            { path: nifPath, kind: 'nexus-memory-v2-nif' },
-            { path: portraitPath, kind: 'character-portrait' },
-        ],
+        files: { nexusMemoryNif: nifPath, characterPortrait: portraitPath },
     };
     const webp = new Uint8Array([0x52,0x49,0x46,0x46,0,0,0,0,0x57,0x45,0x42,0x50]);
     const zip = makeStoredZip([
