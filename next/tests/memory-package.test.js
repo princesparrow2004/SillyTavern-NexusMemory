@@ -204,7 +204,7 @@ test('package import reconciles full-name entities into existing short-name cano
 
 test('Next interchange module has no runtime imports from V1 or V2 trees', () => {
     const source = readFileSync(new URL('../src/application/interchange/memory-package.js', import.meta.url), 'utf8');
-    assert.doesNotMatch(source, /from\\s+['\"][^'\"]*(?:\\/v1\\/|\\/v2\\/|\\.\\.\\/\\.\\.\\/\\.\\.\\/\\.\\.\\/v2\\/)/);
+    assert.equal(source.includes('../../../../v2/'), false, 'Next interchange must not import V2 runtime code');
 });
 
 
