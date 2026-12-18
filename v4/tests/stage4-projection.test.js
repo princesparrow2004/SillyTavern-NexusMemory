@@ -42,6 +42,7 @@ test('all stored NIF record types project idempotently into the V1 visible memor
     records[4].value = 'North Hall';
     records[5].source_key = undefined;
     records[10].source_key = undefined;
+    records[10].evidence = undefined;
     records[10].sourceEvidence = [{ kind: 'scenario_export', excerpt: 'Preserved NIF evidence.' }];
 
     const first = projectImportedRecords({ tiers: {} }, records);
