@@ -3129,6 +3129,11 @@ function refreshMountedSettingsUI() {
     renderInlineAvatarManagerUI();
     renderIcaZipTrayUI();
     refreshWkwEntryList();
+    // Rebuild the prompt/token measurements after the settings DOM exists.
+    // updateTokenBarUI() only paints cached stats; it cannot calculate them.
+    // This is safe here: buildInjectionPrompts does not call this mount refresh,
+    // and countCacheTurn remains false so mounting the UI never consumes a cache turn.
+    buildInjectionPrompts();
     updateTokenBarUI();
     updateStatusPill();
     return true;
