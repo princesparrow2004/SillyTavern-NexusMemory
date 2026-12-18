@@ -18,9 +18,11 @@ function hasConflictingIdentityKeys(left = {}, right = {}) {
     const rightSources = identityValues(right.sourceKeys || right.sourceRecordKeys);
     const leftIca = identityValues(left.icaKeys || left.icaCharacterKeys);
     const rightIca = identityValues(right.icaKeys || right.icaCharacterKeys);
-    const sourceConflict = leftSources.length && rightSources.length && !overlaps(leftSources, rightSources);
-    const icaConflict = leftIca.length && rightIca.length && !overlaps(leftIca, rightIca);
-    return Boolean(sourceConflict || icaConflict);
+    const sharedStableKey = overlaps(leftSources, rightSources) || overlaps(leftIca, rightIca);
+    if (sharedStableKey) return false;
+    const comparableSourceKeys = leftSources.length && rightSources.length;
+    const comparableIcaKeys = leftIca.length && rightIca.length;
+    return Boolean(comparableSourceKeys || comparableIcaKeys);
 }
 
 /** Resolve stable imported/ICA keys first, then exact names and unique first/surnames. */
