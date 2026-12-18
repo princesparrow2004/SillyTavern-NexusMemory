@@ -340,3 +340,12 @@ Reference comparison:
 - Run: 50222833990 (unit tests passed; browser reached ZIP commit, memory/portrait persistence, then exposed the incomplete host mock).
 - Exact location: next/tests/e2e/harness.html — simulated host context API.
 - Commit: 9a2bc43.
+
+
+### A21 fifth CI finding — Settings control was inside a collapsed disclosure group
+- Status: **Fixed; CI verification pending**
+- Browser E2E reached and completed ZIP import, standalone NIF import, V1 migration, Library reconciliation, manual extraction and progress. It then timed out changing general.debugLogging because Settings groups are intentionally collapsed by default; the test tried to fill the checkbox while its details element was closed.
+- Fix: expand the containing settings disclosure before changing the checkbox, wait for the SillyTavern extension settings mock to persist the value, and after reload reopen Settings and assert the checkbox remains checked.
+- Run: 50223022254 (unit tests passed; browser reached Settings after completing earlier end-to-end flows).
+- Exact location: next/tests/e2e/mobile-e2e.js — Settings interaction and post-reload persistence assertions.
+- Commit: 0fe7152.
