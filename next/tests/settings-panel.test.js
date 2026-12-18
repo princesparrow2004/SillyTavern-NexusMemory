@@ -370,3 +370,28 @@ test('progress explains when messages process but produce no memory records', ()
     panel.unmount();
     dom.window.close();
 });
+
+
+test('workspace actions show contextual running and completed operation progress', async () => {
+    const dom = new JSDOM('<div id="extensions_settings"></div>');
+    const repository = makeRepository();
+    let resolveAction;
+    const panel = new SettingsPanel({
+        document: dom.window.document,
+        repository,
+        actions: { generateRecap: () => new Promise(resolve => { resolveAction = resolve; }) },
+    });
+    const root = panel.mount();
+    const progress = root.querySelector('.nm-next-extraction-progress');
+    assert.equal(progress.hidden, true);
+    root.querySelector('button').click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(progress.hidden, false);
+    assert.match(root.querySelector('.nm-next-extraction-progress-label').textContent, /Generate recap: running/);
+    resolveAction({ summary: 'Recap generated.' });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(root.querySelector('.nm-next-extraction-progress-label').textContent, /Generate recap: completed/);
+    assert.equal(root.querySelector('.nm-next-extraction-progress-detail').textContent, 'Recap generated.');
+    panel.unmount();
+    dom.window.close();
+});
