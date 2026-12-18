@@ -373,10 +373,10 @@ export function projectImportedRecords(memory, records) {
             id: 'nif_' + stableImportHash(key),
             importedRecordKey: key,
             sourceRecordId: originalId,
-            source_key: record.source_key ?? record.sourceKey ?? record.metadata?.source_key ?? null,
+            source_key: record.source_key ?? record.sourceKey ?? record.metadata?.source_key ?? record.metadata?.sourceEntryId ?? record.metadata?.sourceEntryName ?? null,
             scope: record.scope ?? null,
-            evidence: record.evidence ?? null,
-            provenance: record.provenance ?? record.metadata?.provenance ?? null,
+            evidence: record.evidence ?? record.sourceEvidence ?? null,
+            provenance: record.provenance ?? record.metadata?.provenance ?? record.extensions?.scenarioImporter?.sourceEntry ?? record.metadata ?? null,
             msgIndex: 0,
             timestamp: now,
             manualEdited: false,
@@ -386,7 +386,9 @@ export function projectImportedRecords(memory, records) {
             next.tiers.wiki.push({
                 ...common, name: title, category: record.category || record.entityType || 'Imported',
                 aliases: Array.isArray(record.aliases) ? structuredClone(record.aliases) : [],
-                keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords) : [],
+                keywords: Array.isArray(record.keywords) ? structuredClone(record.keywords)
+                    : Array.isArray(record.metadata?.sourceKeys) ? structuredClone(record.metadata.sourceKeys)
+                        : Array.isArray(record.attributes?.sourceKeys) ? structuredClone(record.attributes.sourceKeys) : [],
                 content, knownBy: Array.isArray(record.knownBy) ? structuredClone(record.knownBy) : [],
                 pinned: false,
             });
@@ -403,11 +405,14 @@ export function projectImportedRecords(memory, records) {
             const attrs = plainObject(record.attributes) ? record.attributes : {};
             const subject = record.subjectName || record.characterName || entityNames.get(String(record.subjectId || ''))
                 || attrs.character || attrs.name || record.subject || title;
+            const stateType = String(record.stateType || record.metadata?.stateType || '').toLowerCase();
+            const stateValue = String(record.value ?? content ?? '');
+            const stateFieldValue = field => record[field] ?? attrs[field] ?? (stateType === field ? stateValue : '');
             next.tiers.states.push({
-                ...common, character: String(subject), location: record.location ?? attrs.location ?? '',
-                mood: record.mood ?? attrs.mood ?? '', status: record.state ?? record.status ?? attrs.status ?? '',
-                inventory: record.inventory ?? attrs.inventory ?? '', relationships: record.relationships ?? attrs.relationships ?? '',
-                goals: record.goals ?? attrs.goals ?? '', content,
+                ...common, character: String(subject), location: stateFieldValue('location'),
+                mood: stateFieldValue('mood'), status: record.state ?? stateFieldValue('status'),
+                inventory: stateFieldValue('inventory'), relationships: stateFieldValue('relationships'),
+                goals: stateFieldValue('goals'), content,
             });
         } else if (tier === 'secrets') {
             next.tiers.secrets.push({
