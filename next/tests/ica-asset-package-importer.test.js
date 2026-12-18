@@ -154,3 +154,14 @@ test('infers story character names and variants from nested ZIP filenames', asyn
     assert.equal(asset.variant, 'mapped:intimacy');
     await store.close();
 });
+
+test('ZIP preview excludes scene images and card covers outside character portrait paths', async () => {
+    const { store, registry } = makeRegistry();
+    const importer = new IcaAssetPackageImporter({ avatarRegistry: registry });
+    const scene = await importer.previewZip(makeStoredZip('scene/Lunmere Magic Academy 61.webp', new Uint8Array([0x52,0x49,0x46,0x46,0,0,0,0,0x57,0x45,0x42,0x50])));
+    const portrait = await importer.previewZip(makeStoredZip('ica/assets/characters/celeste_rothwell.webp', new Uint8Array([0x52,0x49,0x46,0x46,0,0,0,0,0x57,0x45,0x42,0x50])));
+    assert.equal(scene.length, 0);
+    assert.equal(portrait.length, 1);
+    assert.equal(portrait[0].inferredCharacterName, 'Celeste Rothwell');
+    await store.close();
+});
