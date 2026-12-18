@@ -104,7 +104,7 @@ test('generation adapter permits generation when host generation configuration r
 test('generation adapter uses SillyTavern current API and token counter without provider hardcoding', async () => {
     const { context } = makeContext();
     const adapter = createSillyTavernGenerationAdapter({ sillyTavern: { getContext: () => context } });
-    assert.deepEqual(adapter.getCapabilities(), { rawGeneration: true, connectionManager: false, connectionProfiles: 0, tokenCounting: true, structuredOutput: true });
+    assert.deepEqual(adapter.getCapabilities(), { rawGeneration: true, directApiGeneration: true, connectionManager: false, connectionProfiles: 0, tokenCounting: true, structuredOutput: true });
     const result = await adapter.generateRaw({ prompt: 'test' });
     assert.equal(JSON.parse(result).promptLength, 4);
     assert.equal(await adapter.countTokens('hello'), 5);
@@ -227,4 +227,111 @@ test('Connection Manager profile retries once when JSON response-format override
     assert.equal(calls.length, 2);
     assert.deepEqual(calls[0].overrides.response_format, { type: 'json_object' });
     assert.equal(Object.hasOwn(calls[1].overrides, 'response_format'), false);
+});
+
+
+test('OpenAI-compatible direct backend sends model, messages, limits and authorization', async () => {
+    const requests = [];
+    const { context } = makeContext();
+    const adapter = createSillyTavernGenerationAdapter({
+        sillyTavern: { getContext: () => context },
+        fetchImpl: async (url, options) => {
+            requests.push({ url, options });
+            return {
+                ok: true, status: 200,
+                text: async () => JSON.stringify({ choices: [{ message: { content: '{"records":[]}' } }] }),
+            };
+        },
+    });
+    const result = await adapter.generateWithDirectBackend({
+        connectionMode: 'openai-compatible',
+        endpointUrl: 'https://api.example.test/v1',
+        model: 'example-model',
+        apiKey: 'test-secret',
+        temperature: 0.35,
+        maxOutputTokens: 900,
+    }, { systemPrompt: 'JSON only.', prompt: 'Extract.', jsonMode: true });
+    assert.equal(result, '{"records":[]}');
+    assert.equal(requests[0].url, 'https://api.example.test/v1/chat/completions');
+    assert.equal(requests[0].options.headers.Authorization, 'Bearer test-secret');
+    const body = JSON.parse(requests[0].options.body);
+    assert.equal(body.model, 'example-model');
+    assert.equal(body.max_tokens, 900);
+    assert.equal(body.temperature, 0.35);
+    assert.deepEqual(body.messages, [
+        { role: 'system', content: 'JSON only.' },
+        { role: 'user', content: 'Extract.' },
+    ]);
+    assert.deepEqual(body.response_format, { type: 'json_object' });
+});
+
+test('OpenAI-compatible direct backend retries without unsupported JSON response format', async () => {
+    const bodies = [];
+    const { context } = makeContext();
+    const adapter = createSillyTavernGenerationAdapter({
+        sillyTavern: { getContext: () => context },
+        fetchImpl: async (_url, options) => {
+            bodies.push(JSON.parse(options.body));
+            if (bodies.length === 1) return { ok: false, status: 400, text: async () => 'response_format unsupported' };
+            return { ok: true, status: 200, text: async () => '{"choices":[{"message":{"content":"ok"}}]}' };
+        },
+    });
+    assert.equal(await adapter.generateWithDirectBackend({
+        connectionMode: 'openai-compatible', endpointUrl: 'https://api.example.test/v1/chat/completions',
+        model: 'model-a', apiKey: '', maxOutputTokens: 128,
+    }, { prompt: 'PING' }), 'ok');
+    assert.deepEqual(bodies[0].response_format, { type: 'json_object' });
+    assert.equal(Object.hasOwn(bodies[1], 'response_format'), false);
+});
+
+test('Gemini REST direct backend builds system instruction and JSON generation payload', async () => {
+    const requests = [];
+    const { context } = makeContext();
+    const adapter = createSillyTavernGenerationAdapter({
+        sillyTavern: { getContext: () => context },
+        fetchImpl: async (url, options) => {
+            requests.push({ url, options });
+            return {
+                ok: true, status: 200,
+                text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"records":[]}' }] } }] }),
+            };
+        },
+    });
+    const result = await adapter.generateWithDirectBackend({
+        connectionMode: 'gemini-rest',
+        endpointUrl: 'https://generativelanguage.googleapis.com/v1beta',
+        model: 'gemini-test',
+        apiKey: 'gemini-secret',
+        temperature: 0.1,
+        maxOutputTokens: 512,
+    }, { systemPrompt: 'Use JSON.', prompt: 'Extract.', jsonMode: true });
+    assert.equal(result, '{"records":[]}');
+    assert.match(requests[0].url, /models\/gemini-test:generateContent\?key=gemini-secret/);
+    const body = JSON.parse(requests[0].options.body);
+    assert.deepEqual(body.systemInstruction.parts, [{ text: 'Use JSON.' }]);
+    assert.deepEqual(body.contents, [{ role: 'user', parts: [{ text: 'Extract.' }] }]);
+    assert.equal(body.generationConfig.maxOutputTokens, 512);
+    assert.equal(body.generationConfig.responseMimeType, 'application/json');
+});
+
+test('configured direct connection test sends a plain-text ping and returns provider details', async () => {
+    const { context } = makeContext();
+    const adapter = createSillyTavernGenerationAdapter({
+        sillyTavern: { getContext: () => context },
+        fetchImpl: async (_url, options) => {
+            const body = JSON.parse(options.body);
+            assert.equal(body.response_format, undefined, 'connection test should not require JSON mode');
+            return { ok: true, status: 200, text: async () => '{"choices":[{"message":{"content":"PONG"}}]}' };
+        },
+    });
+    const result = await adapter.testConfiguredConnection({
+        connectionMode: 'openai-compatible',
+        endpointUrl: 'https://api.example.test/v1',
+        model: 'test-model',
+        apiKey: 'secret',
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.mode, 'openai-compatible');
+    assert.equal(result.model, 'test-model');
+    assert.equal(result.response, 'PONG');
 });
