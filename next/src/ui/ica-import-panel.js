@@ -219,7 +219,8 @@ export class IcaImportPanel {
         this._clearPreview();
         this.pending = { kind: 'zip', bytes, entries, scopeId: this.getScope?.(), masterImport: onImport, canImportWithoutPortraits: Boolean(memorySummary) };
         this.importButton.textContent = 'Import package';
-        this.importButton.hidden = false;
+        this.importButton.hidden = true;
+        this.packageImportButton = null;
         this.previewElement.append(this._element('h4', 'Package import preview'));
         if (memorySummary) {
             const summary = this._element('section', '', 'nm-next-master-memory-summary');
@@ -243,6 +244,20 @@ export class IcaImportPanel {
         selectAll.type = 'button';
         const deselectAll = this._element('button', 'Deselect all');
         deselectAll.type = 'button';
+        if (typeof this.pending?.masterImport === 'function') {
+            const importPackage = this._element('button', 'Import selected package', 'nm-next-ica-import-selected-package');
+            importPackage.type = 'button';
+            importPackage.disabled = true;
+            this.packageImportButton = importPackage;
+            this._listen(importPackage, 'click', () => {
+                importPackage.disabled = true;
+                void this._import().catch(error => {
+                    this._status('Import failed: ' + String(error?.message || error));
+                    this._updateImportAvailability();
+                });
+            });
+            selectionActions.append(importPackage);
+        }
         selectionActions.append(selectAll, deselectAll);
         this.previewElement.appendChild(selectionActions);
         const setSelection = selected => {
@@ -295,7 +310,9 @@ export class IcaImportPanel {
     }
 
     _updateImportAvailability() {
-        if (this.importButton) this.importButton.disabled = !(this.pending?.canImportWithoutPortraits || this.pending?.rows?.some(row => row.selected && row.name.value.trim()));
+        const canImport = Boolean(this.pending?.canImportWithoutPortraits || this.pending?.rows?.some(row => row.selected && row.name.value.trim()));
+        if (this.importButton) this.importButton.disabled = !canImport;
+        if (this.packageImportButton) this.packageImportButton.disabled = !canImport;
     }
 
     _renderSinglePreview(file, suggestedName, suggestedVariant) {
@@ -349,6 +366,7 @@ export class IcaImportPanel {
         this.onStatus(result);
         this.importButton.disabled = true;
         this.importButton.hidden = true;
+        if (this.packageImportButton) this.packageImportButton.disabled = true;
         this.importButton.textContent = 'Import selected photos';
         this.pending = null;
         await this.refreshSavedPortraits();
@@ -357,6 +375,7 @@ export class IcaImportPanel {
 
     _clearPreview() {
         this.previewElement?.replaceChildren();
+        this.packageImportButton = null;
         for (const url of this.objectUrls) URL.revokeObjectURL(url);
         this.objectUrls.clear();
     }
