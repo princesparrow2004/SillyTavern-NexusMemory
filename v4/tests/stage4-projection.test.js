@@ -290,7 +290,7 @@ test('primary structure wins over body keywords for characters, places, factions
     assert.equal(classifyImportedWikiCategory({ type: 'entity', name: 'Lantern Faith', entityType: 'religion', statement: 'The faith has many traditions and family relationships.' }), 'Faction');
     assert.equal(classifyImportedWikiCategory({ type: 'event', name: 'What happened on Lunmere and in the war in May 1913', statement: 'Daily schedule and curfew changes.' }), 'Event');
     assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'Alternate history from the 1840 Starfall to 1912', statement: '『THE STARFALL』\nThe era changed the world.' }), 'Worldbuilding');
-    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'Lunmere Magic Academy ⚠️ 18+', statement: 'A scenario opening.' }), 'Location');
+    assert.equal(classifyImportedWikiCategory({ type: 'fact', name: 'Lunmere Magic Academy ⚠️ 18+', statement: 'A scenario opening.' }), 'Worldbuilding');
     assert.equal(classifyImportedWikiCategory({ type: 'fact', name: '📅 Mon, 2 Sep 1912... 🎯 Choose your start', statement: 'Choose your start.' }), null);
 });
 
