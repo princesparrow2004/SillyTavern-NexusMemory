@@ -31,13 +31,33 @@ export class IcaImportPanel {
     }
 
     _listen(element, event, callback) {
-        element.addEventListener(event, callback);
-        this.listeners.push(() => element.removeEventListener(event, callback));
+        const guarded = (...args) => {
+            try {
+                const result = callback(...args);
+                if (result && typeof result.then === 'function') {
+                    result.catch(error => this._status('Portrait action failed: ' + String(error?.message || error)));
+                }
+            } catch (error) {
+                this._status('Portrait action failed: ' + String(error?.message || error));
+            }
+        };
+        element.addEventListener(event, guarded);
+        this.listeners.push(() => element.removeEventListener(event, guarded));
     }
 
     _listenSaved(element, event, callback) {
-        element.addEventListener(event, callback);
-        this.savedListeners.push(() => element.removeEventListener(event, callback));
+        const guarded = (...args) => {
+            try {
+                const result = callback(...args);
+                if (result && typeof result.then === 'function') {
+                    result.catch(error => this._status('Portrait action failed: ' + String(error?.message || error)));
+                }
+            } catch (error) {
+                this._status('Portrait action failed: ' + String(error?.message || error));
+            }
+        };
+        element.addEventListener(event, guarded);
+        this.savedListeners.push(() => element.removeEventListener(event, guarded));
     }
 
     _element(tag, text = '', className = '') {
