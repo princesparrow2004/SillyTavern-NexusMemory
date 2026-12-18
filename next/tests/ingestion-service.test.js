@@ -286,3 +286,47 @@ test('automatic ingestion reports safety-lag messages as deferred without markin
     assert.equal(manual.added, 1);
     assert.ok(stored.messages.m3);
 });
+
+
+test('empty model extraction is reported separately from successfully processed messages', async () => {
+    let stored = null;
+    const progress = [];
+    const service = new IngestionService({
+        platform: { getTranscriptSnapshot: () => snapshot([message('empty-1', 'r1')]) },
+        store: {
+            async loadIngestionState() { return stored; },
+            async saveIngestionState(_scope, value) { stored = structuredClone(value); },
+        },
+        async extractMessage() { return { records: [], warnings: [] }; },
+        async applyExtraction() { return { created: 0, merged: 0 }; },
+        onProgress(value) { progress.push(value); },
+        getSettings: () => ({ ingestion: { batchSize: 5, maxPendingMessages: 10 } }),
+    });
+    const result = await service.ingest();
+    assert.equal(result.added, 1, 'the message was processed');
+    assert.equal(result.recordsExtracted, 0);
+    assert.equal(result.recordsCreated, 0);
+    assert.equal(result.emptyExtractions, 1, 'zero-record output must not be mistaken for a successful memory write');
+    assert.equal(progress.at(-1).emptyExtractions, 1);
+});
+
+test('ingestion progress aggregates extracted, created and merged record counts', async () => {
+    let stored = null;
+    const progress = [];
+    const service = new IngestionService({
+        platform: { getTranscriptSnapshot: () => snapshot([message('record-1', 'r1')]) },
+        store: {
+            async loadIngestionState() { return stored; },
+            async saveIngestionState(_scope, value) { stored = structuredClone(value); },
+        },
+        async extractMessage() { return { records: [{ id: 'r1' }, { id: 'r2' }] }; },
+        async applyExtraction() { return { created: 1, merged: 1 }; },
+        onProgress(value) { progress.push(value); },
+        getSettings: () => ({ ingestion: { batchSize: 5, maxPendingMessages: 10 } }),
+    });
+    const result = await service.ingest();
+    assert.equal(result.recordsExtracted, 2);
+    assert.equal(result.recordsCreated, 1);
+    assert.equal(result.recordsMerged, 1);
+    assert.equal(progress.at(-1).recordsExtracted, 2);
+});
