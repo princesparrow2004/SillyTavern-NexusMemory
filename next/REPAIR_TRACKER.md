@@ -521,3 +521,12 @@ User retest clarified that manual extraction does not immediately throw: it begi
 - Evidence-aware V2 projection caching, indexing job handler, Lorebook conflict/deletion parity, and ICA alternate-portrait/message-decoration acceptance remain outstanding unless separately verified.
 - Existing CI success on simulated SillyTavern does not prove the live host at `127.0.0.1:8000` works.
 - `archive-v1-v2` remains read-only; all changes above are confined to `/next/`.
+
+
+### M1–M4 CI verification update
+- Status: **CI Verified (simulated host and 390x844 browser)**
+- The first profile unit-test run exposed only a stale expected-capabilities assertion after the adapter began reporting Connection Manager availability/profile count. The assertion was corrected in commit `3d89946`; no production-code rollback was needed.
+- GitHub Actions run **50229431093** passed for head `3d899468fd312f0f853fc75070dd6af749e5934a`.
+- Both workflow steps passed: all clean-room Node tests and the full 390x844 Playwright mobile E2E.
+- The E2E covers idle progress hidden, mobile header/navigation ordering, both generateRaw signatures, selecting/testing a Connection Manager profile, routing extraction through that selected profile, and the manual extraction dialog fitting within the viewport.
+- This verifies the simulated SillyTavern host only. Real-host extraction at `127.0.0.1:8000` remains an external acceptance requirement.
