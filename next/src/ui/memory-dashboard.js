@@ -1,3 +1,4 @@
+import { MEMORY_VIEW_NAMES, projectMemoryViews } from '../application/views/memory-view-projections.js';
 function textNode(document, tag, text, className = '') {
     const node = document.createElement(tag);
     node.textContent = String(text ?? '');
@@ -40,6 +41,7 @@ export class MemoryDashboard {
         this.currentDocument = null;
         this.filter = '';
         this.typeFilter = 'all';
+        this.viewFilter = 'all';
         this.page = 0;
         this.root = null;
     }
@@ -68,7 +70,25 @@ export class MemoryDashboard {
             option.value = value;
             type.appendChild(option);
         }
-        controls.append(search, type);
+        const view = this.document.createElement('select');
+        view.setAttribute('aria-label', 'Memory projection view');
+        const allViews = textNode(this.document, 'option', 'All memories');
+        allViews.value = 'all';
+        view.appendChild(allViews);
+        const viewLabels = {
+            rolling_recaps: 'Rolling recaps',
+            chapter_archives: 'Chapter archives',
+            dynamic_wiki: 'Dynamic Wiki',
+            character_states: 'Character states',
+            secrets: 'Secrets',
+            pinned_canon: 'Pinned canon',
+        };
+        for (const name of MEMORY_VIEW_NAMES) {
+            const option = textNode(this.document, 'option', viewLabels[name]);
+            option.value = name;
+            view.appendChild(option);
+        }
+        controls.append(search, type, view);
         const list = this.document.createElement('div');
         list.className = 'nm-next-dashboard-list';
         const pagination = this.document.createElement('div');
@@ -110,14 +130,17 @@ export class MemoryDashboard {
         this.listeners.push(() => reconcileDuplicates.removeEventListener('click', onReconcileDuplicates));
         const onSearch = () => { this.filter = search.value; this.page = 0; this.render(); };
         const onType = () => { this.typeFilter = type.value; this.page = 0; this.render(); };
+        const onView = () => { this.viewFilter = view.value; this.page = 0; this.render(); };
         const onPrevious = () => { this.page = Math.max(0, this.page - 1); this.render(); };
         const onNext = () => { this.page += 1; this.render(); };
         search.addEventListener('input', onSearch);
         type.addEventListener('change', onType);
+        view.addEventListener('change', onView);
         previous.addEventListener('click', onPrevious);
         next.addEventListener('click', onNext);
         this.listeners.push(() => search.removeEventListener('input', onSearch));
         this.listeners.push(() => type.removeEventListener('change', onType));
+        this.listeners.push(() => view.removeEventListener('change', onView));
         this.listeners.push(() => previous.removeEventListener('click', onPrevious));
         this.listeners.push(() => next.removeEventListener('click', onNext));
         void this.refresh();
@@ -140,7 +163,10 @@ export class MemoryDashboard {
     _visibleRecords() {
         const records = Array.isArray(this.currentDocument?.records) ? this.currentDocument.records : [];
         const query = normalize(this.filter);
+        const projectedIds = this.viewFilter === 'all' ? null
+            : new Set((projectMemoryViews(this.currentDocument, this.getScope?.() || '')[this.viewFilter]?.entries || []).map(record => record.id));
         return records.filter(record => {
+            if (projectedIds && !projectedIds.has(record.id)) return false;
             if (this.typeFilter === 'wkw' && record.type !== 'knowledge_claim') return false;
             if (this.typeFilter === 'tiered' && !(record.tier || record.metadata?.tier)) return false;
             if (!['all', 'wkw', 'tiered'].includes(this.typeFilter) && record.type !== this.typeFilter) return false;
