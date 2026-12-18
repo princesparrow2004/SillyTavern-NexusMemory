@@ -161,3 +161,27 @@ test('scope mismatch stops before persistence or extraction', async () => {
     await assert.rejects(service.ingest({ scopeId: 'other-story' }), error => error.code === 'INGESTION_SCOPE_MISMATCH');
     assert.equal(writes, 0);
 });
+
+
+test('reports accurate extraction progress for successful and failed messages', async () => {
+    let stored = null;
+    const events = [];
+    const service = new IngestionService({
+        platform: { getTranscriptSnapshot: () => snapshot([message('m1', 'r1'), message('m2', 'r1')]) },
+        store: {
+            async loadIngestionState() { return stored; },
+            async saveIngestionState(_scope, value) { stored = structuredClone(value); },
+        },
+        async extractMessage(item) { if (item.id === 'm2') throw new Error('provider unavailable'); return { ok: true }; },
+        async applyExtraction() {},
+        getSettings: () => ({ ingestion: { batchSize: 2, maxPendingMessages: 10 } }),
+        onProgress: event => events.push(event),
+    });
+    const result = await service.ingest();
+    assert.equal(result.added, 1);
+    assert.equal(result.failed.length, 1);
+    assert.deepEqual(events.map(event => [event.completed, event.attempted, event.total, event.failed]), [
+        [0, 0, 2, 0], [1, 1, 2, 0], [1, 2, 2, 1],
+    ]);
+    assert.equal(events.at(-1).state, 'completed-with-errors');
+});
