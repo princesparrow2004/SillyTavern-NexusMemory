@@ -12,7 +12,7 @@ Rule: read this file before every repair change and update it in the same commit
 | 2 | Library reconciliation button works | CI Verified | Real resolver+store button-click regression and UI feedback passed runs `50215175573`, `50215179677`, and `50215186358`. |
 | 3 | Full memory scan works for short chats | CI Verified | Two-message end-to-end scan and forced-scan concurrency regression pass. Runs `50215452351` (short-chat integration), `50216267498` (forced scan queueing) and `50216274498` (tracker update). |
 | 4 | Extract Message works | CI Verified | Unified manual dialog, engine selection, range selection, selected-ID backend and bootstrap end-to-end custom-range persistence pass. Run `50216267498` passed after correcting the `ids` variable wiring defect. |
-| 5 | Extraction progress shows completed / total (e.g. 1/200) | CI Verified | Accurate ingestion progress, `1 / 200` UI, failed/deferred counts and per-engine aggregation pass runs `50215583305`, `50215939614`, `50215948871`, `50215955078` and `50215961251`. |
+| 5 | Extraction progress shows completed / total (e.g. 1/200) | CI Verified | Accurate ingestion progress, `1 / 200` UI, failed/deferred counts, per-engine aggregation and full-transcript denominator (including skipped-user accounting) pass runs `50215583305`, `50215939614`, `50215948871`, `50215955078`, `50215961251`, and `50216445004`. |
 
 ## Root causes and repairs
 
@@ -97,4 +97,5 @@ Rule: read this file before every repair change and update it in the same commit
 - `b4c6074` / `808086f` / `a6f2f2f` — queue forced full scans and selected-range jobs behind active same-scope work; CI Verified (run `50216267498`).
 - `3ca1985` / `90b9822` — manual selected-range integration test and selected-ID variable correction; CI Verified (run `50216267498`).
 - `3cdb146` — tracker status update; CI Verified (run `50216274498`).
-- Current repair batch — progress denominator now reflects all transcript messages during full scans and reports policy-skipped user messages separately; CI pending.
+- `c14603d` / `b0a21da` / `14680bb` / `e3a0c5c` — progress denominator reflects all transcript messages during full scans and reports policy-skipped user messages separately; CI Verified (run `50216445004`).
+- `18f7e35` — final repair tracker update; CI Verified (run `50216450535`).
