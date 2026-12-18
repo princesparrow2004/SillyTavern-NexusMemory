@@ -134,7 +134,7 @@ export async function migrateLegacyStory(scopeKey, legacyData, indexedDBImpl = g
         || (legacyData.wkw && !verified.wkw)) {
         throw new Error('Legacy memory migration could not be verified. The original chat_metadata data was left untouched.');
     }
-    const finalRecord = await saveStoryData(scopeKey, {
+    await saveStoryData(scopeKey, {
         migration: {
             ...(verified.migration || {}),
             source: 'v1-chat-metadata-or-backup',
@@ -142,6 +142,10 @@ export async function migrateLegacyStory(scopeKey, legacyData, indexedDBImpl = g
             verified: true,
         },
     }, indexedDBImpl);
+    const finalRecord = await loadStoryData(scopeKey, indexedDBImpl);
+    if (!finalRecord?.migration?.verified) {
+        throw new Error('Legacy memory migration marker could not be verified. The original chat_metadata data was left untouched.');
+    }
     return { migrated: true, reason: 'verified', record: finalRecord };
 }
 
