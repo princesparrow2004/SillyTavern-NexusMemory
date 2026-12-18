@@ -133,3 +133,17 @@ test('legacy migration is atomic, verified, idempotent and leaves existing recor
     assert.deepEqual(stored.memory, { tiers: { wiki: [{ id: 'new-data' }] } });
     assert.deepEqual(stored.wkw, legacy.wkw);
 });
+
+test('partial existing V4 records are completed from legacy sections without overwriting V4 data', async () => {
+    const { migrateLegacyStory, loadStoryData, saveStoryData } = await import('../scoped-storage.js');
+    const indexedDBImpl = createFakeIndexedDB();
+    const v4Memory = { tiers: { wiki: [{ id: 'v4-current' }] } };
+    const legacyWkw = { items: [{ id: 'legacy-wkw', fact: 'older WKW' }] };
+    await saveStoryData('scope:partial', { memory: v4Memory }, indexedDBImpl);
+    const result = await migrateLegacyStory('scope:partial', { memory: { tiers: {} }, wkw: legacyWkw }, indexedDBImpl);
+    assert.equal(result.migrated, true);
+    const stored = await loadStoryData('scope:partial', indexedDBImpl);
+    assert.deepEqual(stored.memory, v4Memory);
+    assert.deepEqual(stored.wkw, legacyWkw);
+    assert.equal(stored.migration.verified, true);
+});
