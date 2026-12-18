@@ -4075,7 +4075,7 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
         return !arr.some(a => presentChars.some(p => String(p).toLowerCase() === String(a).toLowerCase()));
     };
 
-    const checkProtectedOrDup = (tier, keyText, bodyText, matcherFn, { exactStateCompare = false } = {}) => {
+    const checkProtectedOrDup = (tier, keyText, bodyText, matcherFn, { exactStateCompare = false, disableNearDuplicate = false } = {}) => {
         const existing = mem.tiers[tier].find(matcherFn);
         if (existing) {
             if (s.preserveManualEdits && (existing.manualEdited || existing.pinned)) {
@@ -4095,7 +4095,7 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
             }
             return { action: 'update', existingId: existing.id, protectedSkip: false };
         }
-        const nearDup = mem.tiers[tier].find(e => jaccardSim(`${keyText} ${bodyText}`, `${e.title || e.name || e.character || ''} ${e.content || e.secret || ''}`) >= 0.85);
+        const nearDup = disableNearDuplicate ? null : mem.tiers[tier].find(e => jaccardSim(`${keyText} ${bodyText}`, `${e.title || e.name || e.character || ''} ${e.content || e.secret || ''}`) >= 0.85);
         if (nearDup) return { action: 'dedup', existingId: nearDup.id, protectedSkip: false };
         return { action: 'add', existingId: null, protectedSkip: false };
     };
@@ -4119,7 +4119,19 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
     const explicitIdentity = identityContext.character_card_identity;
     for (const w of (parsedData.wiki || [])) {
         if (!w?.name && !w?.content) continue;
-        if (String(w.category || '').toLowerCase() === 'entity') {
+        const isEntity = String(w.category || '').toLowerCase() === 'entity';
+        const sourceKeys = normalizeStringArray([
+            ...(Array.isArray(w.sourceRecordKeys) ? w.sourceRecordKeys : []),
+            ...(Array.isArray(w.sourceKeys) ? w.sourceKeys : []),
+            w.source_key, w.sourceKey, w.sourceRecordId,
+        ]);
+        const icaKeys = normalizeStringArray([
+            ...(Array.isArray(w.icaCharacterKeys) ? w.icaCharacterKeys : []),
+            w.icaKey, w.characterKey,
+        ]);
+        let resolvedEntity = null;
+        let identityAmbiguous = false;
+        if (isEntity) {
             const identityCheck = assessCharacterIdentityCandidate(w.name, {
                 character_card_title: identityContext.character_card_title,
                 scenario_title: identityContext.scenario_title,
@@ -4130,8 +4142,10 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
                 debugLog('Rejected title-only entity candidate:', w.name, identityCheck.reason);
                 continue;
             }
-            const resolution = resolveIdentityReference(w.name, identityContext.workspaceEntities);
-            if (resolution.status === 'ambiguous') debugLog('Preserving ambiguous entity identity:', w.name, resolution.reason);
+            const resolution = resolveIdentityReference({ name: w.name, sourceKeys, icaKeys }, identityContext.workspaceEntities);
+            resolvedEntity = resolution.status === 'resolved' ? resolution.entity : null;
+            identityAmbiguous = resolution.status === 'ambiguous';
+            if (identityAmbiguous) debugLog('Preserving ambiguous entity identity without reconciliation merge:', w.name, resolution.reason);
         }
         const fullContent = String(w.content || '');
         const validSegments = Array.isArray(w.segments) && w.segments.length > 1
@@ -4142,10 +4156,16 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
             && w.segments.map(part => part.content).join('') === fullContent;
         const parts = validSegments ? w.segments : [w];
         for (const part of parts) {
-            const name = String(part.title || part.name || w.name || 'Entity').trim();
+            const name = String((isEntity && resolvedEntity?.name) || part.title || part.name || w.name || 'Entity').trim();
             const content = String(part.content ?? fullContent);
             const kb = normalizeStringArray(w.knownBy);
-            const status = checkProtectedOrDup('wiki', name, content, e => e.name?.toLowerCase() === name.toLowerCase());
+            const distinctIdentity = (entry) => isEntity && hasConflictingCanonicalIdentity(
+                { sourceRecordKeys: sourceKeys, icaCharacterKeys: icaKeys }, entry);
+            const status = (identityAmbiguous || (isEntity && sourceKeys.length + icaKeys.length > 0))
+                ? checkProtectedOrDup('wiki', name, content,
+                    e => !distinctIdentity(e) && e.name?.toLowerCase() === name.toLowerCase(),
+                    { disableNearDuplicate: identityAmbiguous || Boolean(sourceKeys.length || icaKeys.length) })
+                : checkProtectedOrDup('wiki', name, content, e => e.name?.toLowerCase() === name.toLowerCase());
             items.push({
                 id: uid('diff'),
                 tier: 'wiki',
@@ -4157,6 +4177,9 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
                     keywords: validSegments && part !== parts[0] ? [] : normalizeStringArray(w.keywords?.length ? w.keywords : [name]),
                     knownBy: kb,
                     secondhand: isSecondhand(kb),
+                    sourceRecordKeys: sourceKeys,
+                    icaCharacterKeys: icaKeys,
+                    identityAmbiguous,
                 },
                 ...status,
                 checked: !status.protectedSkip && status.action !== 'dedup',
@@ -4166,6 +4189,15 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
 
     for (const st of (parsedData.states || [])) {
         if (!st?.character) continue;
+        const sourceKeys = normalizeStringArray([
+            ...(Array.isArray(st.sourceRecordKeys) ? st.sourceRecordKeys : []),
+            ...(Array.isArray(st.sourceKeys) ? st.sourceKeys : []),
+            st.source_key, st.sourceKey, st.sourceRecordId,
+        ]);
+        const icaKeys = normalizeStringArray([
+            ...(Array.isArray(st.icaCharacterKeys) ? st.icaCharacterKeys : []),
+            st.icaKey, st.characterKey,
+        ]);
         const stateIdentityCheck = assessCharacterIdentityCandidate(st.character, {
             character_card_title: identityContext.character_card_title,
             scenario_title: identityContext.scenario_title,
@@ -4176,8 +4208,10 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
             debugLog('Rejected title-only character state:', st.character, stateIdentityCheck.reason);
             continue;
         }
-        const stateResolution = resolveIdentityReference(st.character, identityContext.workspaceEntities);
-        if (stateResolution.status === 'ambiguous') debugLog('Preserving ambiguous character state identity:', st.character, stateResolution.reason);
+        const stateResolution = resolveIdentityReference({ name: st.character, sourceKeys, icaKeys }, identityContext.workspaceEntities);
+        const stateName = stateResolution.status === 'resolved' ? stateResolution.entity.name : st.character;
+        const identityAmbiguous = stateResolution.status === 'ambiguous';
+        if (identityAmbiguous) debugLog('Preserving ambiguous character state identity without reconciliation merge:', st.character, stateResolution.reason);
         const summary = [
             st.location ? `Location: ${st.location}` : '',
             st.mood ? `Mood: ${st.mood}` : '',
@@ -4189,24 +4223,28 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
         ].filter(Boolean).join(' | ');
         const status = checkProtectedOrDup(
             'states',
-            st.character,
+            stateName,
             summary,
-            e => e.character?.toLowerCase() === st.character.toLowerCase(),
-            { exactStateCompare: true },
+            e => !hasConflictingCanonicalIdentity({ sourceRecordKeys: sourceKeys, icaCharacterKeys: icaKeys }, e)
+                && e.character?.toLowerCase() === stateName.toLowerCase(),
+            { exactStateCompare: true, disableNearDuplicate: identityAmbiguous || Boolean(sourceKeys.length || icaKeys.length) },
         );
         items.push({
             id: uid('diff'),
             tier: 'states',
-            title: st.character,
+            title: stateName,
             content: summary,
             meta: {
-                character: st.character,
+                character: stateName,
                 location: st.location || '',
                 mood: st.mood || '',
                 status: st.status || '',
                 inventory: st.inventory || '',
                 relationships: st.relationships || '',
                 goals: st.goals || '',
+                sourceRecordKeys: sourceKeys,
+                icaCharacterKeys: icaKeys,
+                identityAmbiguous,
             },
             ...status,
             checked: !status.protectedSkip && status.action !== 'dedup',
@@ -4464,6 +4502,23 @@ function entryMatchKey(tier, entry) {
     return normalizeName(title);
 }
 
+function hasConflictingCanonicalIdentity(candidate, existing) {
+    const values = (value) => Array.isArray(value) ? value.map(v => String(v || '').trim()).filter(Boolean)
+        : (value == null || value === '' ? [] : [String(value).trim()]);
+    const overlap = (a, b) => {
+        const set = new Set(a.map(v => String(v).normalize('NFKC').toLocaleLowerCase()));
+        return b.some(v => set.has(String(v).normalize('NFKC').toLocaleLowerCase()));
+    };
+    const candidateSources = values(candidate?.sourceRecordKeys || candidate?.sourceKeys);
+    const existingSources = values(existing?.sourceRecordKeys || existing?.sourceKeys || existing?.source_key);
+    const candidateIca = values(candidate?.icaCharacterKeys || candidate?.icaKeys);
+    const existingIca = values(existing?.icaCharacterKeys || existing?.icaKeys || existing?.icaKey || existing?.characterKey);
+    return Boolean(
+        (candidateSources.length && existingSources.length && !overlap(candidateSources, existingSources))
+        || (candidateIca.length && existingIca.length && !overlap(candidateIca, existingIca))
+    );
+}
+
 function findReconcileMatch(tier, candidate, mem) {
     if (!isPlainObj(mem) || !isPlainObj(mem.tiers)) return null;
     const list = mem.tiers[tier];
@@ -4475,6 +4530,9 @@ function findReconcileMatch(tier, candidate, mem) {
     let bestSim = 0;
     for (const entry of list) {
         if (!isPlainObj(entry)) continue;
+        if (tier === 'wiki' && String(candidate.meta?.category || candidate.category || '').toLowerCase() === 'entity'
+            && hasConflictingCanonicalIdentity(candidate.meta || candidate, entry)) continue;
+        if (tier === 'states' && hasConflictingCanonicalIdentity(candidate.meta || candidate, entry)) continue;
         const eKey = entryMatchKey(tier, entry);
         if (!eKey) continue;
         if (eKey === key) {
@@ -4721,8 +4779,8 @@ function applyReconcileOperation(tier, mem, operation, existing, candidate, msgE
             ...baseFields,
             ...(tier === 'recaps' ? { title: candidate.title, content: candidate.content, actors: candidate.meta?.actors || [], secondhand: candidate.meta?.secondhand || false, msgStart: msgEndIdx, msgEnd: msgEndIdx } : {}),
             ...(tier === 'chapters' ? { chapterNum: Math.max(0, ...mem.tiers.chapters.map(c => Number(c.chapterNum) || 0)) + 1, title: candidate.title, content: candidate.content, tags: candidate.meta?.tags || [], msgStart: msgEndIdx, msgEnd: msgEndIdx } : {}),
-            ...(tier === 'wiki' ? { name: candidate.title, category: classifyImportedWikiCategory({ type: 'entity', category: candidate.meta?.category || 'Lore' }), aliases: candidate.meta?.aliases || [], keywords: candidate.meta?.keywords || [candidate.title], content: candidate.content, knownBy: candidate.meta?.knownBy || [], secondhand: candidate.meta?.secondhand || false } : {}),
-            ...(tier === 'states' ? { character: candidate.meta?.character || candidate.title, location: candidate.meta?.location || '', mood: candidate.meta?.mood || '', status: candidate.meta?.status || '', inventory: candidate.meta?.inventory || '', relationships: candidate.meta?.relationships || '', goals: candidate.meta?.goals || '', content: candidate.content } : {}),
+            ...(tier === 'wiki' ? { name: candidate.title, category: classifyImportedWikiCategory({ type: 'entity', category: candidate.meta?.category || 'Lore' }), aliases: candidate.meta?.aliases || [], keywords: candidate.meta?.keywords || [candidate.title], content: candidate.content, knownBy: candidate.meta?.knownBy || [], secondhand: candidate.meta?.secondhand || false, sourceRecordKeys: candidate.meta?.sourceRecordKeys || [], icaCharacterKeys: candidate.meta?.icaCharacterKeys || [] } : {}),
+            ...(tier === 'states' ? { character: candidate.meta?.character || candidate.title, location: candidate.meta?.location || '', mood: candidate.meta?.mood || '', status: candidate.meta?.status || '', inventory: candidate.meta?.inventory || '', relationships: candidate.meta?.relationships || '', goals: candidate.meta?.goals || '', content: candidate.content, sourceRecordKeys: candidate.meta?.sourceRecordKeys || [], icaCharacterKeys: candidate.meta?.icaCharacterKeys || [] } : {}),
             ...(tier === 'secrets' ? { title: normalizeImportedSecretTitle({ title: candidate.title, name: candidate.meta?.name, keys: candidate.meta?.keys || candidate.meta?.keywords, summary: candidate.meta?.summary }, candidate.content), secret: candidate.content, knownBy: candidate.meta?.knownBy || [], unknownTo: candidate.meta?.unknownTo || [], severity: candidate.meta?.severity || 'medium', keywords: candidate.meta?.keywords || [], suspectedBy: candidate.meta?.suspectedBy || [], falseBeliefs: candidate.meta?.falseBeliefs || [], hidingFrom: candidate.meta?.hidingFrom || [] } : {}),
             ...(tier === 'pinned' ? { title: candidate.title, content: candidate.content, category: candidate.meta?.category || 'Canon', pinned: true } : {}),
         };
@@ -4737,7 +4795,7 @@ function applyReconcileOperation(tier, mem, operation, existing, candidate, msgE
     if (op === RECONCILE_OPS.UPDATE) {
         const prev = deepClone(existing);
         const updated = { ...existing, ...baseFields, evidence };
-        if (tier === 'wiki') { updated.name = candidate.title; updated.content = candidate.content; if (candidate.meta) { updated.category = classifyImportedWikiCategory({ type: 'entity', category: candidate.meta.category || updated.category || 'Lore' }); updated.aliases = candidate.meta.aliases || updated.aliases; updated.keywords = candidate.meta.keywords || updated.keywords; } }
+        if (tier === 'wiki') { updated.name = candidate.title; updated.content = candidate.content; if (candidate.meta) { updated.category = classifyImportedWikiCategory({ type: 'entity', category: candidate.meta.category || updated.category || 'Lore' }); updated.aliases = candidate.meta.aliases || updated.aliases; updated.keywords = candidate.meta.keywords || updated.keywords; updated.sourceRecordKeys = candidate.meta.sourceRecordKeys?.length ? candidate.meta.sourceRecordKeys : updated.sourceRecordKeys; updated.icaCharacterKeys = candidate.meta.icaCharacterKeys?.length ? candidate.meta.icaCharacterKeys : updated.icaCharacterKeys; } }
         else if (tier === 'states') {
             updated.character = candidate.meta?.character || candidate.title;
             for (const k of STATE_FIELDS) { if (candidate.meta && candidate.meta[k] !== undefined) updated[k] = candidate.meta[k]; }
@@ -4765,8 +4823,8 @@ function applyReconcileOperation(tier, mem, operation, existing, candidate, msgE
             ...baseFields,
             ...(tier === 'recaps' ? { title: candidate.title, content: candidate.content, actors: candidate.meta?.actors || [], secondhand: candidate.meta?.secondhand || false, msgStart: msgEndIdx, msgEnd: msgEndIdx } : {}),
             ...(tier === 'chapters' ? { chapterNum: Math.max(0, ...mem.tiers.chapters.map(c => Number(c.chapterNum) || 0)) + 1, title: candidate.title, content: candidate.content, tags: candidate.meta?.tags || [], msgStart: msgEndIdx, msgEnd: msgEndIdx } : {}),
-            ...(tier === 'wiki' ? { name: candidate.title, category: classifyImportedWikiCategory({ type: 'entity', category: candidate.meta?.category || 'Lore' }), aliases: candidate.meta?.aliases || [], keywords: candidate.meta?.keywords || [candidate.title], content: candidate.content, knownBy: candidate.meta?.knownBy || [], secondhand: candidate.meta?.secondhand || false } : {}),
-            ...(tier === 'states' ? { character: candidate.meta?.character || candidate.title, location: candidate.meta?.location || '', mood: candidate.meta?.mood || '', status: candidate.meta?.status || '', inventory: candidate.meta?.inventory || '', relationships: candidate.meta?.relationships || '', goals: candidate.meta?.goals || '', content: candidate.content } : {}),
+            ...(tier === 'wiki' ? { name: candidate.title, category: classifyImportedWikiCategory({ type: 'entity', category: candidate.meta?.category || 'Lore' }), aliases: candidate.meta?.aliases || [], keywords: candidate.meta?.keywords || [candidate.title], content: candidate.content, knownBy: candidate.meta?.knownBy || [], secondhand: candidate.meta?.secondhand || false, sourceRecordKeys: candidate.meta?.sourceRecordKeys || [], icaCharacterKeys: candidate.meta?.icaCharacterKeys || [] } : {}),
+            ...(tier === 'states' ? { character: candidate.meta?.character || candidate.title, location: candidate.meta?.location || '', mood: candidate.meta?.mood || '', status: candidate.meta?.status || '', inventory: candidate.meta?.inventory || '', relationships: candidate.meta?.relationships || '', goals: candidate.meta?.goals || '', content: candidate.content, sourceRecordKeys: candidate.meta?.sourceRecordKeys || [], icaCharacterKeys: candidate.meta?.icaCharacterKeys || [] } : {}),
             ...(tier === 'secrets' ? { title: normalizeImportedSecretTitle({ title: candidate.title, name: candidate.meta?.name, keys: candidate.meta?.keys || candidate.meta?.keywords, summary: candidate.meta?.summary }, candidate.content), secret: candidate.content, knownBy: candidate.meta?.knownBy || [], unknownTo: candidate.meta?.unknownTo || [], severity: candidate.meta?.severity || 'medium', keywords: candidate.meta?.keywords || [], suspectedBy: candidate.meta?.suspectedBy || [], falseBeliefs: candidate.meta?.falseBeliefs || [], hidingFrom: candidate.meta?.hidingFrom || [] } : {}),
             ...(tier === 'pinned' ? { title: candidate.title, content: candidate.content, category: candidate.meta?.category || 'Canon', pinned: true } : {}),
         };
@@ -4784,7 +4842,7 @@ function applyReconcileOperation(tier, mem, operation, existing, candidate, msgE
             merged.content = [existing.content, candidate.content].filter(Boolean).join(' \n').trim();
             merged.aliases = [...new Set([...(merged.aliases || []), ...(candidate.meta?.aliases || [])])];
             merged.keywords = [...new Set([...(merged.keywords || []), ...(candidate.meta?.keywords || [])])];
-            merged.knownBy = [...new Set([...(merged.knownBy || []), ...(candidate.meta?.knownBy || [])])];
+            merged.knownBy = [...new Set([...(merged.knownBy || []), ...(candidate.meta?.knownBy || [])])];\n            merged.sourceRecordKeys = [...new Set([...(merged.sourceRecordKeys || []), ...(candidate.meta?.sourceRecordKeys || [])])];\n            merged.icaCharacterKeys = [...new Set([...(merged.icaCharacterKeys || []), ...(candidate.meta?.icaCharacterKeys || [])])];
         } else if (tier === 'secrets') {
             merged.secret = [existing.secret || existing.content, candidate.content].filter(Boolean).join(' \n').trim();
             merged.knownBy = [...new Set([...(merged.knownBy || []), ...(candidate.meta?.knownBy || [])])];
@@ -4883,7 +4941,7 @@ function reconcileDiffItems(diffItems, msgEndIdx, presentChars, mem) {
             candidate.tier = 'wiki';
             candidate.meta = { ...candidate.meta, category: classifyImportedWikiCategory({ type: 'entity', category: candidate.meta?.category || 'Lore' }) };
             existing = null;
-            existing = findReconcileMatch('wiki', candidate, mem);
+            existing = candidate.meta?.identityAmbiguous ? null : findReconcileMatch('wiki', candidate, mem);
         }
         const operation = classifyReconcileOperation(tier, existing, candidate, candidate.evidence.confidence, s);
         candidate.existingId = existing ? existing.id : null;
