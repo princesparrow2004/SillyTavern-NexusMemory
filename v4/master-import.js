@@ -399,8 +399,10 @@ export function classifyImportedWikiCategory(record) {
     if (/item|artifact|artefact|weapon|relic|equipment|object|tool/.test(category)) return 'Item & Artifact';
     const sectioned = splitStructuredSections(content);
     if (sectionValue(sectioned.sections, ['RELATIONSHIPS', 'CONNECTIONS'])) return 'Relationship';
-    if (/schedule|timetable|time table|routine|operating hours|opening hours|class schedule|bell schedule|curfew/.test(primary)) return 'Schedule & Routine';
-    if (/culture|custom|tradition|ritual|ceremony|festival|etiquette|holiday|celebration/.test(primary)) return 'Culture & Customs';
+    if (/schedule|timetable|time table|routine|operating hours|opening hours|class schedule|bell schedule|curfew/.test(primary)
+        || /\\b(schedule|timetable|time table|routine|operating hours|opening hours|class schedule|bell schedule|curfew|daily timetable)\\b/i.test(content)) return 'Schedule & Routine';
+    if (/culture|custom|tradition|ritual|ceremony|festival|etiquette|holiday|celebration/.test(primary)
+        || /\\b(culture|customs?|traditions?|rituals?|ceremonies|festivals|etiquette|holidays|celebrations)\\b/i.test(content)) return 'Culture & Customs';
     if (type === 'relationship' || /relationship|kinship|family ties|marriage|friendship|rivalry|romance/.test(category)
         || /\b(relationship between|is married to|married to|siblings?|parent of|child of|friends? with|rivals? with|is related to|aunt|uncle|cousin|niece|nephew|mother|father|daughter|son|brother|sister|rival|enemy|ally|mentor|protégé)\b/.test(content.toLowerCase())) return 'Relationship';
     if (/\b(schedule|timetable|time table|routine|daily routine|weekly routine|operating hours|opening hours|class schedule|bell schedule|curfew|daily timetable)\b/i.test(primary)) return 'Schedule & Routine';
@@ -487,7 +489,8 @@ export function projectImportedRecords(memory, records) {
         const secretText = sectionValue(sections, ['SECRETS']);
         const character = isCharacterProfile(source || entry, original);
         if (character) {
-            const cleanBiography = main || original.replace(/^\s*『\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\s*』[\s\S]*$/gimu, '').trim();
+            const profileSection = sectionValue(sections, ['PROFILE', 'APPEARANCE', 'BIOGRAPHY']);
+            const cleanBiography = main || (profileSection ? '『PROFILE』\n' + profileSection : original.replace(/^\s*『\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\s*』[\s\S]*$/gimu, '').trim());
             if (cleanBiography && entry.content !== cleanBiography) entry.content = cleanBiography;
             if (entry.category !== 'Entity' && !entry.manualEdited) { entry.category = 'Entity'; reclassifiedWiki++; }
             if (relationships) {
@@ -559,7 +562,8 @@ export function projectImportedRecords(memory, records) {
         if (isCharacterProfile(source || state, raw) || /『\s*(?:PROFILE|APPEARANCE|BIOGRAPHY)\s*』/u.test(raw.toUpperCase())) {
             // Move legacy full biographies out of Character States and into their proper Wiki slice.
             const { main, sections } = splitStructuredSections(raw);
-            const biography = main || raw.replace(/^\s*『\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\s*』[\s\S]*$/gimu, '').trim();
+            const profileSection = sectionValue(sections, ['PROFILE', 'APPEARANCE', 'BIOGRAPHY']);
+            const biography = main || (profileSection ? '『PROFILE』\n' + profileSection : raw.replace(/^\s*『\s*(?:RELATIONSHIPS|CONNECTIONS|SECRETS)\s*』[\s\S]*$/gimu, '').trim());
             const baseKey = String(state.importedRecordKey || state.id || 'legacy-state-bio');
             const characterName = String(source?.name || state.character || state.name || 'Character');
             if (biography && !next.tiers.wiki.some(item => item.importedRecordKey === baseKey || item.sourceRecordId === state.sourceRecordId)) {
