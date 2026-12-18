@@ -420,7 +420,8 @@ export function classifyImportedWikiCategory(record) {
     const sectioned = splitStructuredSections(content);
     const sectionHeadings = [...sectioned.sections.keys()].join(' ').toLowerCase();
     const subject = primary + ' ' + sectionHeadings;
-    const physicalTitle = /^(?:the )?.+\b(?:hall|church|academy|temple|castle|tower|library|school|inn|station|fortress|palace|city|town|village|region|island|forest|mountain|river|lake|continent|district|quarter|kingdom|empire|estate|manor|campus|harbor|harbour|port|valley|province)$/i.test(String(record?.name || record?.title || '').trim());
+    const physicalTitleText = String(record?.name || record?.title || '').replace(/\s*(?:⚠️|18\+|16\+|21\+).*$/u, '').replace(/[.!?]+$/u, '').trim();
+    const physicalTitle = /^(?:the )?.+\b(?:hall|church|academy|temple|castle|tower|library|school|inn|station|fortress|palace|city|town|village|region|island|forest|mountain|river|lake|continent|district|quarter|kingdom|empire|estate|manor|campus|harbor|harbour|port|valley|province)$/i.test(physicalTitleText);
     const magicSystemCue = /\b(?:magic (?:rules?|systems?|ranks?|licen[cs]ing|licen[cs]es?)|licen[cs]ing ranks?|spell(?:s|casting)?|mana|arcane|enchantments?|alchemy|technology|technologies|tech(?:nology)? systems?|creature biology|creature treatment|biology|physiology|anatomy|treatment|healing system|power system|supernatural system)\b/i.test(subject);
     const magicGeneralCue = /\bmagic\b/i.test(subject);
 
