@@ -11,6 +11,8 @@ export class IngestionPlanner {
         processDeletions = true,
         includeUserMessages = false,
         selectedMessageIds = null,
+        automatic = false,
+        autoExtractLagMessages = 0,
     } = {}) {
         const scopeId = String(snapshot?.scope?.id ?? '').trim();
         if (!scopeId) throw new TypeError('Snapshot must have an explicit chat scope');
@@ -19,6 +21,9 @@ export class IngestionPlanner {
         const previous = state?.messages || {};
         const currentIds = new Set(messages.map(message => String(message.id)));
         const selectedIds = Array.isArray(selectedMessageIds) ? new Set(selectedMessageIds.map(String)) : null;
+        const lagCount = selectedIds || !automatic ? 0 : Math.max(0, Math.min(100, Math.trunc(Number(autoExtractLagMessages) || 0)));
+        const eligibleEnd = Math.max(0, messages.length - lagCount);
+        const deferredLagMessages = lagCount ? messages.slice(eligibleEnd) : [];
         const hasPositionalIdentity = messages.some(message => message.identityQuality === 'position')
             || Object.values(previous).some(message => message?.identityQuality === 'position');
         const structuralShift = Boolean(state && hasPositionalIdentity
@@ -31,8 +36,10 @@ export class IngestionPlanner {
         const skippedEdits = [];
         const skippedSwipes = [];
         const skippedUserMessages = [];
-        for (const message of messages) {
+        for (let messageIndex = 0; messageIndex < messages.length; messageIndex += 1) {
+            const message = messages[messageIndex];
             const id = String(message.id);
+            if (lagCount && messageIndex >= eligibleEnd) continue;
             const prior = previous[id];
             if (selectedIds && !selectedIds.has(id)) continue;
             if (message.isUser && !includeUserMessages) {
@@ -77,6 +84,7 @@ export class IngestionPlanner {
             skippedSwipes,
             skippedUserMessages,
             skippedDeletions,
+            deferredLagMessages,
             total: messages.length,
         };
     }
@@ -103,7 +111,7 @@ export class IngestionService {
         this.running = new Map();
     }
 
-    async ingest({ scopeId = null, forceFullScan = false, selectedMessageIds = null, enabledCategories = null } = {}) {
+    async ingest({ scopeId = null, forceFullScan = false, selectedMessageIds = null, enabledCategories = null, automatic = false } = {}) {
         const snapshot = this.platform.getTranscriptSnapshot();
         const scope = String(scopeId || snapshot?.scope?.id || '').trim();
         if (!scope || snapshot?.scope?.id !== scope) {
@@ -115,16 +123,16 @@ export class IngestionService {
             const active = this.running.get(scope);
             if (forceFullScan || Array.isArray(selectedMessageIds)) {
                 await active.catch(() => {});
-                return this.ingest({ scopeId: scope, forceFullScan, selectedMessageIds, enabledCategories });
+                return this.ingest({ scopeId: scope, forceFullScan, selectedMessageIds, enabledCategories, automatic });
             }
             return active;
         }
-        const operation = this._run(scope, snapshot, forceFullScan, { selectedMessageIds, enabledCategories }).finally(() => this.running.delete(scope));
+        const operation = this._run(scope, snapshot, forceFullScan, { selectedMessageIds, enabledCategories, automatic }).finally(() => this.running.delete(scope));
         this.running.set(scope, operation);
         return operation;
     }
 
-    async _run(scopeId, snapshot, forceFullScan, { selectedMessageIds = null, enabledCategories = null } = {}) {
+    async _run(scopeId, snapshot, forceFullScan, { selectedMessageIds = null, enabledCategories = null, automatic = false } = {}) {
         const settings = this.getSettings();
         const state = await this.store.loadIngestionState(scopeId) || {
             version: 1,
@@ -140,6 +148,8 @@ export class IngestionService {
             processDeletions: settings.ingestion?.processDeletions !== false,
             includeUserMessages: settings.ingestion?.includeUserMessages === true,
             selectedMessageIds,
+            automatic,
+            autoExtractLagMessages: settings.ingestion?.autoExtractLagMessages ?? 4,
         });
         const nextState = {
             ...state,
@@ -169,7 +179,7 @@ export class IngestionService {
             skippedSwipes: plan.skippedSwipes.length,
             skippedUserMessages: plan.skippedUserMessages.length,
             skippedDeletions: plan.skippedDeletions.length,
-            deferred: 0,
+            deferred: plan.deferredLagMessages?.length || 0,
             failed: [],
         };
 
@@ -187,13 +197,13 @@ export class IngestionService {
         const maxPending = Math.max(1, Math.trunc(Number(settings.ingestion?.maxPendingMessages) || 1000));
         const batchSize = Math.max(1, Math.min(maxPending, Math.trunc(Number(settings.ingestion?.batchSize) || 20)));
         const selected = candidates.slice(0, maxPending);
-        stats.deferred = Math.max(0, candidates.length - selected.length);
+        stats.deferred += Math.max(0, candidates.length - selected.length);
         const progressTotal = Array.isArray(selectedMessageIds)
             ? new Set(selectedMessageIds.map(String)).size
             : (plan.fullScan ? plan.total : candidates.length);
         const skipped = plan.skippedUserMessages.length;
         let completed = 0;
-        let attempted = (plan.fullScan || Array.isArray(selectedMessageIds)) ? skipped : 0;
+        let attempted = (plan.fullScan || Array.isArray(selectedMessageIds)) ? skipped + (plan.deferredLagMessages?.length || 0) : 0;
         const reportProgress = (state, currentMessageId = null) => {
             const progress = {
                 state, scopeId, completed, attempted, total: progressTotal,
