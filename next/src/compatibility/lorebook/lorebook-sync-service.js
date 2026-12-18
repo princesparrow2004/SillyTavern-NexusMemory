@@ -155,7 +155,7 @@ export class LorebookSyncService {
                 const metadata = entry?.extensions?.nexusMemoryNext || {};
                 if (metadata.managed !== true || String(metadata.scopeId || '') !== scope || activeIds.has(recordId)) continue;
                 const record = recordsById.get(recordId);
-                if (!allowed.has(categoryByType[record?.type || metadata.recordType])) continue;
+                if (!allowed.has(categoryByType[record?.type || metadata.recordType || 'fact'])) continue;
                 const baseHash = String(metadata.syncHash || '');
                 const lorebookHash = stableHash({
                     title: String(entry.comment || entry.key?.[0] || ''),
