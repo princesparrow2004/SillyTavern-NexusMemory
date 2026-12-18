@@ -154,10 +154,17 @@ export async function createNexusMemoryNext({
     // Manager profile is resolved dynamically so profile changes need no re-bootstrap.
     providers.register('active-platform', {
         generateRaw: args => {
-            const profileId = String(getSettings().extraction?.connectionProfileId || '').trim();
-            return profileId
-                ? generation.generateWithConnectionProfile(profileId, args)
-                : generation.generateRaw(args);
+            const config = getSettings().extraction || {};
+            const mode = String(config.connectionMode || 'active-platform');
+            if (mode === 'connection-manager') {
+                const profileId = String(config.connectionProfileId || '').trim();
+                if (!profileId) throw new Error('Select a SillyTavern Connection Manager profile in Settings before extracting.');
+                return generation.generateWithConnectionProfile(profileId, args);
+            }
+            if (mode === 'openai-compatible' || mode === 'gemini-rest') {
+                return generation.generateWithDirectBackend(config, args);
+            }
+            return generation.generateRaw(args);
         },
         getCapabilities: () => generation.getCapabilities(),
     });
@@ -942,7 +949,7 @@ export async function createNexusMemoryNext({
         getTranscriptCount: () => platform.getTranscriptSnapshot().messages.length,
         getConnectionProfiles: () => generation.getConnectionProfiles(),
         actions: {
-            testConnection: profileId => generation.testConnection(profileId),
+            testConnection: () => generation.testConfiguredConnection(getSettings().extraction || {}),
             manualExtraction: runManualExtraction,
             generateRecap: () => runDurableJob('recap'),
             mergeChapters: async () => {
