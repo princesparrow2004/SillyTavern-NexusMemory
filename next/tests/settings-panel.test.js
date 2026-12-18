@@ -87,8 +87,14 @@ test('only available action handlers are rendered and actions report completion'
         actions: { ingestNow: async () => { calls += 1; return { processed: 2 }; } },
     });
     const root = panel.mount();
-    const buttons = root.querySelectorAll('button');
+    const buttons = [...root.querySelectorAll('.nm-next-settings-actions button')];
     assert.equal(buttons.length, 1);
+    assert.equal(root.querySelectorAll('.nm-next-tab').length, 4);
+    assert.ok(panel.getTabContainer('memories'));
+    assert.ok(panel.getTabContainer('portraits'));
+    panel.tabButtons.settings.click();
+    assert.equal(panel.getTabContainer('settings').hidden, false);
+    assert.equal(panel.getTabContainer('overview').hidden, true);
     buttons[0].click();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(calls, 1);
@@ -108,6 +114,21 @@ test('Lorebook sync action is rendered only when a real handler is supplied', as
     button.click();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(calls, 1);
+    panel.unmount();
+    dom.window.close();
+});
+
+test('settings panel provides compact feature tabs and a dedicated library/portrait surface', () => {
+    const dom = new JSDOM('<div id="extensions_settings"></div>');
+    const panel = new SettingsPanel({ document: dom.window.document, repository: makeRepository() });
+    const root = panel.mount();
+    assert.deepEqual([...root.querySelectorAll('.nm-next-tab')].map(button => button.textContent), [
+        'Overview', 'Memories / Library', 'Settings', 'Portraits / ICA',
+    ]);
+    panel.tabButtons.memories.click();
+    assert.equal(panel.getTabContainer('memories').hidden, false);
+    panel.tabButtons.portraits.click();
+    assert.equal(panel.getTabContainer('portraits').hidden, false);
     panel.unmount();
     dom.window.close();
 });
