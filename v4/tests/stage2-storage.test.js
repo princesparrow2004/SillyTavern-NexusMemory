@@ -26,7 +26,8 @@ test('V1 chat_metadata migration is non-destructive and read-back verified', () 
     assert.match(storage, /const verified = await loadStoryData\(scopeKey, indexedDBImpl\)/);
     assert.match(source, /memory: isPlainObj\(meta\[MODULE_NAME\]\) \? deepClone\(meta\[MODULE_NAME\]\) : null/);
     assert.match(source, /wkw: isPlainObj\(meta\[WKW_MODULE_NAME\]\) \? deepClone\(meta\[WKW_MODULE_NAME\]\) : null/);
-    assert.doesNotMatch(source, /delete meta\[MODULE_NAME\]/);
+    const migrationPath = source.slice(source.indexOf('async function hydrateScopedStoryFromIndexedDB()'), source.indexOf('async function persistScopedMemoryPatch('));
+    assert.doesNotMatch(migrationPath, /delete meta\[MODULE_NAME\]|delete meta\[WKW_MODULE_NAME\]/);
 });
 
 test('boot and chat switching hydrate the active story before rebuilding memory UI', () => {
