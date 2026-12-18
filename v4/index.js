@@ -6201,7 +6201,7 @@ async function importExporterJsonData(data) {
             },
         });
         getActiveChatMetadata()[MODULE_NAME] = nextMemory;
-        await hydrateImportedIcaAssets(nextAssets, merged.records);
+        await hydrateImportedIcaAssets(nextAssets, merged.records, scopeKey);
     } catch (error) {
         getActiveChatMetadata()[MODULE_NAME] = previousMemory;
         throw error;
@@ -6469,6 +6469,57 @@ async function dedupAllCandidates(tier) {
     }
     runtime.dupCandidates = [];
     return mergedCount;
+}
+
+function clearImportedIcaForStory(scopeKey, legacyAssets = []) {
+    const settings = getInlineAvatarSettings();
+    const legacyByCharacter = new Map();
+    for (const asset of legacyAssets || []) {
+        const nameKey = normalizeCharacterMatchKey(asset?.characterName || '');
+        if (!nameKey) continue;
+        const list = legacyByCharacter.get(nameKey) || [];
+        const path = String(asset?.path || asset?.filename || asset?.url || '');
+        const stem = path.split('/').pop().split(/[?#]/)[0].replace(/\\.[^.]+$/, '');
+        list.push({ slot: asset?.assetType === 'intimacy_portrait' ? 'alt' : 'default', filename: String(asset?.label || stem) });
+        legacyByCharacter.set(nameKey, list);
+    }
+    let changed = false;
+    for (const [id, entry] of Object.entries(settings.characters || {})) {
+        if (!entry || typeof entry !== 'object') continue;
+        const owners = new Set(Array.isArray(entry.importedStoryKeys) ? entry.importedStoryKeys : []);
+        if (owners.delete(scopeKey)) {
+            entry.importedStoryKeys = [...owners];
+            changed = true;
+        }
+        const legacy = legacyByCharacter.get(normalizeCharacterMatchKey(entry.name)) || [];
+        for (const slot of ['default', 'alt']) {
+            const key = slot === 'alt' ? 'altAvatar' : 'defaultAvatar';
+            const manualKey = slot === 'alt' ? 'manualAlt' : 'manualDefault';
+            const avatar = entry[key];
+            const legacyMatch = !avatar?.sourceStoryKey && !entry[manualKey]
+                && legacy.some(item => item.slot === slot && item.filename && item.filename === String(avatar?.filename || ''));
+            if (avatar && (avatar.sourceStoryKey === scopeKey || legacyMatch)) {
+                entry[key] = null;
+                entry[manualKey] = false;
+                changed = true;
+            }
+        }
+        const hasAvatar = Boolean(entry.defaultAvatar?.url || entry.altAvatar?.url);
+        if (entry.importedOnly === true && !entry.importedStoryKeys.length && !hasAvatar) {
+            delete settings.characters[id];
+            changed = true;
+        }
+    }
+    if (changed) persistInlineAvatarSettings(false);
+    if (icaReprocessTimer) {
+        clearTimeout(icaReprocessTimer);
+        icaReprocessTimer = null;
+    }
+    invalidateIcaRuntimeCaches();
+    clearAllIcaDecorations();
+    icaRuntime.pendingZipAssets = [];
+    renderInlineAvatarManagerUI();
+    renderIcaZipTrayUI();
 }
 
 async function resetChatMemory() {
@@ -7360,7 +7411,7 @@ async function commitMasterImportPreview() {
     }
     // Also hydrate already-stored assets on a duplicate/retry import: duplicate
     // detection must never prevent the first successful projection into ICA.
-    await hydrateImportedIcaAssets(nextAssets, merged.records);
+    await hydrateImportedIcaAssets(nextAssets, merged.records, scopeKey);
     if (importedMemory || projection.changed) {
         buildInjectionPrompts({ forceRefreshStatic: true });
         injectWkwPrompt();
@@ -8870,7 +8921,7 @@ function addPendingZipAsset(item) {
     icaRuntime.pendingZipAssets.push({ id: uid('ica_zip'), ...item, previewUrl });
 }
 
-async function assignImageToCharacterSlot(charId, slot, assetPayload, { manual = true, confirmOverwrite = true } = {}) {
+async function assignImageToCharacterSlot(charId, slot, assetPayload, { manual = true, confirmOverwrite = true, sourceStoryKey = '' } = {}) {
     const ica = getInlineAvatarSettings(), charEntry = ica.characters?.[charId];
     if (!charEntry) throw new Error('Target character entry not found.');
     const targetKey = slot === 'alt' ? 'altAvatar' : 'defaultAvatar', manualKey = slot === 'alt' ? 'manualAlt' : 'manualDefault';
@@ -8878,7 +8929,7 @@ async function assignImageToCharacterSlot(charId, slot, assetPayload, { manual =
         const ok = typeof globalThis.confirm === 'function' ? globalThis.confirm(`Overwrite existing ${slot === 'alt' ? 'Intimacy/Alt' : 'Default'} avatar for "${charEntry.name}"?`) : true;
         if (!ok) return { assigned: false, cancelled: true };
     }
-    charEntry[targetKey] = { url: assetPayload.url, storageType: assetPayload.storageType || 'server', filename: assetPayload.filename || '', hash: assetPayload.hash || '', updatedAt: Date.now() };
+    charEntry[targetKey] = { url: assetPayload.url, storageType: assetPayload.storageType || 'server', filename: assetPayload.filename || '', hash: assetPayload.hash || '', ...(sourceStoryKey ? { sourceStoryKey } : {}), updatedAt: Date.now() };
     if (manual) charEntry[manualKey] = true;
     charEntry.updatedAt = Date.now();
     persistInlineAvatarSettings(false);
