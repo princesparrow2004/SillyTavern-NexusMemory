@@ -155,6 +155,10 @@ try {
 
     // Select and test a real SillyTavern Connection Manager profile through the Next UI.
     const profileSelection = await page.evaluate(async () => {
+        const mode = document.querySelector('[data-setting-path="extraction.connectionMode"]');
+        if (!mode) throw new Error('AI connection mode selector is missing');
+        mode.value = 'connection-manager';
+        mode.dispatchEvent(new Event('change', { bubbles: true }));
         const select = document.querySelector('[data-setting-path="extraction.connectionProfileId"]');
         if (!select) throw new Error('Connection profile selector is missing');
         select.closest('details').open = true;
