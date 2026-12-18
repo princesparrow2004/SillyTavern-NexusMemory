@@ -135,7 +135,7 @@ test('Master Import recognizes the latest Scenario Exporter v6.1 JSON payload an
     assert.ok(preview.records.some(record => record.id === 'rule-1' && record.type === 'rule'));
     assert.ok(preview.records.some(record => record.id === 'secret-1' && record.protection.level === 'secret'));
     assert.ok(preview.records.some(record => record.id === 'event-1' && record.type === 'event'));
-    assert.ok(preview.records.some(record => record.id === 'fact-1' && record.type === 'fact'));
+    assert.ok(preview.records.some(record => record.id === 'fact-1' && record.type === 'entity' && record.entityType === 'location'));
 });
 
 test('chat hydration heals existing IndexedDB NIF records and rebinds existing ICA assets', () => {
