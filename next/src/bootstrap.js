@@ -325,7 +325,10 @@ export async function createNexusMemoryNext({
             avatarMode: 'mapped',
         }));
         const byName = new Map(nativeRoster.map(character => [character.name.normalize('NFKC').toLocaleLowerCase(), character]));
-        for (const character of storyCharacters) byName.set(character.name.normalize('NFKC').toLocaleLowerCase(), character);
+        for (const character of storyCharacters) {
+            const key = character.name.normalize('NFKC').toLocaleLowerCase();
+            byName.set(key, { ...(byName.get(key) || {}), ...character });
+        }
         return renderer.renderAll({
             scopeId: scope.id,
             messages: snapshot.messages,
