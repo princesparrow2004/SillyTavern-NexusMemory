@@ -227,7 +227,7 @@ const RULES = {
     'ica.displayFrequency': { type: 'enum', values: ['every', 'first', 'once-per-message', 'every-nth', 'active-scene'] },
     'ica.everyNth': { type: 'integer', min: 1, max: 100 },
     'ica.messageScope': { type: 'enum', values: ['both', 'assistant', 'user'] },
-    'ica.nameMatch': { type: 'enum', values: ['first', 'full', 'last', 'first-and-full', 'first-and-last', 'all', 'aliases-only'] },
+    'ica.nameMatch': { type: 'enum', values: ['first', 'first-only', 'full', 'first/full', 'last', 'last-only', 'first-and-full', 'first-and-last', 'all', 'aliases-only', 'custom'] },
     'ica.caseSensitive': { type: 'boolean' },
     'ica.exactWordMatch': { type: 'boolean' },
     'ica.avatarSize': { type: 'integer', min: 12, max: 256 },
