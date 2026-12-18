@@ -4733,6 +4733,19 @@ function observeSettingsMount() {
     settingsMountObserver.observe(document.body, { childList: true, subtree: true });
 }
 
+function computeStoredTierTokens(mem) {
+    const tiers = mem?.tiers || {};
+    const sum = (list, fn) => (Array.isArray(list) ? list : []).filter(isCurrentEntry).reduce((acc, item) => acc + estimateTokens(fn(item)), 0);
+    return {
+        chapters: sum(tiers.chapters, c => `${c.title || ''}: ${c.content || ''}`),
+        pinned: sum(tiers.pinned, p => `${p.category || ''} ${p.title || ''}: ${p.content || ''}`),
+        recaps: sum(tiers.recaps, r => `${r.title || ''}: ${r.content || ''}`),
+        states: sum(tiers.states, st => `${st.character || ''}: ${st.content || ''}`),
+        secrets: sum(tiers.secrets, sc => `${sc.title || ''}: ${sc.secret || sc.content || ''}`),
+        wiki: sum(tiers.wiki, w => `${w.name || ''} [${w.category || ''}]: ${w.content || ''}`),
+    };
+}
+
 function updateTokenBarUI() {
     const bar = document.getElementById('nm-segmented-bar');
     const legend = document.getElementById('nm-token-legend');
@@ -4740,32 +4753,39 @@ function updateTokenBarUI() {
     if (!bar || !legend || !summary) return;
 
     const s = getSettings();
+    const mem = getChatMemory();
+    const storedByTier = computeStoredTierTokens(mem);
     const mult = s.autoTuneBudgets ? 1.15 : 1.0;
     const keys = ['chapters', 'pinned', 'recaps', 'states', 'secrets', 'wiki'];
     const effBudgets = {};
     let totalBudget = 0;
+    let totalStored = 0;
 
     for (const k of keys) {
         const baseBudget = Math.max(1, Number(s.budgets?.[k]) || 500);
         effBudgets[k] = Math.round(baseBudget * mult);
         totalBudget += effBudgets[k];
+        totalStored += storedByTier[k] || 0;
     }
 
+    const barDenom = Math.max(1, totalBudget, totalStored);
     const segmentsHtml = [];
     const legendHtml = [];
     for (const k of keys) {
         const effBudget = effBudgets[k];
         const stat = runtime.lastTierStats[k] || { used: 0, max: effBudget, trimmed: false, overflow: false };
-        const used = stat.used || 0;
-        const over = Boolean(stat.trimmed || stat.overflow || used > effBudget);
-        const pct = Math.max(used > 0 ? 2 : 0, Math.min(100, (used / Math.max(1, totalBudget)) * 100));
-        segmentsHtml.push(`<div class="nm-seg ${over ? 'nm-seg-over' : ''}" style="width:${pct.toFixed(1)}%;background:${TIER_COLORS[k]};" title="${TIER_LABELS[k]}: ${used}/${effBudget} tok${over ? ' (TRIMMED/OVER)' : ''}"></div>`);
-        legendHtml.push(`<span class="nm-legend-item ${over ? 'nm-tier-over' : ''}"><span class="nm-legend-swatch" style="background:${TIER_COLORS[k]}"></span>${k}: ${used}/${effBudget}</span>`);
+        const injected = stat.used || 0;
+        const stored = storedByTier[k] || 0;
+        const over = Boolean(stat.trimmed || stat.overflow || injected > effBudget);
+        const pct = Math.max(stored > 0 ? 2 : 0, Math.min(100, (stored / barDenom) * 100));
+        segmentsHtml.push(`<div class="nm-seg ${over ? 'nm-seg-over' : ''}" style="width:${pct.toFixed(1)}%;background:${TIER_COLORS[k]};" title="${TIER_LABELS[k]}: Stored ${stored} • Injected ${injected}/${effBudget} tok${over ? ' (TRIMMED/OVER)' : ''}"></div>`);
+        legendHtml.push(`<span class="nm-legend-item ${over ? 'nm-tier-over' : ''}"><span class="nm-legend-swatch" style="background:${TIER_COLORS[k]}"></span>${k}: ${stored} stored • ${injected}/${effBudget} inj</span>`);
     }
 
+    const totalInjected = runtime.lastStaticTokens + runtime.lastDynamicTokens;
     bar.innerHTML = segmentsHtml.join('');
     legend.innerHTML = legendHtml.join('');
-    summary.textContent = `Static: ${runtime.lastStaticTokens} • Dynamic: ${runtime.lastDynamicTokens} / Budget: ${totalBudget} tok`;
+    summary.textContent = `Stored: ${totalStored} • Injected: ${totalInjected} (Static: ${runtime.lastStaticTokens} • Dynamic: ${runtime.lastDynamicTokens}) / Budget: ${totalBudget} tok`;
 }
 
 function getStHeaders(extra = {}) {
@@ -9578,13 +9598,22 @@ function registerEvents() {
         const diffModal = document.getElementById('nm-diff-modal');
         if (diffModal) diffModal.style.display = 'none';
         clearErrorBanner();
+        runtime.lastStaticTokens = 0;
+        runtime.lastDynamicTokens = 0;
+        runtime.lastTierStats = {};
+        try {
+            const s = getSettings();
+            const pt = getPromptTypes();
+            applyExtensionPrompt('nexus_memory_static', '', Number(s.staticPlacement ?? 0), Math.max(0, Number(s.staticDepth ?? 12)), false, Number(s.injectionRole ?? 0));
+            applyExtensionPrompt('nexus_memory_dynamic', '', pt.IN_CHAT ?? 1, Math.min(4, Math.max(1, Number(s.dynamicDepth ?? 2))), false, Number(s.injectionRole ?? 0));
+        } catch { /* ignore */ }
         scopedStorageReady = hydrateScopedStoryFromIndexedDB();
         try {
             await scopedStorageReady;
         } catch (err) {
             showErrorBanner('Scoped memory load failed: ' + (err?.message || err), { toast: true });
         }
-        buildInjectionPrompts();
+        buildInjectionPrompts({ forceRefreshStatic: true });
         injectWkwPrompt();
         refreshWkwEntryList();
         updateStatusPill();
