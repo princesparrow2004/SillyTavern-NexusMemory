@@ -4594,7 +4594,7 @@ function exportWkwJson() {
     const s = getWkwSettings();
     const payload = {
         exportedAt: new Date().toISOString(),
-        version: 1,
+        version: 2,
         exportType: 'wkw-knowledge',
         settings: deepClone(s),
         chatData: deepClone(mem),
