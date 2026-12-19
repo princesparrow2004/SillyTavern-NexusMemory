@@ -3084,174 +3084,30 @@ function getWkwSourceRefsForItem(item, batch, activeChat) {
 
 function normalizeWkwKnowledgeForRoster(item, batch, activeChat, allChars) {
     const roster = canonicalizeWkwCharacterNames(allChars || []);
-    const resolve = raw => {
-        const key = normalizeName(raw);
-        const exact = roster.find(name => normalizeName(name) === key);
-        if (exact) return exact;
-        const partial = roster.filter(name => normalizeName(name).startsWith(key + ' '));
-        return partial.length === 1 ? partial[0] : null;
-    };
-    const known = new Map();
-    for (const raw of (Array.isArray(item?.knownBy) ? item.knownBy : [])) {
-        const match = resolve(raw);
-        if (match) known.set(normalizeName(match), match);
-    }
-    // The transcript itself is the deterministic source of speaker/addressee
-    // knowledge. Do not let a model omit the person who spoke or was addressed.
-    const rawRefs = Array.isArray(item?.sourceMsgIdx) ? item.sourceMsgIdx
-        : (item?.sourceMsgIdx !== undefined ? [item.sourceMsgIdx] : []);
-    for (const value of rawRefs) {
-        const oneBased = Number(value);
-        if (!Number.isInteger(oneBased) || oneBased < 1) continue;
-        const idx = oneBased - 1;
-        if (!batch.some(message => message.idx === idx)) continue;
-        const message = activeChat[idx];
-        if (!message) continue;
-        for (const name of inferWkwDirectKnowledge(message.mes || '', message.name || '', roster)) {
-            known.set(normalizeName(name), name);
-        }
-    }
-    const knownBy = [...known.values()];
+    const sourceIndexes = new Set((Array.isArray(batch) ? batch : []).map(message => Number(message.idx) + 1));
+    const events = Array.isArray(item?.knowledgeEvents) ? item.knowledgeEvents : [];
+    const applied = applyWkwKnowledgeEvents([], events, roster, [...sourceIndexes]);
+    // Backward compatibility: retain old Known By assertions as explicitly
+    // unverified legacy claims; never promote an old roster complement to "unknown".
+    const ledger = events.length
+        ? applied.ledger
+        : normalizeWkwKnowledgeLedger(item, roster);
+    const knownBy = ledger.filter(entry => entry.state === 'known').map(entry => entry.character);
+    const unknownTo = ledger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
+    const uncertain = ledger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
+    const allSourceIndexes = [
+        ...(Array.isArray(item?.sourceMsgIdx) ? item.sourceMsgIdx : (item?.sourceMsgIdx !== undefined ? [item.sourceMsgIdx] : [])),
+        ...events.flatMap(event => Array.isArray(event?.sourceMsgIdx) ? event.sourceMsgIdx : []),
+    ];
+    const refsItem = { ...item, sourceMsgIdx: [...new Set(allSourceIndexes)] };
     return {
         knownBy,
-        unknownTo: roster.filter(name => !known.has(normalizeName(name))),
+        unknownTo,
+        uncertain,
+        knowledgeLedger: ledger,
+        sourceMsgRefs: getWkwSourceRefsForItem(refsItem, batch, activeChat),
+        rejectedKnowledgeEvents: applied.rejected,
     };
-}
-
-// WKW v2 epistemic ledger primitives. These helpers are intentionally pure:
-// they validate evidence and preserve uncertainty without interpreting prose patterns.
-const WKW_KNOWLEDGE_STATES = new Set(['known', 'unknown', 'uncertain']);
-
-function resolveWkwRosterName(value, roster) {
-    const key = normalizeName(value);
-    if (!key) return null;
-    const exact = roster.find(name => normalizeName(name) === key);
-    if (exact) return exact;
-    const partial = roster.filter(name => normalizeName(name).startsWith(key + ' '));
-    return partial.length === 1 ? partial[0] : null;
-}
-
-function normalizeWkwKnowledgeLedger(item, allChars) {
-    const roster = canonicalizeWkwCharacterNames(allChars || []);
-    const rawLedger = Array.isArray(item?.knowledgeLedger) ? item.knowledgeLedger : [];
-    const rawKnown = Array.isArray(item?.knownBy) ? item.knownBy
-        : (typeof item?.knownBy === 'string' ? item.knownBy.split(/[,;]/) : []);
-    const rawUnknown = Array.isArray(item?.unknownTo) ? item.unknownTo
-        : (typeof item?.unknownTo === 'string' ? item.unknownTo.split(/[,;]/) : []);
-    const legacyKnown = new Set(rawKnown.map(normalizeName).filter(Boolean));
-    const legacyUnknown = new Set(rawUnknown.map(normalizeName).filter(Boolean));
-    const manual = Boolean(item?.manualEdited);
-    return roster.map(character => {
-        const key = normalizeName(character);
-        const matches = rawLedger.filter(entry => isPlainObj(entry)
-            && normalizeName(entry.character) === key);
-        const latest = matches[matches.length - 1];
-        if (latest && WKW_KNOWLEDGE_STATES.has(latest.state)) {
-            return {
-                character,
-                state: latest.state,
-                method: String(latest.method || 'unclassified'),
-                confidence: Math.max(0, Math.min(1, Number(latest.confidence ?? 0.5))),
-                rationale: String(latest.rationale || ''),
-                evidence: Array.isArray(latest.evidence) ? deepClone(latest.evidence) : [],
-                history: Array.isArray(latest.history) ? deepClone(latest.history) : [],
-                provenance: String(latest.provenance || 'ledger'),
-            };
-        }
-        if (legacyKnown.has(key)) {
-            return {
-                character, state: 'known', method: 'legacy-unverified',
-                confidence: manual ? 1 : 0.35,
-                rationale: manual ? 'Preserved from a manual WKW assertion.' : 'Preserved legacy Known By value; source evidence has not yet been re-evaluated.',
-                evidence: [], history: [], provenance: manual ? 'manual-legacy' : 'legacy-unverified',
-            };
-        }
-        // Old unknownTo arrays were commonly generated as the roster complement.
-        // Preserve their information without upgrading absence-of-evidence to proof.
-        return {
-            character, state: 'uncertain', method: 'unassessed',
-            confidence: 0,
-            rationale: legacyUnknown.has(key)
-                ? 'Legacy Unknown To value retained as unverified; no affirmative evidence of ignorance is available.'
-                : 'No validated knowledge evidence is recorded for this character.',
-            evidence: [], history: [], provenance: legacyUnknown.has(key) ? 'legacy-complement' : 'unassessed',
-        };
-    });
-}
-
-function validateWkwKnowledgeEvent(event, allChars, validMessageIndexes) {
-    if (!isPlainObj(event)) return { valid: false, reason: 'Knowledge event must be an object.' };
-    const roster = canonicalizeWkwCharacterNames(allChars || []);
-    const character = resolveWkwRosterName(event.character, roster);
-    if (!character) return { valid: false, reason: 'Knowledge event character is not in the canonical story roster.' };
-    const state = String(event.state || '').toLowerCase();
-    if (!WKW_KNOWLEDGE_STATES.has(state)) return { valid: false, reason: 'Knowledge event has an unsupported state.' };
-    const rawRefs = Array.isArray(event.sourceMsgIdx) ? event.sourceMsgIdx : [];
-    const allowed = new Set((validMessageIndexes || []).map(Number).filter(Number.isInteger));
-    const refs = [...new Set(rawRefs.map(Number))];
-    if (!refs.length || refs.some(index => !Number.isInteger(index) || !allowed.has(index))) {
-        return { valid: false, reason: 'Knowledge event must cite at least one valid source message index.' };
-    }
-    const confidence = Number(event.confidence ?? 0.5);
-    if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
-        return { valid: false, reason: 'Knowledge event confidence must be between 0 and 1.' };
-    }
-    return {
-        valid: true,
-        event: {
-            character, state,
-            method: String(event.method || 'unclassified').trim() || 'unclassified',
-            confidence,
-            rationale: String(event.rationale || '').trim(),
-            sourceMsgIdx: refs,
-            atMessageIdx: Math.max(...refs),
-        },
-    };
-}
-
-function applyWkwKnowledgeEvents(ledger, events, allChars, validMessageIndexes) {
-    const roster = canonicalizeWkwCharacterNames(allChars || []);
-    const current = new Map(normalizeWkwKnowledgeLedger({ knowledgeLedger: ledger }, roster)
-        .map(entry => [normalizeName(entry.character), entry]));
-    const accepted = [], rejected = [];
-    for (const candidate of (Array.isArray(events) ? events : [])) {
-        const checked = validateWkwKnowledgeEvent(candidate, roster, validMessageIndexes);
-        if (!checked.valid) { rejected.push({ event: candidate, reason: checked.reason }); continue; }
-        const event = checked.event;
-        const key = normalizeName(event.character);
-        const prior = current.get(key);
-        const history = [...(prior?.history || [])];
-        const eventKey = JSON.stringify([event.state, event.method, event.sourceMsgIdx, event.rationale]);
-        if (!history.some(old => JSON.stringify([old.state, old.method, old.sourceMsgIdx, old.rationale]) === eventKey)) {
-            history.push(event);
-        }
-        const latestAt = Math.max(-1, ...(prior?.history || []).map(old => Number(old.atMessageIdx) || -1));
-        let state = prior?.state || 'uncertain';
-        let method = prior?.method || 'unassessed';
-        let confidence = prior?.confidence || 0;
-        let rationale = prior?.rationale || '';
-        let evidence = Array.isArray(prior?.evidence) ? [...prior.evidence] : [];
-        if (event.atMessageIdx > latestAt) {
-            state = event.state;
-            method = event.method;
-            confidence = event.confidence;
-            rationale = event.rationale;
-            evidence = [...evidence, ...event.sourceMsgIdx.map(sourceMsgIdx => ({ sourceMsgIdx }))];
-        } else if (event.atMessageIdx === latestAt && event.state !== state) {
-            state = 'uncertain';
-            method = 'conflicting-evidence';
-            confidence = Math.min(confidence, event.confidence);
-            rationale = 'Conflicting knowledge states are supported at the same point in the transcript.';
-            evidence = [...evidence, ...event.sourceMsgIdx.map(sourceMsgIdx => ({ sourceMsgIdx }))];
-        }
-        current.set(key, {
-            character: event.character, state, method, confidence, rationale,
-            evidence: [...new Map(evidence.map(ref => [ref.sourceMsgIdx, ref])).values()],
-            history, provenance: 'evidence-ledger',
-        });
-        accepted.push(event);
-    }
-    return { ledger: roster.map(name => current.get(normalizeName(name))), accepted, rejected };
 }
 
 function getWkwChatData() {
@@ -3265,31 +3121,19 @@ function getWkwChatData() {
         if (typeof cur.lastProcessedMsgHash !== 'string') cur.lastProcessedMsgHash = 'empty';
         if (!Array.isArray(cur.items)) cur.items = [];
         cur.items = cur.items.filter(e => isPlainObj(e) && String(e.fact || '').trim()).map(e => {
-            const kb = Array.isArray(e.knownBy) ? e.knownBy
-                : (typeof e.knownBy === 'string' ? e.knownBy.split(/[,;]/) : []);
-            const ut = Array.isArray(e.unknownTo) ? e.unknownTo
-                : (typeof e.unknownTo === 'string' ? e.unknownTo.split(/[,;]/) : []);
-            const validName = raw => {
-                const key = normalizeName(raw);
-                if (characterRoster.some(name => normalizeName(name) === key)) return true;
-                return characterRoster.filter(name => normalizeName(name).startsWith(key + ' ')).length === 1;
-            };
-            const cleanKnownBy = dedupeNames(kb).filter(validName);
-            const canonicalKnownBy = cleanKnownBy.map(raw => {
-                const key = normalizeName(raw);
-                return characterRoster.find(name => normalizeName(name) === key)
-                    || characterRoster.find(name => normalizeName(name).startsWith(key + ' ')) || raw;
-            });
-            const sep = separateKnownUnknown(canonicalKnownBy, []);
+            const knowledgeLedger = normalizeWkwKnowledgeLedger(e, characterRoster);
+            const knownBy = knowledgeLedger.filter(entry => entry.state === 'known').map(entry => entry.character);
+            const unknownTo = knowledgeLedger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
+            const uncertain = knowledgeLedger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
             const normalized = {
                 id: (typeof e.id === 'string' && e.id.trim()) ? e.id : uid('wkw_item'),
                 fact: String(e.fact || '').trim(),
-                knownBy: sep.knownBy,
-                unknownTo: characterRoster.filter(name => !sep.knownBy.some(known => normalizeName(known) === normalizeName(name))),
+                knownBy,
+                unknownTo,
+                uncertain,
+                knowledgeLedger,
                 manualEdited: Boolean(e.manualEdited),
             };
-            // Preserve new reconciliation/epistemic fields when present; defaults keep
-            // older entries fully functional (backward compatible).
             if (typeof e.status === 'string') normalized.status = e.status;
             if (typeof e.knowledgeCategory === 'string') normalized.knowledgeCategory = e.knowledgeCategory;
             if (typeof e.acquisitionMethod === 'string') normalized.acquisitionMethod = e.acquisitionMethod;
@@ -3315,7 +3159,13 @@ function buildWkwExtractionPrompt(transcript, presentChars, allChars, existingIt
     const oneLine = value => String(value ?? '').replace(/\s+/g, ' ').trim();
     const MAX_EXISTING_CONTEXT_CHARS = 12000;
     const existingText = existingItems && existingItems.length
-        ? existingItems.map(e => `- Fact: ${oneLine(e.fact)} | Known By: ${oneLine((e.knownBy || []).join(', ')) || 'None'} | Unknown To (EVERYONE ELSE): ${oneLine(getWkwUnknownTo(e, allChars).join(', ')) || 'Everyone else'}`).join('\n')
+        ? existingItems.map(e => {
+            const ledger = Array.isArray(e.knowledgeLedger) ? e.knowledgeLedger : [];
+            const known = ledger.filter(entry => entry.state === 'known').map(entry => entry.character);
+            const unknown = ledger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
+            const uncertain = ledger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
+            return `- Fact: ${oneLine(e.fact)} | Known: ${oneLine(known.join(', ')) || 'None established'} | Explicitly unknown: ${oneLine(unknown.join(', ')) || 'None established'} | Uncertain: ${oneLine(uncertain.join(', ')) || 'None'}`;
+        }).join('\n')
         : '(none yet)';
     const existingSummary = existingText.length > MAX_EXISTING_CONTEXT_CHARS
         ? existingText.slice(0, MAX_EXISTING_CONTEXT_CHARS) + '\n[Existing knowledge context truncated to a bounded window.]'
@@ -3325,40 +3175,46 @@ function buildWkwExtractionPrompt(transcript, presentChars, allChars, existingIt
     return [
         EPISTEMIC_PREFIX,
         '',
-        'You are a careful knowledge-tracking archivist. Read the transcript below and extract ONLY meaningful knowledge distinctions:',
-        'private facts, secrets, hidden motives, witnessed events, disclosures, overheard information, and discovered information.',
+        'You are a careful, evidence-grounded character-knowledge analyst. Extract meaningful facts and model each character\'s knowledge as a separate evidence-backed event.',
+        'A fact being true in the narration does not mean any character knows it. A message speaker may be a narrator/world-card label rather than an in-world speaker.',
+        'Do not infer knowledge merely from presence, mention, relationship, group membership, shared location, or the fact that a character is named in the sentence.',
+        'Reason about what the scene actually establishes: direct communication, witnessing, overhearing, reading, later disclosure, independent discovery, or another explicit route.',
+        'For each character whose knowledge is positively established, return state "known" and cite exact supporting transcript message numbers.',
+        'Use state "unknown" ONLY when the story positively establishes that the character does not know the fact at that point. Examples include an explicit statement that they were not told, did not hear, or are unaware. Never use unknown merely because evidence of knowledge is absent.',
+        'Use state "uncertain" when evidence is ambiguous, incomplete, contradictory, or does not establish either state. Characters omitted from knowledgeEvents remain uncertain.',
+        'Keep belief separate from truth: a character may know that a rumour exists or believe a false claim without the claim itself becoming true.',
+        'Do not invent character names. Every character must resolve to the supplied story roster.',
+        'For every knowledge event, cite one or more exact 1-based message numbers from the numbered Transcript. No uncited knowledge claims.',
         '',
-        'DO NOT extract: general summaries, ordinary character profiles, general world lore, or unnecessary descriptions.',
-        'A character appearing in a message does NOT prove they know its contents. The narrator is not every character.',
-        'Distinguish: (1) witnessing an event, (2) being told something, (3) overhearing, (4) independently discovering.',
-        'KNOWN BY is the complete list of characters who demonstrably know the fact. UNKNOWN TO is not an optional guess: it means EVERY character in the All known characters roster who is NOT in Known By. Return that complete complement in unknownTo. Never treat an omitted unknown character as informed.',
-        'The supplied Present characters list is an AUTOMATIC HEURISTIC, NOT A COMPLETE OR AUTHORITATIVE LIST. It can miss people already in the room. Determine scene presence yourself from the transcript AND the recent scene context below.',
-        'Maintain scene continuity: a character established as physically present remains present in following messages until the text indicates they leave, are dismissed, or move to another location. Do not require their name to be repeated in every sentence.',
-        'For an audible public exchange in a shared room (for example, a council chamber), include every character established as present and able to hear it in Known By, even if only one or two characters are named in the sentence. Do not include absent characters.',
-        'Only people/characters can appear in knownBy. Never put a location, academy, organization, faction, room, or other place/entity there.',
-        'Do not confuse being present with knowing unrelated private information. Presence grants knowledge only of events or statements they could actually witness or hear.',
+        'Present-character hints (incomplete and non-authoritative): ' + presentList,
+        'Canonical story character roster: ' + allList,
         '',
-        'Heuristic present-character candidates (may be incomplete): ' + presentList,
-        'All known characters in this chat: ' + allList,
-        '',
-        'Recent scene context for determining who is physically present (context only; cite sourceMsgIdx ONLY from the numbered Transcript below):',
+        'Earlier scene context (context only; do not cite it unless it is included in the numbered Transcript):',
         sceneContext || '(no earlier scene context available)',
         '',
-        'Existing extracted knowledge (do not duplicate):',
+        'Existing tracked facts and knowledge states:',
         existingSummary,
         '',
-        'Transcript:',
+        'Numbered Transcript:',
         transcript,
         '',
-        'For EVERY item, include sourceMsgIdx: an array of the exact 1-based transcript message numbers (the numbers inside [#...]) that directly support this fact. Never cite a message that does not support it. Do not omit sourceMsgIdx.',
-        'Return strict JSON ONLY:',
+        'Return strict JSON ONLY in this shape:',
         JSON.stringify({
-            items: [
-                { fact: 'Short one-line fact or secret', knownBy: ['CharA'], unknownTo: ['Every other character in the roster'], sourceMsgIdx: [1] }
-            ]
+            items: [{
+                fact: 'A concise proposition, preserving uncertainty/rumour/negation where relevant',
+                sourceMsgIdx: [1],
+                knowledgeEvents: [{
+                    character: 'Exact roster name',
+                    state: 'known',
+                    method: 'direct-communication | witnessed | overheard | read | later-disclosure | independent-discovery | other',
+                    confidence: 0.9,
+                    rationale: 'Why the cited message establishes this character knows the fact',
+                    sourceMsgIdx: [1]
+                }]
+            }]
         }, null, 2),
         '',
-        'If no new meaningful knowledge is found, return: {"items": []}',
+        'If no meaningful facts are found, return: {"items": []}',
     ].join('\n');
 }
 
@@ -3411,22 +3267,16 @@ function canonicalizeWkwCharacterNames(names) {
 
 function getWkwUnknownTo(item, allChars) {
     const roster = canonicalizeWkwCharacterNames(allChars || []);
-    const rosterByKey = new Map(roster.map(name => [normalizeName(name), name]));
-    const known = new Set();
-    for (const rawName of dedupeNames(item?.knownBy || [])) {
-        const key = normalizeName(rawName);
-        if (rosterByKey.has(key)) {
-            known.add(key);
-            continue;
-        }
-        // Match a short knownBy alias to a full name only when unambiguous.
-        const matches = roster.filter(name => normalizeName(name).startsWith(key + ' '));
-        if (matches.length === 1) known.add(normalizeName(matches[0]));
+    if (Array.isArray(item?.knowledgeLedger)) {
+        return item.knowledgeLedger
+            .filter(entry => entry?.state === 'unknown')
+            .map(entry => resolveWkwRosterName(entry.character, roster))
+            .filter(Boolean);
     }
-    // Never trust a previously extracted unknownTo list as the roster:
-    // older WKW outputs may contain locations, factions, or only a partial cast.
-    if (!roster.length) return [];
-    return roster.filter(name => !known.has(normalizeName(name)));
+    // Legacy records are normalized without treating their old roster-complement
+    // unknownTo arrays as proof. Only manual legacy assertions remain explicit.
+    const ledger = normalizeWkwKnowledgeLedger(item, roster);
+    return ledger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
 }
 
 function buildWkwInjectionText(items, presentChars, allChars, s) {
@@ -3435,15 +3285,27 @@ function buildWkwInjectionText(items, presentChars, allChars, s) {
     const filterByPresent = s.filterByPresentChars !== false;
     const knownSection = [];
     const unknownSection = [];
+    const uncertainSection = [];
     for (const item of items) {
         if (!isPlainObj(item)) continue;
-        const kb = (item.knownBy || []).filter(n => presentLower.has(normalizeName(n)));
-        const unknownTo = getWkwUnknownTo(item, allChars);
-        const unknownLabel = unknownTo.length ? `Everyone Else (${unknownTo.join(', ')})` : 'Everyone Else (no other tracked characters)';
-        if (kb.length || !filterByPresent) {
-            knownSection.push(`- Fact: ${item.fact}\n  Known By: ${(item.knownBy || []).join(', ') || 'None'}\n  Unknown To: ${unknownLabel}. Do not let anyone in this group know or reveal this fact.`);
-        } else if (!s.hideUnknownFacts) {
-            unknownSection.push(`- Fact: ${item.fact}\n  Known By: ${(item.knownBy || []).join(', ') || 'None'}\n  Unknown To: ${unknownLabel}. Keep this fact hidden from everyone listed.`);
+        const ledger = Array.isArray(item.knowledgeLedger)
+            ? item.knowledgeLedger
+            : normalizeWkwKnowledgeLedger(item, allChars);
+        const knownBy = ledger.filter(entry => entry.state === 'known').map(entry => entry.character);
+        const knownPresent = knownBy.filter(name => presentLower.has(normalizeName(name)));
+        const unknownTo = ledger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
+        const uncertain = ledger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
+        const line = [
+            `- Fact: ${item.fact}`,
+            `  Confirmed Known By: ${knownBy.join(', ') || 'None established'}`,
+            `  Explicitly Unknown: ${unknownTo.join(', ') || 'None established'}`,
+            `  Uncertain / Not Established: ${uncertain.join(', ') || 'None'}`,
+            '  Do not transfer this knowledge to anyone without story evidence of how they learned it.',
+        ].join('\n');
+        if (knownPresent.length || !filterByPresent) knownSection.push(line);
+        else if (!s.hideUnknownFacts && unknownTo.length) unknownSection.push(line);
+        if (uncertain.length && (!filterByPresent || knownPresent.length || !s.hideUnknownFacts)) {
+            uncertainSection.push(`- Fact: ${item.fact}\n  Knowledge is NOT established for: ${uncertain.join(', ')}. Do not assume they know or assume they definitely do not know.`);
         }
     }
     const budget = toSafeInt(s.maxTokenBudget, 2000, 0, 200000);
@@ -3460,14 +3322,13 @@ function buildWkwInjectionText(items, presentChars, allChars, s) {
         }
         return kept;
     };
-    const knownLines = takeWithinBudget(knownSection, '### Known Facts\n');
-    const unknownLines = s.hideUnknownFacts
-        ? []
-        : takeWithinBudget(unknownSection, '### Facts Not Known By Present Characters (Strictly Restricted)\n');
-    const parts = [];
-    parts.push(EPISTEMIC_PREFIX);
-    if (knownLines.length) parts.push('### Known Facts\n' + knownLines.join('\n'));
-    if (unknownLines.length) parts.push('### Facts Not Known By Present Characters (Strictly Restricted)\n' + unknownLines.join('\n'));
+    const knownLines = takeWithinBudget(knownSection, '### Confirmed Knowledge\n');
+    const unknownLines = s.hideUnknownFacts ? [] : takeWithinBudget(unknownSection, '### Explicitly Unknown\n');
+    const uncertainLines = takeWithinBudget(uncertainSection, '### Uncertain Knowledge\n');
+    const parts = [EPISTEMIC_PREFIX];
+    if (knownLines.length) parts.push('### Confirmed Knowledge\n' + knownLines.join('\n'));
+    if (unknownLines.length) parts.push('### Explicitly Unknown\n' + unknownLines.join('\n'));
+    if (uncertainLines.length) parts.push('### Uncertain Knowledge\n' + uncertainLines.join('\n'));
     return parts.filter(Boolean).join('\n\n');
 }
 
