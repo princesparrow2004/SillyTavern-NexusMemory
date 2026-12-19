@@ -6008,13 +6008,17 @@ function getKnownChatCharacters(context = null) {
     if (Array.isArray(activeGroup?.members)) {
         for (const member of activeGroup.members) {
             if (typeof member === 'string') {
+                const memberKey = member.replace(/\.(png|webp|jpe?g)$/i, '').toLowerCase();
                 const card = Array.isArray(ctx.characters)
-                    ? ctx.characters.find(ch => ch.avatar === member)
+                    ? ctx.characters.find(ch => String(ch?.avatar || '').toLowerCase() === member.toLowerCase()
+                        || String(ch?.avatar || '').replace(/\.(png|webp|jpe?g)$/i, '').toLowerCase() === memberKey)
                     : null;
-                const resolved = card?.name || member.replace(/\.(png|webp|jpe?g)$/i, '');
-                if (resolved) add(resolved);
+                if (card?.name) add(card.name);
             } else if (member?.name) {
                 add(member.name);
+            } else if (member?.avatar && Array.isArray(ctx.characters)) {
+                const card = ctx.characters.find(ch => ch?.avatar === member.avatar);
+                if (card?.name) add(card.name);
             }
         }
     }
@@ -6029,10 +6033,8 @@ function getKnownChatCharacters(context = null) {
         const type = String(entry.entityType || entry.attributes?.entityType || entry.attributes?.sourceCategory || '').trim().toLowerCase();
         const category = String(entry.category || '').trim().toLowerCase();
         if (!(personTypes.has(type) || ['character', 'person', 'npc'].includes(category))) continue;
-        if (mentionedInChat(entry.name)) add(entry.name);
-        for (const alias of (Array.isArray(entry.aliases) ? entry.aliases : [])) {
-            if (mentionedInChat(alias)) add(alias);
-        }
+        const aliases = Array.isArray(entry.aliases) ? entry.aliases : [];
+        if (mentionedInChat(entry.name) || aliases.some(mentionedInChat)) add(entry.name);
     }
 
     // Explicitly person-classified entries from the active story's Lorebooks
