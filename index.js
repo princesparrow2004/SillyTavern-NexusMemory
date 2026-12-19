@@ -3050,17 +3050,6 @@ function inferWkwDirectKnowledge(messageText, messageSpeaker, allChars) {
     return [...found.values()];
 }
 
-function getWkwSourceRefsForItem(item, batch, activeChat) {');
-            const recipientPattern = new RegExp('^\\s+(?:(?:to|at|about|whether)\\s+)?' + recipientEscaped + '\\b', 'i');
-            if (recipientPattern.test(tail)) {
-                add(recipient);
-                break;
-            }
-        }
-    }
-    return [...found.values()];
-}
-
 function getWkwSourceRefsForItem(item, batch, activeChat) {
     const raw = Array.isArray(item?.sourceMsgIdx) ? item.sourceMsgIdx : (item?.sourceMsgIdx !== undefined ? [item.sourceMsgIdx] : []);
     const refs = [], seen = new Set();
