@@ -3153,7 +3153,7 @@ async function saveWkwChatData() {
     return true;
 }
 
-const EPISTEMIC_PREFIX = '[STRICT CHARACTER KNOWLEDGE BOUNDARY: A fact is known ONLY to the characters explicitly listed in Known By. Unknown To means EVERY OTHER character in the story roster, not merely characters explicitly named as unaware. Characters outside Known By must not think, speak, act, react, infer, hint, or behave as if they know the fact. Do not transfer knowledge between characters. A narrator or reader knowing a fact does not mean any character knows it. Only update a character’s knowledge after direct witnessing, being told, overhearing, or independently discovering the information.]';
+const EPISTEMIC_PREFIX = '[STRICT CHARACTER KNOWLEDGE BOUNDARY: Do not transfer knowledge between characters. A narrator or reader knowing a fact does not mean any character knows it. Confirmed Known means positive story evidence establishes acquisition. Explicitly Unknown requires positive evidence that the character did not know at that point. Uncertain means the story does not establish either state; never silently convert uncertainty into knowledge or ignorance. Presence, mention, relationship, faction membership, and shared location alone do not establish knowledge. Track later disclosures as later knowledge events, without rewriting earlier states.]';
 
 function buildWkwExtractionPrompt(transcript, presentChars, allChars, existingItems, sceneContext = '') {
     const oneLine = value => String(value ?? '').replace(/\s+/g, ' ').trim();
@@ -3359,16 +3359,71 @@ function findWkwFactMatch(mem, fact) {
     return best;
 }
 
-function mergeWkwKnowledge(existing, knownBy, unknownTo, { knowledgeCategory, acquisitionMethod, evidence, sourceMsgIdx, reason, confidence } = {}) {
+function mergeWkwKnowledgeLedgers(existingLedger, incomingLedger, allChars) {
+    const roster = canonicalizeWkwCharacterNames(allChars || []);
+    const existing = normalizeWkwKnowledgeLedger({ knowledgeLedger: existingLedger }, roster);
+    const incoming = normalizeWkwKnowledgeLedger({ knowledgeLedger: incomingLedger }, roster);
+    return roster.map(character => {
+        const key = normalizeName(character);
+        const before = existing.find(entry => normalizeName(entry.character) === key);
+        const after = incoming.find(entry => normalizeName(entry.character) === key);
+        const oldHistory = Array.isArray(before?.history) ? before.history : [];
+        const newHistory = Array.isArray(after?.history) ? after.history : [];
+        if (!newHistory.length) return before || after;
+        const history = [...oldHistory];
+        for (const event of newHistory) {
+            const signature = JSON.stringify([event.state, event.method, event.sourceMsgIdx, event.rationale]);
+            if (!history.some(old => JSON.stringify([old.state, old.method, old.sourceMsgIdx, old.rationale]) === signature)) history.push(event);
+        }
+        history.sort((a, b) => (Number(a.atMessageIdx) || 0) - (Number(b.atMessageIdx) || 0));
+        let state = before?.state || 'uncertain';
+        let method = before?.method || 'unassessed';
+        let confidence = before?.confidence || 0;
+        let rationale = before?.rationale || '';
+        let latestIndex = -1;
+        for (const event of history) {
+            const at = Number(event.atMessageIdx);
+            if (!Number.isFinite(at)) continue;
+            if (at > latestIndex) {
+                latestIndex = at;
+                state = event.state;
+                method = event.method;
+                confidence = event.confidence;
+                rationale = event.rationale;
+            } else if (at === latestIndex && event.state !== state) {
+                state = 'uncertain';
+                method = 'conflicting-evidence';
+                confidence = Math.min(confidence, Number(event.confidence) || 0);
+                rationale = 'Conflicting knowledge states are supported at the same point in the transcript.';
+            }
+        }
+        const evidence = [...(before?.evidence || []), ...(after?.evidence || [])];
+        return {
+            character, state, method, confidence, rationale,
+            evidence: [...new Map(evidence.map(ref => [ref.sourceMsgIdx, ref])).values()],
+            history, provenance: 'evidence-ledger',
+        };
+    });
+}
+
+function mergeWkwKnowledge(existing, knownBy, unknownTo, { knowledgeCategory, acquisitionMethod, evidence, sourceMsgIdx, reason, confidence, knowledgeLedger, allChars } = {}) {
     const prev = deepClone(existing);
     const oldRefs = Array.isArray(existing.evidence?.sourceMsgRefs) ? existing.evidence.sourceMsgRefs : [];
     const newRefs = Array.isArray(evidence?.sourceMsgRefs) ? evidence.sourceMsgRefs : [];
     const mergedRefs = [...new Map([...oldRefs, ...newRefs].filter(ref => ref?.key).map(ref => [ref.key, ref])).values()];
-    const kb = [...new Set([...(existing.knownBy || []), ...(knownBy || [])])];
-    const ut = [...new Set([...(existing.unknownTo || []), ...(unknownTo || [])])];
-    const sep = separateKnownUnknown(kb, ut);
-    existing.knownBy = sep.knownBy;
-    existing.unknownTo = sep.unknownTo;
+    if (Array.isArray(knowledgeLedger)) {
+        existing.knowledgeLedger = mergeWkwKnowledgeLedgers(existing.knowledgeLedger || [], knowledgeLedger, allChars || getKnownChatCharacters());
+        existing.knownBy = existing.knowledgeLedger.filter(entry => entry.state === 'known').map(entry => entry.character);
+        existing.unknownTo = existing.knowledgeLedger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
+        existing.uncertain = existing.knowledgeLedger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
+    } else {
+        const kb = [...new Set([...(existing.knownBy || []), ...(knownBy || [])])];
+        const sep = separateKnownUnknown(kb, []);
+        existing.knownBy = sep.knownBy;
+        existing.unknownTo = [];
+        existing.uncertain = canonicalizeWkwCharacterNames(allChars || getKnownChatCharacters())
+            .filter(name => !existing.knownBy.some(known => normalizeName(known) === normalizeName(name)));
+    }
     existing.evidence = isPlainObj(evidence) ? { ...(existing.evidence || {}), ...evidence, sourceMsgRefs: mergedRefs } : existing.evidence;
     if (knowledgeCategory) existing.knowledgeCategory = knowledgeCategory;
     if (acquisitionMethod) existing.acquisitionMethod = acquisitionMethod;
@@ -3376,6 +3431,8 @@ function mergeWkwKnowledge(existing, knownBy, unknownTo, { knowledgeCategory, ac
     pushRevision(existing, revisionRecord(RECONCILE_OPS.KNOWLEDGE_UPDATE, prev, {
         knownBy: existing.knownBy,
         unknownTo: existing.unknownTo,
+        uncertain: existing.uncertain,
+        knowledgeLedger: existing.knowledgeLedger,
         knowledgeCategory: existing.knowledgeCategory,
         acquisitionMethod: existing.acquisitionMethod,
     }, typeof sourceMsgIdx === 'number' ? sourceMsgIdx : -1, evidence, reason || 'Knowledge distribution updated', confidence || CONFIDENCE.MEDIUM));
