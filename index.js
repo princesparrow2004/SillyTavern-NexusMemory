@@ -3733,6 +3733,12 @@ async function commitWkwItemsIncrementally(stagedItems, mem, cursorIdx = mem.las
             const oldRefs = Array.isArray(match.evidence?.sourceMsgRefs) ? match.evidence.sourceMsgRefs : [];
             const newRefs = Array.isArray(item.evidence?.sourceMsgRefs) ? item.evidence.sourceMsgRefs : [];
             if (newRefs.length) match.evidence = { ...(match.evidence || {}), ...(item.evidence || {}), sourceMsgRefs: [...new Map([...oldRefs, ...newRefs].filter(ref => ref?.key).map(ref => [ref.key, ref])).values()] };
+            if (Array.isArray(item.knowledgeLedger)) {
+                match.knowledgeLedger = mergeWkwKnowledgeLedgers(match.knowledgeLedger || [], item.knowledgeLedger, getKnownChatCharacters());
+                match.knownBy = match.knowledgeLedger.filter(entry => entry.state === 'known').map(entry => entry.character);
+                match.unknownTo = match.knowledgeLedger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
+                match.uncertain = match.knowledgeLedger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
+            }
             continue;
         }
         nextItems.push(deepClone(item));
@@ -3996,19 +4002,19 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                     const fact = String(it.fact || '').trim();
                     if (!fact) continue;
                     const normalizedKnowledge = normalizeWkwKnowledgeForRoster(it, currentBatch, activeChat, allChars);
-                    const knownBy = normalizedKnowledge.knownBy;
-                    const unknownTo = normalizedKnowledge.unknownTo;
+                    const { knownBy, unknownTo, uncertain, knowledgeLedger } = normalizedKnowledge;
 
                     // Prevent duplicate facts (Jaccard >= 0.8) against staged + existing.
-                    // Keep duplicate observations staged as well: the commit layer
-                    // merges their source references into the existing knowledge item.
+                    // Knowledge histories are merged by evidence time at commit.
                     stagedItems.push({
                         id: uid('wkw_item'),
                         fact,
                         knownBy,
                         unknownTo,
+                        uncertain,
+                        knowledgeLedger,
                         status: ENTRY_STATUS.ACTIVE,
-                        evidence: { sourceMsgRefs: getWkwSourceRefsForItem(it, currentBatch, activeChat), sourceText: fact },
+                        evidence: { sourceMsgRefs: normalizedKnowledge.sourceMsgRefs, sourceText: fact },
                         manualEdited: false,
                     });
                     batchAdded++;
@@ -4314,7 +4320,7 @@ function renderWkwEntryList() {
             `    <div><b>${escapeHtml(item.fact)}</b></div>`,
             `    <span class="nm-pill ${manualCls}">${manualLabel}</span>`,
             '  </div>',
-            `  <div class="nm-hint"><b>Known By:</b> ${escapeHtml((item.knownBy || []).join(', ') || 'None')} &nbsp;|&nbsp; <b>Unknown To:</b> Everyone Else${unknownNames.length ? ` (${escapeHtml(unknownNames.join(', '))})` : ''}</div>`,
+            `  <div class="nm-hint"><b>Known By:</b> ${escapeHtml((item.knownBy || []).join(', ') || 'None established')} &nbsp;|&nbsp; <b>Explicitly Unknown:</b> ${escapeHtml(unknownNames.join(', ') || 'None established')} &nbsp;|&nbsp; <b>Uncertain:</b> ${escapeHtml((item.uncertain || []).join(', ') || 'None')}</div>`,
             '  <div class="nm-entry-actions">',
             `    <button type="button" class="menu_button wkw-btn-edit" data-id="${escapeHtml(item.id)}">Edit</button>`,
             `    <button type="button" class="menu_button wkw-btn-delete" data-id="${escapeHtml(item.id)}">Delete</button>`,
