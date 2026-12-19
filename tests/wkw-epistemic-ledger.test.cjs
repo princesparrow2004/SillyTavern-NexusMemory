@@ -48,10 +48,12 @@ test('legacy roster complements migrate to uncertain, not confirmed ignorance', 
         manualEdited: false,
     }, ['Inés', 'Julian Cross', 'Hana Kumagai']);
     assert.deepEqual(Array.from(ledger, item => [item.character, item.state]), [
-        ['Inés', 'known'],
+        ['Inés', 'uncertain'],
         ['Julian Cross', 'uncertain'],
         ['Hana Kumagai', 'uncertain'],
     ]);
+    assert.equal(ledger[0].legacyClaim, 'known');
+    assert.equal(ledger[0].provenance, 'legacy-unverified');
     assert.equal(ledger[1].provenance, 'legacy-complement');
 });
 
