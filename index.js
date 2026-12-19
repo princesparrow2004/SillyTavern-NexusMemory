@@ -4621,10 +4621,12 @@ function validateWkwImport(data) {
         if (!isPlainObj(it)) throw new Error(`Invalid WKW JSON: item ${i} is not an object.`);
         const fact = String(it.fact || '').trim();
         if (!fact) throw new Error(`Invalid WKW JSON: item ${i} has no fact.`);
-        const id = String(it.id || '').trim() || uid('wkw_import');
-        if (seenIds.has(id)) throw new Error(`Invalid WKW JSON: duplicate id "${id}".`);
-        seenIds.add(id);
-        const factKey = fact.toLowerCase();
+        const id = String(it.id || '').trim();
+        if (id) {
+            if (seenIds.has(id)) throw new Error(`Invalid WKW JSON: duplicate id "${id}".`);
+            seenIds.add(id);
+        }
+        const factKey = normalizeWkwFactKey(fact);
         if (seenFacts.has(factKey)) throw new Error(`Invalid WKW JSON: duplicate fact "${fact}".`);
         seenFacts.add(factKey);
         if (!Array.isArray(it.knownBy)) throw new Error(`Invalid WKW JSON: item ${i} knownBy must be an array.`);
@@ -4636,6 +4638,21 @@ function validateWkwImport(data) {
         if (overlap.length) throw new Error(`Invalid WKW JSON: item ${i} has characters in both knownBy and unknownTo: ${overlap.join(', ')}.`);
         for (const n of [...kb, ...ut]) {
             if (!String(n).trim()) throw new Error(`Invalid WKW JSON: item ${i} has an empty character name.`);
+        }
+        if (it.knowledgeLedger !== undefined) {
+            if (!Array.isArray(it.knowledgeLedger)) throw new Error(`Invalid WKW JSON: item ${i} knowledgeLedger must be an array.`);
+            for (const entry of it.knowledgeLedger) {
+                if (!isPlainObj(entry) || !String(entry.character || '').trim()
+                    || !WKW_KNOWLEDGE_STATES.has(String(entry.state || '').toLowerCase())) {
+                    throw new Error(`Invalid WKW JSON: item ${i} contains a malformed knowledge ledger entry.`);
+                }
+                if (entry.history !== undefined && !Array.isArray(entry.history)) {
+                    throw new Error(`Invalid WKW JSON: item ${i} knowledge history must be an array.`);
+                }
+                if (entry.evidence !== undefined && !Array.isArray(entry.evidence)) {
+                    throw new Error(`Invalid WKW JSON: item ${i} knowledge evidence must be an array.`);
+                }
+            }
         }
     }
     return true;
@@ -4649,29 +4666,81 @@ async function importWkwJson(file) {
         const data = JSON.parse(text);
         if (!isPlainObj(data)) throw new Error('Invalid Whisper WKW JSON export file.');
         if (epoch !== wkwRuntime.chatEpoch) throw new Error('Chat changed during import; import cancelled.');
-        if (isExporterJson(data)) {
-            return await importWkwFromExporter(data);
-        }
+        await refreshWkwLorebookPeople();
+        if (isExporterJson(data)) return await importWkwFromExporter(data);
         const payload = (isPlainObj(data.chatData) && Array.isArray(data.chatData.items))
             ? data.chatData
             : data;
         validateWkwImport(payload);
         const mem = getWkwChatData();
         const meta = getActiveChatMetadata();
-        const nextItems = [...mem.items];
-        let imported = 0, skipped = 0;
+        const roster = getKnownChatCharacters();
+        const nextItems = deepClone(mem.items);
+        let imported = 0, merged = 0, skipped = 0;
         for (const it of payload.items) {
             const id = String(it.id || '').trim() || uid('wkw_import');
             const fact = String(it.fact || '').trim();
-            const knownBy = dedupeNames(it.knownBy);
-            const unknownTo = dedupeNames(it.unknownTo);
-            const sep = separateKnownUnknown(knownBy, unknownTo);
+            const factKey = normalizeWkwFactKey(fact);
             const manual = Boolean(it.manualEdited);
-            if (mem.items.some(existing => existing.id === id || String(existing.fact || '').trim().toLowerCase() === fact.toLowerCase())) {
+            const rawKnown = dedupeNames(it.knownBy);
+            const rawUnknown = dedupeNames(it.unknownTo);
+            const sep = separateKnownUnknown(rawKnown, rawUnknown);
+            const importedRecord = {
+                ...deepClone(it),
+                id,
+                fact,
+                wkwFactKey: factKey,
+                manualEdited: manual,
+            };
+            if (Array.isArray(it.knowledgeLedger)) {
+                importedRecord.knowledgeLedger = normalizeWkwKnowledgeLedger(importedRecord, roster);
+            } else {
+                importedRecord.knownBy = sep.knownBy;
+                importedRecord.unknownTo = sep.unknownTo;
+                importedRecord.knowledgeLedger = normalizeWkwKnowledgeLedger(importedRecord, roster);
+            }
+            importedRecord.knownBy = importedRecord.knowledgeLedger.filter(entry => entry.state === 'known').map(entry => entry.character);
+            importedRecord.unknownTo = importedRecord.knowledgeLedger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
+            importedRecord.uncertain = importedRecord.knowledgeLedger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
+
+            const idMatch = nextItems.find(existing => existing.id === id);
+            if (idMatch && String(idMatch.wkwFactKey || normalizeWkwFactKey(idMatch.fact)) !== factKey) {
                 skipped++;
                 continue;
             }
-            nextItems.push({ id, fact, knownBy: sep.knownBy, unknownTo: sep.unknownTo, manualEdited: manual });
+            const existing = idMatch || nextItems.find(entry =>
+                String(entry.wkwFactKey || normalizeWkwFactKey(entry.fact)) === factKey);
+            if (existing) {
+                if (existing.manualEdited && !manual) {
+                    skipped++;
+                    continue;
+                }
+                if (manual) {
+                    const index = nextItems.indexOf(existing);
+                    nextItems[index] = { ...deepClone(existing), ...importedRecord };
+                } else {
+                    existing.knowledgeLedger = mergeWkwKnowledgeLedgers(
+                        existing.knowledgeLedger || [],
+                        importedRecord.knowledgeLedger || [],
+                        roster,
+                    );
+                    existing.knownBy = existing.knowledgeLedger.filter(entry => entry.state === 'known').map(entry => entry.character);
+                    existing.unknownTo = existing.knowledgeLedger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
+                    existing.uncertain = existing.knowledgeLedger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
+                    if (isPlainObj(importedRecord.evidence)) {
+                        const oldRefs = Array.isArray(existing.evidence?.sourceMsgRefs) ? existing.evidence.sourceMsgRefs : [];
+                        const newRefs = Array.isArray(importedRecord.evidence.sourceMsgRefs) ? importedRecord.evidence.sourceMsgRefs : [];
+                        existing.evidence = {
+                            ...(existing.evidence || {}),
+                            ...importedRecord.evidence,
+                            sourceMsgRefs: [...new Map([...oldRefs, ...newRefs].filter(ref => ref?.key).map(ref => [ref.key, ref])).values()],
+                        };
+                    }
+                }
+                merged++;
+                continue;
+            }
+            nextItems.push(importedRecord);
             imported++;
         }
         setByPath(meta, 'whoKnowsWhat', { ...mem, items: nextItems });
@@ -4685,14 +4754,13 @@ async function importWkwJson(file) {
         mem.items = nextItems;
         refreshWkwEntryList();
         injectWkwPrompt();
-        setWkwStatus(`Imported ${imported} entry(s)${skipped ? ` (${skipped} skipped)` : ''}.`, false);
-        return { imported, skipped };
+        setWkwStatus(`Imported ${imported} entry(s)${merged ? `; merged ${merged} existing fact(s)` : ''}${skipped ? ` (${skipped} skipped)` : ''}.`, false);
+        return { imported, merged, skipped };
     } catch (err) {
         setWkwStatus(`Import failed: ${err?.message || err}`, true);
         throw err;
     }
 }
-
 async function importWkwFromExporter(data) {
     if (!isExporterJson(data)) throw new Error('Not a Scenario Exporter JSON file.');
     const mem = getWkwChatData();
@@ -4726,20 +4794,20 @@ async function importWkwFromExporter(data) {
     }
     const meta = getActiveChatMetadata();
     const nextItems = [...mem.items];
-    const seenFacts = new Set(mem.items.map(existing => String(existing.fact || '').trim().toLowerCase()).filter(Boolean));
+    const seenFacts = new Set(mem.items.map(existing => String(existing.wkwFactKey || normalizeWkwFactKey(existing.fact))).filter(Boolean));
     for (const item of candidates) {
         const fact = String(item.description || item.content || item.secret || item.entry || item.text || '').trim();
         if (!fact) continue;
         const knownBy = dedupeNames(item.knownBy);
         const unknownTo = dedupeNames(item.unknownTo);
         const sep = separateKnownUnknown(knownBy, unknownTo);
-        const factKey = fact.toLowerCase();
+        const factKey = normalizeWkwFactKey(fact);
         if (seenFacts.has(factKey)) {
             skipped++;
             continue;
         }
         seenFacts.add(factKey);
-        nextItems.push({ id: uid('wkw_exp'), fact, knownBy: sep.knownBy, unknownTo: sep.unknownTo, manualEdited: false });
+        nextItems.push({ id: uid('wkw_exp'), fact, wkwFactKey: factKey, knownBy: sep.knownBy, unknownTo: sep.unknownTo, manualEdited: false });
         imported++;
     }
     setByPath(meta, 'whoKnowsWhat', { ...mem, items: nextItems });
