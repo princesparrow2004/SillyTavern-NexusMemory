@@ -3925,7 +3925,12 @@ async function commitWkwItemsIncrementally(stagedItems, mem, cursorIdx = mem.las
             const oldRefs = Array.isArray(match.evidence?.sourceMsgRefs) ? match.evidence.sourceMsgRefs : [];
             const newRefs = Array.isArray(item.evidence?.sourceMsgRefs) ? item.evidence.sourceMsgRefs : [];
             if (newRefs.length) match.evidence = { ...(match.evidence || {}), ...(item.evidence || {}), sourceMsgRefs: [...new Map([...oldRefs, ...newRefs].filter(ref => ref?.key).map(ref => [ref.key, ref])).values()] };
-            if (item.epistemic) match.epistemic = mergeWkwEpistemicStates(match.epistemic, item.epistemic);
+            if (item.epistemic) {
+                match.epistemic = mergeWkwEpistemicStates(match.epistemic, item.epistemic);
+                const projection = projectWkwEpistemicAssessments(match.epistemic, getKnownChatCharacters());
+                match.knownBy = projection.knownBy;
+                match.unknownTo = projection.notEstablishedToKnow;
+            }
             continue;
         }
         nextItems.push(deepClone(item));
