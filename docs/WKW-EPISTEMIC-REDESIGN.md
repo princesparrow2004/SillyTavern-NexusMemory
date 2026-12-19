@@ -41,7 +41,7 @@ A fact is a proposition, not just a sentence. Keep:
 - Whether the proposition is asserted, disputed, suspected, false, or unresolved.
 - Timeline/order information.
 
-Do not merge two facts solely because their word overlap is high when their scope, negation, subject, or certainty differs.
+Automatic deduplication uses a conservative normalized proposition key, not word-overlap similarity. Negation, modality, rumour/suspicion qualifiers, and other meaningful words remain part of the key so contradictory or uncertain propositions are not silently merged. This may retain some near-duplicate wording rather than risk merging different claims.
 
 ### C. Per-character knowledge ledger
 
@@ -51,7 +51,7 @@ Track knowledge separately for every canonical character and every fact:
 - `unknown`: positive evidence that the character did not know it at that point (for example, an explicit statement that they have not been told or do not know).
 - `uncertain`: the available story evidence does not establish either state.
 
-Every state should carry evidence references, acquisition method (direct statement, witnessed event, overheard, read, told, independently discovered, or other model-described route), confidence, and a concise reason. Do not turn a mere absence from the known list into confirmed ignorance.
+Every state should carry evidence references, a verbatim quote validated against at least one cited message, acquisition method (direct statement, witnessed event, overheard, read, told, independently discovered, or other model-described route), confidence, and a concise reason. Do not turn a mere absence from the known list into confirmed ignorance.
 
 Knowledge is time-dependent. A later disclosure adds a knowledge event; it must not rewrite the fact's earlier distribution. A character can know a false belief or rumour without the underlying proposition being true.
 
@@ -76,6 +76,7 @@ Inject confirmed knowledge with its holders and relevant acquisition context. Ke
 - Preserve fact text, IDs, source references, revisions, manual edits, and scan cursors.
 - Existing manually edited Known By values remain explicit user assertions.
 - Existing automatically generated `unknownTo` complements must not be silently reinterpreted as proven ignorance; migrate them to `uncertain` unless stronger evidence exists.
+- Existing automatically generated `knownBy` values are retained as `legacyClaim: known` with `uncertain` state until re-evaluated; only manual assertions remain immediately asserted.
 - Existing automatically generated `knownBy` values are retained as `legacyClaim: known` with `uncertain` state until re-evaluated; only manual assertions remain immediately asserted.
 - Existing auto-extracted `knownBy` values should be retained as legacy assertions with visibly marked legacy provenance until re-evaluated, rather than discarded or treated as newly verified evidence.
 - Keep legacy `knownBy`/`unknownTo` fields as compatibility projections while the UI and injection move to the ledger.
