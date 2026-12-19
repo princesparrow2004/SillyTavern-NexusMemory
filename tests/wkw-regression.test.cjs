@@ -279,3 +279,37 @@ test('WKW v2 merges independent evidence and keeps conflicting assessments dispu
   assert.equal(merged.assessments[0].status, 'disputed');
   assert.equal(merged.assessments[0].evidence.length, 2);
 });
+
+
+test('WKW v2 extraction prompt requests event evidence instead of legacy knownBy complements', () => {
+  const start = source.indexOf('function buildWkwV2ExtractionPrompt(');
+  const end = source.indexOf('\nfunction validateWkwV2Extraction(', start);
+  assert.ok(start >= 0 && end > start);
+  const promptCode = source.slice(start, end);
+  assert.match(promptCode, /Do not output knownBy\/unknownTo lists/);
+  assert.match(promptCode, /speaker identity/);
+  assert.match(promptCode, /sourceMsgIdx/);
+  assert.match(promptCode, /confirmed_not_known/);
+});
+
+test('WKW v2 validator rejects assessments without in-batch source evidence', () => {
+  const start = source.indexOf('function validateWkwV2Extraction(');
+  const end = source.indexOf('\nfunction normalizeWkwKnowledgeForRoster(', start);
+  assert.ok(start >= 0 && end > start);
+  const validator = source.slice(start, end);
+  assert.match(validator, /batch\.some\(m => m\.idx \+ 1 === n\)/);
+  assert.match(validator, /status === 'confirmed' && !evidence\.length \? 'unknown'/);
+  assert.match(validator, /events\.some\(event => event\.id === eventId\)/);
+});
+
+test('both WKW scan paths use the evidence-led v2 extraction contract', () => {
+  const incrementalStart = source.indexOf('async function runWkwExtraction');
+  const fullStart = source.indexOf('async function runWkwFullChatScan');
+  const incremental = source.slice(incrementalStart, fullStart);
+  const full = source.slice(fullStart, source.indexOf('\n// Incrementally merge newly staged WKW items', fullStart));
+  assert.match(incremental, /buildWkwV2ExtractionPrompt\(/);
+  assert.match(incremental, /validateWkwV2Extraction\(/);
+  assert.match(full, /buildWkwV2ExtractionPrompt\(/);
+  assert.match(full, /validateWkwV2Extraction\(/);
+  assert.doesNotMatch(incremental, /inferWkwDirectKnowledge\(sourceMessage/);
+});
