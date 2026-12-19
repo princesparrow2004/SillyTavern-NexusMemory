@@ -5753,8 +5753,10 @@ function getKnownChatCharacters(context = null) {
         const type = String(entry.entityType || entry.attributes?.entityType || entry.attributes?.sourceCategory || '').trim().toLowerCase();
         const category = String(entry.category || '').trim().toLowerCase();
         if (!(personTypes.has(type) || ['character', 'person', 'npc'].includes(category))) continue;
-        const candidates = [entry.name, ...(Array.isArray(entry.aliases) ? entry.aliases : [])].filter(Boolean);
-        if (candidates.some(mentionedInChat)) add(entry.name);
+        if (mentionedInChat(entry.name)) add(entry.name);
+        for (const alias of (Array.isArray(entry.aliases) ? entry.aliases : [])) {
+            if (mentionedInChat(alias)) add(alias);
+        }
     }
 
     // Actual in-chat speakers are direct identity evidence, except the active
