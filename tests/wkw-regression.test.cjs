@@ -188,3 +188,65 @@ test('WKW full scan uses roster-normalized knowledge instead of trusting model u
   assert.match(block, /normalizeWkwKnowledgeForRoster\(it, currentBatch, activeChat, allChars\)/);
   assert.doesNotMatch(block, /separateKnownUnknown\(knownBy, unknownTo\)/);
 });
+
+
+test('WKW v2 marks legacy records unverified instead of fabricating evidence', () => {
+  const start = source.indexOf('const WKW_EPISTEMIC_V2');
+  const end = source.indexOf('\nfunction normalizeWkwItem(', start);
+  assert.ok(start >= 0 && end > start);
+  const code = source.slice(start, end);
+  const helpers = vm.runInNewContext(code + '\n({ createWkwEpistemicState, normalizeWkwEpistemicState });', {
+    isPlainObj: value => value !== null && typeof value === 'object' && !Array.isArray(value),
+    dedupeNames: values => [...new Set((values || []).map(String))],
+    Set, Map, String, Number, Array,
+  });
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(helpers.normalizeWkwEpistemicState({ knownBy: ['Inés'] }))),
+    { version: 2, migrationStatus: 'legacy_unverified', assessments: [], events: [] }
+  );
+  assert.equal(helpers.createWkwEpistemicState().migrationStatus, 'pending_v2_extraction');
+});
+
+test('WKW v2 distinguishes confirmed knowledge from insufficient evidence and proven ignorance', () => {
+  const start = source.indexOf('const WKW_EPISTEMIC_V2');
+  const end = source.indexOf('\nfunction normalizeWkwItem(', start);
+  const helpers = vm.runInNewContext(source.slice(start, end) + '\nprojectWkwEpistemicAssessments;', {
+    isPlainObj: value => value !== null && typeof value === 'object' && !Array.isArray(value),
+    dedupeNames: values => [...new Set((values || []).map(String))],
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    canonicalizeWkwCharacterNames: values => [...new Set(values || [])],
+    Set, Map, String, Number, Array,
+  });
+  const result = helpers(
+    { assessments: [
+      { character: 'Inés Valdivieso', status: 'confirmed', confidence: 'high' },
+      { character: 'Julian Cross', status: 'unknown', confidence: 'low' },
+      { character: 'Hana Kumagai', status: 'confirmed_not_known', confidence: 'high' },
+    ] },
+    ['Inés Valdivieso', 'Julian Cross', 'Hana Kumagai', 'Seraphine Rothwell']
+  );
+  assert.deepEqual(Array.from(result.knownBy), ['Inés Valdivieso']);
+  assert.deepEqual(Array.from(result.confirmedNotKnown), ['Hana Kumagai']);
+  assert.deepEqual(Array.from(result.notEstablishedToKnow), [
+    'Julian Cross', 'Hana Kumagai', 'Seraphine Rothwell'
+  ]);
+});
+
+test('WKW v2 preserves conflicting assessments as disputed', () => {
+  const start = source.indexOf('const WKW_EPISTEMIC_V2');
+  const end = source.indexOf('\nfunction normalizeWkwItem(', start);
+  const project = vm.runInNewContext(source.slice(start, end) + '\nprojectWkwEpistemicAssessments;', {
+    isPlainObj: value => value !== null && typeof value === 'object' && !Array.isArray(value),
+    dedupeNames: values => [...new Set((values || []).map(String))],
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    canonicalizeWkwCharacterNames: values => [...new Set(values || [])],
+    Set, Map, String, Number, Array,
+  });
+  const result = project({ assessments: [
+    { character: 'Julian Cross', status: 'confirmed', confidence: 'high' },
+    { character: 'Julian Cross', status: 'confirmed_not_known', confidence: 'high' },
+  ] }, ['Julian Cross']);
+  assert.deepEqual(Array.from(result.knownBy), []);
+  assert.deepEqual(Array.from(result.confirmedNotKnown), []);
+  assert.equal(result.assessments.get('julian cross').status, 'disputed');
+});
