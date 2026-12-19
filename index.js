@@ -5593,9 +5593,6 @@ function getKnownChatCharacters(context = null) {
         const isEntity = category === 'entity' || category === 'character' || category === 'characters'
             || category === 'npc' || category === 'npcs' || isCharacterProfile(entry, entry?.content || '');
         if (isEntity) add(entry?.name || entry?.title);
-        if (isEntity && Array.isArray(entry?.aliases)) {
-            for (const alias of entry.aliases) add(alias);
-        }
     }
 
     // Include actual in-chat character speakers, including NPCs not yet promoted to a Wiki/state entry.
