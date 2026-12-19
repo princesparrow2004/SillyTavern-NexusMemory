@@ -3051,17 +3051,6 @@ function inferWkwDirectKnowledge(messageText, messageSpeaker, allChars) {
 }
 
 function getWkwSourceRefsForItem(item, batch, activeChat) {');
-        const subjectPattern = new RegExp('(?:^|[.!?;,:]\\s*)' + escaped + '\\s+' + speechVerb + '\\b', 'i');
-        const subjectMatch = subjectPattern.exec(text);
-        if (!subjectMatch) continue;
-        add(speaker);
-        const tail = text.slice(subjectMatch.index + subjectMatch[0].length, subjectMatch.index + subjectMatch[0].length + 180);
-        // A named direct object of a speech/action verb is treated as the addressee,
-        // not as a bystander. This covers "Inés challenged Julian..." without
-        // granting knowledge to unrelated characters merely mentioned nearby.
-        for (const recipient of roster) {
-            if (normalizeName(recipient) === normalizeName(speaker)) continue;
-            const recipientEscaped = recipient.replace(/[.*+?^${}()|[\]\\]/g, '\\function getWkwSourceRefsForItem(item, batch, activeChat) {');
             const recipientPattern = new RegExp('^\\s+(?:(?:to|at|about|whether)\\s+)?' + recipientEscaped + '\\b', 'i');
             if (recipientPattern.test(tail)) {
                 add(recipient);
