@@ -3254,12 +3254,12 @@ function buildWkwExtractionPrompt(transcript, presentChars, allChars, existingIt
         'Use state "uncertain" when evidence is ambiguous, incomplete, contradictory, or does not establish either state. Characters omitted from knowledgeEvents remain uncertain.',
         'Keep belief separate from truth: a character may know that a rumour exists or believe a false claim without the claim itself becoming true.',
         'Do not invent character names. Every character must resolve to the supplied story roster.',
-        'For every knowledge event, cite one or more exact 1-based message numbers from the numbered Transcript. No uncited knowledge claims.',
+        'For every fact and knowledge event, cite one or more exact 1-based message numbers from the numbered Transcript or numbered earlier scene context. No uncited knowledge claims.',
         '',
         'Present-character hints (incomplete and non-authoritative): ' + presentList,
         'Canonical story character roster: ' + allList,
         '',
-        'Earlier scene context (context only; do not cite it unless it is included in the numbered Transcript):',
+        'Earlier scene context (numbered messages; cite these when they directly support a fact or knowledge event):',
         sceneContext || '(no earlier scene context available)',
         '',
         'Existing tracked facts and knowledge states:',
@@ -3598,10 +3598,12 @@ async function runWkwExtraction({ manual = false } = {}) {
             // already in the room, rather than relying only on name/action heuristics.
             const activeChatForScene = getActiveChat();
             const sceneStart = Math.max(0, startMsg - toSafeInt(s.lookbackWindow, 8, 1, 10000) + 1);
-            const sceneContext = activeChatForScene.slice(sceneStart, startMsg)
-                .map((message, offset) => ({ message, idx: sceneStart + offset }))
-                .filter(({ message }) => String(message?.mes || '').trim())
-                .map(({ message, idx }) => `[#${idx + 1}] ${message?.name || 'Narrator'}: ${stripThinkingAndRegex(message?.mes || '')}`)
+            const sceneContextMessages = activeChatForScene.slice(sceneStart, startMsg)
+                .map((message, offset) => ({ ...message, idx: sceneStart + offset }))
+                .filter(message => !message.is_system && String(message?.mes || '').trim());
+            const evidenceWindow = [...sceneContextMessages, ...batch];
+            const sceneContext = sceneContextMessages
+                .map(message => `[#${message.idx + 1}] ${message?.name || 'Narrator'}: ${stripThinkingAndRegex(message?.mes || '')}`)
                 .join('\n\n');
 
             const currentHash = computeWkwTailHash(mem.lastProcessedMsgIdx);
@@ -3658,7 +3660,7 @@ async function runWkwExtraction({ manual = false } = {}) {
                 if (!isPlainObj(it)) continue;
                 const fact = String(it.fact || '').trim();
                 if (!fact) continue;
-                const normalizedKnowledge = normalizeWkwKnowledgeForRoster(it, batch, activeChat, allChars);
+                const normalizedKnowledge = normalizeWkwKnowledgeForRoster(it, evidenceWindow, activeChat, allChars);
                 const { knownBy, unknownTo, uncertain, knowledgeLedger } = normalizedKnowledge;
 
                 const existingMatch = [...stagedItems, ...mem.items].find(existing => {
@@ -3978,8 +3980,16 @@ async function runWkwFullChatScan({ manual = false } = {}) {
 
                 const transcript = currentBatch.map(m => `[#${m.idx + 1}] ${m.name}: ${m.text}`).join('\n\n');
                 const { presentChars, allChars } = getWkwPresentChars(s.lookbackWindow, curEnd);
+                const sceneStart = Math.max(0, curStart - toSafeInt(s.lookbackWindow, 8, 1, 10000) + 1);
+                const sceneContextMessages = activeChat.slice(sceneStart, curStart)
+                    .map((message, offset) => ({ ...message, idx: sceneStart + offset }))
+                    .filter(message => !message.is_system && String(message?.mes || '').trim());
+                const evidenceWindow = [...sceneContextMessages, ...currentBatch];
+                const sceneContext = sceneContextMessages
+                    .map(message => `[#${message.idx + 1}] ${message?.name || 'Narrator'}: ${stripThinkingAndRegex(message?.mes || '')}`)
+                    .join('\n\n');
 
-                const prompt = buildWkwExtractionPrompt(transcript, presentChars, allChars, mem.items);
+                const prompt = buildWkwExtractionPrompt(transcript, presentChars, allChars, mem.items, sceneContext);
                 let raw;
                 try {
                     raw = await callWkwApi(
@@ -4071,7 +4081,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                     if (!isPlainObj(it)) continue;
                     const fact = String(it.fact || '').trim();
                     if (!fact) continue;
-                    const normalizedKnowledge = normalizeWkwKnowledgeForRoster(it, currentBatch, activeChat, allChars);
+                    const normalizedKnowledge = normalizeWkwKnowledgeForRoster(it, evidenceWindow, activeChat, allChars);
                     const { knownBy, unknownTo, uncertain, knowledgeLedger } = normalizedKnowledge;
 
                     // Prevent duplicate facts (Jaccard >= 0.8) against staged + existing.
