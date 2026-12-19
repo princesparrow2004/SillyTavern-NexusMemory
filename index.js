@@ -10201,6 +10201,8 @@ function registerEvents() {
         } catch (err) {
             showErrorBanner('Scoped memory load failed: ' + (err?.message || err), { toast: true });
         }
+        try { await refreshWkwLorebookPeople(); }
+        catch (err) { debugLog('WKW active Lorebook refresh failed:', err?.message || err); }
         buildInjectionPrompts({ forceRefreshStatic: true });
         injectWkwPrompt();
         refreshWkwEntryList();
@@ -11865,6 +11867,8 @@ async function bootExtension() {
         showErrorBanner('Scoped storage unavailable: ' + (err?.message || err), { toast: true });
     }
     getChatMemory();
+    try { await refreshWkwLorebookPeople(); }
+    catch (err) { debugLog('WKW initial Lorebook refresh failed:', err?.message || err); }
     getWkwChatData();
     try {
         if (!document.getElementById('nexus-memory-settings')) {
