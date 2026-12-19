@@ -4227,9 +4227,10 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                     // merges their source references into the existing knowledge item.
                     stagedItems.push({
                         id: uid('wkw_item'),
-                        fact,
+                        fact: validated.fact,
                         knownBy,
                         unknownTo,
+                        epistemic: validated.epistemic,
                         status: ENTRY_STATUS.ACTIVE,
                         evidence: { sourceMsgRefs: getWkwSourceRefsForItem(it, currentBatch, activeChat), sourceText: fact },
                         manualEdited: false,
