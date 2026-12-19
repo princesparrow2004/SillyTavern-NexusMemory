@@ -3143,7 +3143,10 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null) {
 function getWkwUnknownTo(item, allChars) {
     const known = new Set(dedupeNames(item?.knownBy || []).map(normalizeName));
     const roster = dedupeNames(allChars || []);
-    if (!roster.length) return dedupeNames(item?.unknownTo || []).filter(name => !known.has(normalizeName(name)));
+    // Never trust a previously extracted unknownTo list as the roster:
+    // older WKW outputs may contain locations, factions, or only a partial cast.
+    // If no roster is available, return no names rather than falsely claiming completeness.
+    if (!roster.length) return [];
     return roster.filter(name => !known.has(normalizeName(name)));
 }
 
@@ -5561,6 +5564,12 @@ function getKnownChatCharacters(context = null) {
     if (ctx.name1) add(ctx.name1);
     if (ctx.name2) add(ctx.name2);
 
+    // SillyTavern's character-card collection is the source of available
+    // character identities for WKW. This does not read any other NM tier.
+    if (Array.isArray(ctx.characters)) {
+        for (const card of ctx.characters) add(card?.name);
+    }
+
     // Active group members are guaranteed members of the current cast.
     const activeGroup = getActiveGroup(ctx);
     if (Array.isArray(activeGroup?.members)) {
@@ -5576,23 +5585,11 @@ function getKnownChatCharacters(context = null) {
         }
     }
 
-    const mem = getChatMemory();
-    // Character state records are explicit character identities.
-    for (const state of (mem.tiers?.states || [])) add(state?.character);
-
-    // WKW positive knowledge is itself evidence that the named person belongs to this story.
+    // WKW's own positive knowledge records can add named characters.
+    // Do not use unknownTo as roster evidence: legacy outputs may include
+    // places or organizations (for example, an academy) and may be incomplete.
     for (const item of (getWkwChatData()?.items || [])) {
         for (const character of (item?.knownBy || [])) add(character);
-        for (const character of (item?.unknownTo || [])) add(character);
-    }
-
-    // Include character profiles from the scenario's Nexus Memory Wiki.
-    // Do not treat locations, factions, schools, or general lore as people.
-    for (const entry of (mem.tiers?.wiki || [])) {
-        const category = String(entry?.semanticCategory || entry?.category || '').trim().toLowerCase();
-        const isEntity = category === 'entity' || category === 'character' || category === 'characters'
-            || category === 'npc' || category === 'npcs' || isCharacterProfile(entry, entry?.content || '');
-        if (isEntity) add(entry?.name || entry?.title);
     }
 
     // Include actual in-chat character speakers, including NPCs not yet promoted to a Wiki/state entry.
