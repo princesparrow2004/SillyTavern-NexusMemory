@@ -3056,7 +3056,7 @@ function inferWkwDirectKnowledge(messageText, messageSpeaker, allChars) {
         for (const recipient of roster) {
             if (normalizeName(recipient) === normalizeName(speaker)) continue;
             const matched = formsFor(recipient).some(form => {
-                const prefix = subjectVerb === 'introduced' ? '(?:herself|himself|themself|themselves)\\s+to\\s+' : '(?:(?:to|at|about|whether)\\s+)?';
+                const prefix = subjectVerb === 'introduced' ? '(?:(?:herself|himself|themself|themselves)\\s+)?to\\s+' : '(?:(?:to|at|about|whether)\\s+)?';
                 return new RegExp('^\\s+' + prefix + escapeRegex(form) + '\\b', 'i').test(tail);
             });
             if (matched) {
