@@ -5707,7 +5707,7 @@ function getKnownChatCharacters(context = null) {
     const ctx = context || getActiveContext();
     const names = new Map();
     const messages = getActiveChat();
-    const chatText = messages.map(message => String(message?.mes || '')).join('\\n');
+    const chatText = messages.map(message => String(message?.mes || '')).join('\n');
     const add = value => {
         const name = String(value || '').trim();
         if (!name || /^(?:system|assistant|user|narrator)$/i.test(name)) return;
@@ -5735,7 +5735,7 @@ function getKnownChatCharacters(context = null) {
                 const card = Array.isArray(ctx.characters)
                     ? ctx.characters.find(ch => ch.avatar === member)
                     : null;
-                const resolved = card?.name || member.replace(/\\.(png|webp|jpe?g)$/i, '');
+                const resolved = card?.name || member.replace(/\.(png|webp|jpe?g)$/i, '');
                 if (normalizeName(resolved) !== activeCardName && mentionedInChat(resolved)) add(resolved);
             } else if (member?.name && normalizeName(member.name) !== activeCardName && mentionedInChat(member.name)) {
                 add(member.name);
