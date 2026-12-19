@@ -3588,36 +3588,8 @@ async function runWkwExtraction({ manual = false } = {}) {
                 if (!isPlainObj(it)) continue;
                 const fact = String(it.fact || '').trim();
                 if (!fact) continue;
-                let knownBy = Array.isArray(it.knownBy) ? it.knownBy.filter(n => String(n).trim()) : [];
-                let unknownTo = Array.isArray(it.unknownTo) ? it.unknownTo.filter(n => String(n).trim()) : [];
-                knownBy = dedupeNames(knownBy).filter(name => {
-                    const key = normalizeName(name);
-                    return allChars.some(character => normalizeName(character) === key)
-                        || allChars.filter(character => normalizeName(character).startsWith(key + ' ')).length === 1;
-                }).map(name => {
-                    const key = normalizeName(name);
-                    return allChars.find(character => normalizeName(character) === key)
-                        || allChars.find(character => normalizeName(character).startsWith(key + ' ')) || name;
-                });
-                // Deterministic evidence guard: a character who authored the source
-                // message, or is explicitly named as the speaker/addressee of a
-                // speech act in that source, cannot be omitted from knowledge of
-                // that utterance. Do not infer bystanders from simple name mentions.
-                const sourceIndexes = Array.isArray(it.sourceMsgIdx) ? it.sourceMsgIdx : (it.sourceMsgIdx !== undefined ? [it.sourceMsgIdx] : []);
-                const directKnowledge = [];
-                for (const sourceIndex of sourceIndexes) {
-                    const sourceNumber = Number(sourceIndex);
-                    if (!Number.isInteger(sourceNumber) || sourceNumber < 1) continue;
-                    const sourceMessage = activeChat[sourceNumber - 1];
-                    if (!sourceMessage) continue;
-                    directKnowledge.push(...inferWkwDirectKnowledge(sourceMessage.mes, sourceMessage.name, allChars));
-                }
-                knownBy = dedupeNames([...knownBy, ...directKnowledge]);
-                unknownTo = dedupeNames(unknownTo);
-                unknownTo = getWkwUnknownTo({ knownBy, unknownTo }, allChars);
-                const sep = separateKnownUnknown(knownBy, unknownTo);
-                knownBy = sep.knownBy;
-                unknownTo = sep.unknownTo;
+                const normalizedKnowledge = normalizeWkwKnowledgeForRoster(it, batch, activeChat, allChars);
+                const { knownBy, unknownTo, uncertain, knowledgeLedger } = normalizedKnowledge;
 
                 const existingMatch = [...stagedItems, ...mem.items].find(existing => {
                     if (!isPlainObj(existing) || Boolean(existing.manualEdited)) return false;
@@ -3642,6 +3614,8 @@ async function runWkwExtraction({ manual = false } = {}) {
                         sourceMsgIdx: ev.sourceMsgIdx,
                         reason: `${it.acquisitionMethod || 'information'} integrated into existing fact`,
                         confidence: computeEvidenceConfidence(ev),
+                        knowledgeLedger,
+                        allChars,
                     });
                     continue;
                 }
@@ -3651,12 +3625,14 @@ async function runWkwExtraction({ manual = false } = {}) {
                     fact,
                     knownBy,
                     unknownTo,
+                    uncertain,
+                    knowledgeLedger,
                     status: ENTRY_STATUS.ACTIVE,
                     knowledgeCategory: it.knowledgeCategory || undefined,
                     acquisitionMethod: it.acquisitionMethod || undefined,
                     evidence: {
                         sourceMsgIdx: cursorIdx >= 0 ? cursorIdx : -1,
-                        sourceMsgRefs: getWkwSourceRefsForItem(it, batch, activeChat),
+                        sourceMsgRefs: normalizedKnowledge.sourceMsgRefs,
                         sourceText: fact,
                         statementType: normalizeStatementType(it.statementType || 'narration'),
                         method: normalizeStatementType(it.method || 'narration'),
