@@ -3364,11 +3364,11 @@ async function runWkwExtraction({ manual = false } = {}) {
             const activeChatForScene = getActiveChat();
             const sceneStart = Math.max(0, startMsg - toSafeInt(s.lookbackWindow, 8, 1, 10000) + 1);
             const sceneContext = activeChatForScene.slice(sceneStart, startMsg)
+                .filter(message => String(message?.mes || '').trim())
                 .map((message, offset) => {
                     const idx = sceneStart + offset;
-                    return `[#${idx + 1}] ${message?.name || 'Narrator'}: ${stripThinkingAndRegex(message?.mes || '')}`;
+                    return `[#${sceneStart + offset + 1}] ${message?.name || 'Narrator'}: ${stripThinkingAndRegex(message?.mes || '')}`;
                 })
-                .filter(line => !/:\\s*$/.test(line))
                 .join('\n\n');
 
             const currentHash = computeWkwTailHash(mem.lastProcessedMsgIdx);
