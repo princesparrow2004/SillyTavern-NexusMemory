@@ -4014,7 +4014,7 @@ function injectWkwPrompt() {
         return;
     }
     const mem = getWkwChatData();
-    const { presentChars } = getWkwPresentChars(s.lookbackWindow);
+    const { presentChars, allChars } = getWkwPresentChars(s.lookbackWindow);
     const depth = toSafeInt(s.injectionDepth, 2, 0, 99);
     const role = 0;
     const itemsSig = hashString(JSON.stringify(mem.items.map(i => [i.id, i.fact, i.knownBy.join(','), i.unknownTo.join(','), i.manualEdited].join('|'))));
@@ -4023,7 +4023,6 @@ function injectWkwPrompt() {
     if (wkwPromptCache.text && wkwPromptCache.itemsSig === itemsSig && wkwPromptCache.presentSig === presentSig && wkwPromptCache.settingsSig === settingsSig && wkwPromptCache.depth === depth && wkwPromptCache.role === role) {
         return;
     }
-    const { allChars } = getWkwPresentChars(s.lookbackWindow);
     const text = buildWkwInjectionText(mem.items, presentChars, allChars, s);
     wkwPromptCache = { text, itemsSig, presentSig, settingsSig, depth, role };
     if (text) {
@@ -4103,13 +4102,14 @@ function renderWkwEntryList() {
     listEl.innerHTML = items.map(item => {
         const manualCls = item.manualEdited ? 'nm-pill-ok' : 'nm-pill-muted';
         const manualLabel = item.manualEdited ? 'MANUAL' : 'AUTO';
+        const unknownNames = getWkwUnknownTo(item, getKnownChatCharacters(getActiveContext()));
         return [
             '<div class="nm-entry-card">',
             '  <div class="nm-entry-head">',
             `    <div><b>${escapeHtml(item.fact)}</b></div>`,
             `    <span class="nm-pill ${manualCls}">${manualLabel}</span>`,
             '  </div>',
-            `  <div class="nm-hint"><b>Known By:</b> ${escapeHtml((item.knownBy || []).join(', ') || 'None')} &nbsp;|&nbsp; <b>Unknown To:</b> Everyone Else${getWkwUnknownTo(item, getWkwPresentChars(getWkwSettings().lookbackWindow).allChars).length ? ` (${escapeHtml(getWkwUnknownTo(item, getWkwPresentChars(getWkwSettings().lookbackWindow).allChars).join(', '))})` : ''}</div>`,
+            `  <div class="nm-hint"><b>Known By:</b> ${escapeHtml((item.knownBy || []).join(', ') || 'None')} &nbsp;|&nbsp; <b>Unknown To:</b> Everyone Else${unknownNames.length ? ` (${escapeHtml(unknownNames.join(', '))})` : ''}</div>`,
             '  <div class="nm-entry-actions">',
             `    <button type="button" class="menu_button wkw-btn-edit" data-id="${escapeHtml(item.id)}">Edit</button>`,
             `    <button type="button" class="menu_button wkw-btn-delete" data-id="${escapeHtml(item.id)}">Delete</button>`,
