@@ -3201,6 +3201,7 @@ function getWkwChatData() {
             const normalized = {
                 id: (typeof e.id === 'string' && e.id.trim()) ? e.id : uid('wkw_item'),
                 fact: String(e.fact || '').trim(),
+                wkwFactKey: String(e.wkwFactKey || normalizeWkwFactKey(e.fact)),
                 knownBy,
                 unknownTo,
                 uncertain,
@@ -3420,16 +3421,23 @@ function normalizeWkwItem(item) {
     return item;
 }
 
+// Conservative proposition key: punctuation/case differences may merge, but
+// negation, modality, uncertainty and qualifiers remain part of the identity.
+function normalizeWkwFactKey(fact) {
+    return String(fact || '').normalize('NFKC').toLocaleLowerCase()
+        .replace(/[’]/g, "'")
+        .replace(/[^\p{L}\p{N}'\s]/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
 function findWkwFactMatch(mem, fact) {
     if (!mem || !Array.isArray(mem.items)) return null;
-    let best = null;
-    let bestSim = 0;
-    for (const existing of mem.items) {
-        if (!isPlainObj(existing) || Boolean(existing.manualEdited)) continue;
-        const sim = jaccardSim(fact, existing.fact || '');
-        if (sim >= 0.72 && sim > bestSim) { bestSim = sim; best = existing; }
-    }
-    return best;
+    const key = normalizeWkwFactKey(fact);
+    if (!key) return null;
+    return mem.items.find(existing => isPlainObj(existing)
+        && !Boolean(existing.manualEdited)
+        && String(existing.wkwFactKey || normalizeWkwFactKey(existing.fact)) === key) || null;
 }
 
 function mergeWkwKnowledgeLedgers(existingLedger, incomingLedger, allChars) {
@@ -3669,7 +3677,7 @@ async function runWkwExtraction({ manual = false } = {}) {
 
                 const existingMatch = [...stagedItems, ...mem.items].find(existing => {
                     if (!isPlainObj(existing) || Boolean(existing.manualEdited)) return false;
-                    return jaccardSim(fact, existing.fact || '') >= 0.72;
+                    return String(existing.wkwFactKey || normalizeWkwFactKey(existing.fact)) === normalizeWkwFactKey(fact);
                 });
 
                 if (existingMatch) {
@@ -3699,6 +3707,7 @@ async function runWkwExtraction({ manual = false } = {}) {
                 newItems.push({
                     id: uid('wkw_item'),
                     fact,
+                    wkwFactKey: normalizeWkwFactKey(fact),
                     knownBy,
                     unknownTo,
                     uncertain,
@@ -3736,7 +3745,7 @@ async function runWkwExtraction({ manual = false } = {}) {
         for (const item of stagedItems) {
             const isDup = nextItems.some(existing => {
                 if (Boolean(existing.manualEdited)) return false;
-                return jaccardSim(item.fact, existing.fact || '') >= 0.8;
+                return String(item.wkwFactKey || normalizeWkwFactKey(item.fact)) === String(existing.wkwFactKey || normalizeWkwFactKey(existing.fact));
             });
             if (isDup) {
                 const match = nextItems.find(existing => !Boolean(existing.manualEdited) && jaccardSim(item.fact, existing.fact || '') >= 0.8);
@@ -4094,6 +4103,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                     stagedItems.push({
                         id: uid('wkw_item'),
                         fact,
+                        wkwFactKey: normalizeWkwFactKey(fact),
                         knownBy,
                         unknownTo,
                         uncertain,
@@ -4507,13 +4517,13 @@ function saveWkwManualEntry() {
             setWkwStatus('Cannot overwrite an automatic entry manually. Delete it first, then re-add.', true);
             return;
         }
-        mem.items[idx] = { id: existing.id, fact, knownBy, unknownTo, uncertain, knowledgeLedger, manualEdited: true };
+        mem.items[idx] = { id: existing.id, fact, wkwFactKey: normalizeWkwFactKey(fact), knownBy, unknownTo, uncertain, knowledgeLedger, manualEdited: true };
     } else {
-        if (mem.items.some(i => jaccardSim(i.fact, fact) >= 0.8 && !i.manualEdited)) {
+        if (mem.items.some(i => String(i.wkwFactKey || normalizeWkwFactKey(i.fact)) === normalizeWkwFactKey(fact) && !i.manualEdited)) {
             setWkwStatus('A similar automatic entry already exists.', true);
             return;
         }
-        mem.items.push({ id: uid('wkw_item'), fact, knownBy, unknownTo, uncertain, knowledgeLedger, manualEdited: true });
+        mem.items.push({ id: uid('wkw_item'), fact, wkwFactKey: normalizeWkwFactKey(fact), knownBy, unknownTo, uncertain, knowledgeLedger, manualEdited: true });
     }
     saveWkwChatData().then(() => {
         refreshWkwEntryList();
