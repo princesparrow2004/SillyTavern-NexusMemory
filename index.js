@@ -4690,21 +4690,6 @@ function validateWkwImport(data) {
                 }
             }
         }
-        /* validated above; keep legacy projections for older exports */
-        if (false) {
-            for (const entry of it.knowledgeLedger) {
-                if (!isPlainObj(entry) || !String(entry.character || '').trim()
-                    || !WKW_KNOWLEDGE_STATES.has(String(entry.state || '').toLowerCase())) {
-                    throw new Error(`Invalid WKW JSON: item ${i} contains a malformed knowledge ledger entry.`);
-                }
-                        if (entry.history !== undefined && !Array.isArray(entry.history)) {
-                    throw new Error(`Invalid WKW JSON: item ${i} knowledge history must be an array.`);
-                }
-                if (entry.evidence !== undefined && !Array.isArray(entry.evidence)) {
-                    throw new Error(`Invalid WKW JSON: item ${i} knowledge evidence must be an array.`);
-                }
-            }
-        }
     }
     return true;
 }
