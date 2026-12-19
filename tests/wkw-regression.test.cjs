@@ -90,7 +90,7 @@ test('active lorebook roster includes only explicitly person-classified entries'
       },
     }),
     wkwRuntime: { lorebookPeople: [], lorebookScopeSig: '' },
-    normalizeName,
+    normalizeName: value => String(value || '').trim().toLowerCase(),
     isPlainObj: value => Boolean(value && typeof value === 'object' && !Array.isArray(value)),
     world_names: ['Active Story Book'],
     debugLog: () => {},
