@@ -3783,8 +3783,12 @@ async function runWkwExtraction({ manual = false } = {}) {
                 });
 
                 if (existingMatch) {
-                    // A character (re)learning an already-tracked fact updates the
-                    // existing entry's knowledge distribution instead of creating a duplicate.
+                    // Preserve the evidence ledger when another batch adds knowledge
+                    // about an already tracked proposition.
+                    existingMatch.epistemic = mergeWkwEpistemicStates(existingMatch.epistemic, epistemic);
+                    const mergedProjection = projectWkwEpistemicAssessments(existingMatch.epistemic, allChars);
+                    existingMatch.knownBy = mergedProjection.knownBy;
+                    existingMatch.unknownTo = mergedProjection.notEstablishedToKnow;
                     const ev = {
                         sourceMsgIdx: cursorIdx >= 0 ? cursorIdx : -1,
                         sourceMsgRefs: getWkwSourceRefsForItem(it, batch, activeChat),
@@ -3849,6 +3853,12 @@ async function runWkwExtraction({ manual = false } = {}) {
                 const oldRefs = Array.isArray(match?.evidence?.sourceMsgRefs) ? match.evidence.sourceMsgRefs : [];
                 const newRefs = Array.isArray(item.evidence?.sourceMsgRefs) ? item.evidence.sourceMsgRefs : [];
                 if (match && newRefs.length) match.evidence = { ...(match.evidence || {}), ...(item.evidence || {}), sourceMsgRefs: [...new Map([...oldRefs, ...newRefs].filter(ref => ref?.key).map(ref => [ref.key, ref])).values()] };
+                if (match && item.epistemic) {
+                    match.epistemic = mergeWkwEpistemicStates(match.epistemic, item.epistemic);
+                    const projection = projectWkwEpistemicAssessments(match.epistemic, getKnownChatCharacters());
+                    match.knownBy = projection.knownBy;
+                    match.unknownTo = projection.notEstablishedToKnow;
+                }
                 continue;
             }
             nextItems.push(deepClone(item));
