@@ -136,6 +136,7 @@ test('WKW knowledge events reject non-roster names and preserve unassessed chara
     getWkwSourceRefsForItem: () => [],
     isPlainObj: value => Boolean(value && typeof value === 'object' && !Array.isArray(value)),
     deepClone: value => JSON.parse(JSON.stringify(value)),
+    WKW_KNOWLEDGE_STATES: new Set(['known', 'unknown', 'uncertain']),
     Map, Set, Number, String, Array, Math, JSON,
   });
   const activeChat = [{ name: 'Narrator', mes: 'A private fact is discussed.' }];
