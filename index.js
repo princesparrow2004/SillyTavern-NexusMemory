@@ -3140,12 +3140,37 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null) {
     const presentChars = allChars.filter(character => presence[normalizeName(character)] !== undefined);
     return { presentChars, allChars, maxIdx };
 }
+function canonicalizeWkwCharacterNames(names) {
+    const roster = dedupeNames(names || []);
+    return roster.filter(name => {
+        const key = normalizeName(name);
+        // Treat a first-name-only entry as an alias only when exactly one
+        // longer roster name starts with that same first name. Avoid guessing
+        // when multiple characters share the first name.
+        const matches = roster.filter(other => {
+            const otherKey = normalizeName(other);
+            return otherKey !== key && otherKey.startsWith(key + ' ');
+        });
+        return matches.length !== 1;
+    });
+}
+
 function getWkwUnknownTo(item, allChars) {
-    const known = new Set(dedupeNames(item?.knownBy || []).map(normalizeName));
-    const roster = dedupeNames(allChars || []);
+    const roster = canonicalizeWkwCharacterNames(allChars || []);
+    const rosterByKey = new Map(roster.map(name => [normalizeName(name), name]));
+    const known = new Set();
+    for (const rawName of dedupeNames(item?.knownBy || [])) {
+        const key = normalizeName(rawName);
+        if (rosterByKey.has(key)) {
+            known.add(key);
+            continue;
+        }
+        // Match a short knownBy alias to a full name only when unambiguous.
+        const matches = roster.filter(name => normalizeName(name).startsWith(key + ' '));
+        if (matches.length === 1) known.add(normalizeName(matches[0]));
+    }
     // Never trust a previously extracted unknownTo list as the roster:
     // older WKW outputs may contain locations, factions, or only a partial cast.
-    // If no roster is available, return no names rather than falsely claiming completeness.
     if (!roster.length) return [];
     return roster.filter(name => !known.has(normalizeName(name)));
 }
