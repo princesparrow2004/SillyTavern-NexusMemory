@@ -5982,6 +5982,7 @@ async function refreshWkwLorebookPeople(context = null) {
 function getKnownChatCharacters(context = null) {
     const ctx = context || getActiveContext();
     const names = new Map();
+    const canonicalIdentityKeys = new Set();
     const identityAliasCandidates = [];
     const messages = getActiveChat();
     const chatText = messages.map(message => String(message?.mes || '')).join('\n');
@@ -6014,12 +6015,13 @@ function getKnownChatCharacters(context = null) {
                     ? ctx.characters.find(ch => String(ch?.avatar || '').toLowerCase() === member.toLowerCase()
                         || String(ch?.avatar || '').replace(/\.(png|webp|jpe?g)$/i, '').toLowerCase() === memberKey)
                     : null;
-                if (card?.name) add(card.name);
+                if (card?.name) { add(card.name); canonicalIdentityKeys.add(normalizeName(card.name)); }
             } else if (member?.name) {
                 add(member.name);
+                canonicalIdentityKeys.add(normalizeName(member.name));
             } else if (member?.avatar && Array.isArray(ctx.characters)) {
                 const card = ctx.characters.find(ch => ch?.avatar === member.avatar);
-                if (card?.name) add(card.name);
+                if (card?.name) { add(card.name); canonicalIdentityKeys.add(normalizeName(card.name)); }
             }
         }
     }
@@ -6035,7 +6037,10 @@ function getKnownChatCharacters(context = null) {
         const category = String(entry.category || '').trim().toLowerCase();
         if (!(personTypes.has(type) || ['character', 'person', 'npc'].includes(category))) continue;
         const aliases = Array.isArray(entry.aliases) ? entry.aliases : [];
-        if (mentionedInChat(entry.name) || aliases.some(mentionedInChat)) add(entry.name);
+        if (mentionedInChat(entry.name) || aliases.some(mentionedInChat)) {
+            add(entry.name);
+            canonicalIdentityKeys.add(normalizeName(entry.name));
+        }
         for (const alias of aliases) identityAliasCandidates.push({ alias, canonical: entry.name });
     }
 
@@ -6043,6 +6048,7 @@ function getKnownChatCharacters(context = null) {
     // are cast evidence even before the character has appeared in chat.
     for (const person of (wkwRuntime.lorebookPeople || [])) {
         add(person.name);
+        canonicalIdentityKeys.add(normalizeName(person.name));
         for (const alias of (person.aliases || [])) identityAliasCandidates.push({ alias, canonical: person.name });
     }
 
@@ -6055,12 +6061,11 @@ function getKnownChatCharacters(context = null) {
     }
 
     const canonicalNames = [...names.values()];
-    const canonicalKeys = new Set(canonicalNames.map(normalizeName));
     const aliasTargets = new Map();
     for (const { alias, canonical } of identityAliasCandidates) {
         const aliasKey = normalizeName(alias);
         const canonicalKey = normalizeName(canonical);
-        if (!aliasKey || !canonicalKey || aliasKey === canonicalKey || canonicalKeys.has(aliasKey)) continue;
+        if (!aliasKey || !canonicalKey || aliasKey === canonicalKey || canonicalIdentityKeys.has(aliasKey)) continue;
         if (!aliasTargets.has(aliasKey)) aliasTargets.set(aliasKey, new Set());
         aliasTargets.get(aliasKey).add(canonical);
     }
