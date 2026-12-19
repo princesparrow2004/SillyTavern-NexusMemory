@@ -3392,17 +3392,42 @@ function buildWkwInjectionText(items, presentChars, allChars, s) {
     if (!items || !items.length) return '';
     const presentLower = new Set(presentChars.map(c => normalizeName(c)));
     const filterByPresent = s.filterByPresentChars !== false;
-    const knownSection = [];
-    const unknownSection = [];
+    const confirmedSection = [];
+    const unestablishedSection = [];
+    const confirmedNotKnownSection = [];
     for (const item of items) {
         if (!isPlainObj(item)) continue;
-        const kb = (item.knownBy || []).filter(n => presentLower.has(normalizeName(n)));
-        const unknownTo = getWkwUnknownTo(item, allChars);
-        const unknownLabel = unknownTo.length ? `Everyone Else (${unknownTo.join(', ')})` : 'Everyone Else (no other tracked characters)';
-        if (kb.length || !filterByPresent) {
-            knownSection.push(`- Fact: ${item.fact}\n  Known By: ${(item.knownBy || []).join(', ') || 'None'}\n  Unknown To: ${unknownLabel}. Do not let anyone in this group know or reveal this fact.`);
+        const epistemic = normalizeWkwEpistemicState(item.epistemic);
+        if (epistemic.migrationStatus === 'active') {
+            const projection = projectWkwEpistemicAssessments(epistemic, allChars);
+            const knownBy = projection.knownBy;
+            const confirmedNotKnown = projection.confirmedNotKnown;
+            const unestablished = projection.notEstablishedToKnow.filter(name =>
+                !knownBy.some(known => normalizeName(known) === normalizeName(name))
+                && !confirmedNotKnown.some(unknown => normalizeName(unknown) === normalizeName(name))
+            );
+            const knownPresent = knownBy.filter(name => presentLower.has(normalizeName(name)));
+            const notKnownPresent = confirmedNotKnown.filter(name => presentLower.has(normalizeName(name)));
+            const unestablishedPresent = unestablished.filter(name => presentLower.has(normalizeName(name)));
+            if (knownPresent.length || !filterByPresent) {
+                confirmedSection.push(`- Fact: ${item.fact}\n  Confirmed to know: ${knownBy.join(', ') || 'No one established'}\n  Knowledge not established: ${unestablished.join(', ') || 'None'}\n  Explicitly established not to know: ${confirmedNotKnown.join(', ') || 'None'}. Do not transfer knowledge beyond the confirmed list.`);
+            } else if (!s.hideUnknownFacts && (unestablishedPresent.length || notKnownPresent.length || !filterByPresent)) {
+                unestablishedSection.push(`- Fact: ${item.fact}\n  Confirmed to know: ${knownBy.join(', ') || 'No one established'}\n  Knowledge not established: ${unestablished.join(', ') || 'None'}\n  Explicitly established not to know: ${confirmedNotKnown.join(', ') || 'None'}. Do not assume characters with unestablished knowledge know this fact; do not treat that uncertainty as proof of ignorance.`);
+            }
+            if (notKnownPresent.length) {
+                confirmedNotKnownSection.push(`- Fact: ${item.fact}\n  Explicitly established not to know: ${notKnownPresent.join(', ')}. Preserve this explicit knowledge boundary.`);
+            }
+            continue;
+        }
+
+        // Legacy records remain readable, but their old attribution is explicitly
+        // marked unverified until a v2 evidence scan replaces it.
+        const legacyKnown = Array.isArray(item.knownBy) ? item.knownBy : [];
+        const legacyKnownPresent = legacyKnown.filter(name => presentLower.has(normalizeName(name)));
+        if (legacyKnownPresent.length || !filterByPresent) {
+            confirmedSection.push(`- LEGACY UNVERIFIED fact: ${item.fact}\n  Previously listed as Known By: ${legacyKnown.join(', ') || 'None'}. This attribution has not been evidence-validated; do not treat it as certain.`);
         } else if (!s.hideUnknownFacts) {
-            unknownSection.push(`- Fact: ${item.fact}\n  Known By: ${(item.knownBy || []).join(', ') || 'None'}\n  Unknown To: ${unknownLabel}. Keep this fact hidden from everyone listed.`);
+            unestablishedSection.push(`- LEGACY UNVERIFIED fact: ${item.fact}\n  Previous knowledge attribution is unverified. Do not assume any character knows it.`);
         }
     }
     const budget = toSafeInt(s.maxTokenBudget, 2000, 0, 200000);
@@ -3419,14 +3444,13 @@ function buildWkwInjectionText(items, presentChars, allChars, s) {
         }
         return kept;
     };
-    const knownLines = takeWithinBudget(knownSection, '### Known Facts\n');
-    const unknownLines = s.hideUnknownFacts
-        ? []
-        : takeWithinBudget(unknownSection, '### Facts Not Known By Present Characters (Strictly Restricted)\n');
-    const parts = [];
-    parts.push(EPISTEMIC_PREFIX);
-    if (knownLines.length) parts.push('### Known Facts\n' + knownLines.join('\n'));
-    if (unknownLines.length) parts.push('### Facts Not Known By Present Characters (Strictly Restricted)\n' + unknownLines.join('\n'));
+    const knownLines = takeWithinBudget(confirmedSection, '### Evidence-backed Knowledge\n');
+    const unestablishedLines = s.hideUnknownFacts ? [] : takeWithinBudget(unestablishedSection, '### Knowledge Not Established\n');
+    const notKnownLines = takeWithinBudget(confirmedNotKnownSection, '### Explicitly Established Lack of Knowledge\n');
+    const parts = [EPISTEMIC_PREFIX];
+    if (knownLines.length) parts.push('### Evidence-backed Knowledge\n' + knownLines.join('\n'));
+    if (unestablishedLines.length) parts.push('### Knowledge Not Established\n' + unestablishedLines.join('\n'));
+    if (notKnownLines.length) parts.push('### Explicitly Established Lack of Knowledge\n' + notKnownLines.join('\n'));
     return parts.filter(Boolean).join('\n\n');
 }
 
