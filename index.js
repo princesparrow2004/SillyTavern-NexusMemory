@@ -3086,14 +3086,18 @@ function normalizeWkwKnowledgeLedger(item, allChars) {
                 evidence: Array.isArray(latest.evidence) ? deepClone(latest.evidence) : [],
                 history: Array.isArray(latest.history) ? deepClone(latest.history) : [],
                 provenance: String(latest.provenance || 'ledger'),
+                ...(latest.legacyClaim ? { legacyClaim: String(latest.legacyClaim) } : {}),
             };
         }
         if (legacyKnown.has(key)) {
             return {
-                character, state: 'known', method: 'legacy-unverified',
-                confidence: manual ? 1 : 0.35,
-                rationale: manual ? 'Preserved from a manual WKW assertion.' : 'Preserved legacy Known By value; source evidence has not yet been re-evaluated.',
-                evidence: [], history: [], provenance: manual ? 'manual-legacy' : 'legacy-unverified',
+                character, state: manual ? 'known' : 'uncertain',
+                method: manual ? 'manual-assertion' : 'legacy-unverified',
+                confidence: manual ? 1 : 0.25,
+                rationale: manual ? 'Preserved from a manual WKW assertion.' : 'Legacy Known By claim retained, but its source evidence has not been verified.',
+                evidence: [], history: [],
+                provenance: manual ? 'manual-legacy' : 'legacy-unverified',
+                ...(!manual ? { legacyClaim: 'known' } : {}),
             };
         }
         if (manual && legacyUnknown.has(key)) {
@@ -3106,10 +3110,11 @@ function normalizeWkwKnowledgeLedger(item, allChars) {
         return {
             character, state: 'uncertain', method: 'unassessed', confidence: 0,
             rationale: legacyUnknown.has(key)
-                ? 'Legacy Unknown To value retained as unverified; no affirmative evidence of ignorance is available.'
+                ? 'Legacy Unknown To value retained as an unverified claim; no affirmative evidence of ignorance is available.'
                 : 'No validated knowledge evidence is recorded for this character.',
             evidence: [], history: [],
             provenance: legacyUnknown.has(key) ? 'legacy-complement' : 'unassessed',
+            ...(legacyUnknown.has(key) ? { legacyClaim: 'unknown' } : {}),
         };
     });
 }
@@ -3249,7 +3254,8 @@ function buildWkwExtractionPrompt(transcript, presentChars, allChars, existingIt
             const known = ledger.filter(entry => entry.state === 'known').map(entry => entry.character);
             const unknown = ledger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
             const uncertain = ledger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
-            return `- Fact: ${oneLine(e.fact)} | Known: ${oneLine(known.join(', ')) || 'None established'} | Explicitly unknown: ${oneLine(unknown.join(', ')) || 'None established'} | Uncertain: ${oneLine(uncertain.join(', ')) || 'None'}`;
+            const legacyClaims = ledger.filter(entry => entry.legacyClaim).map(entry => `${entry.character} (legacy ${entry.legacyClaim} claim; unverified)`);
+            return `- Fact: ${oneLine(e.fact)} | Known: ${oneLine(known.join(', ')) || 'None established'} | Explicitly unknown: ${oneLine(unknown.join(', ')) || 'None established'} | Uncertain: ${oneLine(uncertain.join(', ')) || 'None'} | Legacy claims: ${oneLine(legacyClaims.join(', ')) || 'None'}`;
         }).join('\n')
         : '(none yet)';
     const existingSummary = existingText.length > MAX_EXISTING_CONTEXT_CHARS
