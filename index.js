@@ -3064,7 +3064,7 @@ async function saveWkwChatData() {
 
 const EPISTEMIC_PREFIX = '[STRICT CHARACTER KNOWLEDGE BOUNDARY: A fact is known ONLY to the characters explicitly listed in Known By. Unknown To means EVERY OTHER character in the story roster, not merely characters explicitly named as unaware. Characters outside Known By must not think, speak, act, react, infer, hint, or behave as if they know the fact. Do not transfer knowledge between characters. A narrator or reader knowing a fact does not mean any character knows it. Only update a character’s knowledge after direct witnessing, being told, overhearing, or independently discovering the information.]';
 
-function buildWkwExtractionPrompt(transcript, presentChars, allChars, existingItems) {
+function buildWkwExtractionPrompt(transcript, presentChars, allChars, existingItems, sceneContext = '') {
     const oneLine = value => String(value ?? '').replace(/\s+/g, ' ').trim();
     const MAX_EXISTING_CONTEXT_CHARS = 12000;
     const existingText = existingItems && existingItems.length
@@ -3085,10 +3085,17 @@ function buildWkwExtractionPrompt(transcript, presentChars, allChars, existingIt
         'A character appearing in a message does NOT prove they know its contents. The narrator is not every character.',
         'Distinguish: (1) witnessing an event, (2) being told something, (3) overhearing, (4) independently discovering.',
         'KNOWN BY is the complete list of characters who demonstrably know the fact. UNKNOWN TO is not an optional guess: it means EVERY character in the All known characters roster who is NOT in Known By. Return that complete complement in unknownTo. Never treat an omitted unknown character as informed.',
-        'A character learns a fact only through clear evidence in the transcript. Do not add a character to knownBy merely because their name is mentioned, they are in the same scene, or the narrator describes the event.',
+        'The supplied Present characters list is an AUTOMATIC HEURISTIC, NOT A COMPLETE OR AUTHORITATIVE LIST. It can miss people already in the room. Determine scene presence yourself from the transcript AND the recent scene context below.',
+        'Maintain scene continuity: a character established as physically present remains present in following messages until the text indicates they leave, are dismissed, or move to another location. Do not require their name to be repeated in every sentence.',
+        'For an audible public exchange in a shared room (for example, a council chamber), include every character established as present and able to hear it in Known By, even if only one or two characters are named in the sentence. Do not include absent characters.',
+        'Only people/characters can appear in knownBy. Never put a location, academy, organization, faction, room, or other place/entity there.',
+        'Do not confuse being present with knowing unrelated private information. Presence grants knowledge only of events or statements they could actually witness or hear.',
         '',
-        'Present characters in this scene: ' + presentList,
+        'Heuristic present-character candidates (may be incomplete): ' + presentList,
         'All known characters in this chat: ' + allList,
+        '',
+        'Recent scene context for determining who is physically present (context only; cite sourceMsgIdx ONLY from the numbered Transcript below):',
+        sceneContext || '(no earlier scene context available)',
         '',
         'Existing extracted knowledge (do not duplicate):',
         existingSummary,
@@ -3352,6 +3359,17 @@ async function runWkwExtraction({ manual = false } = {}) {
 
             const transcript = batch.map(m => `[#${m.idx + 1}] ${m.name}: ${m.text}`).join('\n\n');
             const { presentChars, allChars } = getWkwPresentChars(s.lookbackWindow, endMsg);
+            // Give WKW the preceding scene turns so it can carry forward who is
+            // already in the room, rather than relying only on name/action heuristics.
+            const activeChatForScene = getActiveChat();
+            const sceneStart = Math.max(0, startMsg - toSafeInt(s.lookbackWindow, 8, 1, 10000) + 1);
+            const sceneContext = activeChatForScene.slice(sceneStart, startMsg)
+                .map((message, offset) => {
+                    const idx = sceneStart + offset;
+                    return `[#${idx + 1}] ${message?.name || 'Narrator'}: ${stripThinkingAndRegex(message?.mes || '')}`;
+                })
+                .filter(line => !/:\\s*$/.test(line))
+                .join('\n\n');
 
             const currentHash = computeWkwTailHash(mem.lastProcessedMsgIdx);
             if (mem.lastProcessedMsgHash !== 'empty' && mem.lastProcessedMsgHash !== currentHash && mem.lastProcessedMsgIdx >= 0) {
@@ -3359,7 +3377,7 @@ async function runWkwExtraction({ manual = false } = {}) {
                 return { ok: false, reason: 'tail-changed' };
             }
 
-            const prompt = buildWkwExtractionPrompt(transcript, presentChars, allChars, mem.items);
+            const prompt = buildWkwExtractionPrompt(transcript, presentChars, allChars, mem.items, sceneContext);
             let raw;
             try {
                 raw = await callWkwApi(
