@@ -3070,12 +3070,13 @@ function normalizeWkwKnowledgeLedger(item, allChars) {
         : (typeof item?.knownBy === 'string' ? item.knownBy.split(/[,;]/) : []);
     const rawUnknown = Array.isArray(item?.unknownTo) ? item.unknownTo
         : (typeof item?.unknownTo === 'string' ? item.unknownTo.split(/[,;]/) : []);
-    const legacyKnown = new Set(rawKnown.map(normalizeName).filter(Boolean));
-    const legacyUnknown = new Set(rawUnknown.map(normalizeName).filter(Boolean));
+    const legacyKnown = new Set(rawKnown.map(value => resolveWkwRosterName(value, roster)).filter(Boolean).map(normalizeName));
+    const legacyUnknown = new Set(rawUnknown.map(value => resolveWkwRosterName(value, roster)).filter(Boolean).map(normalizeName));
     const manual = Boolean(item?.manualEdited);
     return roster.map(character => {
         const key = normalizeName(character);
-        const matches = rawLedger.filter(entry => isPlainObj(entry) && normalizeName(entry.character) === key);
+        const matches = rawLedger.filter(entry => isPlainObj(entry)
+            && normalizeName(resolveWkwRosterName(entry.character, roster) || '') === key);
         const latest = matches[matches.length - 1];
         if (latest && WKW_KNOWLEDGE_STATES.has(latest.state)) {
             return {
