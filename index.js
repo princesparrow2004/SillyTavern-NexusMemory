@@ -4761,7 +4761,11 @@ async function importWkwJson(file) {
                 }
                 if (manual) {
                     const index = nextItems.indexOf(existing);
-                    nextItems[index] = { ...deepClone(existing), ...importedRecord };
+                    const replacement = { ...deepClone(existing), ...importedRecord };
+                    if (!Array.isArray(it.orphanedKnowledgeLedger)) {
+                        replacement.orphanedKnowledgeLedger = deepClone(existing.orphanedKnowledgeLedger || []);
+                    }
+                    nextItems[index] = replacement;
                 } else {
                     const combinedRoster = canonicalizeWkwCharacterNames([
                         ...roster,
