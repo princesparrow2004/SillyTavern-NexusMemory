@@ -3383,6 +3383,7 @@ async function runWkwExtraction({ manual = false } = {}) {
                 let unknownTo = Array.isArray(it.unknownTo) ? it.unknownTo.filter(n => String(n).trim()) : [];
                 knownBy = dedupeNames(knownBy);
                 unknownTo = dedupeNames(unknownTo);
+                unknownTo = getWkwUnknownTo({ knownBy, unknownTo }, allChars);
                 const sep = separateKnownUnknown(knownBy, unknownTo);
                 knownBy = sep.knownBy;
                 unknownTo = sep.unknownTo;
@@ -4018,7 +4019,7 @@ function injectWkwPrompt() {
     const depth = toSafeInt(s.injectionDepth, 2, 0, 99);
     const role = 0;
     const itemsSig = hashString(JSON.stringify(mem.items.map(i => [i.id, i.fact, i.knownBy.join(','), i.unknownTo.join(','), i.manualEdited].join('|'))));
-    const presentSig = hashString(presentChars.sort().join(','));
+    const presentSig = hashString(`${presentChars.sort().join(',')}|ALL:${allChars.slice().sort().join(',')}`);
     const settingsSig = hashString(`${s.enablePromptInjection}|${s.hideUnknownFacts}|${s.filterByPresentChars}|${s.maxTokenBudget}`);
     if (wkwPromptCache.text && wkwPromptCache.itemsSig === itemsSig && wkwPromptCache.presentSig === presentSig && wkwPromptCache.settingsSig === settingsSig && wkwPromptCache.depth === depth && wkwPromptCache.role === role) {
         return;
@@ -4094,6 +4095,7 @@ function renderWkwEntryList() {
     if (!listEl) return;
     const mem = getWkwChatData();
     const items = mem.items || [];
+    const allChars = getKnownChatCharacters(getActiveContext());
     if (countEl) countEl.textContent = `${items.length} entr${items.length === 1 ? 'y' : 'ies'}`;
     if (!items.length) {
         listEl.innerHTML = '<div class="nm-hint">No entries yet. Run "Scan Now" or add entries manually.</div>';
@@ -4102,7 +4104,7 @@ function renderWkwEntryList() {
     listEl.innerHTML = items.map(item => {
         const manualCls = item.manualEdited ? 'nm-pill-ok' : 'nm-pill-muted';
         const manualLabel = item.manualEdited ? 'MANUAL' : 'AUTO';
-        const unknownNames = getWkwUnknownTo(item, getKnownChatCharacters(getActiveContext()));
+        const unknownNames = getWkwUnknownTo(item, allChars);
         return [
             '<div class="nm-entry-card">',
             '  <div class="nm-entry-head">',
@@ -4152,7 +4154,8 @@ function openWkwEntryEditor(entryId = null) {
     wkwRuntime.entryEditor = { id: entryId, fact: '', knownBy: '', unknownTo: '' };
     const editorPanel = document.getElementById('wkw-entry-editor');
     if (entry) {
-        wkwRuntime.entryEditor = { id: entry.id, fact: entry.fact, knownBy: (entry.knownBy || []).join(', '), unknownTo: (entry.unknownTo || []).join(', ') };
+        const allChars = getKnownChatCharacters(getActiveContext());
+        wkwRuntime.entryEditor = { id: entry.id, fact: entry.fact, knownBy: (entry.knownBy || []).join(', '), unknownTo: getWkwUnknownTo(entry, allChars).join(', ') };
         if (saveBtn) saveBtn.textContent = 'Save Entry';
         if (delBtn) { delBtn.style.display = 'inline-block'; delBtn.dataset.id = entry.id; }
     } else {
