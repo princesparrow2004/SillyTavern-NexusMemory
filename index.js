@@ -3199,6 +3199,33 @@ function applyWkwKnowledgeEvents(ledger, events, allChars, evidenceWindow) {
     return { ledger: roster.map(name => current.get(normalizeName(name))), accepted, rejected };
 }
 
+function reconcileWkwLedgerWithRoster(item, allChars) {
+    const activeRoster = canonicalizeWkwCharacterNames(allChars || []);
+    const rawLedger = [
+        ...(Array.isArray(item?.orphanedKnowledgeLedger) ? item.orphanedKnowledgeLedger : []),
+        ...(Array.isArray(item?.knowledgeLedger) ? item.knowledgeLedger : []),
+    ];
+    const legacyKnown = Array.isArray(item?.knownBy) ? item.knownBy
+        : (typeof item?.knownBy === 'string' ? item.knownBy.split(/[,;]/) : []);
+    const legacyUnknown = Array.isArray(item?.unknownTo) ? item.unknownTo
+        : (typeof item?.unknownTo === 'string' ? item.unknownTo.split(/[,;]/) : []);
+    const combinedRoster = canonicalizeWkwCharacterNames([
+        ...activeRoster,
+        ...rawLedger.map(entry => entry?.character).filter(Boolean),
+        ...legacyKnown,
+        ...legacyUnknown,
+    ]);
+    const normalized = normalizeWkwKnowledgeLedger({
+        ...item,
+        knowledgeLedger: rawLedger,
+    }, combinedRoster);
+    const activeKeys = new Set(activeRoster.map(normalizeName));
+    return {
+        knowledgeLedger: normalized.filter(entry => activeKeys.has(normalizeName(entry.character))),
+        orphanedKnowledgeLedger: normalized.filter(entry => !activeKeys.has(normalizeName(entry.character))),
+    };
+}
+
 function getWkwChatData() {
     const meta = getActiveChatMetadata();
     const characterRoster = getKnownChatCharacters();
@@ -3210,7 +3237,8 @@ function getWkwChatData() {
         if (typeof cur.lastProcessedMsgHash !== 'string') cur.lastProcessedMsgHash = 'empty';
         if (!Array.isArray(cur.items)) cur.items = [];
         cur.items = cur.items.filter(e => isPlainObj(e) && String(e.fact || '').trim()).map(e => {
-            const knowledgeLedger = normalizeWkwKnowledgeLedger(e, characterRoster);
+            const reconciledLedger = reconcileWkwLedgerWithRoster(e, characterRoster);
+            const knowledgeLedger = reconciledLedger.knowledgeLedger;
             const knownBy = knowledgeLedger.filter(entry => entry.state === 'known').map(entry => entry.character);
             const unknownTo = knowledgeLedger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
             const uncertain = knowledgeLedger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
@@ -3223,6 +3251,7 @@ function getWkwChatData() {
                 unknownTo,
                 uncertain,
                 knowledgeLedger,
+                orphanedKnowledgeLedger: reconciledLedger.orphanedKnowledgeLedger,
                 manualEdited: Boolean(e.manualEdited),
             };
             if (typeof e.status === 'string') normalized.status = e.status;
