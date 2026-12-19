@@ -52,6 +52,11 @@ test('WKW roster excludes unrelated cards from the global character library', ()
       { name: 'Lunmere Magic Academy', mes: 'The scene begins.' },
       { name: 'Inés', mes: 'Inés challenged Julian. Kaito Ogasawara watched.' },
     ],
+    textContainsTerm: (text, term) => new RegExp('(?:^|[^\\p{L}\\p{N}])' + term.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\    getActiveChat: () => [
+      { name: 'Lunmere Magic Academy', mes: 'The scene begins.' },
+      { name: 'Inés', mes: 'Inés challenged Julian. Kaito Ogasawara watched.' },
+    ],
+    Map,') + '(?:$|[^\\p{L}\\p{N}])', 'iu').test(text),
     Map,
     String,
   });
