@@ -1,6 +1,6 @@
 import { eventSource, event_types, chat, chat_metadata, saveSettingsDebounced, setExtensionPrompt, extension_prompt_types } from '../../../../script.js';
 import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../../extensions.js';
-import { loadWorldInfo, saveWorldInfo, createNewWorldInfo, world_names } from '../../../world-info.js';
+import { loadWorldInfo, saveWorldInfo, createNewWorldInfo, world_names, world_info, selected_world_info } from '../../../world-info.js';
 /* Inlined from v4/scoped-storage.js — retained as part of the single-file runtime. */
 const DB_NAME = 'nexus-memory-v4';
 const DB_VERSION = 1;
@@ -1596,6 +1596,8 @@ const wkwRuntime = {
     statusText: 'Idle',
     lastError: '',
     pendingScan: false,
+    lorebookPeople: [],
+    lorebookScopeSig: '',
     entryEditor: { id: null, fact: '', knownBy: '', unknownTo: '' },
 };
 
@@ -3005,69 +3007,6 @@ function buildWkwSourceRef(message, messageIndex) {
     return { key: hashString(identity), sourceMsgIdx: Number(messageIndex), textHash };
 }
 
-function inferWkwDirectKnowledge(messageText, messageSpeaker, allChars) {
-    const roster = canonicalizeWkwCharacterNames(allChars || []);
-    const found = new Map();
-    const add = value => {
-        const key = normalizeName(value);
-        const match = roster.find(name => normalizeName(name) === key);
-        if (match) found.set(key, match);
-    };
-    add(messageSpeaker);
-    const text = String(messageText || '');
-    const speechVerb = '(?:challenged|asked|told|said|says|say|demanded|demand|replied|replies|answered|answer|questioned|warned|whispered|whispers|muttered|insisted|announced|explained|accused|called|shouted|remarked|declared)';
-    const escapeRegex = value => value.replace(/[.*+?^{}()|[\]\\$]/g, '\\$&');
-    const firstNames = new Map();
-    for (const name of roster) {
-        const first = name.split(/\s+/)[0];
-        firstNames.set(normalizeName(first), (firstNames.get(normalizeName(first)) || 0) + 1);
-    }
-    const formsFor = name => {
-        const forms = [name];
-        const first = name.split(/\s+/)[0];
-        if (firstNames.get(normalizeName(first)) === 1 && normalizeName(first) !== normalizeName(name)) forms.push(first);
-        return forms.sort((a, b) => b.length - a.length);
-    };
-    for (const speaker of roster) {
-        let subjectMatch = null;
-        let subjectVerb = null;
-        for (const form of formsFor(speaker)) {
-            const pattern = new RegExp('(?:^|[.!?;,:]\\s*)' + escapeRegex(form) + '\\s+' + speechVerb + '\\b', 'i');
-            const match = pattern.exec(text);
-            if (match && (!subjectMatch || match.index < subjectMatch.index)) {
-                subjectMatch = match;
-                subjectVerb = speechVerb;
-            }
-            // A self-introduction is direct evidence that the person knows
-            // what they introduced about themselves, even when a narrator
-            // card is the message speaker.
-            const introPattern = new RegExp('(?:^|[.!?;,:]\\s*)' + escapeRegex(form) + '\\s+introduced\\s+(?:herself|himself|themself|themselves)\\b', 'i');
-            const introMatch = introPattern.exec(text);
-            if (introMatch && (!subjectMatch || introMatch.index < subjectMatch.index)) {
-                subjectMatch = introMatch;
-                subjectVerb = 'introduced';
-            }
-        }
-        if (!subjectMatch) continue;
-        add(speaker);
-        const tail = text.slice(subjectMatch.index + subjectMatch[0].length, subjectMatch.index + subjectMatch[0].length + 180);
-        // Speech acts and introductions explicitly directed to another named
-        // character also give that recipient direct knowledge.
-        for (const recipient of roster) {
-            if (normalizeName(recipient) === normalizeName(speaker)) continue;
-            const matched = formsFor(recipient).some(form => {
-                const prefix = subjectVerb === 'introduced' ? '(?:(?:herself|himself|themself|themselves)\\s+)?to\\s+' : '(?:(?:to|at|about|whether)\\s+)?';
-                return new RegExp('^\\s+' + prefix + escapeRegex(form) + '\\b', 'i').test(tail);
-            });
-            if (matched) {
-                add(recipient);
-                break;
-            }
-        }
-    }
-    return [...found.values()];
-}
-
 function getWkwSourceRefsForItem(item, batch, activeChat) {
     const raw = Array.isArray(item?.sourceMsgIdx) ? item.sourceMsgIdx : (item?.sourceMsgIdx !== undefined ? [item.sourceMsgIdx] : []);
     const refs = [], seen = new Set();
@@ -3084,37 +3023,207 @@ function getWkwSourceRefsForItem(item, batch, activeChat) {
 
 function normalizeWkwKnowledgeForRoster(item, batch, activeChat, allChars) {
     const roster = canonicalizeWkwCharacterNames(allChars || []);
-    const resolve = raw => {
-        const key = normalizeName(raw);
-        const exact = roster.find(name => normalizeName(name) === key);
-        if (exact) return exact;
-        const partial = roster.filter(name => normalizeName(name).startsWith(key + ' '));
-        return partial.length === 1 ? partial[0] : null;
-    };
-    const known = new Map();
-    for (const raw of (Array.isArray(item?.knownBy) ? item.knownBy : [])) {
-        const match = resolve(raw);
-        if (match) known.set(normalizeName(match), match);
-    }
-    // The transcript itself is the deterministic source of speaker/addressee
-    // knowledge. Do not let a model omit the person who spoke or was addressed.
-    const rawRefs = Array.isArray(item?.sourceMsgIdx) ? item.sourceMsgIdx
-        : (item?.sourceMsgIdx !== undefined ? [item.sourceMsgIdx] : []);
-    for (const value of rawRefs) {
-        const oneBased = Number(value);
-        if (!Number.isInteger(oneBased) || oneBased < 1) continue;
-        const idx = oneBased - 1;
-        if (!batch.some(message => message.idx === idx)) continue;
-        const message = activeChat[idx];
-        if (!message) continue;
-        for (const name of inferWkwDirectKnowledge(message.mes || '', message.name || '', roster)) {
-            known.set(normalizeName(name), name);
-        }
-    }
-    const knownBy = [...known.values()];
+    const evidenceWindow = Array.isArray(batch) ? batch : [];
+    const hasKnowledgeEvents = Array.isArray(item?.knowledgeEvents);
+    const events = hasKnowledgeEvents ? item.knowledgeEvents : [];
+    const applied = applyWkwKnowledgeEvents([], events, roster, evidenceWindow);
+    // Backward compatibility: retain old Known By assertions as explicitly
+    // unverified legacy claims; never promote an old roster complement to "unknown".
+    const ledger = hasKnowledgeEvents
+        ? applied.ledger
+        : normalizeWkwKnowledgeLedger(item, roster);
+    const knownBy = ledger.filter(entry => entry.state === 'known').map(entry => entry.character);
+    const unknownTo = ledger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
+    const uncertain = ledger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
+    const allSourceIndexes = [
+        ...(Array.isArray(item?.sourceMsgIdx) ? item.sourceMsgIdx : (item?.sourceMsgIdx !== undefined ? [item.sourceMsgIdx] : [])),
+        ...events.flatMap(event => Array.isArray(event?.sourceMsgIdx) ? event.sourceMsgIdx : []),
+    ];
+    const refsItem = { ...item, sourceMsgIdx: [...new Set(allSourceIndexes)] };
     return {
         knownBy,
-        unknownTo: roster.filter(name => !known.has(normalizeName(name))),
+        unknownTo,
+        uncertain,
+        knowledgeLedger: ledger,
+        sourceMsgRefs: getWkwSourceRefsForItem(refsItem, batch, activeChat),
+        rejectedKnowledgeEvents: applied.rejected,
+    };
+}
+
+// WKW v2 epistemic ledger primitives. Pure helpers validate evidence and
+// preserve uncertainty without attempting to parse every possible sentence form.
+const WKW_KNOWLEDGE_STATES = new Set(['known', 'unknown', 'uncertain']);
+
+function resolveWkwRosterName(value, roster) {
+    const key = normalizeName(value);
+    if (!key) return null;
+    const exact = roster.find(name => normalizeName(name) === key);
+    if (exact) return exact;
+    const partial = roster.filter(name => normalizeName(name).startsWith(key + ' '));
+    return partial.length === 1 ? partial[0] : null;
+}
+
+function normalizeWkwKnowledgeLedger(item, allChars) {
+    const roster = canonicalizeWkwCharacterNames(allChars || []);
+    const rawLedger = Array.isArray(item?.knowledgeLedger) ? item.knowledgeLedger : [];
+    const rawKnown = Array.isArray(item?.knownBy) ? item.knownBy
+        : (typeof item?.knownBy === 'string' ? item.knownBy.split(/[,;]/) : []);
+    const rawUnknown = Array.isArray(item?.unknownTo) ? item.unknownTo
+        : (typeof item?.unknownTo === 'string' ? item.unknownTo.split(/[,;]/) : []);
+    const legacyKnown = new Set(rawKnown.map(value => resolveWkwRosterName(value, roster)).filter(Boolean).map(normalizeName));
+    const legacyUnknown = new Set(rawUnknown.map(value => resolveWkwRosterName(value, roster)).filter(Boolean).map(normalizeName));
+    const manual = Boolean(item?.manualEdited);
+    return roster.map(character => {
+        const key = normalizeName(character);
+        const matches = rawLedger.filter(entry => isPlainObj(entry)
+            && normalizeName(resolveWkwRosterName(entry.character, roster) || '') === key);
+        const latest = matches[matches.length - 1];
+        if (latest && WKW_KNOWLEDGE_STATES.has(latest.state)) {
+            return {
+                character, state: latest.state,
+                method: String(latest.method || 'unclassified'),
+                confidence: Math.max(0, Math.min(1, Number(latest.confidence ?? 0.5))),
+                rationale: String(latest.rationale || ''),
+                evidence: Array.isArray(latest.evidence) ? deepClone(latest.evidence) : [],
+                history: Array.isArray(latest.history) ? deepClone(latest.history) : [],
+                provenance: String(latest.provenance || 'ledger'),
+                ...(latest.legacyClaim ? { legacyClaim: String(latest.legacyClaim) } : {}),
+            };
+        }
+        if (legacyKnown.has(key)) {
+            return {
+                character, state: manual ? 'known' : 'uncertain',
+                method: manual ? 'manual-assertion' : 'legacy-unverified',
+                confidence: manual ? 1 : 0.25,
+                rationale: manual ? 'Preserved from a manual WKW assertion.' : 'Legacy Known By claim retained, but its source evidence has not been verified.',
+                evidence: [], history: [],
+                provenance: manual ? 'manual-legacy' : 'legacy-unverified',
+                ...(!manual ? { legacyClaim: 'known' } : {}),
+            };
+        }
+        if (manual && legacyUnknown.has(key)) {
+            return {
+                character, state: 'unknown', method: 'manual-assertion', confidence: 1,
+                rationale: 'Preserved from a manual WKW Unknown To assertion.',
+                evidence: [], history: [], provenance: 'manual-legacy',
+            };
+        }
+        return {
+            character, state: 'uncertain', method: 'unassessed', confidence: 0,
+            rationale: legacyUnknown.has(key)
+                ? 'Legacy Unknown To value retained as an unverified claim; no affirmative evidence of ignorance is available.'
+                : 'No validated knowledge evidence is recorded for this character.',
+            evidence: [], history: [],
+            provenance: legacyUnknown.has(key) ? 'legacy-complement' : 'unassessed',
+            ...(legacyUnknown.has(key) ? { legacyClaim: 'unknown' } : {}),
+        };
+    });
+}
+
+function validateWkwKnowledgeEvent(event, allChars, evidenceWindow) {
+    if (!isPlainObj(event)) return { valid: false, reason: 'Knowledge event must be an object.' };
+    const roster = canonicalizeWkwCharacterNames(allChars || []);
+    const character = resolveWkwRosterName(event.character, roster);
+    if (!character) return { valid: false, reason: 'Knowledge event character is not in the canonical story roster.' };
+    const state = String(event.state || '').toLowerCase();
+    if (!WKW_KNOWLEDGE_STATES.has(state)) return { valid: false, reason: 'Knowledge event has an unsupported state.' };
+    const sourceMap = new Map();
+    for (const message of (Array.isArray(evidenceWindow) ? evidenceWindow : [])) {
+        if (!message || !Number.isInteger(Number(message.idx))) continue;
+        const index = Number(message.idx) + 1;
+        sourceMap.set(index, String(message.mes ?? message.text ?? ''));
+    }
+    const rawRefs = Array.isArray(event.sourceMsgIdx) ? event.sourceMsgIdx : [];
+    const refs = [...new Set(rawRefs.map(Number))];
+    if (!refs.length || refs.some(index => !Number.isInteger(index) || !sourceMap.has(index))) {
+        return { valid: false, reason: 'Knowledge event must cite at least one valid source message index.' };
+    }
+    const evidenceQuote = String(event.evidenceQuote || '').replace(/\s+/g, ' ').trim();
+    if (!evidenceQuote) return { valid: false, reason: 'Knowledge event must include a verbatim evidence quote.' };
+    const quoteKey = evidenceQuote.toLocaleLowerCase();
+    const quoteSupported = refs.some(index => sourceMap.get(index).replace(/\s+/g, ' ').toLocaleLowerCase().includes(quoteKey));
+    if (!quoteSupported) return { valid: false, reason: 'Knowledge event evidence quote does not appear in its cited source messages.' };
+    const confidence = Number(event.confidence ?? 0.5);
+    if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
+        return { valid: false, reason: 'Knowledge event confidence must be between 0 and 1.' };
+    }
+    return {
+        valid: true,
+        event: {
+            character, state,
+            method: String(event.method || 'unclassified').trim() || 'unclassified',
+            confidence,
+            rationale: String(event.rationale || '').trim(),
+            evidenceQuote,
+            sourceMsgIdx: refs,
+            atMessageIdx: Math.max(...refs),
+        },
+    };
+}
+
+function applyWkwKnowledgeEvents(ledger, events, allChars, evidenceWindow) {
+    const roster = canonicalizeWkwCharacterNames(allChars || []);
+    const current = new Map(normalizeWkwKnowledgeLedger({ knowledgeLedger: ledger }, roster)
+        .map(entry => [normalizeName(entry.character), entry]));
+    const accepted = [], rejected = [];
+    for (const candidate of (Array.isArray(events) ? events : [])) {
+        const checked = validateWkwKnowledgeEvent(candidate, roster, evidenceWindow);
+        if (!checked.valid) { rejected.push({ event: candidate, reason: checked.reason }); continue; }
+        const event = checked.event;
+        const key = normalizeName(event.character);
+        const prior = current.get(key);
+        const history = [...(prior?.history || [])];
+        const signature = JSON.stringify([event.state, event.method, event.sourceMsgIdx, event.rationale, event.evidenceQuote]);
+        if (!history.some(old => JSON.stringify([old.state, old.method, old.sourceMsgIdx, old.rationale, old.evidenceQuote]) === signature)) history.push(event);
+        const latestAt = Math.max(-1, ...(prior?.history || []).map(old => Number(old.atMessageIdx) || -1));
+        let state = prior?.state || 'uncertain';
+        let method = prior?.method || 'unassessed';
+        let confidence = prior?.confidence || 0;
+        let rationale = prior?.rationale || '';
+        let evidence = Array.isArray(prior?.evidence) ? [...prior.evidence] : [];
+        if (event.atMessageIdx > latestAt) {
+            state = event.state; method = event.method; confidence = event.confidence; rationale = event.rationale;
+            evidence = [...evidence, ...event.sourceMsgIdx.map(sourceMsgIdx => ({ sourceMsgIdx, evidenceQuote: event.evidenceQuote, method: event.method }))];
+        } else if (event.atMessageIdx === latestAt && event.state !== state) {
+            state = 'uncertain'; method = 'conflicting-evidence';
+            confidence = Math.min(confidence, event.confidence);
+            rationale = 'Conflicting knowledge states are supported at the same point in the transcript.';
+            evidence = [...evidence, ...event.sourceMsgIdx.map(sourceMsgIdx => ({ sourceMsgIdx }))];
+        }
+        current.set(key, {
+            character: event.character, state, method, confidence, rationale,
+            evidence: [...new Map(evidence.map(ref => [`${ref.sourceMsgIdx}:${ref.evidenceQuote || ''}`, ref])).values()],
+            history, provenance: 'evidence-ledger',
+        });
+        accepted.push(event);
+    }
+    return { ledger: roster.map(name => current.get(normalizeName(name))), accepted, rejected };
+}
+
+function reconcileWkwLedgerWithRoster(item, allChars) {
+    const activeRoster = canonicalizeWkwCharacterNames(allChars || []);
+    const rawLedger = [
+        ...(Array.isArray(item?.orphanedKnowledgeLedger) ? item.orphanedKnowledgeLedger : []),
+        ...(Array.isArray(item?.knowledgeLedger) ? item.knowledgeLedger : []),
+    ];
+    const legacyKnown = Array.isArray(item?.knownBy) ? item.knownBy
+        : (typeof item?.knownBy === 'string' ? item.knownBy.split(/[,;]/) : []);
+    const legacyUnknown = Array.isArray(item?.unknownTo) ? item.unknownTo
+        : (typeof item?.unknownTo === 'string' ? item.unknownTo.split(/[,;]/) : []);
+    const combinedRoster = canonicalizeWkwCharacterNames([
+        ...activeRoster,
+        ...rawLedger.map(entry => entry?.character).filter(Boolean),
+        ...legacyKnown,
+        ...legacyUnknown,
+    ]);
+    const normalized = normalizeWkwKnowledgeLedger({
+        ...item,
+        knowledgeLedger: rawLedger,
+    }, combinedRoster);
+    const activeKeys = new Set(activeRoster.map(normalizeName));
+    return {
+        knowledgeLedger: normalized.filter(entry => activeKeys.has(normalizeName(entry.character))),
+        orphanedKnowledgeLedger: normalized.filter(entry => !activeKeys.has(normalizeName(entry.character))),
     };
 }
 
@@ -3129,31 +3238,23 @@ function getWkwChatData() {
         if (typeof cur.lastProcessedMsgHash !== 'string') cur.lastProcessedMsgHash = 'empty';
         if (!Array.isArray(cur.items)) cur.items = [];
         cur.items = cur.items.filter(e => isPlainObj(e) && String(e.fact || '').trim()).map(e => {
-            const kb = Array.isArray(e.knownBy) ? e.knownBy
-                : (typeof e.knownBy === 'string' ? e.knownBy.split(/[,;]/) : []);
-            const ut = Array.isArray(e.unknownTo) ? e.unknownTo
-                : (typeof e.unknownTo === 'string' ? e.unknownTo.split(/[,;]/) : []);
-            const validName = raw => {
-                const key = normalizeName(raw);
-                if (characterRoster.some(name => normalizeName(name) === key)) return true;
-                return characterRoster.filter(name => normalizeName(name).startsWith(key + ' ')).length === 1;
-            };
-            const cleanKnownBy = dedupeNames(kb).filter(validName);
-            const canonicalKnownBy = cleanKnownBy.map(raw => {
-                const key = normalizeName(raw);
-                return characterRoster.find(name => normalizeName(name) === key)
-                    || characterRoster.find(name => normalizeName(name).startsWith(key + ' ')) || raw;
-            });
-            const sep = separateKnownUnknown(canonicalKnownBy, []);
+            const reconciledLedger = reconcileWkwLedgerWithRoster(e, characterRoster);
+            const knowledgeLedger = reconciledLedger.knowledgeLedger;
+            const knownBy = knowledgeLedger.filter(entry => entry.state === 'known').map(entry => entry.character);
+            const unknownTo = knowledgeLedger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
+            const uncertain = knowledgeLedger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
             const normalized = {
+                ...deepClone(e),
                 id: (typeof e.id === 'string' && e.id.trim()) ? e.id : uid('wkw_item'),
                 fact: String(e.fact || '').trim(),
-                knownBy: sep.knownBy,
-                unknownTo: characterRoster.filter(name => !sep.knownBy.some(known => normalizeName(known) === normalizeName(name))),
+                wkwFactKey: String(e.wkwFactKey || normalizeWkwFactKey(e.fact)),
+                knownBy,
+                unknownTo,
+                uncertain,
+                knowledgeLedger,
+                orphanedKnowledgeLedger: reconciledLedger.orphanedKnowledgeLedger,
                 manualEdited: Boolean(e.manualEdited),
             };
-            // Preserve new reconciliation/epistemic fields when present; defaults keep
-            // older entries fully functional (backward compatible).
             if (typeof e.status === 'string') normalized.status = e.status;
             if (typeof e.knowledgeCategory === 'string') normalized.knowledgeCategory = e.knowledgeCategory;
             if (typeof e.acquisitionMethod === 'string') normalized.acquisitionMethod = e.acquisitionMethod;
@@ -3173,13 +3274,20 @@ async function saveWkwChatData() {
     return true;
 }
 
-const EPISTEMIC_PREFIX = '[STRICT CHARACTER KNOWLEDGE BOUNDARY: A fact is known ONLY to the characters explicitly listed in Known By. Unknown To means EVERY OTHER character in the story roster, not merely characters explicitly named as unaware. Characters outside Known By must not think, speak, act, react, infer, hint, or behave as if they know the fact. Do not transfer knowledge between characters. A narrator or reader knowing a fact does not mean any character knows it. Only update a character’s knowledge after direct witnessing, being told, overhearing, or independently discovering the information.]';
+const EPISTEMIC_PREFIX = '[STRICT CHARACTER KNOWLEDGE BOUNDARY: Do not transfer knowledge between characters. A narrator or reader knowing a fact does not mean any character knows it. Confirmed Known means positive story evidence establishes acquisition. Explicitly Unknown requires positive evidence that the character did not know at that point. Uncertain means the story does not establish either state; never silently convert uncertainty into knowledge or ignorance. Presence, mention, relationship, faction membership, and shared location alone do not establish knowledge. Track later disclosures as later knowledge events, without rewriting earlier states.]';
 
 function buildWkwExtractionPrompt(transcript, presentChars, allChars, existingItems, sceneContext = '') {
     const oneLine = value => String(value ?? '').replace(/\s+/g, ' ').trim();
     const MAX_EXISTING_CONTEXT_CHARS = 12000;
     const existingText = existingItems && existingItems.length
-        ? existingItems.map(e => `- Fact: ${oneLine(e.fact)} | Known By: ${oneLine((e.knownBy || []).join(', ')) || 'None'} | Unknown To (EVERYONE ELSE): ${oneLine(getWkwUnknownTo(e, allChars).join(', ')) || 'Everyone else'}`).join('\n')
+        ? existingItems.map(e => {
+            const ledger = Array.isArray(e.knowledgeLedger) ? e.knowledgeLedger : [];
+            const known = ledger.filter(entry => entry.state === 'known').map(entry => entry.character);
+            const unknown = ledger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
+            const uncertain = ledger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
+            const legacyClaims = ledger.filter(entry => entry.legacyClaim).map(entry => `${entry.character} (legacy ${entry.legacyClaim} claim; unverified)`);
+            return `- Fact: ${oneLine(e.fact)} | Known: ${oneLine(known.join(', ')) || 'None established'} | Explicitly unknown: ${oneLine(unknown.join(', ')) || 'None established'} | Uncertain: ${oneLine(uncertain.join(', ')) || 'None'} | Legacy claims: ${oneLine(legacyClaims.join(', ')) || 'None'}`;
+        }).join('\n')
         : '(none yet)';
     const existingSummary = existingText.length > MAX_EXISTING_CONTEXT_CHARS
         ? existingText.slice(0, MAX_EXISTING_CONTEXT_CHARS) + '\n[Existing knowledge context truncated to a bounded window.]'
@@ -3189,40 +3297,47 @@ function buildWkwExtractionPrompt(transcript, presentChars, allChars, existingIt
     return [
         EPISTEMIC_PREFIX,
         '',
-        'You are a careful knowledge-tracking archivist. Read the transcript below and extract ONLY meaningful knowledge distinctions:',
-        'private facts, secrets, hidden motives, witnessed events, disclosures, overheard information, and discovered information.',
+        'You are a careful, evidence-grounded character-knowledge analyst. Extract meaningful facts and model each character\'s knowledge as a separate evidence-backed event.',
+        'A fact being true in the narration does not mean any character knows it. A message speaker may be a narrator/world-card label rather than an in-world speaker.',
+        'Do not infer knowledge merely from presence, mention, relationship, group membership, shared location, or the fact that a character is named in the sentence.',
+        'Reason about what the scene actually establishes: direct communication, witnessing, overhearing, reading, later disclosure, independent discovery, or another explicit route.',
+        'For each character whose knowledge is positively established, return state "known" and cite exact supporting transcript message numbers.',
+        'Use state "unknown" ONLY when the story positively establishes that the character does not know the fact at that point. Examples include an explicit statement that they were not told, did not hear, or are unaware. Never use unknown merely because evidence of knowledge is absent.',
+        'Use state "uncertain" when evidence is ambiguous, incomplete, contradictory, or does not establish either state. Characters omitted from knowledgeEvents remain uncertain.',
+        'Keep belief separate from truth: a character may know that a rumour exists or believe a false claim without the claim itself becoming true.',
+        'Do not invent character names. Every character must resolve to the supplied story roster.',
+        'For every fact and knowledge event, cite one or more exact 1-based message numbers from the numbered Transcript or numbered earlier scene context. Each knowledge event must also include evidenceQuote: an exact verbatim substring from one of its cited messages. No paraphrased or uncited knowledge claims.',
         '',
-        'DO NOT extract: general summaries, ordinary character profiles, general world lore, or unnecessary descriptions.',
-        'A character appearing in a message does NOT prove they know its contents. The narrator is not every character.',
-        'Distinguish: (1) witnessing an event, (2) being told something, (3) overhearing, (4) independently discovering.',
-        'KNOWN BY is the complete list of characters who demonstrably know the fact. UNKNOWN TO is not an optional guess: it means EVERY character in the All known characters roster who is NOT in Known By. Return that complete complement in unknownTo. Never treat an omitted unknown character as informed.',
-        'The supplied Present characters list is an AUTOMATIC HEURISTIC, NOT A COMPLETE OR AUTHORITATIVE LIST. It can miss people already in the room. Determine scene presence yourself from the transcript AND the recent scene context below.',
-        'Maintain scene continuity: a character established as physically present remains present in following messages until the text indicates they leave, are dismissed, or move to another location. Do not require their name to be repeated in every sentence.',
-        'For an audible public exchange in a shared room (for example, a council chamber), include every character established as present and able to hear it in Known By, even if only one or two characters are named in the sentence. Do not include absent characters.',
-        'Only people/characters can appear in knownBy. Never put a location, academy, organization, faction, room, or other place/entity there.',
-        'Do not confuse being present with knowing unrelated private information. Presence grants knowledge only of events or statements they could actually witness or hear.',
+        'Present-character hints (incomplete and non-authoritative): ' + presentList,
+        'Canonical story character roster: ' + allList,
         '',
-        'Heuristic present-character candidates (may be incomplete): ' + presentList,
-        'All known characters in this chat: ' + allList,
-        '',
-        'Recent scene context for determining who is physically present (context only; cite sourceMsgIdx ONLY from the numbered Transcript below):',
+        'Earlier scene context (numbered messages; cite these when they directly support a fact or knowledge event):',
         sceneContext || '(no earlier scene context available)',
         '',
-        'Existing extracted knowledge (do not duplicate):',
+        'Existing tracked facts and knowledge states:',
         existingSummary,
         '',
-        'Transcript:',
+        'Numbered Transcript:',
         transcript,
         '',
-        'For EVERY item, include sourceMsgIdx: an array of the exact 1-based transcript message numbers (the numbers inside [#...]) that directly support this fact. Never cite a message that does not support it. Do not omit sourceMsgIdx.',
-        'Return strict JSON ONLY:',
+        'Return strict JSON ONLY in this shape:',
         JSON.stringify({
-            items: [
-                { fact: 'Short one-line fact or secret', knownBy: ['CharA'], unknownTo: ['Every other character in the roster'], sourceMsgIdx: [1] }
-            ]
+            items: [{
+                fact: 'A concise proposition, preserving uncertainty/rumour/negation where relevant',
+                sourceMsgIdx: [1],
+                knowledgeEvents: [{
+                    character: 'Exact roster name',
+                    state: 'known',
+                    method: 'direct-communication | witnessed | overheard | read | later-disclosure | independent-discovery | other',
+                    confidence: 0.9,
+                    rationale: 'Why the cited message establishes this character knows the fact',
+                    evidenceQuote: 'Exact words copied from the cited message',
+                    sourceMsgIdx: [1]
+                }]
+            }]
         }, null, 2),
         '',
-        'If no new meaningful knowledge is found, return: {"items": []}',
+        'If no meaningful facts are found, return: {"items": []}',
     ].join('\n');
 }
 
@@ -3275,22 +3390,16 @@ function canonicalizeWkwCharacterNames(names) {
 
 function getWkwUnknownTo(item, allChars) {
     const roster = canonicalizeWkwCharacterNames(allChars || []);
-    const rosterByKey = new Map(roster.map(name => [normalizeName(name), name]));
-    const known = new Set();
-    for (const rawName of dedupeNames(item?.knownBy || [])) {
-        const key = normalizeName(rawName);
-        if (rosterByKey.has(key)) {
-            known.add(key);
-            continue;
-        }
-        // Match a short knownBy alias to a full name only when unambiguous.
-        const matches = roster.filter(name => normalizeName(name).startsWith(key + ' '));
-        if (matches.length === 1) known.add(normalizeName(matches[0]));
+    if (Array.isArray(item?.knowledgeLedger)) {
+        return item.knowledgeLedger
+            .filter(entry => entry?.state === 'unknown')
+            .map(entry => resolveWkwRosterName(entry.character, roster))
+            .filter(Boolean);
     }
-    // Never trust a previously extracted unknownTo list as the roster:
-    // older WKW outputs may contain locations, factions, or only a partial cast.
-    if (!roster.length) return [];
-    return roster.filter(name => !known.has(normalizeName(name)));
+    // Legacy records are normalized without treating their old roster-complement
+    // unknownTo arrays as proof. Only manual legacy assertions remain explicit.
+    const ledger = normalizeWkwKnowledgeLedger(item, roster);
+    return ledger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
 }
 
 function buildWkwInjectionText(items, presentChars, allChars, s) {
@@ -3299,15 +3408,28 @@ function buildWkwInjectionText(items, presentChars, allChars, s) {
     const filterByPresent = s.filterByPresentChars !== false;
     const knownSection = [];
     const unknownSection = [];
+    const uncertainSection = [];
     for (const item of items) {
         if (!isPlainObj(item)) continue;
-        const kb = (item.knownBy || []).filter(n => presentLower.has(normalizeName(n)));
-        const unknownTo = getWkwUnknownTo(item, allChars);
-        const unknownLabel = unknownTo.length ? `Everyone Else (${unknownTo.join(', ')})` : 'Everyone Else (no other tracked characters)';
-        if (kb.length || !filterByPresent) {
-            knownSection.push(`- Fact: ${item.fact}\n  Known By: ${(item.knownBy || []).join(', ') || 'None'}\n  Unknown To: ${unknownLabel}. Do not let anyone in this group know or reveal this fact.`);
-        } else if (!s.hideUnknownFacts) {
-            unknownSection.push(`- Fact: ${item.fact}\n  Known By: ${(item.knownBy || []).join(', ') || 'None'}\n  Unknown To: ${unknownLabel}. Keep this fact hidden from everyone listed.`);
+        const ledger = Array.isArray(item.knowledgeLedger)
+            ? item.knowledgeLedger
+            : normalizeWkwKnowledgeLedger(item, allChars);
+        const knownBy = ledger.filter(entry => entry.state === 'known').map(entry => entry.character);
+        const knownPresent = knownBy.filter(name => presentLower.has(normalizeName(name)));
+        const unknownTo = ledger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
+        const uncertain = ledger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
+        const line = [
+            `- Fact: ${item.fact}`,
+            `  Confirmed Known By: ${knownBy.join(', ') || 'None established'}`,
+            `  Explicitly Unknown: ${unknownTo.join(', ') || 'None established'}`,
+            `  Uncertain / Not Established: ${uncertain.join(', ') || 'None'}`,
+            `  Unverified legacy claims: ${ledger.filter(entry => entry.legacyClaim).map(entry => entry.character + ' (' + entry.legacyClaim + ')').join(', ') || 'None'}`,
+            '  Do not transfer this knowledge to anyone without story evidence of how they learned it.',
+        ].join('\n');
+        if (knownPresent.length || !filterByPresent) knownSection.push(line);
+        else if (!s.hideUnknownFacts && unknownTo.length) unknownSection.push(line);
+        if (uncertain.length && (!filterByPresent || knownPresent.length || !s.hideUnknownFacts)) {
+            uncertainSection.push(`- Fact: ${item.fact}\n  Knowledge is NOT established for: ${uncertain.join(', ')}. Do not assume they know or assume they definitely do not know.`);
         }
     }
     const budget = toSafeInt(s.maxTokenBudget, 2000, 0, 200000);
@@ -3324,14 +3446,13 @@ function buildWkwInjectionText(items, presentChars, allChars, s) {
         }
         return kept;
     };
-    const knownLines = takeWithinBudget(knownSection, '### Known Facts\n');
-    const unknownLines = s.hideUnknownFacts
-        ? []
-        : takeWithinBudget(unknownSection, '### Facts Not Known By Present Characters (Strictly Restricted)\n');
-    const parts = [];
-    parts.push(EPISTEMIC_PREFIX);
-    if (knownLines.length) parts.push('### Known Facts\n' + knownLines.join('\n'));
-    if (unknownLines.length) parts.push('### Facts Not Known By Present Characters (Strictly Restricted)\n' + unknownLines.join('\n'));
+    const knownLines = takeWithinBudget(knownSection, '### Confirmed Knowledge\n');
+    const unknownLines = s.hideUnknownFacts ? [] : takeWithinBudget(unknownSection, '### Explicitly Unknown\n');
+    const uncertainLines = takeWithinBudget(uncertainSection, '### Uncertain Knowledge\n');
+    const parts = [EPISTEMIC_PREFIX];
+    if (knownLines.length) parts.push('### Confirmed Knowledge\n' + knownLines.join('\n'));
+    if (unknownLines.length) parts.push('### Explicitly Unknown\n' + unknownLines.join('\n'));
+    if (uncertainLines.length) parts.push('### Uncertain Knowledge\n' + uncertainLines.join('\n'));
     return parts.filter(Boolean).join('\n\n');
 }
 
@@ -3350,28 +3471,95 @@ function normalizeWkwItem(item) {
     return item;
 }
 
-function findWkwFactMatch(mem, fact) {
-    if (!mem || !Array.isArray(mem.items)) return null;
-    let best = null;
-    let bestSim = 0;
-    for (const existing of mem.items) {
-        if (!isPlainObj(existing) || Boolean(existing.manualEdited)) continue;
-        const sim = jaccardSim(fact, existing.fact || '');
-        if (sim >= 0.72 && sim > bestSim) { bestSim = sim; best = existing; }
-    }
-    return best;
+// Conservative proposition key: punctuation/case differences may merge, but
+// negation, modality, uncertainty and qualifiers remain part of the identity.
+function normalizeWkwFactKey(fact) {
+    return String(fact || '').normalize('NFKC').toLocaleLowerCase()
+        .replace(/[’]/g, "'")
+        .replace(/[^\p{L}\p{N}'\s]/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
 }
 
-function mergeWkwKnowledge(existing, knownBy, unknownTo, { knowledgeCategory, acquisitionMethod, evidence, sourceMsgIdx, reason, confidence } = {}) {
+function findWkwFactMatch(mem, fact) {
+    if (!mem || !Array.isArray(mem.items)) return null;
+    const key = normalizeWkwFactKey(fact);
+    if (!key) return null;
+    return mem.items.find(existing => isPlainObj(existing)
+        && !Boolean(existing.manualEdited)
+        && String(existing.wkwFactKey || normalizeWkwFactKey(existing.fact)) === key) || null;
+}
+
+function mergeWkwKnowledgeLedgers(existingLedger, incomingLedger, allChars) {
+    const roster = canonicalizeWkwCharacterNames(allChars || []);
+    const existing = normalizeWkwKnowledgeLedger({ knowledgeLedger: existingLedger }, roster);
+    const incoming = normalizeWkwKnowledgeLedger({ knowledgeLedger: incomingLedger }, roster);
+    return roster.map(character => {
+        const key = normalizeName(character);
+        const before = existing.find(entry => normalizeName(entry.character) === key);
+        const after = incoming.find(entry => normalizeName(entry.character) === key);
+        const oldHistory = Array.isArray(before?.history) ? before.history : [];
+        const newHistory = Array.isArray(after?.history) ? after.history : [];
+        if (!newHistory.length) {
+            if (after?.legacyClaim && !before?.legacyClaim) {
+                return { ...before, legacyClaim: after.legacyClaim, provenance: after.provenance, rationale: after.rationale };
+            }
+            return before || after;
+        }
+        const history = [...oldHistory];
+        for (const event of newHistory) {
+            const signature = JSON.stringify([event.state, event.method, event.sourceMsgIdx, event.rationale, event.evidenceQuote]);
+            if (!history.some(old => JSON.stringify([old.state, old.method, old.sourceMsgIdx, old.rationale, old.evidenceQuote]) === signature)) history.push(event);
+        }
+        history.sort((a, b) => (Number(a.atMessageIdx) || 0) - (Number(b.atMessageIdx) || 0));
+        let state = before?.state || 'uncertain';
+        let method = before?.method || 'unassessed';
+        let confidence = before?.confidence || 0;
+        let rationale = before?.rationale || '';
+        let latestIndex = -1;
+        for (const event of history) {
+            const at = Number(event.atMessageIdx);
+            if (!Number.isFinite(at)) continue;
+            if (at > latestIndex) {
+                latestIndex = at;
+                state = event.state;
+                method = event.method;
+                confidence = event.confidence;
+                rationale = event.rationale;
+            } else if (at === latestIndex && event.state !== state) {
+                state = 'uncertain';
+                method = 'conflicting-evidence';
+                confidence = Math.min(confidence, Number(event.confidence) || 0);
+                rationale = 'Conflicting knowledge states are supported at the same point in the transcript.';
+            }
+        }
+        const evidence = [...(before?.evidence || []), ...(after?.evidence || [])];
+        return {
+            character, state, method, confidence, rationale,
+            evidence: [...new Map(evidence.map(ref => [ref.sourceMsgIdx, ref])).values()],
+            history, provenance: 'evidence-ledger',
+        };
+    });
+}
+
+function mergeWkwKnowledge(existing, knownBy, unknownTo, { knowledgeCategory, acquisitionMethod, evidence, sourceMsgIdx, reason, confidence, knowledgeLedger, allChars } = {}) {
     const prev = deepClone(existing);
     const oldRefs = Array.isArray(existing.evidence?.sourceMsgRefs) ? existing.evidence.sourceMsgRefs : [];
     const newRefs = Array.isArray(evidence?.sourceMsgRefs) ? evidence.sourceMsgRefs : [];
     const mergedRefs = [...new Map([...oldRefs, ...newRefs].filter(ref => ref?.key).map(ref => [ref.key, ref])).values()];
-    const kb = [...new Set([...(existing.knownBy || []), ...(knownBy || [])])];
-    const ut = [...new Set([...(existing.unknownTo || []), ...(unknownTo || [])])];
-    const sep = separateKnownUnknown(kb, ut);
-    existing.knownBy = sep.knownBy;
-    existing.unknownTo = sep.unknownTo;
+    if (Array.isArray(knowledgeLedger)) {
+        existing.knowledgeLedger = mergeWkwKnowledgeLedgers(existing.knowledgeLedger || [], knowledgeLedger, allChars || getKnownChatCharacters());
+        existing.knownBy = existing.knowledgeLedger.filter(entry => entry.state === 'known').map(entry => entry.character);
+        existing.unknownTo = existing.knowledgeLedger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
+        existing.uncertain = existing.knowledgeLedger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
+    } else {
+        const kb = [...new Set([...(existing.knownBy || []), ...(knownBy || [])])];
+        const sep = separateKnownUnknown(kb, []);
+        existing.knownBy = sep.knownBy;
+        existing.unknownTo = [];
+        existing.uncertain = canonicalizeWkwCharacterNames(allChars || getKnownChatCharacters())
+            .filter(name => !existing.knownBy.some(known => normalizeName(known) === normalizeName(name)));
+    }
     existing.evidence = isPlainObj(evidence) ? { ...(existing.evidence || {}), ...evidence, sourceMsgRefs: mergedRefs } : existing.evidence;
     if (knowledgeCategory) existing.knowledgeCategory = knowledgeCategory;
     if (acquisitionMethod) existing.acquisitionMethod = acquisitionMethod;
@@ -3379,6 +3567,8 @@ function mergeWkwKnowledge(existing, knownBy, unknownTo, { knowledgeCategory, ac
     pushRevision(existing, revisionRecord(RECONCILE_OPS.KNOWLEDGE_UPDATE, prev, {
         knownBy: existing.knownBy,
         unknownTo: existing.unknownTo,
+        uncertain: existing.uncertain,
+        knowledgeLedger: existing.knowledgeLedger,
         knowledgeCategory: existing.knowledgeCategory,
         acquisitionMethod: existing.acquisitionMethod,
     }, typeof sourceMsgIdx === 'number' ? sourceMsgIdx : -1, evidence, reason || 'Knowledge distribution updated', confidence || CONFIDENCE.MEDIUM));
@@ -3404,6 +3594,7 @@ async function runWkwExtraction({ manual = false } = {}) {
     setWkwStatus('Scanning...');
 
     try {
+        await refreshWkwLorebookPeople();
         const activeChat = getActiveChat();
         if (!activeChat.length) {
             setWkwStatus('Idle');
@@ -3474,10 +3665,12 @@ async function runWkwExtraction({ manual = false } = {}) {
             // already in the room, rather than relying only on name/action heuristics.
             const activeChatForScene = getActiveChat();
             const sceneStart = Math.max(0, startMsg - toSafeInt(s.lookbackWindow, 8, 1, 10000) + 1);
-            const sceneContext = activeChatForScene.slice(sceneStart, startMsg)
-                .map((message, offset) => ({ message, idx: sceneStart + offset }))
-                .filter(({ message }) => String(message?.mes || '').trim())
-                .map(({ message, idx }) => `[#${idx + 1}] ${message?.name || 'Narrator'}: ${stripThinkingAndRegex(message?.mes || '')}`)
+            const sceneContextMessages = activeChatForScene.slice(sceneStart, startMsg)
+                .map((message, offset) => ({ ...message, idx: sceneStart + offset }))
+                .filter(message => !message.is_system && String(message?.mes || '').trim());
+            const evidenceWindow = [...sceneContextMessages, ...batch];
+            const sceneContext = sceneContextMessages
+                .map(message => `[#${message.idx + 1}] ${message?.name || 'Narrator'}: ${stripThinkingAndRegex(message?.mes || '')}`)
                 .join('\n\n');
 
             const currentHash = computeWkwTailHash(mem.lastProcessedMsgIdx);
@@ -3534,40 +3727,12 @@ async function runWkwExtraction({ manual = false } = {}) {
                 if (!isPlainObj(it)) continue;
                 const fact = String(it.fact || '').trim();
                 if (!fact) continue;
-                let knownBy = Array.isArray(it.knownBy) ? it.knownBy.filter(n => String(n).trim()) : [];
-                let unknownTo = Array.isArray(it.unknownTo) ? it.unknownTo.filter(n => String(n).trim()) : [];
-                knownBy = dedupeNames(knownBy).filter(name => {
-                    const key = normalizeName(name);
-                    return allChars.some(character => normalizeName(character) === key)
-                        || allChars.filter(character => normalizeName(character).startsWith(key + ' ')).length === 1;
-                }).map(name => {
-                    const key = normalizeName(name);
-                    return allChars.find(character => normalizeName(character) === key)
-                        || allChars.find(character => normalizeName(character).startsWith(key + ' ')) || name;
-                });
-                // Deterministic evidence guard: a character who authored the source
-                // message, or is explicitly named as the speaker/addressee of a
-                // speech act in that source, cannot be omitted from knowledge of
-                // that utterance. Do not infer bystanders from simple name mentions.
-                const sourceIndexes = Array.isArray(it.sourceMsgIdx) ? it.sourceMsgIdx : (it.sourceMsgIdx !== undefined ? [it.sourceMsgIdx] : []);
-                const directKnowledge = [];
-                for (const sourceIndex of sourceIndexes) {
-                    const sourceNumber = Number(sourceIndex);
-                    if (!Number.isInteger(sourceNumber) || sourceNumber < 1) continue;
-                    const sourceMessage = activeChat[sourceNumber - 1];
-                    if (!sourceMessage) continue;
-                    directKnowledge.push(...inferWkwDirectKnowledge(sourceMessage.mes, sourceMessage.name, allChars));
-                }
-                knownBy = dedupeNames([...knownBy, ...directKnowledge]);
-                unknownTo = dedupeNames(unknownTo);
-                unknownTo = getWkwUnknownTo({ knownBy, unknownTo }, allChars);
-                const sep = separateKnownUnknown(knownBy, unknownTo);
-                knownBy = sep.knownBy;
-                unknownTo = sep.unknownTo;
+                const normalizedKnowledge = normalizeWkwKnowledgeForRoster(it, evidenceWindow, activeChat, allChars);
+                const { knownBy, unknownTo, uncertain, knowledgeLedger } = normalizedKnowledge;
 
                 const existingMatch = [...stagedItems, ...mem.items].find(existing => {
                     if (!isPlainObj(existing) || Boolean(existing.manualEdited)) return false;
-                    return jaccardSim(fact, existing.fact || '') >= 0.72;
+                    return String(existing.wkwFactKey || normalizeWkwFactKey(existing.fact)) === normalizeWkwFactKey(fact);
                 });
 
                 if (existingMatch) {
@@ -3588,6 +3753,8 @@ async function runWkwExtraction({ manual = false } = {}) {
                         sourceMsgIdx: ev.sourceMsgIdx,
                         reason: `${it.acquisitionMethod || 'information'} integrated into existing fact`,
                         confidence: computeEvidenceConfidence(ev),
+                        knowledgeLedger,
+                        allChars,
                     });
                     continue;
                 }
@@ -3595,14 +3762,17 @@ async function runWkwExtraction({ manual = false } = {}) {
                 newItems.push({
                     id: uid('wkw_item'),
                     fact,
+                    wkwFactKey: normalizeWkwFactKey(fact),
                     knownBy,
                     unknownTo,
+                    uncertain,
+                    knowledgeLedger,
                     status: ENTRY_STATUS.ACTIVE,
                     knowledgeCategory: it.knowledgeCategory || undefined,
                     acquisitionMethod: it.acquisitionMethod || undefined,
                     evidence: {
                         sourceMsgIdx: cursorIdx >= 0 ? cursorIdx : -1,
-                        sourceMsgRefs: getWkwSourceRefsForItem(it, batch, activeChat),
+                        sourceMsgRefs: normalizedKnowledge.sourceMsgRefs,
                         sourceText: fact,
                         statementType: normalizeStatementType(it.statementType || 'narration'),
                         method: normalizeStatementType(it.method || 'narration'),
@@ -3630,10 +3800,10 @@ async function runWkwExtraction({ manual = false } = {}) {
         for (const item of stagedItems) {
             const isDup = nextItems.some(existing => {
                 if (Boolean(existing.manualEdited)) return false;
-                return jaccardSim(item.fact, existing.fact || '') >= 0.8;
+                return String(item.wkwFactKey || normalizeWkwFactKey(item.fact)) === String(existing.wkwFactKey || normalizeWkwFactKey(existing.fact));
             });
             if (isDup) {
-                const match = nextItems.find(existing => !Boolean(existing.manualEdited) && jaccardSim(item.fact, existing.fact || '') >= 0.8);
+                const match = nextItems.find(existing => !Boolean(existing.manualEdited) && String(item.wkwFactKey || normalizeWkwFactKey(item.fact)) === String(existing.wkwFactKey || normalizeWkwFactKey(existing.fact)));
                 const oldRefs = Array.isArray(match?.evidence?.sourceMsgRefs) ? match.evidence.sourceMsgRefs : [];
                 const newRefs = Array.isArray(item.evidence?.sourceMsgRefs) ? item.evidence.sourceMsgRefs : [];
                 if (match && newRefs.length) match.evidence = { ...(match.evidence || {}), ...(item.evidence || {}), sourceMsgRefs: [...new Map([...oldRefs, ...newRefs].filter(ref => ref?.key).map(ref => [ref.key, ref])).values()] };
@@ -3698,11 +3868,17 @@ async function commitWkwItemsIncrementally(stagedItems, mem, cursorIdx = mem.las
     const nextItems = deepClone(live.items);
     let committed = 0;
     for (const item of stagedItems) {
-        const match = nextItems.find(existing => !Boolean(existing.manualEdited) && jaccardSim(item.fact, existing.fact || '') >= 0.8);
+        const match = nextItems.find(existing => !Boolean(existing.manualEdited) && String(item.wkwFactKey || normalizeWkwFactKey(item.fact)) === String(existing.wkwFactKey || normalizeWkwFactKey(existing.fact)));
         if (match) {
             const oldRefs = Array.isArray(match.evidence?.sourceMsgRefs) ? match.evidence.sourceMsgRefs : [];
             const newRefs = Array.isArray(item.evidence?.sourceMsgRefs) ? item.evidence.sourceMsgRefs : [];
             if (newRefs.length) match.evidence = { ...(match.evidence || {}), ...(item.evidence || {}), sourceMsgRefs: [...new Map([...oldRefs, ...newRefs].filter(ref => ref?.key).map(ref => [ref.key, ref])).values()] };
+            if (Array.isArray(item.knowledgeLedger)) {
+                match.knowledgeLedger = mergeWkwKnowledgeLedgers(match.knowledgeLedger || [], item.knowledgeLedger, getKnownChatCharacters());
+                match.knownBy = match.knowledgeLedger.filter(entry => entry.state === 'known').map(entry => entry.character);
+                match.unknownTo = match.knowledgeLedger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
+                match.uncertain = match.knowledgeLedger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
+            }
             continue;
         }
         nextItems.push(deepClone(item));
@@ -3767,6 +3943,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
     const MAX_BATCH_RETRIES = 3;
 
     try {
+        await refreshWkwLorebookPeople();
         const activeChat = getActiveChat();
         if (!activeChat.length) {
             setWkwStatus('Idle');
@@ -3872,8 +4049,16 @@ async function runWkwFullChatScan({ manual = false } = {}) {
 
                 const transcript = currentBatch.map(m => `[#${m.idx + 1}] ${m.name}: ${m.text}`).join('\n\n');
                 const { presentChars, allChars } = getWkwPresentChars(s.lookbackWindow, curEnd);
+                const sceneStart = Math.max(0, curStart - toSafeInt(s.lookbackWindow, 8, 1, 10000) + 1);
+                const sceneContextMessages = activeChat.slice(sceneStart, curStart)
+                    .map((message, offset) => ({ ...message, idx: sceneStart + offset }))
+                    .filter(message => !message.is_system && String(message?.mes || '').trim());
+                const evidenceWindow = [...sceneContextMessages, ...currentBatch];
+                const sceneContext = sceneContextMessages
+                    .map(message => `[#${message.idx + 1}] ${message?.name || 'Narrator'}: ${stripThinkingAndRegex(message?.mes || '')}`)
+                    .join('\n\n');
 
-                const prompt = buildWkwExtractionPrompt(transcript, presentChars, allChars, mem.items);
+                const prompt = buildWkwExtractionPrompt(transcript, presentChars, allChars, mem.items, sceneContext);
                 let raw;
                 try {
                     raw = await callWkwApi(
@@ -3965,20 +4150,21 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                     if (!isPlainObj(it)) continue;
                     const fact = String(it.fact || '').trim();
                     if (!fact) continue;
-                    const normalizedKnowledge = normalizeWkwKnowledgeForRoster(it, currentBatch, activeChat, allChars);
-                    const knownBy = normalizedKnowledge.knownBy;
-                    const unknownTo = normalizedKnowledge.unknownTo;
+                    const normalizedKnowledge = normalizeWkwKnowledgeForRoster(it, evidenceWindow, activeChat, allChars);
+                    const { knownBy, unknownTo, uncertain, knowledgeLedger } = normalizedKnowledge;
 
                     // Prevent duplicate facts (Jaccard >= 0.8) against staged + existing.
-                    // Keep duplicate observations staged as well: the commit layer
-                    // merges their source references into the existing knowledge item.
+                    // Knowledge histories are merged by evidence time at commit.
                     stagedItems.push({
                         id: uid('wkw_item'),
                         fact,
+                        wkwFactKey: normalizeWkwFactKey(fact),
                         knownBy,
                         unknownTo,
+                        uncertain,
+                        knowledgeLedger,
                         status: ENTRY_STATUS.ACTIVE,
-                        evidence: { sourceMsgRefs: getWkwSourceRefsForItem(it, currentBatch, activeChat), sourceText: fact },
+                        evidence: { sourceMsgRefs: normalizedKnowledge.sourceMsgRefs, sourceText: fact },
                         manualEdited: false,
                     });
                     batchAdded++;
@@ -4284,7 +4470,7 @@ function renderWkwEntryList() {
             `    <div><b>${escapeHtml(item.fact)}</b></div>`,
             `    <span class="nm-pill ${manualCls}">${manualLabel}</span>`,
             '  </div>',
-            `  <div class="nm-hint"><b>Known By:</b> ${escapeHtml((item.knownBy || []).join(', ') || 'None')} &nbsp;|&nbsp; <b>Unknown To:</b> Everyone Else${unknownNames.length ? ` (${escapeHtml(unknownNames.join(', '))})` : ''}</div>`,
+            `  <div class="nm-hint"><b>Known By:</b> ${escapeHtml((item.knownBy || []).join(', ') || 'None established')} &nbsp;|&nbsp; <b>Explicitly Unknown:</b> ${escapeHtml(unknownNames.join(', ') || 'None established')} &nbsp;|&nbsp; <b>Uncertain:</b> ${escapeHtml((item.uncertain || []).join(', ') || 'None')} &nbsp;|&nbsp; <b>Unverified Legacy:</b> ${escapeHtml((item.knowledgeLedger || []).filter(entry => entry.legacyClaim).map(entry => entry.character + ' (' + entry.legacyClaim + ')').join(', ') || 'None')}</div>`,
             '  <div class="nm-entry-actions">',
             `    <button type="button" class="menu_button wkw-btn-edit" data-id="${escapeHtml(item.id)}">Edit</button>`,
             `    <button type="button" class="menu_button wkw-btn-delete" data-id="${escapeHtml(item.id)}">Delete</button>`,
@@ -4355,10 +4541,26 @@ function saveWkwManualEntry() {
     const idInp = document.getElementById('wkw-edit-entry-id');
     const fact = String(factInp ? factInp.value : '').trim();
     if (!fact) { setWkwStatus('Enter a fact/secret.', true); return; }
-    const knownBy = dedupeNames(String(knownInp ? knownInp.value : '').split(/[,;]/));
+    const knownByInput = dedupeNames(String(knownInp ? knownInp.value : '').split(/[,;]/));
+    const unknownToInput = dedupeNames(String(unkInp ? unkInp.value : '').split(/[,;]/));
     const allChars = getWkwPresentChars(getWkwSettings().lookbackWindow).allChars;
-    const unknownTo = getWkwUnknownTo({ knownBy }, allChars);
-    const sep = separateKnownUnknown(knownBy, unknownTo);
+    const sep = separateKnownUnknown(knownByInput, unknownToInput);
+    const knowledgeLedger = allChars.map(character => {
+        const known = sep.knownBy.some(name => normalizeName(name) === normalizeName(character));
+        const unknown = sep.unknownTo.some(name => normalizeName(name) === normalizeName(character));
+        return {
+            character,
+            state: known ? 'known' : (unknown ? 'unknown' : 'uncertain'),
+            method: 'manual-assertion',
+            confidence: 1,
+            rationale: known ? 'Manually marked as knowing this fact.'
+                : (unknown ? 'Manually marked as not knowing this fact.' : 'No manual assertion either way.'),
+            evidence: [], history: [], provenance: 'manual',
+        };
+    });
+    const knownBy = knowledgeLedger.filter(entry => entry.state === 'known').map(entry => entry.character);
+    const unknownTo = knowledgeLedger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
+    const uncertain = knowledgeLedger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
     const id = idInp ? idInp.value : '';
     const mem = getWkwChatData();
     const previousItems = deepClone(mem.items);
@@ -4370,13 +4572,13 @@ function saveWkwManualEntry() {
             setWkwStatus('Cannot overwrite an automatic entry manually. Delete it first, then re-add.', true);
             return;
         }
-        mem.items[idx] = { id: existing.id, fact, knownBy: sep.knownBy, unknownTo: sep.unknownTo, manualEdited: true };
+        mem.items[idx] = { ...deepClone(existing), id: existing.id, fact, wkwFactKey: normalizeWkwFactKey(fact), knownBy, unknownTo, uncertain, knowledgeLedger, manualEdited: true };
     } else {
-        if (mem.items.some(i => jaccardSim(i.fact, fact) >= 0.8 && !i.manualEdited)) {
+        if (mem.items.some(i => String(i.wkwFactKey || normalizeWkwFactKey(i.fact)) === normalizeWkwFactKey(fact) && !i.manualEdited)) {
             setWkwStatus('A similar automatic entry already exists.', true);
             return;
         }
-        mem.items.push({ id: uid('wkw_item'), fact, knownBy: sep.knownBy, unknownTo: sep.unknownTo, manualEdited: true });
+        mem.items.push({ id: uid('wkw_item'), fact, wkwFactKey: normalizeWkwFactKey(fact), knownBy, unknownTo, uncertain, knowledgeLedger, manualEdited: true });
     }
     saveWkwChatData().then(() => {
         refreshWkwEntryList();
@@ -4427,7 +4629,7 @@ function exportWkwJson() {
     const s = getWkwSettings();
     const payload = {
         exportedAt: new Date().toISOString(),
-        version: 1,
+        version: 2,
         exportType: 'wkw-knowledge',
         settings: deepClone(s),
         chatData: deepClone(mem),
@@ -4454,10 +4656,12 @@ function validateWkwImport(data) {
         if (!isPlainObj(it)) throw new Error(`Invalid WKW JSON: item ${i} is not an object.`);
         const fact = String(it.fact || '').trim();
         if (!fact) throw new Error(`Invalid WKW JSON: item ${i} has no fact.`);
-        const id = String(it.id || '').trim() || uid('wkw_import');
-        if (seenIds.has(id)) throw new Error(`Invalid WKW JSON: duplicate id "${id}".`);
-        seenIds.add(id);
-        const factKey = fact.toLowerCase();
+        const id = String(it.id || '').trim();
+        if (id) {
+            if (seenIds.has(id)) throw new Error(`Invalid WKW JSON: duplicate id "${id}".`);
+            seenIds.add(id);
+        }
+        const factKey = normalizeWkwFactKey(fact);
         if (seenFacts.has(factKey)) throw new Error(`Invalid WKW JSON: duplicate fact "${fact}".`);
         seenFacts.add(factKey);
         if (!Array.isArray(it.knownBy)) throw new Error(`Invalid WKW JSON: item ${i} knownBy must be an array.`);
@@ -4469,6 +4673,23 @@ function validateWkwImport(data) {
         if (overlap.length) throw new Error(`Invalid WKW JSON: item ${i} has characters in both knownBy and unknownTo: ${overlap.join(', ')}.`);
         for (const n of [...kb, ...ut]) {
             if (!String(n).trim()) throw new Error(`Invalid WKW JSON: item ${i} has an empty character name.`);
+        }
+        for (const ledgerKey of ['knowledgeLedger', 'orphanedKnowledgeLedger']) {
+            if (it[ledgerKey] !== undefined && !Array.isArray(it[ledgerKey])) {
+                throw new Error(`Invalid WKW JSON: item ${i} ${ledgerKey} must be an array.`);
+            }
+            for (const entry of (it[ledgerKey] || [])) {
+                if (!isPlainObj(entry) || !String(entry.character || '').trim()
+                    || !WKW_KNOWLEDGE_STATES.has(String(entry.state || '').toLowerCase())) {
+                    throw new Error(`Invalid WKW JSON: item ${i} contains a malformed ${ledgerKey} entry.`);
+                }
+                if (entry.history !== undefined && !Array.isArray(entry.history)) {
+                    throw new Error(`Invalid WKW JSON: item ${i} knowledge history must be an array.`);
+                }
+                if (entry.evidence !== undefined && !Array.isArray(entry.evidence)) {
+                    throw new Error(`Invalid WKW JSON: item ${i} knowledge evidence must be an array.`);
+                }
+            }
         }
     }
     return true;
@@ -4482,29 +4703,103 @@ async function importWkwJson(file) {
         const data = JSON.parse(text);
         if (!isPlainObj(data)) throw new Error('Invalid Whisper WKW JSON export file.');
         if (epoch !== wkwRuntime.chatEpoch) throw new Error('Chat changed during import; import cancelled.');
-        if (isExporterJson(data)) {
-            return await importWkwFromExporter(data);
-        }
+        await refreshWkwLorebookPeople();
+        if (isExporterJson(data)) return await importWkwFromExporter(data);
         const payload = (isPlainObj(data.chatData) && Array.isArray(data.chatData.items))
             ? data.chatData
             : data;
         validateWkwImport(payload);
         const mem = getWkwChatData();
         const meta = getActiveChatMetadata();
-        const nextItems = [...mem.items];
-        let imported = 0, skipped = 0;
+        const roster = getKnownChatCharacters();
+        const nextItems = deepClone(mem.items);
+        let imported = 0, merged = 0, skipped = 0;
         for (const it of payload.items) {
             const id = String(it.id || '').trim() || uid('wkw_import');
             const fact = String(it.fact || '').trim();
-            const knownBy = dedupeNames(it.knownBy);
-            const unknownTo = dedupeNames(it.unknownTo);
-            const sep = separateKnownUnknown(knownBy, unknownTo);
+            const factKey = normalizeWkwFactKey(fact);
             const manual = Boolean(it.manualEdited);
-            if (mem.items.some(existing => existing.id === id || String(existing.fact || '').trim().toLowerCase() === fact.toLowerCase())) {
+            const rawKnown = dedupeNames(it.knownBy);
+            const rawUnknown = dedupeNames(it.unknownTo);
+            const sep = separateKnownUnknown(rawKnown, rawUnknown);
+            const importedRecord = {
+                ...deepClone(it),
+                id,
+                fact,
+                wkwFactKey: factKey,
+                manualEdited: manual,
+            };
+            if (Array.isArray(it.knowledgeLedger)) {
+                // Preserve the complete imported ledger. getWkwChatData will split
+                // active and orphaned records against the current story roster.
+                importedRecord.knowledgeLedger = deepClone(it.knowledgeLedger);
+                importedRecord.orphanedKnowledgeLedger = Array.isArray(it.orphanedKnowledgeLedger)
+                    ? deepClone(it.orphanedKnowledgeLedger) : [];
+            } else {
+                importedRecord.knownBy = sep.knownBy;
+                importedRecord.unknownTo = sep.unknownTo;
+                const importRoster = canonicalizeWkwCharacterNames([
+                    ...roster, ...sep.knownBy, ...sep.unknownTo,
+                ]);
+                importedRecord.knowledgeLedger = normalizeWkwKnowledgeLedger(importedRecord, importRoster);
+                importedRecord.orphanedKnowledgeLedger = [];
+            }
+            importedRecord.knownBy = importedRecord.knowledgeLedger.filter(entry => entry.state === 'known').map(entry => entry.character);
+            importedRecord.unknownTo = importedRecord.knowledgeLedger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
+            importedRecord.uncertain = importedRecord.knowledgeLedger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
+
+            const idMatch = nextItems.find(existing => existing.id === id);
+            if (idMatch && String(idMatch.wkwFactKey || normalizeWkwFactKey(idMatch.fact)) !== factKey) {
                 skipped++;
                 continue;
             }
-            nextItems.push({ id, fact, knownBy: sep.knownBy, unknownTo: sep.unknownTo, manualEdited: manual });
+            const existing = idMatch || nextItems.find(entry =>
+                String(entry.wkwFactKey || normalizeWkwFactKey(entry.fact)) === factKey);
+            if (existing) {
+                if (existing.manualEdited && !manual) {
+                    skipped++;
+                    continue;
+                }
+                if (manual) {
+                    const index = nextItems.indexOf(existing);
+                    const replacement = { ...deepClone(existing), ...importedRecord };
+                    if (!Array.isArray(it.orphanedKnowledgeLedger)) {
+                        replacement.orphanedKnowledgeLedger = deepClone(existing.orphanedKnowledgeLedger || []);
+                    }
+                    nextItems[index] = replacement;
+                } else {
+                    const combinedRoster = canonicalizeWkwCharacterNames([
+                        ...roster,
+                        ...(existing.knowledgeLedger || []).map(entry => entry.character),
+                        ...(existing.orphanedKnowledgeLedger || []).map(entry => entry.character),
+                        ...(importedRecord.knowledgeLedger || []).map(entry => entry.character),
+                        ...(importedRecord.orphanedKnowledgeLedger || []).map(entry => entry.character),
+                    ]);
+                    const mergedLedger = mergeWkwKnowledgeLedgers(
+                        [...(existing.orphanedKnowledgeLedger || []), ...(existing.knowledgeLedger || [])],
+                        [...(importedRecord.orphanedKnowledgeLedger || []), ...(importedRecord.knowledgeLedger || [])],
+                        combinedRoster,
+                    );
+                    const activeKeys = new Set(roster.map(normalizeName));
+                    existing.knowledgeLedger = mergedLedger.filter(entry => activeKeys.has(normalizeName(entry.character)));
+                    existing.orphanedKnowledgeLedger = mergedLedger.filter(entry => !activeKeys.has(normalizeName(entry.character)));
+                    existing.knownBy = existing.knowledgeLedger.filter(entry => entry.state === 'known').map(entry => entry.character);
+                    existing.unknownTo = existing.knowledgeLedger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
+                    existing.uncertain = existing.knowledgeLedger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
+                    if (isPlainObj(importedRecord.evidence)) {
+                        const oldRefs = Array.isArray(existing.evidence?.sourceMsgRefs) ? existing.evidence.sourceMsgRefs : [];
+                        const newRefs = Array.isArray(importedRecord.evidence.sourceMsgRefs) ? importedRecord.evidence.sourceMsgRefs : [];
+                        existing.evidence = {
+                            ...(existing.evidence || {}),
+                            ...importedRecord.evidence,
+                            sourceMsgRefs: [...new Map([...oldRefs, ...newRefs].filter(ref => ref?.key).map(ref => [ref.key, ref])).values()],
+                        };
+                    }
+                }
+                merged++;
+                continue;
+            }
+            nextItems.push(importedRecord);
             imported++;
         }
         setByPath(meta, 'whoKnowsWhat', { ...mem, items: nextItems });
@@ -4518,14 +4813,13 @@ async function importWkwJson(file) {
         mem.items = nextItems;
         refreshWkwEntryList();
         injectWkwPrompt();
-        setWkwStatus(`Imported ${imported} entry(s)${skipped ? ` (${skipped} skipped)` : ''}.`, false);
-        return { imported, skipped };
+        setWkwStatus(`Imported ${imported} entry(s)${merged ? `; merged ${merged} existing fact(s)` : ''}${skipped ? ` (${skipped} skipped)` : ''}.`, false);
+        return { imported, merged, skipped };
     } catch (err) {
         setWkwStatus(`Import failed: ${err?.message || err}`, true);
         throw err;
     }
 }
-
 async function importWkwFromExporter(data) {
     if (!isExporterJson(data)) throw new Error('Not a Scenario Exporter JSON file.');
     const mem = getWkwChatData();
@@ -4559,20 +4853,20 @@ async function importWkwFromExporter(data) {
     }
     const meta = getActiveChatMetadata();
     const nextItems = [...mem.items];
-    const seenFacts = new Set(mem.items.map(existing => String(existing.fact || '').trim().toLowerCase()).filter(Boolean));
+    const seenFacts = new Set(mem.items.map(existing => String(existing.wkwFactKey || normalizeWkwFactKey(existing.fact))).filter(Boolean));
     for (const item of candidates) {
         const fact = String(item.description || item.content || item.secret || item.entry || item.text || '').trim();
         if (!fact) continue;
         const knownBy = dedupeNames(item.knownBy);
         const unknownTo = dedupeNames(item.unknownTo);
         const sep = separateKnownUnknown(knownBy, unknownTo);
-        const factKey = fact.toLowerCase();
+        const factKey = normalizeWkwFactKey(fact);
         if (seenFacts.has(factKey)) {
             skipped++;
             continue;
         }
         seenFacts.add(factKey);
-        nextItems.push({ id: uid('wkw_exp'), fact, knownBy: sep.knownBy, unknownTo: sep.unknownTo, manualEdited: false });
+        nextItems.push({ id: uid('wkw_exp'), fact, wkwFactKey: factKey, knownBy: sep.knownBy, unknownTo: sep.unknownTo, manualEdited: false });
         imported++;
     }
     setByPath(meta, 'whoKnowsWhat', { ...mem, items: nextItems });
@@ -5721,9 +6015,102 @@ function getActiveGroup(ctx) {
     return ctx.groups.find(g => g.id === ctx.groupId) || null;
 }
 
+function getActiveWkwLorebookNames(context = null) {
+    const ctx = context || getActiveContext();
+    const names = new Set();
+    const add = value => {
+        const name = String(value || '').trim();
+        if (name) names.add(name);
+    };
+    for (const name of (Array.isArray(selected_world_info) ? selected_world_info : [])) add(name);
+    add(ctx.chatMetadata?.world_info || getActiveChatMetadata()?.world_info);
+    add(ctx.powerUserSettings?.persona_description_lorebook);
+
+    const cards = [];
+    const group = getActiveGroup(ctx);
+    if (Array.isArray(group?.members)) {
+        for (const member of group.members) {
+            const avatar = String(member || '').trim();
+            const card = (ctx.characters || []).find(character => character?.avatar === avatar);
+            if (card) cards.push(card);
+        }
+    } else {
+        const activeCard = Array.isArray(ctx.characters) ? ctx.characters[Number(ctx.characterId)] : null;
+        if (activeCard) cards.push(activeCard);
+    }
+    for (const card of cards) {
+        add(card?.data?.extensions?.world);
+        const avatar = String(card?.avatar || '').trim();
+        const auxiliary = Array.isArray(world_info?.charLore)
+            ? world_info.charLore.find(record => record?.name === avatar)?.extraBooks
+            : [];
+        for (const name of (Array.isArray(auxiliary) ? auxiliary : [])) add(name);
+    }
+    return [...names].filter(name => !Array.isArray(world_names) || world_names.includes(name));
+}
+
+async function refreshWkwLorebookPeople(context = null) {
+    const ctx = context || getActiveContext();
+    const bookNames = getActiveWkwLorebookNames(ctx);
+    const scopeSig = bookNames.slice().sort().join('|');
+    // Re-read the active book cache on each scan so edits made in SillyTavern
+    // are reflected without any additional model/API extraction call.
+    const loaded = await Promise.all(bookNames.map(async name => {
+        try { return { name, data: await loadWorldInfo(name) }; }
+        catch (err) {
+            debugLog('WKW could not read active World Info book:', name, err?.message || err);
+            return { name, data: null };
+        }
+    }));
+    const personTypes = new Set(['character', 'characters', 'person', 'people', 'npc', 'npcs', 'creature', 'creatures']);
+    const people = new Map();
+    for (const { name: bookName, data } of loaded) {
+        if (!isPlainObj(data?.entries)) continue;
+        for (const [entryId, entry] of Object.entries(data.entries)) {
+            if (!isPlainObj(entry)) continue;
+            const ext = isPlainObj(entry.extensions) ? entry.extensions : {};
+            const nmMeta = isPlainObj(ext.nexusMemory) ? ext.nexusMemory : {};
+            const explicitValues = [
+                ext.entityType, ext.category, ext.kind,
+                nmMeta.entityType, nmMeta.category,
+                ...(Array.isArray(entry.tags) ? entry.tags : []),
+                ...(Array.isArray(ext.tags) ? ext.tags : []),
+            ].map(value => String(value || '').trim().toLowerCase());
+            const contentHead = String(entry.content || '').split(/\r?\n/).slice(0, 8).join('\n');
+            const explicitContentType = /^(?:entity\s*type|character\s*type|category)\s*:\s*(?:character|person|npc|creature)s?\b/im.test(contentHead);
+            const comment = String(entry.comment || '').trim();
+            const taggedComment = /^\[(?:character|person|npc|creature)\]\s*/i.test(comment);
+            const explicitlyPerson = explicitValues.some(value => personTypes.has(value))
+                || explicitContentType || taggedComment;
+            if (!explicitlyPerson) continue;
+            const cleanComment = taggedComment ? comment.replace(/^\[(?:character|person|npc|creature)\]\s*/i, '').trim() : comment;
+            const primaryName = String(ext.name || nmMeta.name || entry.name || cleanComment
+                || (Array.isArray(entry.key) ? entry.key[0] : '') || '').trim();
+            if (!primaryName) continue;
+            const aliases = [
+                ...(Array.isArray(ext.aliases) ? ext.aliases : []),
+                ...(Array.isArray(nmMeta.aliases) ? nmMeta.aliases : []),
+                ...(Array.isArray(entry.aliases) ? entry.aliases : []),
+                ...(Array.isArray(entry.key) ? entry.key.slice(1) : []),
+            ].map(value => String(value || '').trim()).filter(Boolean);
+            const key = normalizeName(primaryName);
+            if (!people.has(key)) people.set(key, {
+                name: primaryName,
+                aliases: [...new Set(aliases)],
+                source: { type: 'world-info', book: bookName, entryId: String(entry.uid ?? entryId) },
+            });
+        }
+    }
+    wkwRuntime.lorebookPeople = [...people.values()];
+    wkwRuntime.lorebookScopeSig = scopeSig;
+    return wkwRuntime.lorebookPeople;
+}
+
 function getKnownChatCharacters(context = null) {
     const ctx = context || getActiveContext();
     const names = new Map();
+    const canonicalIdentityKeys = new Set();
+    const identityAliasCandidates = [];
     const messages = getActiveChat();
     const chatText = messages.map(message => String(message?.mes || '')).join('\n');
     const add = value => {
@@ -5744,19 +6131,24 @@ function getKnownChatCharacters(context = null) {
     // schools, factions, or settings. Never seed WKW from name2/character.name.
     const activeCardName = normalizeName(ctx.name2 || ctx.character?.name || ctx.characterName || '');
 
-    // Group membership is only a candidate source; a member must also be
-    // evidenced in this chat before entering the WKW roster.
+    // Active group membership is direct story-cast evidence. Do not require
+    // every member to have spoken or been named in the transcript already.
     const activeGroup = getActiveGroup(ctx);
     if (Array.isArray(activeGroup?.members)) {
         for (const member of activeGroup.members) {
             if (typeof member === 'string') {
+                const memberKey = member.replace(/\.(png|webp|jpe?g)$/i, '').toLowerCase();
                 const card = Array.isArray(ctx.characters)
-                    ? ctx.characters.find(ch => ch.avatar === member)
+                    ? ctx.characters.find(ch => String(ch?.avatar || '').toLowerCase() === member.toLowerCase()
+                        || String(ch?.avatar || '').replace(/\.(png|webp|jpe?g)$/i, '').toLowerCase() === memberKey)
                     : null;
-                const resolved = card?.name || member.replace(/\.(png|webp|jpe?g)$/i, '');
-                if (normalizeName(resolved) !== activeCardName && mentionedInChat(resolved)) add(resolved);
-            } else if (member?.name && normalizeName(member.name) !== activeCardName && mentionedInChat(member.name)) {
+                if (card?.name) { add(card.name); canonicalIdentityKeys.add(normalizeName(card.name)); }
+            } else if (member?.name) {
                 add(member.name);
+                canonicalIdentityKeys.add(normalizeName(member.name));
+            } else if (member?.avatar && Array.isArray(ctx.characters)) {
+                const card = ctx.characters.find(ch => ch?.avatar === member.avatar);
+                if (card?.name) { add(card.name); canonicalIdentityKeys.add(normalizeName(card.name)); }
             }
         }
     }
@@ -5771,10 +6163,20 @@ function getKnownChatCharacters(context = null) {
         const type = String(entry.entityType || entry.attributes?.entityType || entry.attributes?.sourceCategory || '').trim().toLowerCase();
         const category = String(entry.category || '').trim().toLowerCase();
         if (!(personTypes.has(type) || ['character', 'person', 'npc'].includes(category))) continue;
-        if (mentionedInChat(entry.name)) add(entry.name);
-        for (const alias of (Array.isArray(entry.aliases) ? entry.aliases : [])) {
-            if (mentionedInChat(alias)) add(alias);
+        const aliases = Array.isArray(entry.aliases) ? entry.aliases : [];
+        if (mentionedInChat(entry.name) || aliases.some(mentionedInChat)) {
+            add(entry.name);
+            canonicalIdentityKeys.add(normalizeName(entry.name));
         }
+        for (const alias of aliases) identityAliasCandidates.push({ alias, canonical: entry.name });
+    }
+
+    // Explicitly person-classified entries from the active story's Lorebooks
+    // are cast evidence even before the character has appeared in chat.
+    for (const person of (wkwRuntime.lorebookPeople || [])) {
+        add(person.name);
+        canonicalIdentityKeys.add(normalizeName(person.name));
+        for (const alias of (person.aliases || [])) identityAliasCandidates.push({ alias, canonical: person.name });
     }
 
     // Actual in-chat speakers are direct identity evidence, except the active
@@ -5785,7 +6187,20 @@ function getKnownChatCharacters(context = null) {
             && normalizeName(speaker) !== activeCardName) add(speaker);
     }
 
-    return canonicalizeWkwCharacterNames([...names.values()]);
+    const canonicalNames = [...names.values()];
+    const aliasTargets = new Map();
+    for (const { alias, canonical } of identityAliasCandidates) {
+        const aliasKey = normalizeName(alias);
+        const canonicalKey = normalizeName(canonical);
+        if (!aliasKey || !canonicalKey || aliasKey === canonicalKey || canonicalIdentityKeys.has(aliasKey)) continue;
+        if (!aliasTargets.has(aliasKey)) aliasTargets.set(aliasKey, new Set());
+        aliasTargets.get(aliasKey).add(canonical);
+    }
+    const resolvedNames = canonicalNames.map(name => {
+        const targets = aliasTargets.get(normalizeName(name));
+        return targets?.size === 1 ? [...targets][0] : name;
+    });
+    return canonicalizeWkwCharacterNames(resolvedNames);
 }
 
 // Tight active-scene window (in messages) used to decide who is "present" for epistemic isolation.
@@ -9969,6 +10384,8 @@ function registerEvents() {
         } catch (err) {
             showErrorBanner('Scoped memory load failed: ' + (err?.message || err), { toast: true });
         }
+        try { await refreshWkwLorebookPeople(); }
+        catch (err) { debugLog('WKW active Lorebook refresh failed:', err?.message || err); }
         buildInjectionPrompts({ forceRefreshStatic: true });
         injectWkwPrompt();
         refreshWkwEntryList();
@@ -11633,6 +12050,8 @@ async function bootExtension() {
         showErrorBanner('Scoped storage unavailable: ' + (err?.message || err), { toast: true });
     }
     getChatMemory();
+    try { await refreshWkwLorebookPeople(); }
+    catch (err) { debugLog('WKW initial Lorebook refresh failed:', err?.message || err); }
     getWkwChatData();
     try {
         if (!document.getElementById('nexus-memory-settings')) {
