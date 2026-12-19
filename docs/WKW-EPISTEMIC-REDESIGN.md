@@ -76,6 +76,7 @@ Inject confirmed knowledge with its holders and relevant acquisition context. Ke
 - Preserve fact text, IDs, source references, revisions, manual edits, and scan cursors.
 - Existing manually edited Known By values remain explicit user assertions.
 - Existing automatically generated `unknownTo` complements must not be silently reinterpreted as proven ignorance; migrate them to `uncertain` unless stronger evidence exists.
+- Existing automatically generated `knownBy` values are retained as `legacyClaim: known` with `uncertain` state until re-evaluated; only manual assertions remain immediately asserted.
 - Existing auto-extracted `knownBy` values should be retained as legacy assertions with visibly marked legacy provenance until re-evaluated, rather than discarded or treated as newly verified evidence.
 - Keep legacy `knownBy`/`unknownTo` fields as compatibility projections while the UI and injection move to the ledger.
 - Migration must be idempotent and must not add model/API calls merely to load or normalize stored data.
@@ -86,7 +87,7 @@ Inject confirmed knowledge with its holders and relevant acquisition context. Ke
 2. Replace the roster builder with a story-scoped registry and verify the actual SillyTavern active World Info API before reading Lorebook data.
 3. Change extraction output to per-character knowledge events with exact source references; validate before commit.
 4. Make incremental and full scans share the same chronological event processor, with enough preceding evidence to handle disclosures across batch boundaries.
-5. Rework merging so later learning events append to the ledger instead of unioning all names forever.
+5. Rework merging so later learning events append to the ledger instead of unioning all names forever; use conservative proposition identity to avoid merging negated or qualified facts.
 6. Rework injection and UI to distinguish known, explicitly unknown, and uncertain.
 7. Run the full regression suite, syntax checks, migration tests, and scenario matrix before merging.
 
