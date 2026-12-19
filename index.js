@@ -3499,7 +3499,12 @@ function mergeWkwKnowledgeLedgers(existingLedger, incomingLedger, allChars) {
         const after = incoming.find(entry => normalizeName(entry.character) === key);
         const oldHistory = Array.isArray(before?.history) ? before.history : [];
         const newHistory = Array.isArray(after?.history) ? after.history : [];
-        if (!newHistory.length) return before || after;
+        if (!newHistory.length) {
+            if (after?.legacyClaim && !before?.legacyClaim) {
+                return { ...before, legacyClaim: after.legacyClaim, provenance: after.provenance, rationale: after.rationale };
+            }
+            return before || after;
+        }
         const history = [...oldHistory];
         for (const event of newHistory) {
             const signature = JSON.stringify([event.state, event.method, event.sourceMsgIdx, event.rationale, event.evidenceQuote]);
@@ -4668,14 +4673,31 @@ function validateWkwImport(data) {
         for (const n of [...kb, ...ut]) {
             if (!String(n).trim()) throw new Error(`Invalid WKW JSON: item ${i} has an empty character name.`);
         }
-        if (it.knowledgeLedger !== undefined) {
-            if (!Array.isArray(it.knowledgeLedger)) throw new Error(`Invalid WKW JSON: item ${i} knowledgeLedger must be an array.`);
+        for (const ledgerKey of ['knowledgeLedger', 'orphanedKnowledgeLedger']) {
+            if (it[ledgerKey] !== undefined && !Array.isArray(it[ledgerKey])) {
+                throw new Error(`Invalid WKW JSON: item ${i} ${ledgerKey} must be an array.`);
+            }
+            for (const entry of (it[ledgerKey] || [])) {
+                if (!isPlainObj(entry) || !String(entry.character || '').trim()
+                    || !WKW_KNOWLEDGE_STATES.has(String(entry.state || '').toLowerCase())) {
+                    throw new Error(`Invalid WKW JSON: item ${i} contains a malformed ${ledgerKey} entry.`);
+                }
+                if (entry.history !== undefined && !Array.isArray(entry.history)) {
+                    throw new Error(`Invalid WKW JSON: item ${i} knowledge history must be an array.`);
+                }
+                if (entry.evidence !== undefined && !Array.isArray(entry.evidence)) {
+                    throw new Error(`Invalid WKW JSON: item ${i} knowledge evidence must be an array.`);
+                }
+            }
+        }
+        /* validated above; keep legacy projections for older exports */
+        if (false) {
             for (const entry of it.knowledgeLedger) {
                 if (!isPlainObj(entry) || !String(entry.character || '').trim()
                     || !WKW_KNOWLEDGE_STATES.has(String(entry.state || '').toLowerCase())) {
                     throw new Error(`Invalid WKW JSON: item ${i} contains a malformed knowledge ledger entry.`);
                 }
-                if (entry.history !== undefined && !Array.isArray(entry.history)) {
+                        if (entry.history !== undefined && !Array.isArray(entry.history)) {
                     throw new Error(`Invalid WKW JSON: item ${i} knowledge history must be an array.`);
                 }
                 if (entry.evidence !== undefined && !Array.isArray(entry.evidence)) {
@@ -4722,11 +4744,19 @@ async function importWkwJson(file) {
                 manualEdited: manual,
             };
             if (Array.isArray(it.knowledgeLedger)) {
-                importedRecord.knowledgeLedger = normalizeWkwKnowledgeLedger(importedRecord, roster);
+                // Preserve the complete imported ledger. getWkwChatData will split
+                // active and orphaned records against the current story roster.
+                importedRecord.knowledgeLedger = deepClone(it.knowledgeLedger);
+                importedRecord.orphanedKnowledgeLedger = Array.isArray(it.orphanedKnowledgeLedger)
+                    ? deepClone(it.orphanedKnowledgeLedger) : [];
             } else {
                 importedRecord.knownBy = sep.knownBy;
                 importedRecord.unknownTo = sep.unknownTo;
-                importedRecord.knowledgeLedger = normalizeWkwKnowledgeLedger(importedRecord, roster);
+                const importRoster = canonicalizeWkwCharacterNames([
+                    ...roster, ...sep.knownBy, ...sep.unknownTo,
+                ]);
+                importedRecord.knowledgeLedger = normalizeWkwKnowledgeLedger(importedRecord, importRoster);
+                importedRecord.orphanedKnowledgeLedger = [];
             }
             importedRecord.knownBy = importedRecord.knowledgeLedger.filter(entry => entry.state === 'known').map(entry => entry.character);
             importedRecord.unknownTo = importedRecord.knowledgeLedger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
@@ -4748,11 +4778,21 @@ async function importWkwJson(file) {
                     const index = nextItems.indexOf(existing);
                     nextItems[index] = { ...deepClone(existing), ...importedRecord };
                 } else {
-                    existing.knowledgeLedger = mergeWkwKnowledgeLedgers(
-                        existing.knowledgeLedger || [],
-                        importedRecord.knowledgeLedger || [],
-                        roster,
+                    const combinedRoster = canonicalizeWkwCharacterNames([
+                        ...roster,
+                        ...(existing.knowledgeLedger || []).map(entry => entry.character),
+                        ...(existing.orphanedKnowledgeLedger || []).map(entry => entry.character),
+                        ...(importedRecord.knowledgeLedger || []).map(entry => entry.character),
+                        ...(importedRecord.orphanedKnowledgeLedger || []).map(entry => entry.character),
+                    ]);
+                    const mergedLedger = mergeWkwKnowledgeLedgers(
+                        [...(existing.orphanedKnowledgeLedger || []), ...(existing.knowledgeLedger || [])],
+                        [...(importedRecord.orphanedKnowledgeLedger || []), ...(importedRecord.knowledgeLedger || [])],
+                        combinedRoster,
                     );
+                    const activeKeys = new Set(roster.map(normalizeName));
+                    existing.knowledgeLedger = mergedLedger.filter(entry => activeKeys.has(normalizeName(entry.character)));
+                    existing.orphanedKnowledgeLedger = mergedLedger.filter(entry => !activeKeys.has(normalizeName(entry.character)));
                     existing.knownBy = existing.knowledgeLedger.filter(entry => entry.state === 'known').map(entry => entry.character);
                     existing.unknownTo = existing.knowledgeLedger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
                     existing.uncertain = existing.knowledgeLedger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
