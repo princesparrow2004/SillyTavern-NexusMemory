@@ -4391,10 +4391,26 @@ function saveWkwManualEntry() {
     const idInp = document.getElementById('wkw-edit-entry-id');
     const fact = String(factInp ? factInp.value : '').trim();
     if (!fact) { setWkwStatus('Enter a fact/secret.', true); return; }
-    const knownBy = dedupeNames(String(knownInp ? knownInp.value : '').split(/[,;]/));
+    const knownByInput = dedupeNames(String(knownInp ? knownInp.value : '').split(/[,;]/));
+    const unknownToInput = dedupeNames(String(unkInp ? unkInp.value : '').split(/[,;]/));
     const allChars = getWkwPresentChars(getWkwSettings().lookbackWindow).allChars;
-    const unknownTo = getWkwUnknownTo({ knownBy }, allChars);
-    const sep = separateKnownUnknown(knownBy, unknownTo);
+    const sep = separateKnownUnknown(knownByInput, unknownToInput);
+    const knowledgeLedger = allChars.map(character => {
+        const known = sep.knownBy.some(name => normalizeName(name) === normalizeName(character));
+        const unknown = sep.unknownTo.some(name => normalizeName(name) === normalizeName(character));
+        return {
+            character,
+            state: known ? 'known' : (unknown ? 'unknown' : 'uncertain'),
+            method: 'manual-assertion',
+            confidence: 1,
+            rationale: known ? 'Manually marked as knowing this fact.'
+                : (unknown ? 'Manually marked as not knowing this fact.' : 'No manual assertion either way.'),
+            evidence: [], history: [], provenance: 'manual',
+        };
+    });
+    const knownBy = knowledgeLedger.filter(entry => entry.state === 'known').map(entry => entry.character);
+    const unknownTo = knowledgeLedger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
+    const uncertain = knowledgeLedger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
     const id = idInp ? idInp.value : '';
     const mem = getWkwChatData();
     const previousItems = deepClone(mem.items);
@@ -4406,13 +4422,13 @@ function saveWkwManualEntry() {
             setWkwStatus('Cannot overwrite an automatic entry manually. Delete it first, then re-add.', true);
             return;
         }
-        mem.items[idx] = { id: existing.id, fact, knownBy: sep.knownBy, unknownTo: sep.unknownTo, manualEdited: true };
+        mem.items[idx] = { id: existing.id, fact, knownBy, unknownTo, uncertain, knowledgeLedger, manualEdited: true };
     } else {
         if (mem.items.some(i => jaccardSim(i.fact, fact) >= 0.8 && !i.manualEdited)) {
             setWkwStatus('A similar automatic entry already exists.', true);
             return;
         }
-        mem.items.push({ id: uid('wkw_item'), fact, knownBy: sep.knownBy, unknownTo: sep.unknownTo, manualEdited: true });
+        mem.items.push({ id: uid('wkw_item'), fact, knownBy, unknownTo, uncertain, knowledgeLedger, manualEdited: true });
     }
     saveWkwChatData().then(() => {
         refreshWkwEntryList();
