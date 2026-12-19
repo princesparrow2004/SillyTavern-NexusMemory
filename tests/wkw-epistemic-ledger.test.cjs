@@ -19,6 +19,7 @@ const common = {
     isPlainObj: value => Boolean(value && typeof value === 'object' && !Array.isArray(value)),
     deepClone: value => JSON.parse(JSON.stringify(value)),
     Map, Set, Number, String, Array, Math, JSON,
+    WKW_KNOWLEDGE_STATES: new Set(['known', 'unknown', 'uncertain']),
 };
 
 test('legacy roster complements migrate to uncertain, not confirmed ignorance', () => {
