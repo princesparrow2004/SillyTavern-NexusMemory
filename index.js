@@ -3023,10 +3023,10 @@ function getWkwSourceRefsForItem(item, batch, activeChat) {
 
 function normalizeWkwKnowledgeForRoster(item, batch, activeChat, allChars) {
     const roster = canonicalizeWkwCharacterNames(allChars || []);
-    const sourceIndexes = new Set((Array.isArray(batch) ? batch : []).map(message => Number(message.idx) + 1));
+    const evidenceWindow = Array.isArray(batch) ? batch : [];
     const hasKnowledgeEvents = Array.isArray(item?.knowledgeEvents);
     const events = hasKnowledgeEvents ? item.knowledgeEvents : [];
-    const applied = applyWkwKnowledgeEvents([], events, roster, [...sourceIndexes]);
+    const applied = applyWkwKnowledgeEvents([], events, roster, evidenceWindow);
     // Backward compatibility: retain old Known By assertions as explicitly
     // unverified legacy claims; never promote an old roster complement to "unknown".
     const ledger = hasKnowledgeEvents
@@ -3114,19 +3114,29 @@ function normalizeWkwKnowledgeLedger(item, allChars) {
     });
 }
 
-function validateWkwKnowledgeEvent(event, allChars, validMessageIndexes) {
+function validateWkwKnowledgeEvent(event, allChars, evidenceWindow) {
     if (!isPlainObj(event)) return { valid: false, reason: 'Knowledge event must be an object.' };
     const roster = canonicalizeWkwCharacterNames(allChars || []);
     const character = resolveWkwRosterName(event.character, roster);
     if (!character) return { valid: false, reason: 'Knowledge event character is not in the canonical story roster.' };
     const state = String(event.state || '').toLowerCase();
     if (!WKW_KNOWLEDGE_STATES.has(state)) return { valid: false, reason: 'Knowledge event has an unsupported state.' };
+    const sourceMap = new Map();
+    for (const message of (Array.isArray(evidenceWindow) ? evidenceWindow : [])) {
+        if (!message || !Number.isInteger(Number(message.idx))) continue;
+        const index = Number(message.idx) + 1;
+        sourceMap.set(index, String(message.mes ?? message.text ?? ''));
+    }
     const rawRefs = Array.isArray(event.sourceMsgIdx) ? event.sourceMsgIdx : [];
-    const allowed = new Set((validMessageIndexes || []).map(Number).filter(Number.isInteger));
     const refs = [...new Set(rawRefs.map(Number))];
-    if (!refs.length || refs.some(index => !Number.isInteger(index) || !allowed.has(index))) {
+    if (!refs.length || refs.some(index => !Number.isInteger(index) || !sourceMap.has(index))) {
         return { valid: false, reason: 'Knowledge event must cite at least one valid source message index.' };
     }
+    const evidenceQuote = String(event.evidenceQuote || '').replace(/\s+/g, ' ').trim();
+    if (!evidenceQuote) return { valid: false, reason: 'Knowledge event must include a verbatim evidence quote.' };
+    const quoteKey = evidenceQuote.toLocaleLowerCase();
+    const quoteSupported = refs.some(index => sourceMap.get(index).replace(/\s+/g, ' ').toLocaleLowerCase().includes(quoteKey));
+    if (!quoteSupported) return { valid: false, reason: 'Knowledge event evidence quote does not appear in its cited source messages.' };
     const confidence = Number(event.confidence ?? 0.5);
     if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
         return { valid: false, reason: 'Knowledge event confidence must be between 0 and 1.' };
@@ -3138,25 +3148,26 @@ function validateWkwKnowledgeEvent(event, allChars, validMessageIndexes) {
             method: String(event.method || 'unclassified').trim() || 'unclassified',
             confidence,
             rationale: String(event.rationale || '').trim(),
+            evidenceQuote,
             sourceMsgIdx: refs,
             atMessageIdx: Math.max(...refs),
         },
     };
 }
 
-function applyWkwKnowledgeEvents(ledger, events, allChars, validMessageIndexes) {
+function applyWkwKnowledgeEvents(ledger, events, allChars, evidenceWindow) {
     const roster = canonicalizeWkwCharacterNames(allChars || []);
     const current = new Map(normalizeWkwKnowledgeLedger({ knowledgeLedger: ledger }, roster)
         .map(entry => [normalizeName(entry.character), entry]));
     const accepted = [], rejected = [];
     for (const candidate of (Array.isArray(events) ? events : [])) {
-        const checked = validateWkwKnowledgeEvent(candidate, roster, validMessageIndexes);
+        const checked = validateWkwKnowledgeEvent(candidate, roster, evidenceWindow);
         if (!checked.valid) { rejected.push({ event: candidate, reason: checked.reason }); continue; }
         const event = checked.event;
         const key = normalizeName(event.character);
         const prior = current.get(key);
         const history = [...(prior?.history || [])];
-        const signature = JSON.stringify([event.state, event.method, event.sourceMsgIdx, event.rationale]);
+        const signature = JSON.stringify([event.state, event.method, event.sourceMsgIdx, event.rationale, event.evidenceQuote]);
         if (!history.some(old => JSON.stringify([old.state, old.method, old.sourceMsgIdx, old.rationale]) === signature)) history.push(event);
         const latestAt = Math.max(-1, ...(prior?.history || []).map(old => Number(old.atMessageIdx) || -1));
         let state = prior?.state || 'uncertain';
@@ -3258,7 +3269,7 @@ function buildWkwExtractionPrompt(transcript, presentChars, allChars, existingIt
         'Use state "uncertain" when evidence is ambiguous, incomplete, contradictory, or does not establish either state. Characters omitted from knowledgeEvents remain uncertain.',
         'Keep belief separate from truth: a character may know that a rumour exists or believe a false claim without the claim itself becoming true.',
         'Do not invent character names. Every character must resolve to the supplied story roster.',
-        'For every fact and knowledge event, cite one or more exact 1-based message numbers from the numbered Transcript or numbered earlier scene context. No uncited knowledge claims.',
+        'For every fact and knowledge event, cite one or more exact 1-based message numbers from the numbered Transcript or numbered earlier scene context. Each knowledge event must also include evidenceQuote: an exact verbatim substring from one of its cited messages. No paraphrased or uncited knowledge claims.',
         '',
         'Present-character hints (incomplete and non-authoritative): ' + presentList,
         'Canonical story character roster: ' + allList,
@@ -3283,6 +3294,7 @@ function buildWkwExtractionPrompt(transcript, presentChars, allChars, existingIt
                     method: 'direct-communication | witnessed | overheard | read | later-disclosure | independent-discovery | other',
                     confidence: 0.9,
                     rationale: 'Why the cited message establishes this character knows the fact',
+                    evidenceQuote: 'Exact words copied from the cited message',
                     sourceMsgIdx: [1]
                 }]
             }]
