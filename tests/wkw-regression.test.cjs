@@ -131,12 +131,13 @@ test('WKW strips non-person and card-title labels from legacy Known By records',
   assert.match(block, /unknownTo: characterRoster\.filter/);
 });
 
-test('WKW extraction rejects model-supplied names outside the person roster', () => {
+test('WKW incremental extraction validates every assessment against the story roster and source batch', () => {
   const start = source.indexOf('async function runWkwExtraction');
   const end = source.indexOf('async function commitWkwItemsIncrementally', start);
   const block = source.slice(start, end);
-  assert.match(block, /knownBy = dedupeNames\(knownBy\)\.filter\(name =>/);
-  assert.match(block, /unknownTo = getWkwUnknownTo\(\{ knownBy, unknownTo \}, allChars\)/);
+  assert.match(block, /validateWkwV2Extraction\(it, batch, activeChat, allChars\)/);
+  assert.match(block, /const epistemic = validated\.epistemic/);
+  assert.doesNotMatch(block, /inferWkwDirectKnowledge\(sourceMessage/);
 });
 
 
@@ -181,10 +182,136 @@ test('WKW full-chat scan filters model names and deterministically credits speak
   assert.deepEqual(Array.from(result.unknownTo), ['Seraphine Rothwell']);
 });
 
-test('WKW full scan uses roster-normalized knowledge instead of trusting model unknownTo', () => {
+test('WKW full scan uses evidence-validated v2 assessments instead of model knownBy/unknownTo', () => {
   const start = source.indexOf('async function runWkwFullChatScan');
-  const end = source.indexOf('async function', start + 20);
+  const end = source.indexOf('\n// Incrementally merge newly staged WKW items', start);
   const block = source.slice(start, end);
-  assert.match(block, /normalizeWkwKnowledgeForRoster\(it, currentBatch, activeChat, allChars\)/);
-  assert.doesNotMatch(block, /separateKnownUnknown\(knownBy, unknownTo\)/);
+  assert.match(block, /validateWkwV2Extraction\(it, currentBatch, activeChat, allChars\)/);
+  assert.match(block, /epistemic: validated\.epistemic/);
+  assert.doesNotMatch(block, /normalizeWkwKnowledgeForRoster\(it, currentBatch/);
+});
+
+
+test('WKW v2 marks legacy records unverified instead of fabricating evidence', () => {
+  const start = source.indexOf('const WKW_EPISTEMIC_V2');
+  const end = source.indexOf('\nfunction normalizeWkwItem(', start);
+  assert.ok(start >= 0 && end > start);
+  const code = source.slice(start, end);
+  const helpers = vm.runInNewContext(code + '\n({ createWkwEpistemicState, normalizeWkwEpistemicState });', {
+    isPlainObj: value => value !== null && typeof value === 'object' && !Array.isArray(value),
+    dedupeNames: values => [...new Set((values || []).map(String))],
+    Set, Map, String, Number, Array,
+  });
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(helpers.normalizeWkwEpistemicState({ knownBy: ['Inés'] }))),
+    { version: 2, migrationStatus: 'legacy_unverified', assessments: [], events: [] }
+  );
+  assert.equal(helpers.createWkwEpistemicState().migrationStatus, 'pending_v2_extraction');
+});
+
+test('WKW v2 distinguishes confirmed knowledge from insufficient evidence and proven ignorance', () => {
+  const start = source.indexOf('const WKW_EPISTEMIC_V2');
+  const end = source.indexOf('\nfunction normalizeWkwItem(', start);
+  const helpers = vm.runInNewContext(source.slice(start, end) + '\nprojectWkwEpistemicAssessments;', {
+    isPlainObj: value => value !== null && typeof value === 'object' && !Array.isArray(value),
+    dedupeNames: values => [...new Set((values || []).map(String))],
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    canonicalizeWkwCharacterNames: values => [...new Set(values || [])],
+    Set, Map, String, Number, Array,
+  });
+  const result = helpers(
+    { assessments: [
+      { character: 'Inés Valdivieso', status: 'confirmed', confidence: 'high' },
+      { character: 'Julian Cross', status: 'unknown', confidence: 'low' },
+      { character: 'Hana Kumagai', status: 'confirmed_not_known', confidence: 'high' },
+    ] },
+    ['Inés Valdivieso', 'Julian Cross', 'Hana Kumagai', 'Seraphine Rothwell']
+  );
+  assert.deepEqual(Array.from(result.knownBy), ['Inés Valdivieso']);
+  assert.deepEqual(Array.from(result.confirmedNotKnown), ['Hana Kumagai']);
+  assert.deepEqual(Array.from(result.notEstablishedToKnow), [
+    'Julian Cross', 'Hana Kumagai', 'Seraphine Rothwell'
+  ]);
+});
+
+test('WKW v2 preserves conflicting assessments as disputed', () => {
+  const start = source.indexOf('const WKW_EPISTEMIC_V2');
+  const end = source.indexOf('\nfunction normalizeWkwItem(', start);
+  const project = vm.runInNewContext(source.slice(start, end) + '\nprojectWkwEpistemicAssessments;', {
+    isPlainObj: value => value !== null && typeof value === 'object' && !Array.isArray(value),
+    dedupeNames: values => [...new Set((values || []).map(String))],
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    canonicalizeWkwCharacterNames: values => [...new Set(values || [])],
+    Set, Map, String, Number, Array,
+  });
+  const result = project({ assessments: [
+    { character: 'Julian Cross', status: 'confirmed', confidence: 'high' },
+    { character: 'Julian Cross', status: 'confirmed_not_known', confidence: 'high' },
+  ] }, ['Julian Cross']);
+  assert.deepEqual(Array.from(result.knownBy), []);
+  assert.deepEqual(Array.from(result.confirmedNotKnown), []);
+  assert.equal(result.assessments.get('julian cross').status, 'disputed');
+});
+
+
+test('WKW v2 merges independent evidence and keeps conflicting assessments disputed', () => {
+  const start = source.indexOf('const WKW_EPISTEMIC_V2');
+  const end = source.indexOf('\nfunction normalizeWkwItem(', start);
+  const helpers = vm.runInNewContext(source.slice(start, end) + '\nmergeWkwEpistemicStates;', {
+    isPlainObj: value => value !== null && typeof value === 'object' && !Array.isArray(value),
+    dedupeNames: values => [...new Set((values || []).map(String))],
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    canonicalizeWkwCharacterNames: values => [...new Set(values || [])],
+    deepClone: value => JSON.parse(JSON.stringify(value)),
+    Set, Map, String, Number, Array,
+  });
+  const merged = helpers(
+    { version: 2, migrationStatus: 'active', events: [
+      { id: 'event-a', type: 'disclosure', sourceMsgRefs: ['ref-a'], recipients: ['Julian Cross'] }
+    ], assessments: [
+      { character: 'Julian Cross', status: 'confirmed', confidence: 'high', evidence: [{ eventId: 'event-a', sourceMsgRefs: ['ref-a'], mode: 'direct_disclosure' }] }
+    ] },
+    { version: 2, migrationStatus: 'active', events: [
+      { id: 'event-b', type: 'reading', sourceMsgRefs: ['ref-b'], recipients: ['Julian Cross'] }
+    ], assessments: [
+      { character: 'Julian Cross', status: 'confirmed_not_known', confidence: 'high', evidence: [{ eventId: 'event-b', sourceMsgRefs: ['ref-b'], mode: 'read' }] }
+    ] }
+  );
+  assert.deepEqual(Array.from(merged.events, event => event.id), ['event-a', 'event-b']);
+  assert.equal(merged.assessments[0].status, 'disputed');
+  assert.equal(merged.assessments[0].evidence.length, 2);
+});
+
+
+test('WKW v2 extraction prompt requests event evidence instead of legacy knownBy complements', () => {
+  const start = source.indexOf('function buildWkwV2ExtractionPrompt(');
+  const end = source.indexOf('\nfunction validateWkwV2Extraction(', start);
+  assert.ok(start >= 0 && end > start);
+  const promptCode = source.slice(start, end);
+  assert.match(promptCode, /Do not output knownBy\/unknownTo lists/);
+  assert.match(promptCode, /speaker identity/);
+  assert.match(promptCode, /sourceMsgIdx/);
+  assert.match(promptCode, /confirmed_not_known/);
+});
+
+test('WKW v2 validator rejects assessments without in-batch source evidence', () => {
+  const start = source.indexOf('function validateWkwV2Extraction(');
+  const end = source.indexOf('\nfunction normalizeWkwKnowledgeForRoster(', start);
+  assert.ok(start >= 0 && end > start);
+  const validator = source.slice(start, end);
+  assert.match(validator, /batch\.some\(m => m\.idx \+ 1 === n\)/);
+  assert.match(validator, /status === 'confirmed' && !evidence\.length \? 'unknown'/);
+  assert.match(validator, /events\.some\(event => event\.id === eventId\)/);
+});
+
+test('both WKW scan paths use the evidence-led v2 extraction contract', () => {
+  const incrementalStart = source.indexOf('async function runWkwExtraction');
+  const fullStart = source.indexOf('async function runWkwFullChatScan');
+  const incremental = source.slice(incrementalStart, fullStart);
+  const full = source.slice(fullStart, source.indexOf('\n// Incrementally merge newly staged WKW items', fullStart));
+  assert.match(incremental, /buildWkwV2ExtractionPrompt\(/);
+  assert.match(incremental, /validateWkwV2Extraction\(/);
+  assert.match(full, /buildWkwV2ExtractionPrompt\(/);
+  assert.match(full, /validateWkwV2Extraction\(/);
+  assert.doesNotMatch(incremental, /inferWkwDirectKnowledge\(sourceMessage/);
 });
