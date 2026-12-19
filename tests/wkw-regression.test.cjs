@@ -155,7 +155,7 @@ test('WKW strips non-person and card-title labels from legacy Known By records',
   const block = source.slice(start, end);
   assert.ok(start >= 0 && end > start);
   assert.match(block, /const characterRoster = getKnownChatCharacters\(\)/);
-  assert.match(block, /const knowledgeLedger = normalizeWkwKnowledgeLedger\(e, characterRoster\)/);
+  assert.match(block, /const reconciledLedger = reconcileWkwLedgerWithRoster\(e, characterRoster\)/);
   assert.match(block, /unknownTo = knowledgeLedger\.filter\(entry => entry\.state === 'unknown'\)/);
 });
 
