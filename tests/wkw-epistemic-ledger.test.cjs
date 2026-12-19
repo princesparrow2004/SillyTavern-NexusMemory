@@ -71,10 +71,12 @@ test('knowledge events require a canonical character, valid state and source evi
         WKW_KNOWLEDGE_STATES: new Set(['known', 'unknown', 'uncertain']),
     });
     const roster = ['Inés Valdivieso', 'Julian Cross'];
-    assert.equal(validate({ character: 'Unknown Person', state: 'known', sourceMsgIdx: [1] }, roster, [1]).valid, false);
-    assert.equal(validate({ character: 'Inés', state: 'known', sourceMsgIdx: [] }, roster, [1]).valid, false);
-    assert.equal(validate({ character: 'Inés', state: 'unknown', sourceMsgIdx: [9] }, roster, [1]).valid, false);
-    assert.equal(validate({ character: 'Inés', state: 'known', sourceMsgIdx: [1] }, roster, [1]).valid, true);
+    const evidence = [{ idx: 0, mes: 'Inés told Julian the secret.' }];
+    assert.equal(validate({ character: 'Unknown Person', state: 'known', sourceMsgIdx: [1], evidenceQuote: 'told Julian the secret' }, roster, evidence).valid, false);
+    assert.equal(validate({ character: 'Inés', state: 'known', sourceMsgIdx: [], evidenceQuote: 'told Julian the secret' }, roster, evidence).valid, false);
+    assert.equal(validate({ character: 'Inés', state: 'unknown', sourceMsgIdx: [9], evidenceQuote: 'told Julian the secret' }, roster, evidence).valid, false);
+    assert.equal(validate({ character: 'Inés', state: 'known', sourceMsgIdx: [1], evidenceQuote: 'told Julian the secret' }, roster, evidence).valid, true);
+    assert.equal(validate({ character: 'Inés', state: 'known', sourceMsgIdx: [1], evidenceQuote: 'Inés told Julian nothing' }, roster, evidence).valid, false);
 });
 
 test('later learning changes current knowledge without erasing earlier history', () => {
@@ -92,12 +94,16 @@ test('later learning changes current knowledge without erasing earlier history',
         validateWkwKnowledgeEvent: validate,
     });
     const roster = ['Inés', 'Julian'];
+    const evidence = [
+        { idx: 0, mes: 'Inés directly stated the fact.' },
+        { idx: 1, mes: 'Julian was told the fact by Hana.' },
+    ];
     const first = apply([], [
-        { character: 'Inés', state: 'known', method: 'direct', sourceMsgIdx: [1], confidence: 0.9 },
-    ], roster, [1, 2]);
+        { character: 'Inés', state: 'known', method: 'direct', sourceMsgIdx: [1], evidenceQuote: 'Inés directly stated the fact.', confidence: 0.9 },
+    ], roster, evidence);
     const second = apply(first.ledger, [
-        { character: 'Julian', state: 'known', method: 'told', sourceMsgIdx: [2], confidence: 0.95 },
-    ], roster, [1, 2]);
+        { character: 'Julian', state: 'known', method: 'told', sourceMsgIdx: [2], evidenceQuote: 'Julian was told the fact by Hana.', confidence: 0.95 },
+    ], roster, evidence);
     const julian = second.ledger.find(item => item.character === 'Julian');
     assert.equal(julian.state, 'known');
     assert.equal(julian.history.length, 1);
@@ -119,9 +125,9 @@ test('conflicting states at the same transcript point become uncertain', () => {
         validateWkwKnowledgeEvent: validate,
     });
     const result = apply([], [
-        { character: 'Julian', state: 'known', method: 'witnessed', sourceMsgIdx: [3], confidence: 0.8 },
-        { character: 'Julian', state: 'unknown', method: 'explicit-denial', sourceMsgIdx: [3], confidence: 0.8 },
-    ], ['Julian'], [3]);
+        { character: 'Julian', state: 'known', method: 'witnessed', sourceMsgIdx: [3], evidenceQuote: 'Julian knows the secret', confidence: 0.8 },
+        { character: 'Julian', state: 'unknown', method: 'explicit-denial', sourceMsgIdx: [3], evidenceQuote: 'Julian does not know the secret', confidence: 0.8 },
+    ], ['Julian'], [{ idx: 2, mes: 'Julian knows the secret, but Julian does not know the secret.' }]);
     assert.equal(result.ledger[0].state, 'uncertain');
     assert.equal(result.ledger[0].method, 'conflicting-evidence');
 });
