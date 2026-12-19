@@ -3017,18 +3017,31 @@ function inferWkwDirectKnowledge(messageText, messageSpeaker, allChars) {
     const text = String(messageText || '');
     const speechVerb = '(?:challenged|asked|told|said|says|say|demanded|demand|replied|replies|answered|answer|questioned|warned|whispered|whispers|muttered|insisted|announced|explained|accused|called|shouted|remarked|declared)';
     const escapeRegex = value => value.replace(/[.*+?^{}()|[\]\\$]/g, '\\$&');
+    const firstNames = new Map();
+    for (const name of roster) {
+        const first = name.split(/\s+/)[0];
+        firstNames.set(normalizeName(first), (firstNames.get(normalizeName(first)) || 0) + 1);
+    }
+    const formsFor = name => {
+        const forms = [name];
+        const first = name.split(/\s+/)[0];
+        if (firstNames.get(normalizeName(first)) === 1 && normalizeName(first) !== normalizeName(name)) forms.push(first);
+        return forms.sort((a, b) => b.length - a.length);
+    };
     for (const speaker of roster) {
-        const escaped = escapeRegex(speaker);
-        const subjectPattern = new RegExp('(?:^|[.!?;,:]\\s*)' + escaped + '\\s+' + speechVerb + '\\b', 'i');
-        const subjectMatch = subjectPattern.exec(text);
+        let subjectMatch = null;
+        for (const form of formsFor(speaker)) {
+            const pattern = new RegExp('(?:^|[.!?;,:]\\s*)' + escapeRegex(form) + '\\s+' + speechVerb + '\\b', 'i');
+            const match = pattern.exec(text);
+            if (match && (!subjectMatch || match.index < subjectMatch.index)) subjectMatch = match;
+        }
         if (!subjectMatch) continue;
         add(speaker);
         const tail = text.slice(subjectMatch.index + subjectMatch[0].length, subjectMatch.index + subjectMatch[0].length + 180);
         for (const recipient of roster) {
             if (normalizeName(recipient) === normalizeName(speaker)) continue;
-            const recipientEscaped = escapeRegex(recipient);
-            const recipientPattern = new RegExp('^\\s+(?:(?:to|at|about|whether)\\s+)?' + recipientEscaped + '\\b', 'i');
-            if (recipientPattern.test(tail)) {
+            const matched = formsFor(recipient).some(form => new RegExp('^\\s+(?:(?:to|at|about|whether)\\s+)?' + escapeRegex(form) + '\\b', 'i').test(tail));
+            if (matched) {
                 add(recipient);
                 break;
             }
