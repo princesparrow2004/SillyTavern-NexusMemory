@@ -3337,6 +3337,101 @@ function buildWkwInjectionText(items, presentChars, allChars, s) {
 
 // --- WKW knowledge reconciliation: update existing facts instead of duplicating ---
 
+// WKW v2 stores per-character, evidence-backed epistemic assessments.
+// Legacy knownBy/unknownTo arrays remain compatibility projections only.
+const WKW_EPISTEMIC_V2 = 2;
+const WKW_KNOWLEDGE_STATUSES = new Set([
+    'confirmed', 'probable', 'unknown', 'confirmed_not_known', 'disputed',
+]);
+const WKW_EVIDENCE_MODES = new Set([
+    'direct_disclosure', 'overheard', 'witnessed', 'read',
+    'discovered', 'inference', 'prior_knowledge', 'correction',
+]);
+
+function createWkwEpistemicState() {
+    return {
+        version: WKW_EPISTEMIC_V2,
+        migrationStatus: 'pending_v2_extraction',
+        assessments: [],
+        events: [],
+    };
+}
+
+function normalizeWkwEpistemicState(value) {
+    if (!isPlainObj(value) || Number(value.version) !== WKW_EPISTEMIC_V2) {
+        return {
+            version: WKW_EPISTEMIC_V2,
+            migrationStatus: 'legacy_unverified',
+            assessments: [],
+            events: [],
+        };
+    }
+    const assessments = Array.isArray(value.assessments) ? value.assessments : [];
+    const events = Array.isArray(value.events) ? value.events : [];
+    return {
+        version: WKW_EPISTEMIC_V2,
+        migrationStatus: typeof value.migrationStatus === 'string' ? value.migrationStatus : 'active',
+        assessments: assessments.filter(isPlainObj).map(entry => ({
+            character: String(entry.character || '').trim(),
+            status: WKW_KNOWLEDGE_STATUSES.has(entry.status) ? entry.status : 'unknown',
+            confidence: ['high', 'medium', 'low'].includes(entry.confidence) ? entry.confidence : 'low',
+            evidence: (Array.isArray(entry.evidence) ? entry.evidence : []).filter(isPlainObj).map(ev => ({
+                eventId: String(ev.eventId || ''),
+                sourceMsgRefs: Array.isArray(ev.sourceMsgRefs) ? ev.sourceMsgRefs.filter(ref => typeof ref === 'string' && ref) : [],
+                mode: WKW_EVIDENCE_MODES.has(ev.mode) ? ev.mode : 'inference',
+                basis: String(ev.basis || ''),
+                scope: String(ev.scope || ''),
+            })),
+        })).filter(entry => entry.character),
+        events: events.filter(isPlainObj).map(event => ({
+            id: String(event.id || ''),
+            type: ['disclosure', 'observation', 'overhearing', 'reading', 'discovery', 'correction', 'denial', 'concealment'].includes(event.type)
+                ? event.type : 'disclosure',
+            sourceMsgRefs: Array.isArray(event.sourceMsgRefs) ? event.sourceMsgRefs.filter(ref => typeof ref === 'string' && ref) : [],
+            actors: Array.isArray(event.actors) ? dedupeNames(event.actors) : [],
+            recipients: Array.isArray(event.recipients) ? dedupeNames(event.recipients) : [],
+            audience: ['explicit', 'inferred', 'unknown'].includes(event.audience) ? event.audience : 'unknown',
+            contentScope: String(event.contentScope || ''),
+            reliability: ['reliable', 'uncertain', 'deceptive', 'unknown'].includes(event.reliability) ? event.reliability : 'unknown',
+        })).filter(event => event.id),
+    };
+}
+
+function projectWkwEpistemicAssessments(epistemic, allChars) {
+    const roster = canonicalizeWkwCharacterNames(allChars || []);
+    const resolve = raw => {
+        const key = normalizeName(raw);
+        const exact = roster.find(name => normalizeName(name) === key);
+        if (exact) return exact;
+        const matches = roster.filter(name => normalizeName(name).startsWith(key + ' '));
+        return matches.length === 1 ? matches[0] : null;
+    };
+    const byCharacter = new Map();
+    for (const assessment of (epistemic?.assessments || [])) {
+        if (!isPlainObj(assessment)) continue;
+        const character = resolve(assessment.character);
+        if (!character) continue;
+        const key = normalizeName(character);
+        const previous = byCharacter.get(key);
+        // Conflicting assessments remain disputed instead of silently selecting one.
+        if (previous && previous.status !== assessment.status) {
+            byCharacter.set(key, { status: 'disputed', confidence: 'low' });
+        } else if (!previous || (assessment.confidence === 'high' && previous.confidence !== 'high')) {
+            byCharacter.set(key, {
+                status: WKW_KNOWLEDGE_STATUSES.has(assessment.status) ? assessment.status : 'unknown',
+                confidence: ['high', 'medium', 'low'].includes(assessment.confidence) ? assessment.confidence : 'low',
+            });
+        }
+    }
+    const confirmed = roster.filter(name => byCharacter.get(normalizeName(name))?.status === 'confirmed');
+    const confirmedNotKnown = roster.filter(name => byCharacter.get(normalizeName(name))?.status === 'confirmed_not_known');
+    const notEstablishedToKnow = roster.filter(name => {
+        const status = byCharacter.get(normalizeName(name))?.status;
+        return status !== 'confirmed';
+    });
+    return { knownBy: confirmed, notEstablishedToKnow, confirmedNotKnown, assessments: byCharacter };
+}
+
 function normalizeWkwItem(item) {
     if (!isPlainObj(item)) return item;
     if (typeof item.status !== 'string') item.status = ENTRY_STATUS.ACTIVE;
