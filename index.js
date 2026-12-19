@@ -3066,6 +3066,7 @@ function getWkwSourceRefsForItem(item, batch, activeChat) {
 
 function getWkwChatData() {
     const meta = getActiveChatMetadata();
+    const characterRoster = getKnownChatCharacters();
     if (!isPlainObj(meta[WKW_MODULE_NAME])) {
         meta[WKW_MODULE_NAME] = getDefaultWkwChatData();
     } else {
@@ -3078,12 +3079,23 @@ function getWkwChatData() {
                 : (typeof e.knownBy === 'string' ? e.knownBy.split(/[,;]/) : []);
             const ut = Array.isArray(e.unknownTo) ? e.unknownTo
                 : (typeof e.unknownTo === 'string' ? e.unknownTo.split(/[,;]/) : []);
-            const sep = separateKnownUnknown(kb, ut);
+            const validName = raw => {
+                const key = normalizeName(raw);
+                if (characterRoster.some(name => normalizeName(name) === key)) return true;
+                return characterRoster.filter(name => normalizeName(name).startsWith(key + ' ')).length === 1;
+            };
+            const cleanKnownBy = dedupeNames(kb).filter(validName);
+            const canonicalKnownBy = cleanKnownBy.map(raw => {
+                const key = normalizeName(raw);
+                return characterRoster.find(name => normalizeName(name) === key)
+                    || characterRoster.find(name => normalizeName(name).startsWith(key + ' ')) || raw;
+            });
+            const sep = separateKnownUnknown(canonicalKnownBy, []);
             const normalized = {
                 id: (typeof e.id === 'string' && e.id.trim()) ? e.id : uid('wkw_item'),
                 fact: String(e.fact || '').trim(),
                 knownBy: sep.knownBy,
-                unknownTo: sep.unknownTo,
+                unknownTo: characterRoster.filter(name => !sep.knownBy.some(known => normalizeName(known) === normalizeName(name))),
                 manualEdited: Boolean(e.manualEdited),
             };
             // Preserve new reconciliation/epistemic fields when present; defaults keep
@@ -3470,7 +3482,15 @@ async function runWkwExtraction({ manual = false } = {}) {
                 if (!fact) continue;
                 let knownBy = Array.isArray(it.knownBy) ? it.knownBy.filter(n => String(n).trim()) : [];
                 let unknownTo = Array.isArray(it.unknownTo) ? it.unknownTo.filter(n => String(n).trim()) : [];
-                knownBy = dedupeNames(knownBy);
+                knownBy = dedupeNames(knownBy).filter(name => {
+                    const key = normalizeName(name);
+                    return allChars.some(character => normalizeName(character) === key)
+                        || allChars.filter(character => normalizeName(character).startsWith(key + ' ')).length === 1;
+                }).map(name => {
+                    const key = normalizeName(name);
+                    return allChars.find(character => normalizeName(character) === key)
+                        || allChars.find(character => normalizeName(character).startsWith(key + ' ')) || name;
+                });
                 // Deterministic evidence guard: a character who authored the source
                 // message, or is explicitly named as the speaker/addressee of a
                 // speech act in that source, cannot be omitted from knowledge of
@@ -5661,41 +5681,49 @@ function getKnownChatCharacters(context = null) {
         if (key && !names.has(key)) names.set(key, name);
     };
 
-    if (ctx.name1) add(ctx.name1);
-    if (ctx.name2) add(ctx.name2);
+    // A character-card title is metadata, not proof that the title names a
+    // person. In particular, narrator/world cards may be named after places,
+    // schools, factions, or settings. Never seed WKW from name2/character.name.
+    const activeCardName = normalizeName(ctx.name2 || ctx.character?.name || ctx.characterName || '');
 
-    // Do not use ctx.characters as a roster: SillyTavern exposes the
-    // user's entire character-card library there, not just this story's cast.
-    // The active chat's name2/character fields and active group membership are
-    // scoped to the current conversation.
-    if (ctx.character?.name) add(ctx.character.name);
-    if (ctx.characterName) add(ctx.characterName);
-
-    // Active group members are guaranteed members of the current cast.
+    // Active group membership is an explicit cast declaration. Resolve avatar
+    // identifiers only against the active group's members, never the global
+    // character-card library as a roster.
     const activeGroup = getActiveGroup(ctx);
     if (Array.isArray(activeGroup?.members)) {
         for (const member of activeGroup.members) {
             if (typeof member === 'string') {
-                // Group member identifiers are normally avatar filenames.
-                // Resolve against the active group only; never add unrelated cards.
                 const card = Array.isArray(ctx.characters)
                     ? ctx.characters.find(ch => ch.avatar === member)
                     : null;
-                add(card?.name || member.replace(/\.(png|webp|jpe?g)$/i, ''));
-            } else if (member?.name) {
+                const resolved = card?.name || member.replace(/\.(png|webp|jpe?g)$/i, '');
+                if (normalizeName(resolved) !== activeCardName) add(resolved);
+            } else if (member?.name && normalizeName(member.name) !== activeCardName) {
                 add(member.name);
             }
         }
     }
 
-    // Do not seed roster membership from extracted Known By/Unknown To labels.
-    // Earlier model outputs can misclassify locations and organizations as people.
-    // Use character identities, active group membership, and actual chat participants.
+    // Wiki entries count only when explicitly classified as people/characters.
+    // Generic Entity entries can describe places, institutions, and objects.
+    const mem = getChatMemory();
+    const personTypes = new Set(['character', 'characters', 'person', 'people', 'npc', 'npcs', 'creature', 'creatures']);
+    for (const entry of (mem?.tiers?.wiki || [])) {
+        if (!isPlainObj(entry)) continue;
+        const type = String(entry.entityType || entry.attributes?.entityType || entry.attributes?.sourceCategory || '').trim().toLowerCase();
+        const category = String(entry.category || '').trim().toLowerCase();
+        if (personTypes.has(type) || (category === 'character' || category === 'person' || category === 'npc')) {
+            add(entry.name);
+            for (const alias of (Array.isArray(entry.aliases) ? entry.aliases : [])) add(alias);
+        }
+    }
 
-    // Include actual in-chat character speakers, including NPCs not yet promoted to a Wiki/state entry.
+    // Actual in-chat speakers are valid evidence of a character identity,
+    // except the active card's own display name: it may be a narrator/world card.
     for (const message of getActiveChat()) {
         const speaker = String(message?.name || '').trim();
-        if (speaker && speaker !== String(ctx.name1 || '').trim()) add(speaker);
+        if (speaker && normalizeName(speaker) !== normalizeName(ctx.name1 || '')
+            && normalizeName(speaker) !== activeCardName) add(speaker);
     }
 
     return canonicalizeWkwCharacterNames([...names.values()]);

@@ -34,21 +34,28 @@ test('WKW roster excludes unrelated cards from the global character library', ()
   const getRoster = loadFunction('getKnownChatCharacters', 'scanScenePresence', {
     normalizeName: value => String(value || '').trim().toLowerCase(),
     canonicalizeWkwCharacterNames: names => [...new Set(names)],
+    isPlainObj: value => value !== null && typeof value === 'object' && !Array.isArray(value),
     getActiveContext: () => ({
       name1: 'User',
-      name2: 'Narrator Card',
+      name2: 'Lunmere Magic Academy',
+      character: { name: 'Lunmere Magic Academy' },
       characters: [{ name: 'Unrelated Saved Character' }, { name: 'Another Story NPC' }],
       groups: [],
     }),
     getActiveGroup: () => null,
+    getChatMemory: () => ({ tiers: { wiki: [
+      { name: 'Kaito Ogasawara', category: 'Entity', entityType: 'character' },
+      { name: 'Lunmere Magic Academy', category: 'Location', entityType: 'location' },
+      { name: 'The Silver Council', category: 'Faction', entityType: 'organization' },
+    ] } }),
     getActiveChat: () => [
-      { name: 'Narrator Card', mes: 'The scene begins.' },
+      { name: 'Lunmere Magic Academy', mes: 'The scene begins.' },
       { name: 'Inés', mes: 'Inés challenged Julian.' },
     ],
     Map,
     String,
   });
-  assert.deepEqual(Array.from(getRoster()), ['Narrator Card', 'Inés']);
+  assert.deepEqual(Array.from(getRoster()), ['Kaito Ogasawara', 'Inés']);
   const start = source.indexOf('function getKnownChatCharacters(');
   const end = source.indexOf('\n// Tight active-scene window', start);
   const roster = source.slice(start, end);
@@ -74,4 +81,23 @@ test('Unknown To is computed from the roster complement, not stale extracted unk
     ['Inés', 'Julian Cross', 'Hana Kumagai']
   );
   assert.deepEqual(Array.from(result), ['Julian Cross', 'Hana Kumagai']);
+});
+
+
+test('WKW strips non-person and card-title labels from legacy Known By records', () => {
+  const start = source.indexOf('function getWkwChatData()');
+  const end = source.indexOf('\nasync function saveWkwChatData', start);
+  const block = source.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(block, /const characterRoster = getKnownChatCharacters\(\)/);
+  assert.match(block, /const cleanKnownBy = dedupeNames\(kb\)\.filter\(validName\)/);
+  assert.match(block, /unknownTo: characterRoster\.filter/);
+});
+
+test('WKW extraction rejects model-supplied names outside the person roster', () => {
+  const start = source.indexOf('async function runWkwExtraction');
+  const end = source.indexOf('async function commitWkwItemsIncrementally', start);
+  const block = source.slice(start, end);
+  assert.match(block, /knownBy = dedupeNames\(knownBy\)\.filter\(name =>/);
+  assert.match(block, /unknownTo = getWkwUnknownTo\(\{ knownBy, unknownTo \}, allChars\)/);
 });
