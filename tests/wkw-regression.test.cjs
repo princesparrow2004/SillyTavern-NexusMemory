@@ -32,6 +32,7 @@ test('WKW roster excludes unrelated cards from the global character library', ()
       { name: 'Lunmere Magic Academy', category: 'Location', entityType: 'location' },
       { name: 'The Silver Council', category: 'Faction', entityType: 'organization' },
     ] } }),
+    wkwRuntime: { lorebookPeople: [] },
     getActiveChat: () => [
       { name: 'Lunmere Magic Academy', mes: 'The scene begins.' },
       { name: 'Inés', mes: 'Inés challenged Julian. Kaito Ogasawara watched.' },
