@@ -3030,17 +3030,35 @@ function inferWkwDirectKnowledge(messageText, messageSpeaker, allChars) {
     };
     for (const speaker of roster) {
         let subjectMatch = null;
+        let subjectVerb = null;
         for (const form of formsFor(speaker)) {
             const pattern = new RegExp('(?:^|[.!?;,:]\\s*)' + escapeRegex(form) + '\\s+' + speechVerb + '\\b', 'i');
             const match = pattern.exec(text);
-            if (match && (!subjectMatch || match.index < subjectMatch.index)) subjectMatch = match;
+            if (match && (!subjectMatch || match.index < subjectMatch.index)) {
+                subjectMatch = match;
+                subjectVerb = speechVerb;
+            }
+            // A self-introduction is direct evidence that the person knows
+            // what they introduced about themselves, even when a narrator
+            // card is the message speaker.
+            const introPattern = new RegExp('(?:^|[.!?;,:]\\s*)' + escapeRegex(form) + '\\s+introduced\\s+(?:herself|himself|themself|themselves)\\b', 'i');
+            const introMatch = introPattern.exec(text);
+            if (introMatch && (!subjectMatch || introMatch.index < subjectMatch.index)) {
+                subjectMatch = introMatch;
+                subjectVerb = 'introduced';
+            }
         }
         if (!subjectMatch) continue;
         add(speaker);
         const tail = text.slice(subjectMatch.index + subjectMatch[0].length, subjectMatch.index + subjectMatch[0].length + 180);
+        // Speech acts and introductions explicitly directed to another named
+        // character also give that recipient direct knowledge.
         for (const recipient of roster) {
             if (normalizeName(recipient) === normalizeName(speaker)) continue;
-            const matched = formsFor(recipient).some(form => new RegExp('^\\s+(?:(?:to|at|about|whether)\\s+)?' + escapeRegex(form) + '\\b', 'i').test(tail));
+            const matched = formsFor(recipient).some(form => {
+                const prefix = subjectVerb === 'introduced' ? '(?:herself|himself|themself|themselves)\\s+to\\s+' : '(?:(?:to|at|about|whether)\\s+)?';
+                return new RegExp('^\\s+' + prefix + escapeRegex(form) + '\\b', 'i').test(tail);
+            });
             if (matched) {
                 add(recipient);
                 break;
