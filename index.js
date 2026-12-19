@@ -3482,7 +3482,15 @@ async function runWkwExtraction({ manual = false } = {}) {
                 if (!fact) continue;
                 let knownBy = Array.isArray(it.knownBy) ? it.knownBy.filter(n => String(n).trim()) : [];
                 let unknownTo = Array.isArray(it.unknownTo) ? it.unknownTo.filter(n => String(n).trim()) : [];
-                knownBy = dedupeNames(knownBy);
+                knownBy = dedupeNames(knownBy).filter(name => {
+                    const key = normalizeName(name);
+                    return allChars.some(character => normalizeName(character) === key)
+                        || allChars.filter(character => normalizeName(character).startsWith(key + ' ')).length === 1;
+                }).map(name => {
+                    const key = normalizeName(name);
+                    return allChars.find(character => normalizeName(character) === key)
+                        || allChars.find(character => normalizeName(character).startsWith(key + ' ')) || name;
+                });
                 // Deterministic evidence guard: a character who authored the source
                 // message, or is explicitly named as the speaker/addressee of a
                 // speech act in that source, cannot be omitted from knowledge of
