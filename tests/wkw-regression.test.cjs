@@ -86,7 +86,7 @@ test('Unknown To is computed from the roster complement, not stale extracted unk
 
 test('WKW strips non-person and card-title labels from legacy Known By records', () => {
   const start = source.indexOf('function getWkwChatData()');
-  const end = source.indexOf('\\nasync function saveWkwChatData', start);
+  const end = source.indexOf('\nasync function saveWkwChatData', start);
   const block = source.slice(start, end);
   assert.ok(start >= 0 && end > start);
   assert.match(block, /const characterRoster = getKnownChatCharacters\(\)/);
