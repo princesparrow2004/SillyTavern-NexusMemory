@@ -5982,6 +5982,7 @@ async function refreshWkwLorebookPeople(context = null) {
 function getKnownChatCharacters(context = null) {
     const ctx = context || getActiveContext();
     const names = new Map();
+    const identityAliasCandidates = [];
     const messages = getActiveChat();
     const chatText = messages.map(message => String(message?.mes || '')).join('\n');
     const add = value => {
@@ -6035,11 +6036,15 @@ function getKnownChatCharacters(context = null) {
         if (!(personTypes.has(type) || ['character', 'person', 'npc'].includes(category))) continue;
         const aliases = Array.isArray(entry.aliases) ? entry.aliases : [];
         if (mentionedInChat(entry.name) || aliases.some(mentionedInChat)) add(entry.name);
+        for (const alias of aliases) identityAliasCandidates.push({ alias, canonical: entry.name });
     }
 
     // Explicitly person-classified entries from the active story's Lorebooks
     // are cast evidence even before the character has appeared in chat.
-    for (const person of (wkwRuntime.lorebookPeople || [])) add(person.name);
+    for (const person of (wkwRuntime.lorebookPeople || [])) {
+        add(person.name);
+        for (const alias of (person.aliases || [])) identityAliasCandidates.push({ alias, canonical: person.name });
+    }
 
     // Actual in-chat speakers are direct identity evidence, except the active
     // card's own display name because it may be a narrator/world card.
@@ -6049,7 +6054,21 @@ function getKnownChatCharacters(context = null) {
             && normalizeName(speaker) !== activeCardName) add(speaker);
     }
 
-    return canonicalizeWkwCharacterNames([...names.values()]);
+    const canonicalNames = [...names.values()];
+    const canonicalKeys = new Set(canonicalNames.map(normalizeName));
+    const aliasTargets = new Map();
+    for (const { alias, canonical } of identityAliasCandidates) {
+        const aliasKey = normalizeName(alias);
+        const canonicalKey = normalizeName(canonical);
+        if (!aliasKey || !canonicalKey || aliasKey === canonicalKey || canonicalKeys.has(aliasKey)) continue;
+        if (!aliasTargets.has(aliasKey)) aliasTargets.set(aliasKey, new Set());
+        aliasTargets.get(aliasKey).add(canonical);
+    }
+    const resolvedNames = canonicalNames.map(name => {
+        const targets = aliasTargets.get(normalizeName(name));
+        return targets?.size === 1 ? [...targets][0] : name;
+    });
+    return canonicalizeWkwCharacterNames(resolvedNames);
 }
 
 // Tight active-scene window (in messages) used to decide who is "present" for epistemic isolation.
