@@ -5664,19 +5664,22 @@ function getKnownChatCharacters(context = null) {
     if (ctx.name1) add(ctx.name1);
     if (ctx.name2) add(ctx.name2);
 
-    // SillyTavern's character-card collection is the source of available
-    // character identities for WKW. This does not read any other NM tier.
-    if (Array.isArray(ctx.characters)) {
-        for (const card of ctx.characters) add(card?.name);
-    }
+    // Do not use ctx.characters as a roster: SillyTavern exposes the
+    // user's entire character-card library there, not just this story's cast.
+    // The active chat's name2/character fields and active group membership are
+    // scoped to the current conversation.
+    if (ctx.character?.name) add(ctx.character.name);
+    if (ctx.characterName) add(ctx.characterName);
 
     // Active group members are guaranteed members of the current cast.
     const activeGroup = getActiveGroup(ctx);
     if (Array.isArray(activeGroup?.members)) {
         for (const member of activeGroup.members) {
             if (typeof member === 'string') {
+                // Group member identifiers are normally avatar filenames.
+                // Resolve against the active group only; never add unrelated cards.
                 const card = Array.isArray(ctx.characters)
-                    ? ctx.characters.find(ch => ch.avatar === member || ch.name === member)
+                    ? ctx.characters.find(ch => ch.avatar === member)
                     : null;
                 add(card?.name || member.replace(/\.(png|webp|jpe?g)$/i, ''));
             } else if (member?.name) {
