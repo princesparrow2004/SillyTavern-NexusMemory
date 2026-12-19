@@ -30,11 +30,28 @@ test('WKW credits an explicit speaker and the directly addressed character', () 
   assert.deepEqual(Array.from(result), ['Inés', 'Julian Cross']);
 });
 
-test('WKW does not promote old Known By/Unknown To labels into its character roster', () => {
+test('WKW roster excludes unrelated cards from the global character library', () => {
+  const getRoster = loadFunction('getKnownChatCharacters', 'scanScenePresence', {
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    canonicalizeWkwCharacterNames: names => [...new Set(names)],
+    getActiveContext: () => ({
+      name1: 'User',
+      name2: 'Narrator Card',
+      characters: [{ name: 'Unrelated Saved Character' }, { name: 'Another Story NPC' }],
+      groups: [],
+    }),
+    getActiveGroup: () => null,
+    getActiveChat: () => [
+      { name: 'Narrator Card', mes: 'The scene begins.' },
+      { name: 'Inés', mes: 'Inés challenged Julian.' },
+    ],
+    Map,
+    String,
+  });
+  assert.deepEqual(Array.from(getRoster()), ['Narrator Card', 'Inés']);
   const start = source.indexOf('function getKnownChatCharacters(');
   const end = source.indexOf('\n// Tight active-scene window', start);
   const roster = source.slice(start, end);
-  assert.ok(start >= 0 && end > start);
   assert.doesNotMatch(roster, /getWkwChatData|knownBy|unknownTo|tiers\./);
 });
 
