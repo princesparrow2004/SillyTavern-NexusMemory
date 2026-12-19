@@ -3062,13 +3062,13 @@ async function saveWkwChatData() {
     return true;
 }
 
-const EPISTEMIC_PREFIX = '[EPISTEMIC RULE: Characters may ONLY act on facts listed under Known By for them. Never leak facts to characters in Unknown To.]';
+const EPISTEMIC_PREFIX = '[STRICT CHARACTER KNOWLEDGE BOUNDARY: A fact is known ONLY to the characters explicitly listed in Known By. Unknown To means EVERY OTHER character in the story roster, not merely characters explicitly named as unaware. Characters outside Known By must not think, speak, act, react, infer, hint, or behave as if they know the fact. Do not transfer knowledge between characters. A narrator or reader knowing a fact does not mean any character knows it. Only update a character’s knowledge after direct witnessing, being told, overhearing, or independently discovering the information.]';
 
 function buildWkwExtractionPrompt(transcript, presentChars, allChars, existingItems) {
     const oneLine = value => String(value ?? '').replace(/\s+/g, ' ').trim();
     const MAX_EXISTING_CONTEXT_CHARS = 12000;
     const existingText = existingItems && existingItems.length
-        ? existingItems.map(e => `- Fact: ${oneLine(e.fact)} | Known By: ${oneLine((e.knownBy || []).join(', ')) || 'None'} | Unknown To: ${oneLine((e.unknownTo || []).join(', ')) || 'None'}`).join('\n')
+        ? existingItems.map(e => `- Fact: ${oneLine(e.fact)} | Known By: ${oneLine((e.knownBy || []).join(', ')) || 'None'} | Unknown To (EVERYONE ELSE): ${oneLine(getWkwUnknownTo(e, allChars).join(', ')) || 'Everyone else'}`).join('\n')
         : '(none yet)';
     const existingSummary = existingText.length > MAX_EXISTING_CONTEXT_CHARS
         ? existingText.slice(0, MAX_EXISTING_CONTEXT_CHARS) + '\n[Existing knowledge context truncated to a bounded window.]'
@@ -3084,6 +3084,8 @@ function buildWkwExtractionPrompt(transcript, presentChars, allChars, existingIt
         'DO NOT extract: general summaries, ordinary character profiles, general world lore, or unnecessary descriptions.',
         'A character appearing in a message does NOT prove they know its contents. The narrator is not every character.',
         'Distinguish: (1) witnessing an event, (2) being told something, (3) overhearing, (4) independently discovering.',
+        'KNOWN BY is the complete list of characters who demonstrably know the fact. UNKNOWN TO is not an optional guess: it means EVERY character in the All known characters roster who is NOT in Known By. Return that complete complement in unknownTo. Never treat an omitted unknown character as informed.',
+        'A character learns a fact only through clear evidence in the transcript. Do not add a character to knownBy merely because their name is mentioned, they are in the same scene, or the narrator describes the event.',
         '',
         'Present characters in this scene: ' + presentList,
         'All known characters in this chat: ' + allList,
@@ -3098,7 +3100,7 @@ function buildWkwExtractionPrompt(transcript, presentChars, allChars, existingIt
         'Return strict JSON ONLY:',
         JSON.stringify({
             items: [
-                { fact: 'Short one-line fact or secret', knownBy: ['CharA'], unknownTo: ['CharB'], sourceMsgIdx: [1] }
+                { fact: 'Short one-line fact or secret', knownBy: ['CharA'], unknownTo: ['Every other character in the roster'], sourceMsgIdx: [1] }
             ]
         }, null, 2),
         '',
@@ -3138,7 +3140,14 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null) {
     const presentChars = allChars.filter(character => presence[normalizeName(character)] !== undefined);
     return { presentChars, allChars, maxIdx };
 }
-function buildWkwInjectionText(items, presentChars, s) {
+function getWkwUnknownTo(item, allChars) {
+    const known = new Set(dedupeNames(item?.knownBy || []).map(normalizeName));
+    const roster = dedupeNames(allChars || []);
+    if (!roster.length) return dedupeNames(item?.unknownTo || []).filter(name => !known.has(normalizeName(name)));
+    return roster.filter(name => !known.has(normalizeName(name)));
+}
+
+function buildWkwInjectionText(items, presentChars, allChars, s) {
     if (!items || !items.length) return '';
     const presentLower = new Set(presentChars.map(c => normalizeName(c)));
     const filterByPresent = s.filterByPresentChars !== false;
@@ -3147,12 +3156,12 @@ function buildWkwInjectionText(items, presentChars, s) {
     for (const item of items) {
         if (!isPlainObj(item)) continue;
         const kb = (item.knownBy || []).filter(n => presentLower.has(normalizeName(n)));
-        const ut = (item.unknownTo || []).filter(n => presentLower.has(normalizeName(n)));
-        if (ut.length) continue;
+        const unknownTo = getWkwUnknownTo(item, allChars);
+        const unknownLabel = unknownTo.length ? `Everyone Else (${unknownTo.join(', ')})` : 'Everyone Else (no other tracked characters)';
         if (kb.length || !filterByPresent) {
-            knownSection.push(`- Fact: ${item.fact}\n  Known By: ${(item.knownBy || []).join(', ') || 'None'}`);
+            knownSection.push(`- Fact: ${item.fact}\n  Known By: ${(item.knownBy || []).join(', ') || 'None'}\n  Unknown To: ${unknownLabel}. Do not let anyone in this group know or reveal this fact.`);
         } else if (!s.hideUnknownFacts) {
-            unknownSection.push(`- Fact: ${item.fact}\n  Unknown To: ${(item.unknownTo || []).join(', ') || 'Others'}`);
+            unknownSection.push(`- Fact: ${item.fact}\n  Known By: ${(item.knownBy || []).join(', ') || 'None'}\n  Unknown To: ${unknownLabel}. Keep this fact hidden from everyone listed.`);
         }
     }
     const budget = toSafeInt(s.maxTokenBudget, 2000, 0, 200000);
@@ -3172,11 +3181,11 @@ function buildWkwInjectionText(items, presentChars, s) {
     const knownLines = takeWithinBudget(knownSection, '### Known Facts\n');
     const unknownLines = s.hideUnknownFacts
         ? []
-        : takeWithinBudget(unknownSection, '### Unknown to Present Characters (Do Not Leak)\n');
+        : takeWithinBudget(unknownSection, '### Facts Not Known By Present Characters (Strictly Restricted)\n');
     const parts = [];
     parts.push(EPISTEMIC_PREFIX);
     if (knownLines.length) parts.push('### Known Facts\n' + knownLines.join('\n'));
-    if (unknownLines.length) parts.push('### Unknown to Present Characters (Do Not Leak)\n' + unknownLines.join('\n'));
+    if (unknownLines.length) parts.push('### Facts Not Known By Present Characters (Strictly Restricted)\n' + unknownLines.join('\n'));
     return parts.filter(Boolean).join('\n\n');
 }
 
@@ -4014,7 +4023,8 @@ function injectWkwPrompt() {
     if (wkwPromptCache.text && wkwPromptCache.itemsSig === itemsSig && wkwPromptCache.presentSig === presentSig && wkwPromptCache.settingsSig === settingsSig && wkwPromptCache.depth === depth && wkwPromptCache.role === role) {
         return;
     }
-    const text = buildWkwInjectionText(mem.items, presentChars, s);
+    const { allChars } = getWkwPresentChars(s.lookbackWindow);
+    const text = buildWkwInjectionText(mem.items, presentChars, allChars, s);
     wkwPromptCache = { text, itemsSig, presentSig, settingsSig, depth, role };
     if (text) {
         applyWkwExtensionPrompt(text, depth, role);
@@ -4099,7 +4109,7 @@ function renderWkwEntryList() {
             `    <div><b>${escapeHtml(item.fact)}</b></div>`,
             `    <span class="nm-pill ${manualCls}">${manualLabel}</span>`,
             '  </div>',
-            `  <div class="nm-hint"><b>Known By:</b> ${escapeHtml((item.knownBy || []).join(', ') || 'None')} &nbsp;|&nbsp; <b>Unknown To:</b> ${escapeHtml((item.unknownTo || []).join(', ') || 'None')}</div>`,
+            `  <div class="nm-hint"><b>Known By:</b> ${escapeHtml((item.knownBy || []).join(', ') || 'None')} &nbsp;|&nbsp; <b>Unknown To:</b> Everyone Else${getWkwUnknownTo(item, getWkwPresentChars(getWkwSettings().lookbackWindow).allChars).length ? ` (${escapeHtml(getWkwUnknownTo(item, getWkwPresentChars(getWkwSettings().lookbackWindow).allChars).join(', '))})` : ''}</div>`,
             '  <div class="nm-entry-actions">',
             `    <button type="button" class="menu_button wkw-btn-edit" data-id="${escapeHtml(item.id)}">Edit</button>`,
             `    <button type="button" class="menu_button wkw-btn-delete" data-id="${escapeHtml(item.id)}">Delete</button>`,
@@ -4170,7 +4180,8 @@ function saveWkwManualEntry() {
     const fact = String(factInp ? factInp.value : '').trim();
     if (!fact) { setWkwStatus('Enter a fact/secret.', true); return; }
     const knownBy = dedupeNames(String(knownInp ? knownInp.value : '').split(/[,;]/));
-    const unknownTo = dedupeNames(String(unkInp ? unkInp.value : '').split(/[,;]/));
+    const allChars = getWkwPresentChars(getWkwSettings().lookbackWindow).allChars;
+    const unknownTo = getWkwUnknownTo({ knownBy }, allChars);
     const sep = separateKnownUnknown(knownBy, unknownTo);
     const id = idInp ? idInp.value : '';
     const mem = getWkwChatData();
