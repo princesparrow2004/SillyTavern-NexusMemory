@@ -109,7 +109,7 @@ test('WKW full-chat roster only includes explicitly person-classified wiki names
   const end = source.indexOf('\n// Tight active-scene window', start);
   const block = source.slice(start, end);
   assert.match(block, /const chatText = messages\.map/);
-  assert.match(block, /candidates\.some\(mentionedInChat\)/);
+  assert.match(block, /mentionedInChat\(entry\.name\)/);
   assert.match(block, /personTypes\.has\(type\)/);
   assert.doesNotMatch(block, /category === 'relationship'/);
   assert.match(block, /normalizeName\(speaker\) !== activeCardName/);
