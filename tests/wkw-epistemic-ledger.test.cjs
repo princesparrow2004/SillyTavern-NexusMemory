@@ -22,6 +22,24 @@ const common = {
     WKW_KNOWLEDGE_STATES: new Set(['known', 'unknown', 'uncertain']),
 };
 
+test('fact identity preserves negation, modality and uncertainty qualifiers', () => {
+    const normalizeFact = loadFunction('normalizeWkwFactKey', 'findWkwFactMatch', common);
+    assert.equal(normalizeFact('Julian is a Novice.'), normalizeFact('  julian IS a novice  '));
+    assert.notEqual(normalizeFact('Julian is a Novice.'), normalizeFact('Julian is not a Novice.'));
+    assert.notEqual(normalizeFact('Julian is a Novice.'), normalizeFact('Julian may be a Novice.'));
+    assert.notEqual(normalizeFact('Julian is a Novice.'), normalizeFact('Rumour: Julian is a Novice.'));
+});
+
+test('automatic fact matching does not merge contradictory propositions by word overlap', () => {
+    const normalizeFact = loadFunction('normalizeWkwFactKey', 'findWkwFactMatch', common);
+    const findMatch = loadFunction('findWkwFactMatch', 'mergeWkwKnowledgeLedgers', {
+        ...common,
+        normalizeWkwFactKey: normalizeFact,
+    });
+    const mem = { items: [{ fact: 'Julian is a Novice.', wkwFactKey: normalizeFact('Julian is a Novice.'), manualEdited: false }] };
+    assert.equal(findMatch(mem, 'Julian is not a Novice.'), null);
+    assert.equal(findMatch(mem, 'JULIAN IS A NOVICE!').fact, 'Julian is a Novice.');
+});
 test('legacy roster complements migrate to uncertain, not confirmed ignorance', () => {
     const normalize = loadFunction('normalizeWkwKnowledgeLedger', 'validateWkwKnowledgeEvent', common);
     const ledger = normalize({
