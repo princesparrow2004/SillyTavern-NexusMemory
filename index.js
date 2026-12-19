@@ -5707,12 +5707,9 @@ function getKnownChatCharacters(context = null) {
         }
     }
 
-    // WKW's own positive knowledge records can add named characters.
-    // Do not use unknownTo as roster evidence: legacy outputs may include
-    // places or organizations (for example, an academy) and may be incomplete.
-    for (const item of (getWkwChatData()?.items || [])) {
-        for (const character of (item?.knownBy || [])) add(character);
-    }
+    // Do not seed roster membership from extracted Known By/Unknown To labels.
+    // Earlier model outputs can misclassify locations and organizations as people.
+    // Use character identities, active group membership, and actual chat participants.
 
     // Include actual in-chat character speakers, including NPCs not yet promoted to a Wiki/state entry.
     for (const message of getActiveChat()) {
