@@ -3110,6 +3110,139 @@ function normalizeWkwKnowledgeForRoster(item, batch, activeChat, allChars) {
     };
 }
 
+// WKW v2 epistemic ledger primitives. Pure helpers validate evidence and
+// preserve uncertainty without attempting to parse every possible sentence form.
+const WKW_KNOWLEDGE_STATES = new Set(['known', 'unknown', 'uncertain']);
+
+function resolveWkwRosterName(value, roster) {
+    const key = normalizeName(value);
+    if (!key) return null;
+    const exact = roster.find(name => normalizeName(name) === key);
+    if (exact) return exact;
+    const partial = roster.filter(name => normalizeName(name).startsWith(key + ' '));
+    return partial.length === 1 ? partial[0] : null;
+}
+
+function normalizeWkwKnowledgeLedger(item, allChars) {
+    const roster = canonicalizeWkwCharacterNames(allChars || []);
+    const rawLedger = Array.isArray(item?.knowledgeLedger) ? item.knowledgeLedger : [];
+    const rawKnown = Array.isArray(item?.knownBy) ? item.knownBy
+        : (typeof item?.knownBy === 'string' ? item.knownBy.split(/[,;]/) : []);
+    const rawUnknown = Array.isArray(item?.unknownTo) ? item.unknownTo
+        : (typeof item?.unknownTo === 'string' ? item.unknownTo.split(/[,;]/) : []);
+    const legacyKnown = new Set(rawKnown.map(normalizeName).filter(Boolean));
+    const legacyUnknown = new Set(rawUnknown.map(normalizeName).filter(Boolean));
+    const manual = Boolean(item?.manualEdited);
+    return roster.map(character => {
+        const key = normalizeName(character);
+        const matches = rawLedger.filter(entry => isPlainObj(entry) && normalizeName(entry.character) === key);
+        const latest = matches[matches.length - 1];
+        if (latest && WKW_KNOWLEDGE_STATES.has(latest.state)) {
+            return {
+                character, state: latest.state,
+                method: String(latest.method || 'unclassified'),
+                confidence: Math.max(0, Math.min(1, Number(latest.confidence ?? 0.5))),
+                rationale: String(latest.rationale || ''),
+                evidence: Array.isArray(latest.evidence) ? deepClone(latest.evidence) : [],
+                history: Array.isArray(latest.history) ? deepClone(latest.history) : [],
+                provenance: String(latest.provenance || 'ledger'),
+            };
+        }
+        if (legacyKnown.has(key)) {
+            return {
+                character, state: 'known', method: 'legacy-unverified',
+                confidence: manual ? 1 : 0.35,
+                rationale: manual ? 'Preserved from a manual WKW assertion.' : 'Preserved legacy Known By value; source evidence has not yet been re-evaluated.',
+                evidence: [], history: [], provenance: manual ? 'manual-legacy' : 'legacy-unverified',
+            };
+        }
+        if (manual && legacyUnknown.has(key)) {
+            return {
+                character, state: 'unknown', method: 'manual-assertion', confidence: 1,
+                rationale: 'Preserved from a manual WKW Unknown To assertion.',
+                evidence: [], history: [], provenance: 'manual-legacy',
+            };
+        }
+        return {
+            character, state: 'uncertain', method: 'unassessed', confidence: 0,
+            rationale: legacyUnknown.has(key)
+                ? 'Legacy Unknown To value retained as unverified; no affirmative evidence of ignorance is available.'
+                : 'No validated knowledge evidence is recorded for this character.',
+            evidence: [], history: [],
+            provenance: legacyUnknown.has(key) ? 'legacy-complement' : 'unassessed',
+        };
+    });
+}
+
+function validateWkwKnowledgeEvent(event, allChars, validMessageIndexes) {
+    if (!isPlainObj(event)) return { valid: false, reason: 'Knowledge event must be an object.' };
+    const roster = canonicalizeWkwCharacterNames(allChars || []);
+    const character = resolveWkwRosterName(event.character, roster);
+    if (!character) return { valid: false, reason: 'Knowledge event character is not in the canonical story roster.' };
+    const state = String(event.state || '').toLowerCase();
+    if (!WKW_KNOWLEDGE_STATES.has(state)) return { valid: false, reason: 'Knowledge event has an unsupported state.' };
+    const rawRefs = Array.isArray(event.sourceMsgIdx) ? event.sourceMsgIdx : [];
+    const allowed = new Set((validMessageIndexes || []).map(Number).filter(Number.isInteger));
+    const refs = [...new Set(rawRefs.map(Number))];
+    if (!refs.length || refs.some(index => !Number.isInteger(index) || !allowed.has(index))) {
+        return { valid: false, reason: 'Knowledge event must cite at least one valid source message index.' };
+    }
+    const confidence = Number(event.confidence ?? 0.5);
+    if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
+        return { valid: false, reason: 'Knowledge event confidence must be between 0 and 1.' };
+    }
+    return {
+        valid: true,
+        event: {
+            character, state,
+            method: String(event.method || 'unclassified').trim() || 'unclassified',
+            confidence,
+            rationale: String(event.rationale || '').trim(),
+            sourceMsgIdx: refs,
+            atMessageIdx: Math.max(...refs),
+        },
+    };
+}
+
+function applyWkwKnowledgeEvents(ledger, events, allChars, validMessageIndexes) {
+    const roster = canonicalizeWkwCharacterNames(allChars || []);
+    const current = new Map(normalizeWkwKnowledgeLedger({ knowledgeLedger: ledger }, roster)
+        .map(entry => [normalizeName(entry.character), entry]));
+    const accepted = [], rejected = [];
+    for (const candidate of (Array.isArray(events) ? events : [])) {
+        const checked = validateWkwKnowledgeEvent(candidate, roster, validMessageIndexes);
+        if (!checked.valid) { rejected.push({ event: candidate, reason: checked.reason }); continue; }
+        const event = checked.event;
+        const key = normalizeName(event.character);
+        const prior = current.get(key);
+        const history = [...(prior?.history || [])];
+        const signature = JSON.stringify([event.state, event.method, event.sourceMsgIdx, event.rationale]);
+        if (!history.some(old => JSON.stringify([old.state, old.method, old.sourceMsgIdx, old.rationale]) === signature)) history.push(event);
+        const latestAt = Math.max(-1, ...(prior?.history || []).map(old => Number(old.atMessageIdx) || -1));
+        let state = prior?.state || 'uncertain';
+        let method = prior?.method || 'unassessed';
+        let confidence = prior?.confidence || 0;
+        let rationale = prior?.rationale || '';
+        let evidence = Array.isArray(prior?.evidence) ? [...prior.evidence] : [];
+        if (event.atMessageIdx > latestAt) {
+            state = event.state; method = event.method; confidence = event.confidence; rationale = event.rationale;
+            evidence = [...evidence, ...event.sourceMsgIdx.map(sourceMsgIdx => ({ sourceMsgIdx }))];
+        } else if (event.atMessageIdx === latestAt && event.state !== state) {
+            state = 'uncertain'; method = 'conflicting-evidence';
+            confidence = Math.min(confidence, event.confidence);
+            rationale = 'Conflicting knowledge states are supported at the same point in the transcript.';
+            evidence = [...evidence, ...event.sourceMsgIdx.map(sourceMsgIdx => ({ sourceMsgIdx }))];
+        }
+        current.set(key, {
+            character: event.character, state, method, confidence, rationale,
+            evidence: [...new Map(evidence.map(ref => [ref.sourceMsgIdx, ref])).values()],
+            history, provenance: 'evidence-ledger',
+        });
+        accepted.push(event);
+    }
+    return { ledger: roster.map(name => current.get(normalizeName(name))), accepted, rejected };
+}
+
 function getWkwChatData() {
     const meta = getActiveChatMetadata();
     const characterRoster = getKnownChatCharacters();
