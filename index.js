@@ -3005,6 +3005,51 @@ function buildWkwSourceRef(message, messageIndex) {
     return { key: hashString(identity), sourceMsgIdx: Number(messageIndex), textHash };
 }
 
+function inferWkwDirectKnowledge(messageText, messageSpeaker, allChars) {
+    const roster = canonicalizeWkwCharacterNames(allChars || []);
+    const found = new Map();
+    const add = value => {
+        const key = normalizeName(value);
+        const match = roster.find(name => normalizeName(name) === key);
+        if (match) found.set(key, match);
+    };
+    add(messageSpeaker);
+    const text = String(messageText || '');
+    const speechVerb = '(?:challenged|asked|told|said|says|say|demanded|demand|replied|replies|answered|answer|questioned|warned|whispered|whispers|muttered|insisted|announced|explained|accused|called|shouted|remarked|declared)';
+    const escapeRegex = value => value.replace(/[.*+?^{}()|[\]\\$]/g, '\\$&');
+    const firstNames = new Map();
+    for (const name of roster) {
+        const first = name.split(/\s+/)[0];
+        firstNames.set(normalizeName(first), (firstNames.get(normalizeName(first)) || 0) + 1);
+    }
+    const formsFor = name => {
+        const forms = [name];
+        const first = name.split(/\s+/)[0];
+        if (firstNames.get(normalizeName(first)) === 1 && normalizeName(first) !== normalizeName(name)) forms.push(first);
+        return forms.sort((a, b) => b.length - a.length);
+    };
+    for (const speaker of roster) {
+        let subjectMatch = null;
+        for (const form of formsFor(speaker)) {
+            const pattern = new RegExp('(?:^|[.!?;,:]\\s*)' + escapeRegex(form) + '\\s+' + speechVerb + '\\b', 'i');
+            const match = pattern.exec(text);
+            if (match && (!subjectMatch || match.index < subjectMatch.index)) subjectMatch = match;
+        }
+        if (!subjectMatch) continue;
+        add(speaker);
+        const tail = text.slice(subjectMatch.index + subjectMatch[0].length, subjectMatch.index + subjectMatch[0].length + 180);
+        for (const recipient of roster) {
+            if (normalizeName(recipient) === normalizeName(speaker)) continue;
+            const matched = formsFor(recipient).some(form => new RegExp('^\\s+(?:(?:to|at|about|whether)\\s+)?' + escapeRegex(form) + '\\b', 'i').test(tail));
+            if (matched) {
+                add(recipient);
+                break;
+            }
+        }
+    }
+    return [...found.values()];
+}
+
 function getWkwSourceRefsForItem(item, batch, activeChat) {
     const raw = Array.isArray(item?.sourceMsgIdx) ? item.sourceMsgIdx : (item?.sourceMsgIdx !== undefined ? [item.sourceMsgIdx] : []);
     const refs = [], seen = new Set();
@@ -3364,11 +3409,9 @@ async function runWkwExtraction({ manual = false } = {}) {
             const activeChatForScene = getActiveChat();
             const sceneStart = Math.max(0, startMsg - toSafeInt(s.lookbackWindow, 8, 1, 10000) + 1);
             const sceneContext = activeChatForScene.slice(sceneStart, startMsg)
-                .filter(message => String(message?.mes || '').trim())
-                .map((message, offset) => {
-                    const idx = sceneStart + offset;
-                    return `[#${sceneStart + offset + 1}] ${message?.name || 'Narrator'}: ${stripThinkingAndRegex(message?.mes || '')}`;
-                })
+                .map((message, offset) => ({ message, idx: sceneStart + offset }))
+                .filter(({ message }) => String(message?.mes || '').trim())
+                .map(({ message, idx }) => `[#${idx + 1}] ${message?.name || 'Narrator'}: ${stripThinkingAndRegex(message?.mes || '')}`)
                 .join('\n\n');
 
             const currentHash = computeWkwTailHash(mem.lastProcessedMsgIdx);
@@ -3428,6 +3471,20 @@ async function runWkwExtraction({ manual = false } = {}) {
                 let knownBy = Array.isArray(it.knownBy) ? it.knownBy.filter(n => String(n).trim()) : [];
                 let unknownTo = Array.isArray(it.unknownTo) ? it.unknownTo.filter(n => String(n).trim()) : [];
                 knownBy = dedupeNames(knownBy);
+                // Deterministic evidence guard: a character who authored the source
+                // message, or is explicitly named as the speaker/addressee of a
+                // speech act in that source, cannot be omitted from knowledge of
+                // that utterance. Do not infer bystanders from simple name mentions.
+                const sourceIndexes = Array.isArray(it.sourceMsgIdx) ? it.sourceMsgIdx : (it.sourceMsgIdx !== undefined ? [it.sourceMsgIdx] : []);
+                const directKnowledge = [];
+                for (const sourceIndex of sourceIndexes) {
+                    const sourceNumber = Number(sourceIndex);
+                    if (!Number.isInteger(sourceNumber) || sourceNumber < 1) continue;
+                    const sourceMessage = activeChat[sourceNumber - 1];
+                    if (!sourceMessage) continue;
+                    directKnowledge.push(...inferWkwDirectKnowledge(sourceMessage.mes, sourceMessage.name, allChars));
+                }
+                knownBy = dedupeNames([...knownBy, ...directKnowledge]);
                 unknownTo = dedupeNames(unknownTo);
                 unknownTo = getWkwUnknownTo({ knownBy, unknownTo }, allChars);
                 const sep = separateKnownUnknown(knownBy, unknownTo);
@@ -5607,19 +5664,22 @@ function getKnownChatCharacters(context = null) {
     if (ctx.name1) add(ctx.name1);
     if (ctx.name2) add(ctx.name2);
 
-    // SillyTavern's character-card collection is the source of available
-    // character identities for WKW. This does not read any other NM tier.
-    if (Array.isArray(ctx.characters)) {
-        for (const card of ctx.characters) add(card?.name);
-    }
+    // Do not use ctx.characters as a roster: SillyTavern exposes the
+    // user's entire character-card library there, not just this story's cast.
+    // The active chat's name2/character fields and active group membership are
+    // scoped to the current conversation.
+    if (ctx.character?.name) add(ctx.character.name);
+    if (ctx.characterName) add(ctx.characterName);
 
     // Active group members are guaranteed members of the current cast.
     const activeGroup = getActiveGroup(ctx);
     if (Array.isArray(activeGroup?.members)) {
         for (const member of activeGroup.members) {
             if (typeof member === 'string') {
+                // Group member identifiers are normally avatar filenames.
+                // Resolve against the active group only; never add unrelated cards.
                 const card = Array.isArray(ctx.characters)
-                    ? ctx.characters.find(ch => ch.avatar === member || ch.name === member)
+                    ? ctx.characters.find(ch => ch.avatar === member)
                     : null;
                 add(card?.name || member.replace(/\.(png|webp|jpe?g)$/i, ''));
             } else if (member?.name) {
@@ -5628,12 +5688,9 @@ function getKnownChatCharacters(context = null) {
         }
     }
 
-    // WKW's own positive knowledge records can add named characters.
-    // Do not use unknownTo as roster evidence: legacy outputs may include
-    // places or organizations (for example, an academy) and may be incomplete.
-    for (const item of (getWkwChatData()?.items || [])) {
-        for (const character of (item?.knownBy || [])) add(character);
-    }
+    // Do not seed roster membership from extracted Known By/Unknown To labels.
+    // Earlier model outputs can misclassify locations and organizations as people.
+    // Use character identities, active group membership, and actual chat participants.
 
     // Include actual in-chat character speakers, including NPCs not yet promoted to a Wiki/state entry.
     for (const message of getActiveChat()) {
