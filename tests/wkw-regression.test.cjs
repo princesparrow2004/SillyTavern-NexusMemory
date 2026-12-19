@@ -131,12 +131,13 @@ test('WKW strips non-person and card-title labels from legacy Known By records',
   assert.match(block, /unknownTo: characterRoster\.filter/);
 });
 
-test('WKW extraction rejects model-supplied names outside the person roster', () => {
+test('WKW incremental extraction validates every assessment against the story roster and source batch', () => {
   const start = source.indexOf('async function runWkwExtraction');
   const end = source.indexOf('async function commitWkwItemsIncrementally', start);
   const block = source.slice(start, end);
-  assert.match(block, /knownBy = dedupeNames\(knownBy\)\.filter\(name =>/);
-  assert.match(block, /unknownTo = getWkwUnknownTo\(\{ knownBy, unknownTo \}, allChars\)/);
+  assert.match(block, /validateWkwV2Extraction\(it, batch, activeChat, allChars\)/);
+  assert.match(block, /const epistemic = validated\.epistemic/);
+  assert.doesNotMatch(block, /inferWkwDirectKnowledge\(sourceMessage/);
 });
 
 
@@ -181,12 +182,13 @@ test('WKW full-chat scan filters model names and deterministically credits speak
   assert.deepEqual(Array.from(result.unknownTo), ['Seraphine Rothwell']);
 });
 
-test('WKW full scan uses roster-normalized knowledge instead of trusting model unknownTo', () => {
+test('WKW full scan uses evidence-validated v2 assessments instead of model knownBy/unknownTo', () => {
   const start = source.indexOf('async function runWkwFullChatScan');
-  const end = source.indexOf('async function', start + 20);
+  const end = source.indexOf('\n// Incrementally merge newly staged WKW items', start);
   const block = source.slice(start, end);
-  assert.match(block, /normalizeWkwKnowledgeForRoster\(it, currentBatch, activeChat, allChars\)/);
-  assert.doesNotMatch(block, /separateKnownUnknown\(knownBy, unknownTo\)/);
+  assert.match(block, /validateWkwV2Extraction\(it, currentBatch, activeChat, allChars\)/);
+  assert.match(block, /epistemic: validated\.epistemic/);
+  assert.doesNotMatch(block, /normalizeWkwKnowledgeForRoster\(it, currentBatch/);
 });
 
 
