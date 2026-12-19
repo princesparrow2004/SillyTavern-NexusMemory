@@ -34,6 +34,7 @@ test('WKW roster excludes unrelated cards from the global character library', ()
   const getRoster = loadFunction('getKnownChatCharacters', 'scanScenePresence', {
     normalizeName: value => String(value || '').trim().toLowerCase(),
     canonicalizeWkwCharacterNames: names => [...new Set(names)],
+    isPlainObj: value => value !== null && typeof value === 'object' && !Array.isArray(value),
     getActiveContext: () => ({
       name1: 'User',
       name2: 'Lunmere Magic Academy',
