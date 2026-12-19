@@ -3082,6 +3082,100 @@ function getWkwSourceRefsForItem(item, batch, activeChat) {
     return refs;
 }
 
+
+function buildWkwV2ExtractionPrompt(transcript, allChars, existingItems) {
+    const roster = (allChars || []).join(', ') || '(no verified character roster)';
+    const existing = (existingItems || []).slice(0, 80).map(item => String(item.fact || '')).join('\n');
+    return [
+        'WKW v2 evidence-led extraction. Return strict JSON only.',
+        'Extract meaningful facts/subclaims and the events by which specific characters learn them.',
+        'Do not output knownBy/unknownTo lists. Do not infer knowledge from name mentions, mere presence, speaker identity, or roster membership.',
+        'Distinguish the objective proposition from a character merely hearing/believing a claim. A speaker utterance alone does not prove the proposition true or that the speaker knows it.',
+        'Only cite transcript message numbers shown as [#N]. Every event and assessment must cite one or more exact sourceMsgIdx values from this batch.',
+        'Use only canonical character names from this roster. If identity is uncertain, omit the participant rather than inventing a character.',
+        'Knowledge statuses: confirmed, probable, unknown, confirmed_not_known, disputed. Use confirmed_not_known only when the transcript explicitly establishes ignorance.',
+        'Event types: disclosure, observation, overhearing, reading, discovery, correction, denial, concealment.',
+        'Evidence modes: direct_disclosure, overheard, witnessed, read, discovered, inference, prior_knowledge, correction.',
+        'For confirmed knowledge, evidence must explain what information the character acquired and cite the source message. Presence alone is never sufficient.',
+        'For every fact, provide events[] and assessments[]. Assessment shape: {character,status,confidence,evidence:[{eventId,sourceMsgIdx,mode,basis,scope}]}.',
+        'Event shape: {id,type,sourceMsgIdx,actors,recipients,audience,contentScope,reliability}.',
+        'Do not repeat existing facts unless the new batch adds a genuinely new knowledge event or correction.',
+        'Verified story character roster: ' + roster,
+        'Existing facts (context only):\n' + (existing || '(none)'),
+        'Transcript batch:\n' + transcript,
+        'Output shape: ' + JSON.stringify({items:[{fact:'short fact/subclaim',events:[{id:'e1',type:'disclosure',sourceMsgIdx:[1],actors:['Speaker'],recipients:['Recipient'],audience:'explicit',contentScope:'specific information conveyed',reliability:'reliable'}],assessments:[{character:'Recipient',status:'confirmed',confidence:'high',evidence:[{eventId:'e1',sourceMsgIdx:[1],mode:'direct_disclosure',basis:'The message explicitly conveys the information to this character.',scope:'specific information conveyed'}]}]}]}),
+        'If none: {"items":[]}'
+    ].join('\n');
+}
+
+function validateWkwV2Extraction(item, batch, activeChat, allChars) {
+    if (!isPlainObj(item)) return null;
+    const fact = String(item.fact || '').trim();
+    if (!fact || !Array.isArray(item.events) || !Array.isArray(item.assessments)) return null;
+    const roster = canonicalizeWkwCharacterNames(allChars || []);
+    const resolve = raw => {
+        const key = normalizeName(raw);
+        const exact = roster.find(name => normalizeName(name) === key);
+        if (exact) return exact;
+        const matches = roster.filter(name => normalizeName(name).startsWith(key + ' '));
+        return matches.length === 1 ? matches[0] : null;
+    };
+    const validRefs = values => {
+        const refs = Array.isArray(values) ? values : (values === undefined ? [] : [values]);
+        return [...new Set(refs.map(Number).filter(n => Number.isInteger(n) && batch.some(m => m.idx + 1 === n)))];
+    };
+    const events = [];
+    for (const raw of item.events) {
+        if (!isPlainObj(raw)) continue;
+        const sourceMsgIdx = validRefs(raw.sourceMsgIdx);
+        if (!sourceMsgIdx.length) continue;
+        const type = ['disclosure','observation','overhearing','reading','discovery','correction','denial','concealment'].includes(raw.type) ? raw.type : null;
+        if (!type) continue;
+        events.push({
+            id: String(raw.id || 'event-' + sourceMsgIdx.join('-') + '-' + events.length),
+            type, sourceMsgRefs: getWkwSourceRefsForItem({sourceMsgIdx}, batch, activeChat),
+            actors: (Array.isArray(raw.actors) ? raw.actors : []).map(resolve).filter(Boolean),
+            recipients: (Array.isArray(raw.recipients) ? raw.recipients : []).map(resolve).filter(Boolean),
+            audience: ['explicit','inferred','unknown'].includes(raw.audience) ? raw.audience : 'unknown',
+            contentScope: String(raw.contentScope || '').slice(0, 500),
+            reliability: ['reliable','uncertain','deceptive','unknown'].includes(raw.reliability) ? raw.reliability : 'unknown'
+        });
+    }
+    const assessments = [];
+    for (const raw of item.assessments) {
+        if (!isPlainObj(raw)) continue;
+        const character = resolve(raw.character);
+        if (!character) continue;
+        const evidence = [];
+        for (const ev of (Array.isArray(raw.evidence) ? raw.evidence : [])) {
+            if (!isPlainObj(ev)) continue;
+            const sourceMsgIdx = validRefs(ev.sourceMsgIdx);
+            const eventId = String(ev.eventId || '');
+            if (!sourceMsgIdx.length || !events.some(event => event.id === eventId)) continue;
+            evidence.push({
+                eventId, sourceMsgRefs: getWkwSourceRefsForItem({sourceMsgIdx}, batch, activeChat),
+                mode: WKW_EVIDENCE_MODES.has(ev.mode) ? ev.mode : 'inference',
+                basis: String(ev.basis || '').slice(0, 500),
+                scope: String(ev.scope || '').slice(0, 500)
+            });
+        }
+        const status = WKW_KNOWLEDGE_STATUSES.has(raw.status) ? raw.status : 'unknown';
+        assessments.push({
+            character,
+            status: status === 'confirmed' && !evidence.length ? 'unknown' : status,
+            confidence: ['high','medium','low'].includes(raw.confidence) ? raw.confidence : 'low',
+            evidence
+        });
+    }
+    const epistemic = {version:2,migrationStatus:'active',events,assessments};
+    const projection = projectWkwEpistemicAssessments(epistemic, roster);
+    return {
+        fact, epistemic, knownBy: projection.knownBy,
+        unknownTo: projection.notEstablishedToKnow,
+        sourceMsgIdx: [...new Set(events.flatMap(event => event.sourceMsgRefs || []).map(ref => ref.key))]
+    };
+}
+
 function normalizeWkwKnowledgeForRoster(item, batch, activeChat, allChars) {
     const roster = canonicalizeWkwCharacterNames(allChars || []);
     const resolve = raw => {
@@ -3629,7 +3723,7 @@ async function runWkwExtraction({ manual = false } = {}) {
                 return { ok: false, reason: 'tail-changed' };
             }
 
-            const prompt = buildWkwExtractionPrompt(transcript, presentChars, allChars, mem.items, sceneContext);
+            const prompt = buildWkwV2ExtractionPrompt(transcript, allChars, mem.items);
             let raw;
             try {
                 raw = await callWkwApi(
@@ -3677,36 +3771,11 @@ async function runWkwExtraction({ manual = false } = {}) {
                 if (!isPlainObj(it)) continue;
                 const fact = String(it.fact || '').trim();
                 if (!fact) continue;
-                let knownBy = Array.isArray(it.knownBy) ? it.knownBy.filter(n => String(n).trim()) : [];
-                let unknownTo = Array.isArray(it.unknownTo) ? it.unknownTo.filter(n => String(n).trim()) : [];
-                knownBy = dedupeNames(knownBy).filter(name => {
-                    const key = normalizeName(name);
-                    return allChars.some(character => normalizeName(character) === key)
-                        || allChars.filter(character => normalizeName(character).startsWith(key + ' ')).length === 1;
-                }).map(name => {
-                    const key = normalizeName(name);
-                    return allChars.find(character => normalizeName(character) === key)
-                        || allChars.find(character => normalizeName(character).startsWith(key + ' ')) || name;
-                });
-                // Deterministic evidence guard: a character who authored the source
-                // message, or is explicitly named as the speaker/addressee of a
-                // speech act in that source, cannot be omitted from knowledge of
-                // that utterance. Do not infer bystanders from simple name mentions.
-                const sourceIndexes = Array.isArray(it.sourceMsgIdx) ? it.sourceMsgIdx : (it.sourceMsgIdx !== undefined ? [it.sourceMsgIdx] : []);
-                const directKnowledge = [];
-                for (const sourceIndex of sourceIndexes) {
-                    const sourceNumber = Number(sourceIndex);
-                    if (!Number.isInteger(sourceNumber) || sourceNumber < 1) continue;
-                    const sourceMessage = activeChat[sourceNumber - 1];
-                    if (!sourceMessage) continue;
-                    directKnowledge.push(...inferWkwDirectKnowledge(sourceMessage.mes, sourceMessage.name, allChars));
-                }
-                knownBy = dedupeNames([...knownBy, ...directKnowledge]);
-                unknownTo = dedupeNames(unknownTo);
-                unknownTo = getWkwUnknownTo({ knownBy, unknownTo }, allChars);
-                const sep = separateKnownUnknown(knownBy, unknownTo);
-                knownBy = sep.knownBy;
-                unknownTo = sep.unknownTo;
+                const validated = validateWkwV2Extraction(it, batch, activeChat, allChars);
+                if (!validated) continue;
+                const knownBy = validated.knownBy;
+                const unknownTo = validated.unknownTo;
+                const epistemic = validated.epistemic;
 
                 const existingMatch = [...stagedItems, ...mem.items].find(existing => {
                     if (!isPlainObj(existing) || Boolean(existing.manualEdited)) return false;
@@ -4017,7 +4086,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                 const transcript = currentBatch.map(m => `[#${m.idx + 1}] ${m.name}: ${m.text}`).join('\n\n');
                 const { presentChars, allChars } = getWkwPresentChars(s.lookbackWindow, curEnd);
 
-                const prompt = buildWkwExtractionPrompt(transcript, presentChars, allChars, mem.items);
+                const prompt = buildWkwV2ExtractionPrompt(transcript, allChars, mem.items);
                 let raw;
                 try {
                     raw = await callWkwApi(
@@ -4109,9 +4178,10 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                     if (!isPlainObj(it)) continue;
                     const fact = String(it.fact || '').trim();
                     if (!fact) continue;
-                    const normalizedKnowledge = normalizeWkwKnowledgeForRoster(it, currentBatch, activeChat, allChars);
-                    const knownBy = normalizedKnowledge.knownBy;
-                    const unknownTo = normalizedKnowledge.unknownTo;
+                    const validated = validateWkwV2Extraction(it, currentBatch, activeChat, allChars);
+                    if (!validated) continue;
+                    const knownBy = validated.knownBy;
+                    const unknownTo = validated.unknownTo;
 
                     // Prevent duplicate facts (Jaccard >= 0.8) against staged + existing.
                     // Keep duplicate observations staged as well: the commit layer
