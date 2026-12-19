@@ -3016,8 +3016,28 @@ function inferWkwDirectKnowledge(messageText, messageSpeaker, allChars) {
     add(messageSpeaker);
     const text = String(messageText || '');
     const speechVerb = '(?:challenged|asked|told|said|says|say|demanded|demand|replied|replies|answered|answer|questioned|warned|whispered|whispers|muttered|insisted|announced|explained|accused|called|shouted|remarked|declared)';
+    const escapeRegex = value => value.replace(/[.*+?^{}()|[\]\\$]/g, '\\$&');
     for (const speaker of roster) {
-        const escaped = speaker.replace(/[.*+?^${}()|[\]\\]/g, '\\function getWkwSourceRefsForItem(item, batch, activeChat) {');
+        const escaped = escapeRegex(speaker);
+        const subjectPattern = new RegExp('(?:^|[.!?;,:]\\s*)' + escaped + '\\s+' + speechVerb + '\\b', 'i');
+        const subjectMatch = subjectPattern.exec(text);
+        if (!subjectMatch) continue;
+        add(speaker);
+        const tail = text.slice(subjectMatch.index + subjectMatch[0].length, subjectMatch.index + subjectMatch[0].length + 180);
+        for (const recipient of roster) {
+            if (normalizeName(recipient) === normalizeName(speaker)) continue;
+            const recipientEscaped = escapeRegex(recipient);
+            const recipientPattern = new RegExp('^\\s+(?:(?:to|at|about|whether)\\s+)?' + recipientEscaped + '\\b', 'i');
+            if (recipientPattern.test(tail)) {
+                add(recipient);
+                break;
+            }
+        }
+    }
+    return [...found.values()];
+}
+
+function getWkwSourceRefsForItem(item, batch, activeChat) {');
         const subjectPattern = new RegExp('(?:^|[.!?;,:]\\s*)' + escaped + '\\s+' + speechVerb + '\\b', 'i');
         const subjectMatch = subjectPattern.exec(text);
         if (!subjectMatch) continue;
