@@ -200,7 +200,7 @@ test('WKW knowledge events reject non-roster names and preserve unassessed chara
     Map, Set, Number, String, Array, Math, JSON,
   });
   const activeChat = [{ name: 'Narrator', mes: 'Julian was directly told a private fact.' }];
-  const batch = [{ idx: 0 }];
+  const batch = [{ idx: 0, text: activeChat[0].mes }];
   const result = normalize({
     fact: 'A private fact',
     knowledgeEvents: [
