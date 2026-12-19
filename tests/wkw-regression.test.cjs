@@ -106,7 +106,7 @@ test('WKW extraction rejects model-supplied names outside the person roster', ()
 
 test('WKW full-chat roster only includes explicitly person-classified wiki names mentioned in this chat', () => {
   const start = source.indexOf('function getKnownChatCharacters(');
-  const end = source.indexOf('\\n// Tight active-scene window', start);
+  const end = source.indexOf('\n// Tight active-scene window', start);
   const block = source.slice(start, end);
   assert.match(block, /const chatText = messages\.map/);
   assert.match(block, /candidates\.some\(mentionedInChat\)/);
