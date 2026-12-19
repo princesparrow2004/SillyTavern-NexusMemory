@@ -40,6 +40,45 @@ test('automatic fact matching does not merge contradictory propositions by word 
     assert.equal(findMatch(mem, 'Julian is not a Novice.'), null);
     assert.equal(findMatch(mem, 'JULIAN IS A NOVICE!').fact, 'Julian is a Novice.');
 });
+test('WKW import validates ledger shape and keeps negated facts distinct', () => {
+    const normalizeFact = loadFunction('normalizeWkwFactKey', 'findWkwFactMatch', common);
+    const start = source.indexOf('function validateWkwImport(');
+    const end = source.indexOf('\nasync function importWkwJson(', start);
+    assert.ok(start >= 0 && end > start);
+    const validateImport = vm.runInNewContext(source.slice(start, end) + '\nvalidateWkwImport;', {
+        isPlainObj: common.isPlainObj,
+        Array, String, Set, Error,
+        dedupeNames: names => [...new Set((names || []).map(String))],
+        normalizeName,
+        normalizeWkwFactKey: normalizeFact,
+        WKW_KNOWLEDGE_STATES: common.WKW_KNOWLEDGE_STATES,
+        uid: () => 'generated-id',
+    });
+    assert.equal(validateImport({ items: [
+        { id: 'a', fact: 'Julian is a Novice.', knownBy: [], unknownTo: [], knowledgeLedger: [{ character: 'Julian', state: 'known' }] },
+        { id: 'b', fact: 'Julian is not a Novice.', knownBy: [], unknownTo: [] },
+    ] }), true);
+    assert.throws(() => validateImport({ items: [
+        { id: 'a', fact: 'Julian is a Novice.', knownBy: [], unknownTo: [], knowledgeLedger: {} },
+    ] }), /knowledgeLedger must be an array/);
+    assert.throws(() => validateImport({ items: [
+        { id: 'a', fact: 'Julian is a Novice.', knownBy: [], unknownTo: [] },
+        { id: 'b', fact: 'JULIAN IS A NOVICE!', knownBy: [], unknownTo: [] },
+    ] }), /duplicate fact/);
+});
+
+test('WKW JSON import preserves ledger fields and merges duplicate fact histories', () => {
+    const start = source.indexOf('async function importWkwJson(file)');
+    const end = source.indexOf('\nasync function importWkwFromExporter(data)', start);
+    const block = source.slice(start, end);
+    assert.ok(start >= 0 && end > start);
+    assert.match(block, /\.\.\.deepClone\(it\)/);
+    assert.match(block, /normalizeWkwKnowledgeLedger\(importedRecord, roster\)/);
+    assert.match(block, /mergeWkwKnowledgeLedgers\(/);
+    assert.match(block, /normalizeWkwFactKey\(existing\.fact\)/);
+    assert.match(source, /version: 2,\s*exportType: 'wkw-knowledge'/);
+});
+
 test('legacy roster complements migrate to uncertain, not confirmed ignorance', () => {
     const normalize = loadFunction('normalizeWkwKnowledgeLedger', 'validateWkwKnowledgeEvent', common);
     const ledger = normalize({
