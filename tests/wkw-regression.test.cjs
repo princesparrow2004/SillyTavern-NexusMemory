@@ -50,8 +50,9 @@ test('WKW roster excludes unrelated cards from the global character library', ()
     ] } }),
     getActiveChat: () => [
       { name: 'Lunmere Magic Academy', mes: 'The scene begins.' },
-      { name: 'Inés', mes: 'Inés challenged Julian.' },
+      { name: 'Inés', mes: 'Inés challenged Julian. Kaito Ogasawara watched.' },
     ],
+    textContainsTerm: (text, term) => text.includes(term),
     Map,
     String,
   });
@@ -100,4 +101,54 @@ test('WKW extraction rejects model-supplied names outside the person roster', ()
   const block = source.slice(start, end);
   assert.match(block, /knownBy = dedupeNames\(knownBy\)\.filter\(name =>/);
   assert.match(block, /unknownTo = getWkwUnknownTo\(\{ knownBy, unknownTo \}, allChars\)/);
+});
+
+
+test('WKW full-chat roster only includes explicitly person-classified wiki names mentioned in this chat', () => {
+  const start = source.indexOf('function getKnownChatCharacters(');
+  const end = source.indexOf('\n// Tight active-scene window', start);
+  const block = source.slice(start, end);
+  assert.match(block, /const chatText = messages\.map/);
+  assert.match(block, /mentionedInChat\(entry\.name\)/);
+  assert.match(block, /personTypes\.has\(type\)/);
+  assert.doesNotMatch(block, /category === 'relationship'/);
+  assert.match(block, /normalizeName\(speaker\) !== activeCardName/);
+});
+
+test('WKW full-chat scan filters model names and deterministically credits speaker and addressee', () => {
+  const normalizeName = value => String(value || '').trim().toLowerCase();
+  const canonicalizeWkwCharacterNames = names => [...new Set(names)];
+  const inferWkwDirectKnowledge = (text, speaker, roster) => {
+    const found = [];
+    if (roster.includes('Inés')) found.push('Inés');
+    if (/warned Julian/i.test(text) && roster.includes('Julian Cross')) found.push('Julian Cross');
+    return found;
+  };
+  const normalize = loadFunction('normalizeWkwKnowledgeForRoster', 'getWkwChatData', {
+    normalizeName,
+    canonicalizeWkwCharacterNames,
+    inferWkwDirectKnowledge,
+    Map,
+    Set,
+    Number,
+    String,
+    Array,
+  });
+  const activeChat = [{ name: 'Narrator', mes: 'Inés warned Julian that calling the Stone useless costs more than he knows.' }];
+  const batch = [{ idx: 0 }];
+  const result = normalize({
+    knownBy: ['Julian Cross', 'Lunmere Magic Academy', 'Seraphine Rothwell Relationships'],
+    unknownTo: ['Inés'],
+    sourceMsgIdx: [1],
+  }, batch, activeChat, ['Inés', 'Julian Cross', 'Seraphine Rothwell']);
+  assert.deepEqual(Array.from(result.knownBy), ['Julian Cross', 'Inés']);
+  assert.deepEqual(Array.from(result.unknownTo), ['Seraphine Rothwell']);
+});
+
+test('WKW full scan uses roster-normalized knowledge instead of trusting model unknownTo', () => {
+  const start = source.indexOf('async function runWkwFullChatScan');
+  const end = source.indexOf('async function', start + 20);
+  const block = source.slice(start, end);
+  assert.match(block, /normalizeWkwKnowledgeForRoster\(it, currentBatch, activeChat, allChars\)/);
+  assert.doesNotMatch(block, /separateKnownUnknown\(knownBy, unknownTo\)/);
 });

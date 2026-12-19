@@ -3064,6 +3064,42 @@ function getWkwSourceRefsForItem(item, batch, activeChat) {
     return refs;
 }
 
+function normalizeWkwKnowledgeForRoster(item, batch, activeChat, allChars) {
+    const roster = canonicalizeWkwCharacterNames(allChars || []);
+    const resolve = raw => {
+        const key = normalizeName(raw);
+        const exact = roster.find(name => normalizeName(name) === key);
+        if (exact) return exact;
+        const partial = roster.filter(name => normalizeName(name).startsWith(key + ' '));
+        return partial.length === 1 ? partial[0] : null;
+    };
+    const known = new Map();
+    for (const raw of (Array.isArray(item?.knownBy) ? item.knownBy : [])) {
+        const match = resolve(raw);
+        if (match) known.set(normalizeName(match), match);
+    }
+    // The transcript itself is the deterministic source of speaker/addressee
+    // knowledge. Do not let a model omit the person who spoke or was addressed.
+    const rawRefs = Array.isArray(item?.sourceMsgIdx) ? item.sourceMsgIdx
+        : (item?.sourceMsgIdx !== undefined ? [item.sourceMsgIdx] : []);
+    for (const value of rawRefs) {
+        const oneBased = Number(value);
+        if (!Number.isInteger(oneBased) || oneBased < 1) continue;
+        const idx = oneBased - 1;
+        if (!batch.some(message => message.idx === idx)) continue;
+        const message = activeChat[idx];
+        if (!message) continue;
+        for (const name of inferWkwDirectKnowledge(message.mes || '', message.name || '', roster)) {
+            known.set(normalizeName(name), name);
+        }
+    }
+    const knownBy = [...known.values()];
+    return {
+        knownBy,
+        unknownTo: roster.filter(name => !known.has(normalizeName(name))),
+    };
+}
+
 function getWkwChatData() {
     const meta = getActiveChatMetadata();
     const characterRoster = getKnownChatCharacters();
@@ -3911,13 +3947,9 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                     if (!isPlainObj(it)) continue;
                     const fact = String(it.fact || '').trim();
                     if (!fact) continue;
-                    let knownBy = Array.isArray(it.knownBy) ? it.knownBy.filter(n => String(n).trim()) : [];
-                    let unknownTo = Array.isArray(it.unknownTo) ? it.unknownTo.filter(n => String(n).trim()) : [];
-                    knownBy = dedupeNames(knownBy);
-                    unknownTo = dedupeNames(unknownTo);
-                    const sep = separateKnownUnknown(knownBy, unknownTo);
-                    knownBy = sep.knownBy;
-                    unknownTo = sep.unknownTo;
+                    const normalizedKnowledge = normalizeWkwKnowledgeForRoster(it, currentBatch, activeChat, allChars);
+                    const knownBy = normalizedKnowledge.knownBy;
+                    const unknownTo = normalizedKnowledge.unknownTo;
 
                     // Prevent duplicate facts (Jaccard >= 0.8) against staged + existing.
                     // Keep duplicate observations staged as well: the commit layer
@@ -5674,11 +5706,19 @@ function getActiveGroup(ctx) {
 function getKnownChatCharacters(context = null) {
     const ctx = context || getActiveContext();
     const names = new Map();
+    const messages = getActiveChat();
+    const chatText = messages.map(message => String(message?.mes || '')).join('\n');
     const add = value => {
         const name = String(value || '').trim();
         if (!name || /^(?:system|assistant|user|narrator)$/i.test(name)) return;
         const key = normalizeName(name);
         if (key && !names.has(key)) names.set(key, name);
+    };
+    const mentionedInChat = value => {
+        const name = String(value || '').trim();
+        if (!name) return false;
+        if (messages.some(message => normalizeName(message?.name || '') === normalizeName(name))) return true;
+        return textContainsTerm(chatText.toLocaleLowerCase(), name.toLocaleLowerCase());
     };
 
     // A character-card title is metadata, not proof that the title names a
@@ -5686,9 +5726,8 @@ function getKnownChatCharacters(context = null) {
     // schools, factions, or settings. Never seed WKW from name2/character.name.
     const activeCardName = normalizeName(ctx.name2 || ctx.character?.name || ctx.characterName || '');
 
-    // Active group membership is an explicit cast declaration. Resolve avatar
-    // identifiers only against the active group's members, never the global
-    // character-card library as a roster.
+    // Group membership is only a candidate source; a member must also be
+    // evidenced in this chat before entering the WKW roster.
     const activeGroup = getActiveGroup(ctx);
     if (Array.isArray(activeGroup?.members)) {
         for (const member of activeGroup.members) {
@@ -5697,30 +5736,32 @@ function getKnownChatCharacters(context = null) {
                     ? ctx.characters.find(ch => ch.avatar === member)
                     : null;
                 const resolved = card?.name || member.replace(/\.(png|webp|jpe?g)$/i, '');
-                if (normalizeName(resolved) !== activeCardName) add(resolved);
-            } else if (member?.name && normalizeName(member.name) !== activeCardName) {
+                if (normalizeName(resolved) !== activeCardName && mentionedInChat(resolved)) add(resolved);
+            } else if (member?.name && normalizeName(member.name) !== activeCardName && mentionedInChat(member.name)) {
                 add(member.name);
             }
         }
     }
 
-    // Wiki entries count only when explicitly classified as people/characters.
-    // Generic Entity entries can describe places, institutions, and objects.
+    // Wiki entries count only when explicitly classified as people/characters
+    // AND actually mentioned in this chat. Relationship, location, faction,
+    // and generic entity records are not cast members.
     const mem = getChatMemory();
     const personTypes = new Set(['character', 'characters', 'person', 'people', 'npc', 'npcs', 'creature', 'creatures']);
     for (const entry of (mem?.tiers?.wiki || [])) {
         if (!isPlainObj(entry)) continue;
         const type = String(entry.entityType || entry.attributes?.entityType || entry.attributes?.sourceCategory || '').trim().toLowerCase();
         const category = String(entry.category || '').trim().toLowerCase();
-        if (personTypes.has(type) || (category === 'character' || category === 'person' || category === 'npc')) {
-            add(entry.name);
-            for (const alias of (Array.isArray(entry.aliases) ? entry.aliases : [])) add(alias);
+        if (!(personTypes.has(type) || ['character', 'person', 'npc'].includes(category))) continue;
+        if (mentionedInChat(entry.name)) add(entry.name);
+        for (const alias of (Array.isArray(entry.aliases) ? entry.aliases : [])) {
+            if (mentionedInChat(alias)) add(alias);
         }
     }
 
-    // Actual in-chat speakers are valid evidence of a character identity,
-    // except the active card's own display name: it may be a narrator/world card.
-    for (const message of getActiveChat()) {
+    // Actual in-chat speakers are direct identity evidence, except the active
+    // card's own display name because it may be a narrator/world card.
+    for (const message of messages) {
         const speaker = String(message?.name || '').trim();
         if (speaker && normalizeName(speaker) !== normalizeName(ctx.name1 || '')
             && normalizeName(speaker) !== activeCardName) add(speaker);
