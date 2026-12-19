@@ -399,7 +399,7 @@
                         <input type="hidden" id="wkw-edit-entry-id">
                         <label class="nm-field"><span>Fact / Secret</span><input type="text" id="wkw-edit-fact" class="text_pole" placeholder="Enter the fact or secret"></label>
                         <label class="nm-field"><span>Known By (comma-separated)</span><input type="text" id="wkw-edit-knownby" class="text_pole" placeholder="Alice, Bob"></label>
-                        <label class="nm-field"><span>Unknown To (comma-separated)</span><input type="text" id="wkw-edit-unknownto" class="text_pole" placeholder="Carol"></label>
+                        <label class="nm-field"><span>Unknown To (automatic: Everyone Else)</span><input type="text" id="wkw-edit-unknownto" class="text_pole" placeholder="Calculated from Known By" readonly disabled><small class="nm-hint">Every tracked character not listed under Known By is treated as unaware. This is enforced automatically.</small></label>
                         <div class="nm-row-between" style="margin-top:8px;">
                             <button type="button" id="wkw-btn-save-entry" class="menu_button nm-btn-save">Save Entry</button>
                             <button type="button" id="wkw-btn-delete-entry" class="menu_button" style="display:none;">Delete</button>
