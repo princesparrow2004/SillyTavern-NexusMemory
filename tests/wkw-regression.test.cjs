@@ -172,7 +172,10 @@ test('WKW knowledge events reject non-roster names and preserve unassessed chara
   }));
   const validateWkwKnowledgeEvent = (event, roster, allowed) => {
     const character = resolveWkwRosterName(event.character, roster);
-    if (!character || !allowed.includes(Number(event.sourceMsgIdx?.[0]))) return { valid: false, reason: 'invalid evidence' };
+    const validIndexes = evidenceWindow.map(message => Number(message.idx) + 1);
+    const quote = String(event.evidenceQuote || '').toLowerCase();
+    const quoteSupported = evidenceWindow.some(message => String(message.mes ?? message.text ?? '').toLowerCase().includes(quote));
+    if (!character || !validIndexes.includes(Number(event.sourceMsgIdx?.[0])) || !quote || !quoteSupported) return { valid: false, reason: 'invalid evidence' };
     return { valid: true, event: { ...event, character, atMessageIdx: Math.max(...event.sourceMsgIdx) } };
   };
   const applyWkwKnowledgeEvents = (ledger, events, roster, allowed) => {
@@ -196,13 +199,13 @@ test('WKW knowledge events reject non-roster names and preserve unassessed chara
     WKW_KNOWLEDGE_STATES: new Set(['known', 'unknown', 'uncertain']),
     Map, Set, Number, String, Array, Math, JSON,
   });
-  const activeChat = [{ name: 'Narrator', mes: 'A private fact is discussed.' }];
+  const activeChat = [{ name: 'Narrator', mes: 'Julian was directly told a private fact.' }];
   const batch = [{ idx: 0 }];
   const result = normalize({
     fact: 'A private fact',
     knowledgeEvents: [
-      { character: 'Julian Cross', state: 'known', method: 'direct', confidence: 0.9, rationale: 'Explicitly addressed.', sourceMsgIdx: [1] },
-      { character: 'Lunmere Magic Academy', state: 'known', method: 'direct', confidence: 1, rationale: 'Not a person.', sourceMsgIdx: [1] },
+      { character: 'Julian Cross', state: 'known', method: 'direct', confidence: 0.9, rationale: 'Explicitly addressed.', evidenceQuote: 'Julian was directly told a private fact.', sourceMsgIdx: [1] },
+      { character: 'Lunmere Magic Academy', state: 'known', method: 'direct', confidence: 1, rationale: 'Not a person.', evidenceQuote: 'Julian was directly told a private fact.', sourceMsgIdx: [1] },
     ],
   }, batch, activeChat, ['Inés', 'Julian Cross', 'Seraphine Rothwell']);
   assert.deepEqual(Array.from(result.knownBy), ['Julian Cross']);
