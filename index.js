@@ -5623,7 +5623,7 @@ function getKnownChatCharacters(context = null) {
         if (speaker && speaker !== String(ctx.name1 || '').trim()) add(speaker);
     }
 
-    return [...names.values()];
+    return canonicalizeWkwCharacterNames([...names.values()]);
 }
 
 // Tight active-scene window (in messages) used to decide who is "present" for epistemic isolation.
