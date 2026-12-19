@@ -3159,6 +3159,7 @@ function getWkwChatData() {
             if (typeof e.acquisitionMethod === 'string') normalized.acquisitionMethod = e.acquisitionMethod;
             if (isPlainObj(e.evidence)) normalized.evidence = deepClone(e.evidence);
             if (Array.isArray(e.revisions)) normalized.revisions = deepClone(e.revisions);
+            normalized.epistemic = normalizeWkwEpistemicState(e.epistemic);
             normalizeWkwItem(normalized);
             return normalized;
         });
@@ -3430,6 +3431,53 @@ function projectWkwEpistemicAssessments(epistemic, allChars) {
         return status !== 'confirmed';
     });
     return { knownBy: confirmed, notEstablishedToKnow, confirmedNotKnown, assessments: byCharacter };
+}
+
+function mergeWkwEpistemicStates(left, right) {
+    const a = normalizeWkwEpistemicState(left);
+    const b = normalizeWkwEpistemicState(right);
+    const events = new Map();
+    for (const event of [...a.events, ...b.events]) {
+        const key = event.id || JSON.stringify([event.type, event.sourceMsgRefs, event.contentScope]);
+        if (!events.has(key)) {
+            events.set(key, deepClone(event));
+            continue;
+        }
+        const prior = events.get(key);
+        prior.sourceMsgRefs = [...new Set([...(prior.sourceMsgRefs || []), ...(event.sourceMsgRefs || [])])];
+        prior.actors = dedupeNames([...(prior.actors || []), ...(event.actors || [])]);
+        prior.recipients = dedupeNames([...(prior.recipients || []), ...(event.recipients || [])]);
+        if (prior.reliability !== event.reliability) prior.reliability = 'unknown';
+        if (prior.audience !== event.audience) prior.audience = 'unknown';
+    }
+    const assessments = new Map();
+    for (const assessment of [...a.assessments, ...b.assessments]) {
+        const key = normalizeName(assessment.character);
+        if (!assessments.has(key)) {
+            assessments.set(key, deepClone(assessment));
+            continue;
+        }
+        const prior = assessments.get(key);
+        const signatures = new Set([
+            JSON.stringify([prior.status, prior.confidence]),
+            JSON.stringify([assessment.status, assessment.confidence]),
+        ]);
+        prior.evidence = [...new Map([...(prior.evidence || []), ...(assessment.evidence || [])]
+            .map(ev => [JSON.stringify([ev.eventId, ev.sourceMsgRefs, ev.mode, ev.scope]), ev])).values()];
+        if (signatures.size > 1) {
+            prior.status = 'disputed';
+            prior.confidence = 'low';
+        } else if (assessment.confidence === 'high') {
+            prior.confidence = 'high';
+        }
+    }
+    return {
+        version: WKW_EPISTEMIC_V2,
+        migrationStatus: a.migrationStatus === 'legacy_unverified' && b.migrationStatus === 'active'
+            ? 'active' : (b.migrationStatus || a.migrationStatus),
+        assessments: [...assessments.values()],
+        events: [...events.values()],
+    };
 }
 
 function normalizeWkwItem(item) {
@@ -3798,6 +3846,7 @@ async function commitWkwItemsIncrementally(stagedItems, mem, cursorIdx = mem.las
             const oldRefs = Array.isArray(match.evidence?.sourceMsgRefs) ? match.evidence.sourceMsgRefs : [];
             const newRefs = Array.isArray(item.evidence?.sourceMsgRefs) ? item.evidence.sourceMsgRefs : [];
             if (newRefs.length) match.evidence = { ...(match.evidence || {}), ...(item.evidence || {}), sourceMsgRefs: [...new Map([...oldRefs, ...newRefs].filter(ref => ref?.key).map(ref => [ref.key, ref])).values()] };
+            if (item.epistemic) match.epistemic = mergeWkwEpistemicStates(match.epistemic, item.epistemic);
             continue;
         }
         nextItems.push(deepClone(item));
