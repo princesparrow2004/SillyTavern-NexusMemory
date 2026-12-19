@@ -5895,7 +5895,8 @@ async function refreshWkwLorebookPeople(context = null) {
     const ctx = context || getActiveContext();
     const bookNames = getActiveWkwLorebookNames(ctx);
     const scopeSig = bookNames.slice().sort().join('|');
-    if (wkwRuntime.lorebookScopeSig === scopeSig) return wkwRuntime.lorebookPeople;
+    // Re-read the active book cache on each scan so edits made in SillyTavern
+    // are reflected without any additional model/API extraction call.
     const loaded = await Promise.all(bookNames.map(async name => {
         try { return { name, data: await loadWorldInfo(name) }; }
         catch (err) {
