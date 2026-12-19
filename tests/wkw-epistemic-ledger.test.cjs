@@ -16,6 +16,13 @@ const canonicalizeWkwCharacterNames = names => [...new Set((names || []).map(Str
 const common = {
     normalizeName,
     canonicalizeWkwCharacterNames,
+    resolveWkwRosterName: (value, roster) => {
+        const key = normalizeName(value);
+        const exact = roster.find(name => normalizeName(name) === key);
+        if (exact) return exact;
+        const partial = roster.filter(name => normalizeName(name).startsWith(key + ' '));
+        return partial.length === 1 ? partial[0] : null;
+    },
     isPlainObj: value => Boolean(value && typeof value === 'object' && !Array.isArray(value)),
     deepClone: value => JSON.parse(JSON.stringify(value)),
     Map, Set, Number, String, Array, Math, JSON,
@@ -77,6 +84,21 @@ test('WKW JSON import preserves ledger fields and merges duplicate fact historie
     assert.match(block, /mergeWkwKnowledgeLedgers\(/);
     assert.match(block, /normalizeWkwFactKey\(entry\.fact\)/);
     assert.match(source, /version: 2,\s*exportType: 'wkw-knowledge'/);
+});
+
+test('first-name ledger aliases resolve only when the roster match is unambiguous', () => {
+    const normalize = loadFunction('normalizeWkwKnowledgeLedger', 'validateWkwKnowledgeEvent', common);
+    const unique = normalize({
+        knowledgeLedger: [{ character: 'Inés', state: 'known', method: 'witnessed', evidence: [], history: [] }],
+    }, ['Inés Valdivieso']);
+    assert.equal(unique[0].character, 'Inés Valdivieso');
+    assert.equal(unique[0].state, 'known');
+
+    const ambiguous = normalize({
+        knowledgeLedger: [{ character: 'Julian', state: 'known', method: 'witnessed', evidence: [], history: [] }],
+    }, ['Julian Cross', 'Julian Smith']);
+    assert.equal(ambiguous.some(entry => entry.character === 'Julian Cross' && entry.state === 'known'), false);
+    assert.equal(ambiguous.some(entry => entry.character === 'Julian Smith' && entry.state === 'known'), false);
 });
 
 test('legacy roster complements migrate to uncertain, not confirmed ignorance', () => {
