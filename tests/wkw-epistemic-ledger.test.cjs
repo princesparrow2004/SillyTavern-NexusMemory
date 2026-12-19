@@ -96,6 +96,24 @@ test('legacy roster complements migrate to uncertain, not confirmed ignorance', 
     assert.equal(ledger[1].provenance, 'legacy-complement');
 });
 
+test('ledger entries absent from the current roster are preserved and restored when the roster grows', () => {
+    const reconcile = loadFunction('reconcileWkwLedgerWithRoster', 'getWkwChatData', common);
+    const first = reconcile({
+        knowledgeLedger: [{ character: 'Hana Kumagai', state: 'known', method: 'witnessed', confidence: 0.9, evidence: [], history: [], provenance: 'ledger' }],
+    }, ['Julian Cross']);
+    assert.deepEqual(Array.from(first.knowledgeLedger.map(entry => entry.character)), ['Julian Cross']);
+    assert.equal(first.orphanedKnowledgeLedger[0].character, 'Hana Kumagai');
+    assert.equal(first.orphanedKnowledgeLedger[0].state, 'known');
+
+    const restored = reconcile({
+        knowledgeLedger: first.knowledgeLedger,
+        orphanedKnowledgeLedger: first.orphanedKnowledgeLedger,
+    }, ['Hana Kumagai', 'Julian Cross']);
+    assert.deepEqual(Array.from(restored.knowledgeLedger.map(entry => entry.character)), ['Hana Kumagai', 'Julian Cross']);
+    assert.equal(restored.knowledgeLedger[0].state, 'known');
+    assert.equal(restored.orphanedKnowledgeLedger.length, 0);
+});
+
 test('manual legacy Known By assertions are preserved distinctly from auto legacy assertions', () => {
     const normalize = loadFunction('normalizeWkwKnowledgeLedger', 'validateWkwKnowledgeEvent', common);
     const ledger = normalize({ knownBy: ['Inés'], manualEdited: true }, ['Inés', 'Julian']);
