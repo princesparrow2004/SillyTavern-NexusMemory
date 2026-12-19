@@ -1,6 +1,6 @@
 import { eventSource, event_types, chat, chat_metadata, saveSettingsDebounced, setExtensionPrompt, extension_prompt_types } from '../../../../script.js';
 import { extension_settings, getContext, renderExtensionTemplateAsync } from '../../../extensions.js';
-import { loadWorldInfo, saveWorldInfo, createNewWorldInfo, world_names } from '../../../world-info.js';
+import { loadWorldInfo, saveWorldInfo, createNewWorldInfo, world_names, world_info, selected_world_info } from '../../../world-info.js';
 /* Inlined from v4/scoped-storage.js — retained as part of the single-file runtime. */
 const DB_NAME = 'nexus-memory-v4';
 const DB_VERSION = 1;
@@ -1596,6 +1596,8 @@ const wkwRuntime = {
     statusText: 'Idle',
     lastError: '',
     pendingScan: false,
+    lorebookPeople: [],
+    lorebookScopeSig: '',
     entryEditor: { id: null, fact: '', knownBy: '', unknownTo: '' },
 };
 
@@ -3528,6 +3530,7 @@ async function runWkwExtraction({ manual = false } = {}) {
     setWkwStatus('Scanning...');
 
     try {
+        await refreshWkwLorebookPeople();
         const activeChat = getActiveChat();
         if (!activeChat.length) {
             setWkwStatus('Idle');
@@ -3875,6 +3878,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
     const MAX_BATCH_RETRIES = 3;
 
     try {
+        await refreshWkwLorebookPeople();
         const activeChat = getActiveChat();
         if (!activeChat.length) {
             setWkwStatus('Idle');
@@ -5853,6 +5857,96 @@ function getActiveGroup(ctx) {
     return ctx.groups.find(g => g.id === ctx.groupId) || null;
 }
 
+function getActiveWkwLorebookNames(context = null) {
+    const ctx = context || getActiveContext();
+    const names = new Set();
+    const add = value => {
+        const name = String(value || '').trim();
+        if (name) names.add(name);
+    };
+    for (const name of (Array.isArray(selected_world_info) ? selected_world_info : [])) add(name);
+    add(ctx.chatMetadata?.world_info || getActiveChatMetadata()?.world_info);
+    add(ctx.powerUserSettings?.persona_description_lorebook);
+
+    const cards = [];
+    const group = getActiveGroup(ctx);
+    if (Array.isArray(group?.members)) {
+        for (const member of group.members) {
+            const avatar = String(member || '').trim();
+            const card = (ctx.characters || []).find(character => character?.avatar === avatar);
+            if (card) cards.push(card);
+        }
+    } else {
+        const activeCard = Array.isArray(ctx.characters) ? ctx.characters[Number(ctx.characterId)] : null;
+        if (activeCard) cards.push(activeCard);
+    }
+    for (const card of cards) {
+        add(card?.data?.extensions?.world);
+        const avatar = String(card?.avatar || '').trim();
+        const auxiliary = Array.isArray(world_info?.charLore)
+            ? world_info.charLore.find(record => record?.name === avatar)?.extraBooks
+            : [];
+        for (const name of (Array.isArray(auxiliary) ? auxiliary : [])) add(name);
+    }
+    return [...names].filter(name => !Array.isArray(world_names) || world_names.includes(name));
+}
+
+async function refreshWkwLorebookPeople(context = null) {
+    const ctx = context || getActiveContext();
+    const bookNames = getActiveWkwLorebookNames(ctx);
+    const scopeSig = bookNames.slice().sort().join('|');
+    if (wkwRuntime.lorebookScopeSig === scopeSig) return wkwRuntime.lorebookPeople;
+    const loaded = await Promise.all(bookNames.map(async name => {
+        try { return { name, data: await loadWorldInfo(name) }; }
+        catch (err) {
+            debugLog('WKW could not read active World Info book:', name, err?.message || err);
+            return { name, data: null };
+        }
+    }));
+    const personTypes = new Set(['character', 'characters', 'person', 'people', 'npc', 'npcs', 'creature', 'creatures']);
+    const people = new Map();
+    for (const { name: bookName, data } of loaded) {
+        if (!isPlainObj(data?.entries)) continue;
+        for (const [entryId, entry] of Object.entries(data.entries)) {
+            if (!isPlainObj(entry)) continue;
+            const ext = isPlainObj(entry.extensions) ? entry.extensions : {};
+            const nmMeta = isPlainObj(ext.nexusMemory) ? ext.nexusMemory : {};
+            const explicitValues = [
+                ext.entityType, ext.category, ext.kind,
+                nmMeta.entityType, nmMeta.category,
+                ...(Array.isArray(entry.tags) ? entry.tags : []),
+                ...(Array.isArray(ext.tags) ? ext.tags : []),
+            ].map(value => String(value || '').trim().toLowerCase());
+            const contentHead = String(entry.content || '').split(/\r?\n/).slice(0, 8).join('\n');
+            const explicitContentType = /^(?:entity\s*type|character\s*type|category)\s*:\s*(?:character|person|npc|creature)s?\b/im.test(contentHead);
+            const comment = String(entry.comment || '').trim();
+            const taggedComment = /^\[(?:character|person|npc|creature)\]\s*/i.test(comment);
+            const explicitlyPerson = explicitValues.some(value => personTypes.has(value))
+                || explicitContentType || taggedComment;
+            if (!explicitlyPerson) continue;
+            const cleanComment = taggedComment ? comment.replace(/^\[(?:character|person|npc|creature)\]\s*/i, '').trim() : comment;
+            const primaryName = String(ext.name || nmMeta.name || entry.name || cleanComment
+                || (Array.isArray(entry.key) ? entry.key[0] : '') || '').trim();
+            if (!primaryName) continue;
+            const aliases = [
+                ...(Array.isArray(ext.aliases) ? ext.aliases : []),
+                ...(Array.isArray(nmMeta.aliases) ? nmMeta.aliases : []),
+                ...(Array.isArray(entry.aliases) ? entry.aliases : []),
+                ...(Array.isArray(entry.key) ? entry.key.slice(1) : []),
+            ].map(value => String(value || '').trim()).filter(Boolean);
+            const key = normalizeName(primaryName);
+            if (!people.has(key)) people.set(key, {
+                name: primaryName,
+                aliases: [...new Set(aliases)],
+                source: { type: 'world-info', book: bookName, entryId: String(entry.uid ?? entryId) },
+            });
+        }
+    }
+    wkwRuntime.lorebookPeople = [...people.values()];
+    wkwRuntime.lorebookScopeSig = scopeSig;
+    return wkwRuntime.lorebookPeople;
+}
+
 function getKnownChatCharacters(context = null) {
     const ctx = context || getActiveContext();
     const names = new Map();
@@ -5907,6 +6001,13 @@ function getKnownChatCharacters(context = null) {
         for (const alias of (Array.isArray(entry.aliases) ? entry.aliases : [])) {
             if (mentionedInChat(alias)) add(alias);
         }
+    }
+
+    // Active story World Info is a candidate source only when the entry carries
+    // explicit person/character metadata. It must also be evidenced in this chat.
+    for (const person of (wkwRuntime.lorebookPeople || [])) {
+        const identityTerms = [person.name, ...(person.aliases || [])];
+        if (identityTerms.some(term => mentionedInChat(term))) add(person.name);
     }
 
     // Actual in-chat speakers are direct identity evidence, except the active
