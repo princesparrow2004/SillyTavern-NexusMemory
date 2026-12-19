@@ -3168,7 +3168,7 @@ function applyWkwKnowledgeEvents(ledger, events, allChars, evidenceWindow) {
         const prior = current.get(key);
         const history = [...(prior?.history || [])];
         const signature = JSON.stringify([event.state, event.method, event.sourceMsgIdx, event.rationale, event.evidenceQuote]);
-        if (!history.some(old => JSON.stringify([old.state, old.method, old.sourceMsgIdx, old.rationale]) === signature)) history.push(event);
+        if (!history.some(old => JSON.stringify([old.state, old.method, old.sourceMsgIdx, old.rationale, old.evidenceQuote]) === signature)) history.push(event);
         const latestAt = Math.max(-1, ...(prior?.history || []).map(old => Number(old.atMessageIdx) || -1));
         let state = prior?.state || 'uncertain';
         let method = prior?.method || 'unassessed';
@@ -3177,7 +3177,7 @@ function applyWkwKnowledgeEvents(ledger, events, allChars, evidenceWindow) {
         let evidence = Array.isArray(prior?.evidence) ? [...prior.evidence] : [];
         if (event.atMessageIdx > latestAt) {
             state = event.state; method = event.method; confidence = event.confidence; rationale = event.rationale;
-            evidence = [...evidence, ...event.sourceMsgIdx.map(sourceMsgIdx => ({ sourceMsgIdx }))];
+            evidence = [...evidence, ...event.sourceMsgIdx.map(sourceMsgIdx => ({ sourceMsgIdx, evidenceQuote: event.evidenceQuote, method: event.method }))];
         } else if (event.atMessageIdx === latestAt && event.state !== state) {
             state = 'uncertain'; method = 'conflicting-evidence';
             confidence = Math.min(confidence, event.confidence);
@@ -3186,7 +3186,7 @@ function applyWkwKnowledgeEvents(ledger, events, allChars, evidenceWindow) {
         }
         current.set(key, {
             character: event.character, state, method, confidence, rationale,
-            evidence: [...new Map(evidence.map(ref => [ref.sourceMsgIdx, ref])).values()],
+            evidence: [...new Map(evidence.map(ref => [`${ref.sourceMsgIdx}:${ref.evidenceQuote || ''}`, ref])).values()],
             history, provenance: 'evidence-ledger',
         });
         accepted.push(event);
@@ -3465,8 +3465,8 @@ function mergeWkwKnowledgeLedgers(existingLedger, incomingLedger, allChars) {
         if (!newHistory.length) return before || after;
         const history = [...oldHistory];
         for (const event of newHistory) {
-            const signature = JSON.stringify([event.state, event.method, event.sourceMsgIdx, event.rationale]);
-            if (!history.some(old => JSON.stringify([old.state, old.method, old.sourceMsgIdx, old.rationale]) === signature)) history.push(event);
+            const signature = JSON.stringify([event.state, event.method, event.sourceMsgIdx, event.rationale, event.evidenceQuote]);
+            if (!history.some(old => JSON.stringify([old.state, old.method, old.sourceMsgIdx, old.rationale, old.evidenceQuote]) === signature)) history.push(event);
         }
         history.sort((a, b) => (Number(a.atMessageIdx) || 0) - (Number(b.atMessageIdx) || 0));
         let state = before?.state || 'uncertain';
