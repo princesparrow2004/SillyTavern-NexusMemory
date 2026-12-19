@@ -3024,11 +3024,12 @@ function getWkwSourceRefsForItem(item, batch, activeChat) {
 function normalizeWkwKnowledgeForRoster(item, batch, activeChat, allChars) {
     const roster = canonicalizeWkwCharacterNames(allChars || []);
     const sourceIndexes = new Set((Array.isArray(batch) ? batch : []).map(message => Number(message.idx) + 1));
-    const events = Array.isArray(item?.knowledgeEvents) ? item.knowledgeEvents : [];
+    const hasKnowledgeEvents = Array.isArray(item?.knowledgeEvents);
+    const events = hasKnowledgeEvents ? item.knowledgeEvents : [];
     const applied = applyWkwKnowledgeEvents([], events, roster, [...sourceIndexes]);
     // Backward compatibility: retain old Known By assertions as explicitly
     // unverified legacy claims; never promote an old roster complement to "unknown".
-    const ledger = events.length
+    const ledger = hasKnowledgeEvents
         ? applied.ledger
         : normalizeWkwKnowledgeLedger(item, roster);
     const knownBy = ledger.filter(entry => entry.state === 'known').map(entry => entry.character);
@@ -5971,8 +5972,8 @@ function getKnownChatCharacters(context = null) {
     // schools, factions, or settings. Never seed WKW from name2/character.name.
     const activeCardName = normalizeName(ctx.name2 || ctx.character?.name || ctx.characterName || '');
 
-    // Group membership is only a candidate source; a member must also be
-    // evidenced in this chat before entering the WKW roster.
+    // Active group membership is direct story-cast evidence. Do not require
+    // every member to have spoken or been named in the transcript already.
     const activeGroup = getActiveGroup(ctx);
     if (Array.isArray(activeGroup?.members)) {
         for (const member of activeGroup.members) {
@@ -5981,8 +5982,8 @@ function getKnownChatCharacters(context = null) {
                     ? ctx.characters.find(ch => ch.avatar === member)
                     : null;
                 const resolved = card?.name || member.replace(/\.(png|webp|jpe?g)$/i, '');
-                if (normalizeName(resolved) !== activeCardName && mentionedInChat(resolved)) add(resolved);
-            } else if (member?.name && normalizeName(member.name) !== activeCardName && mentionedInChat(member.name)) {
+                if (resolved) add(resolved);
+            } else if (member?.name) {
                 add(member.name);
             }
         }
@@ -6004,12 +6005,9 @@ function getKnownChatCharacters(context = null) {
         }
     }
 
-    // Active story World Info is a candidate source only when the entry carries
-    // explicit person/character metadata. It must also be evidenced in this chat.
-    for (const person of (wkwRuntime.lorebookPeople || [])) {
-        const identityTerms = [person.name, ...(person.aliases || [])];
-        if (identityTerms.some(term => mentionedInChat(term))) add(person.name);
-    }
+    // Explicitly person-classified entries from the active story's Lorebooks
+    // are cast evidence even before the character has appeared in chat.
+    for (const person of (wkwRuntime.lorebookPeople || [])) add(person.name);
 
     // Actual in-chat speakers are direct identity evidence, except the active
     // card's own display name because it may be a narrator/world card.
