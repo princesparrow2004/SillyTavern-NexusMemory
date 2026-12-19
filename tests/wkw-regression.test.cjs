@@ -53,7 +53,6 @@ test('WKW roster excludes unrelated cards from the global character library', ()
       { name: 'Inés', mes: 'Inés challenged Julian. Kaito Ogasawara watched.' },
     ],
     textContainsTerm: (text, term) => text.includes(term),
-    Map,') + '(?:$|[^\\p{L}\\p{N}])', 'iu').test(text),
     Map,
     String,
   });
