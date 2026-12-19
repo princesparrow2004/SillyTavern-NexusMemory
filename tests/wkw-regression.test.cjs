@@ -48,6 +48,25 @@ test('WKW roster excludes unrelated cards from the global character library', ()
   assert.doesNotMatch(roster, /getWkwChatData|knownBy|unknownTo|tiers\./);
 });
 
+test('unambiguous Lorebook aliases resolve to one canonical story character', () => {
+  const getRoster = loadFunction('getKnownChatCharacters', 'scanScenePresence', {
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    canonicalizeWkwCharacterNames: names => [...new Set(names)],
+    isPlainObj: value => Boolean(value && typeof value === 'object' && !Array.isArray(value)),
+    getActiveContext: () => ({
+      name1: 'User', name2: 'Narrator Card', characterName: 'Narrator Card',
+      characters: [], groups: [],
+    }),
+    getActiveGroup: () => null,
+    getChatMemory: () => ({ tiers: { wiki: [] } }),
+    getActiveChat: () => [{ name: 'Kaito', mes: 'Kaito entered the room.' }],
+    textContainsTerm: (text, term) => text.includes(term),
+    wkwRuntime: { lorebookPeople: [{ name: 'Kaito Ogasawara', aliases: ['Kaito'] }] },
+    Map, String,
+  });
+  assert.deepEqual(Array.from(getRoster()), ['Kaito Ogasawara']);
+});
+
 test('active group members are included in the story roster even before they speak', () => {
   const getRoster = loadFunction('getKnownChatCharacters', 'scanScenePresence', {
     normalizeName: value => String(value || '').trim().toLowerCase(),
