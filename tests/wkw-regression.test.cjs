@@ -250,3 +250,32 @@ test('WKW v2 preserves conflicting assessments as disputed', () => {
   assert.deepEqual(Array.from(result.confirmedNotKnown), []);
   assert.equal(result.assessments.get('julian cross').status, 'disputed');
 });
+
+
+test('WKW v2 merges independent evidence and keeps conflicting assessments disputed', () => {
+  const start = source.indexOf('const WKW_EPISTEMIC_V2');
+  const end = source.indexOf('\nfunction normalizeWkwItem(', start);
+  const helpers = vm.runInNewContext(source.slice(start, end) + '\nmergeWkwEpistemicStates;', {
+    isPlainObj: value => value !== null && typeof value === 'object' && !Array.isArray(value),
+    dedupeNames: values => [...new Set((values || []).map(String))],
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    canonicalizeWkwCharacterNames: values => [...new Set(values || [])],
+    deepClone: value => JSON.parse(JSON.stringify(value)),
+    Set, Map, String, Number, Array,
+  });
+  const merged = helpers(
+    { version: 2, migrationStatus: 'active', events: [
+      { id: 'event-a', type: 'disclosure', sourceMsgRefs: ['ref-a'], recipients: ['Julian Cross'] }
+    ], assessments: [
+      { character: 'Julian Cross', status: 'confirmed', confidence: 'high', evidence: [{ eventId: 'event-a', sourceMsgRefs: ['ref-a'], mode: 'direct_disclosure' }] }
+    ] },
+    { version: 2, migrationStatus: 'active', events: [
+      { id: 'event-b', type: 'reading', sourceMsgRefs: ['ref-b'], recipients: ['Julian Cross'] }
+    ], assessments: [
+      { character: 'Julian Cross', status: 'confirmed_not_known', confidence: 'high', evidence: [{ eventId: 'event-b', sourceMsgRefs: ['ref-b'], mode: 'read' }] }
+    ] }
+  );
+  assert.deepEqual(Array.from(merged.events, event => event.id), ['event-a', 'event-b']);
+  assert.equal(merged.assessments[0].status, 'disputed');
+  assert.equal(merged.assessments[0].evidence.length, 2);
+});
