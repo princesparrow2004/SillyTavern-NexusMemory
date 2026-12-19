@@ -3215,6 +3215,7 @@ function getWkwChatData() {
             const unknownTo = knowledgeLedger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
             const uncertain = knowledgeLedger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
             const normalized = {
+                ...deepClone(e),
                 id: (typeof e.id === 'string' && e.id.trim()) ? e.id : uid('wkw_item'),
                 fact: String(e.fact || '').trim(),
                 wkwFactKey: String(e.wkwFactKey || normalizeWkwFactKey(e.fact)),
@@ -4536,7 +4537,7 @@ function saveWkwManualEntry() {
             setWkwStatus('Cannot overwrite an automatic entry manually. Delete it first, then re-add.', true);
             return;
         }
-        mem.items[idx] = { id: existing.id, fact, wkwFactKey: normalizeWkwFactKey(fact), knownBy, unknownTo, uncertain, knowledgeLedger, manualEdited: true };
+        mem.items[idx] = { ...deepClone(existing), id: existing.id, fact, wkwFactKey: normalizeWkwFactKey(fact), knownBy, unknownTo, uncertain, knowledgeLedger, manualEdited: true };
     } else {
         if (mem.items.some(i => String(i.wkwFactKey || normalizeWkwFactKey(i.fact)) === normalizeWkwFactKey(fact) && !i.manualEdited)) {
             setWkwStatus('A similar automatic entry already exists.', true);
