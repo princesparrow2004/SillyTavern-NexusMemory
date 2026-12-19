@@ -3005,6 +3005,40 @@ function buildWkwSourceRef(message, messageIndex) {
     return { key: hashString(identity), sourceMsgIdx: Number(messageIndex), textHash };
 }
 
+function inferWkwDirectKnowledge(messageText, messageSpeaker, allChars) {
+    const roster = canonicalizeWkwCharacterNames(allChars || []);
+    const found = new Map();
+    const add = value => {
+        const key = normalizeName(value);
+        const match = roster.find(name => normalizeName(name) === key);
+        if (match) found.set(key, match);
+    };
+    add(messageSpeaker);
+    const text = String(messageText || '');
+    const speechVerb = '(?:challenged|asked|told|said|says|say|demanded|demand|replied|replies|answered|answer|questioned|warned|whispered|whispers|muttered|insisted|announced|explained|accused|called|shouted|remarked|declared)';
+    for (const speaker of roster) {
+        const escaped = speaker.replace(/[.*+?^${}()|[\]\\]/g, '\\function getWkwSourceRefsForItem(item, batch, activeChat) {');
+        const subjectPattern = new RegExp('(?:^|[.!?;,:]\\s*)' + escaped + '\\s+' + speechVerb + '\\b', 'i');
+        const subjectMatch = subjectPattern.exec(text);
+        if (!subjectMatch) continue;
+        add(speaker);
+        const tail = text.slice(subjectMatch.index + subjectMatch[0].length, subjectMatch.index + subjectMatch[0].length + 180);
+        // A named direct object of a speech/action verb is treated as the addressee,
+        // not as a bystander. This covers "Inés challenged Julian..." without
+        // granting knowledge to unrelated characters merely mentioned nearby.
+        for (const recipient of roster) {
+            if (normalizeName(recipient) === normalizeName(speaker)) continue;
+            const recipientEscaped = recipient.replace(/[.*+?^${}()|[\]\\]/g, '\\function getWkwSourceRefsForItem(item, batch, activeChat) {');
+            const recipientPattern = new RegExp('^\\s+(?:(?:to|at|about|whether)\\s+)?' + recipientEscaped + '\\b', 'i');
+            if (recipientPattern.test(tail)) {
+                add(recipient);
+                break;
+            }
+        }
+    }
+    return [...found.values()];
+}
+
 function getWkwSourceRefsForItem(item, batch, activeChat) {
     const raw = Array.isArray(item?.sourceMsgIdx) ? item.sourceMsgIdx : (item?.sourceMsgIdx !== undefined ? [item.sourceMsgIdx] : []);
     const refs = [], seen = new Set();
@@ -3364,11 +3398,9 @@ async function runWkwExtraction({ manual = false } = {}) {
             const activeChatForScene = getActiveChat();
             const sceneStart = Math.max(0, startMsg - toSafeInt(s.lookbackWindow, 8, 1, 10000) + 1);
             const sceneContext = activeChatForScene.slice(sceneStart, startMsg)
-                .filter(message => String(message?.mes || '').trim())
-                .map((message, offset) => {
-                    const idx = sceneStart + offset;
-                    return `[#${sceneStart + offset + 1}] ${message?.name || 'Narrator'}: ${stripThinkingAndRegex(message?.mes || '')}`;
-                })
+                .map((message, offset) => ({ message, idx: sceneStart + offset }))
+                .filter(({ message }) => String(message?.mes || '').trim())
+                .map(({ message, idx }) => `[#${idx + 1}] ${message?.name || 'Narrator'}: ${stripThinkingAndRegex(message?.mes || '')}`)
                 .join('\n\n');
 
             const currentHash = computeWkwTailHash(mem.lastProcessedMsgIdx);
@@ -3428,6 +3460,20 @@ async function runWkwExtraction({ manual = false } = {}) {
                 let knownBy = Array.isArray(it.knownBy) ? it.knownBy.filter(n => String(n).trim()) : [];
                 let unknownTo = Array.isArray(it.unknownTo) ? it.unknownTo.filter(n => String(n).trim()) : [];
                 knownBy = dedupeNames(knownBy);
+                // Deterministic evidence guard: a character who authored the source
+                // message, or is explicitly named as the speaker/addressee of a
+                // speech act in that source, cannot be omitted from knowledge of
+                // that utterance. Do not infer bystanders from simple name mentions.
+                const sourceIndexes = Array.isArray(it.sourceMsgIdx) ? it.sourceMsgIdx : (it.sourceMsgIdx !== undefined ? [it.sourceMsgIdx] : []);
+                const directKnowledge = [];
+                for (const sourceIndex of sourceIndexes) {
+                    const sourceNumber = Number(sourceIndex);
+                    if (!Number.isInteger(sourceNumber) || sourceNumber < 1) continue;
+                    const sourceMessage = activeChat[sourceNumber - 1];
+                    if (!sourceMessage) continue;
+                    directKnowledge.push(...inferWkwDirectKnowledge(sourceMessage.mes, sourceMessage.name, allChars));
+                }
+                knownBy = dedupeNames([...knownBy, ...directKnowledge]);
                 unknownTo = dedupeNames(unknownTo);
                 unknownTo = getWkwUnknownTo({ knownBy, unknownTo }, allChars);
                 const sep = separateKnownUnknown(knownBy, unknownTo);
