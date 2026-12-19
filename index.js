@@ -3066,6 +3066,7 @@ function getWkwSourceRefsForItem(item, batch, activeChat) {
 
 function getWkwChatData() {
     const meta = getActiveChatMetadata();
+    const characterRoster = getKnownChatCharacters();
     if (!isPlainObj(meta[WKW_MODULE_NAME])) {
         meta[WKW_MODULE_NAME] = getDefaultWkwChatData();
     } else {
@@ -3078,12 +3079,23 @@ function getWkwChatData() {
                 : (typeof e.knownBy === 'string' ? e.knownBy.split(/[,;]/) : []);
             const ut = Array.isArray(e.unknownTo) ? e.unknownTo
                 : (typeof e.unknownTo === 'string' ? e.unknownTo.split(/[,;]/) : []);
-            const sep = separateKnownUnknown(kb, ut);
+            const validName = raw => {
+                const key = normalizeName(raw);
+                if (characterRoster.some(name => normalizeName(name) === key)) return true;
+                return characterRoster.filter(name => normalizeName(name).startsWith(key + ' ')).length === 1;
+            };
+            const cleanKnownBy = dedupeNames(kb).filter(validName);
+            const canonicalKnownBy = cleanKnownBy.map(raw => {
+                const key = normalizeName(raw);
+                return characterRoster.find(name => normalizeName(name) === key)
+                    || characterRoster.find(name => normalizeName(name).startsWith(key + ' ')) || raw;
+            });
+            const sep = separateKnownUnknown(canonicalKnownBy, []);
             const normalized = {
                 id: (typeof e.id === 'string' && e.id.trim()) ? e.id : uid('wkw_item'),
                 fact: String(e.fact || '').trim(),
                 knownBy: sep.knownBy,
-                unknownTo: sep.unknownTo,
+                unknownTo: characterRoster.filter(name => !sep.knownBy.some(known => normalizeName(known) === normalizeName(name))),
                 manualEdited: Boolean(e.manualEdited),
             };
             // Preserve new reconciliation/epistemic fields when present; defaults keep
