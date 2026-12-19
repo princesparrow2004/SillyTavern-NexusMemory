@@ -5548,32 +5548,63 @@ function getActiveGroup(ctx) {
     return ctx.groups.find(g => g.id === ctx.groupId) || null;
 }
 
-function getKnownChatCharacters() {
-    const ctx = getActiveContext();
-    const names = new Set();
-    if (ctx.name1) names.add(ctx.name1);
+function getKnownChatCharacters(context = null) {
+    const ctx = context || getActiveContext();
+    const names = new Map();
+    const add = value => {
+        const name = String(value || '').trim();
+        if (!name || /^(?:system|assistant|user|narrator)$/i.test(name)) return;
+        const key = normalizeName(name);
+        if (key && !names.has(key)) names.set(key, name);
+    };
+
+    if (ctx.name1) add(ctx.name1);
+    if (ctx.name2) add(ctx.name2);
+
+    // Active group members are guaranteed members of the current cast.
     const activeGroup = getActiveGroup(ctx);
-    if (activeGroup) {
-        if (Array.isArray(activeGroup.members)) {
-            for (const m of activeGroup.members) {
-                if (typeof m === 'string') {
-                    const c = Array.isArray(ctx.characters)
-                        ? ctx.characters.find(ch => ch.avatar === m || ch.name === m)
-                        : null;
-                    names.add(c?.name || m.replace(/\.(png|webp|jpe?g)$/i, ''));
-                } else if (m?.name) {
-                    names.add(m.name);
-                }
+    if (Array.isArray(activeGroup?.members)) {
+        for (const member of activeGroup.members) {
+            if (typeof member === 'string') {
+                const card = Array.isArray(ctx.characters)
+                    ? ctx.characters.find(ch => ch.avatar === member || ch.name === member)
+                    : null;
+                add(card?.name || member.replace(/\.(png|webp|jpe?g)$/i, ''));
+            } else if (member?.name) {
+                add(member.name);
             }
         }
-    } else if (ctx.name2) {
-        names.add(ctx.name2);
     }
+
     const mem = getChatMemory();
-    for (const st of mem.tiers.states) {
-        if (st.character) names.add(st.character);
+    // Character state records are explicit character identities.
+    for (const state of (mem.tiers?.states || [])) add(state?.character);
+
+    // WKW positive knowledge is itself evidence that the named person belongs to this story.
+    for (const item of (getWkwChatData()?.items || [])) {
+        for (const character of (item?.knownBy || [])) add(character);
+        for (const character of (item?.unknownTo || [])) add(character);
     }
-    return [...names].filter(Boolean);
+
+    // Include character profiles from the scenario's Nexus Memory Wiki.
+    // Do not treat locations, factions, schools, or general lore as people.
+    for (const entry of (mem.tiers?.wiki || [])) {
+        const category = String(entry?.semanticCategory || entry?.category || '').trim().toLowerCase();
+        const isEntity = category === 'entity' || category === 'character' || category === 'characters'
+            || category === 'npc' || category === 'npcs' || isCharacterProfile(entry, entry?.content || '');
+        if (isEntity) add(entry?.name || entry?.title);
+        if (isEntity && Array.isArray(entry?.aliases)) {
+            for (const alias of entry.aliases) add(alias);
+        }
+    }
+
+    // Include actual in-chat character speakers, including NPCs not yet promoted to a Wiki/state entry.
+    for (const message of getActiveChat()) {
+        const speaker = String(message?.name || '').trim();
+        if (speaker && speaker !== String(ctx.name1 || '').trim()) add(speaker);
+    }
+
+    return [...names.values()];
 }
 
 // Tight active-scene window (in messages) used to decide who is "present" for epistemic isolation.
