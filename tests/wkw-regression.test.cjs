@@ -30,6 +30,42 @@ test('WKW credits an explicit speaker and the directly addressed character', () 
   assert.deepEqual(Array.from(result), ['Inés', 'Julian Cross']);
 });
 
+test('WKW credits a character who introduces herself even under a narrator speaker', () => {
+  const normalizeName = value => String(value || '').trim().toLowerCase();
+  const canonicalizeWkwCharacterNames = names => [...new Set(names)];
+  const infer = loadFunction('inferWkwDirectKnowledge', 'getWkwSourceRefsForItem', {
+    normalizeName,
+    canonicalizeWkwCharacterNames,
+    Map,
+    String,
+    RegExp,
+  });
+  const result = infer(
+    'Inés Valdivieso introduced herself as the Crescent prefect.',
+    'Narrator',
+    ['Julian Cross', 'Inés Valdivieso', 'Seraphine Rothwell', 'Viktor Zarubin']
+  );
+  assert.deepEqual(Array.from(result), ['Inés Valdivieso']);
+});
+
+test('WKW credits the recipient of an explicit self-introduction', () => {
+  const normalizeName = value => String(value || '').trim().toLowerCase();
+  const canonicalizeWkwCharacterNames = names => [...new Set(names)];
+  const infer = loadFunction('inferWkwDirectKnowledge', 'getWkwSourceRefsForItem', {
+    normalizeName,
+    canonicalizeWkwCharacterNames,
+    Map,
+    String,
+    RegExp,
+  });
+  const result = infer(
+    'Inés Valdivieso introduced herself to Julian Cross as the Crescent prefect.',
+    'Narrator',
+    ['Julian Cross', 'Inés Valdivieso', 'Seraphine Rothwell']
+  );
+  assert.deepEqual(Array.from(result), ['Inés Valdivieso', 'Julian Cross']);
+});
+
 test('WKW roster excludes unrelated cards from the global character library', () => {
   const getRoster = loadFunction('getKnownChatCharacters', 'scanScenePresence', {
     normalizeName: value => String(value || '').trim().toLowerCase(),
