@@ -48,6 +48,62 @@ test('WKW roster excludes unrelated cards from the global character library', ()
   assert.doesNotMatch(roster, /getWkwChatData|knownBy|unknownTo|tiers\./);
 });
 
+test('active group members are included in the story roster even before they speak', () => {
+  const getRoster = loadFunction('getKnownChatCharacters', 'scanScenePresence', {
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    canonicalizeWkwCharacterNames: names => [...new Set(names)],
+    isPlainObj: value => Boolean(value && typeof value === 'object' && !Array.isArray(value)),
+    getActiveContext: () => ({
+      name1: 'User',
+      name2: 'Narrator Card',
+      characterId: 0,
+      characters: [
+        { name: 'Hana Kumagai', avatar: 'hana.png' },
+        { name: 'Oskar Wennerholm', avatar: 'oskar.png' },
+      ],
+      groups: [],
+      groupId: 'group-1',
+    }),
+    getActiveGroup: () => ({ members: ['hana.png', 'oskar.png'] }),
+    getChatMemory: () => ({ tiers: { wiki: [] } }),
+    getActiveChat: () => [{ name: 'Narrator Card', mes: 'The room is quiet.' }],
+    textContainsTerm: (text, term) => text.includes(term),
+    wkwRuntime: { lorebookPeople: [] },
+    Map, String,
+  });
+  assert.deepEqual(Array.from(getRoster()), ['Hana Kumagai', 'Oskar Wennerholm']);
+});
+
+test('active lorebook roster includes only explicitly person-classified entries', async () => {
+  const start = source.indexOf('async function refreshWkwLorebookPeople(');
+  const end = source.indexOf('\nfunction getKnownChatCharacters(', start);
+  assert.ok(start >= 0 && end > start);
+  const refresh = vm.runInNewContext(source.slice(start, end) + '\nrefreshWkwLorebookPeople;', {
+    getActiveContext: () => ({}),
+    getActiveWkwLorebookNames: () => ['Active Story Book'],
+    loadWorldInfo: async () => ({
+      entries: {
+        1: { uid: 1, comment: 'Kaito Ogasawara', extensions: { entityType: 'character' }, content: 'A dueling champion.' },
+        2: { uid: 2, comment: 'Lunmere Magic Academy', extensions: { entityType: 'organization' }, content: 'A school.' },
+        3: { uid: 3, comment: 'Seraphine Rothwell', content: 'Category: person\nCouncil leader.' },
+        4: { uid: 4, comment: '[NPC] Inés Valdivieso', content: 'Prefect.' },
+      },
+    }),
+    wkwRuntime: { lorebookPeople: [], lorebookScopeSig: '' },
+    normalizeName,
+    isPlainObj: value => Boolean(value && typeof value === 'object' && !Array.isArray(value)),
+    world_names: ['Active Story Book'],
+    debugLog: () => {},
+    Map, Set, String, Array, Promise,
+  });
+  const runtime = { lorebookPeople: [], lorebookScopeSig: '' };
+  // The VM function closes over its own runtime object; inspect the returned roster.
+  const people = await refresh();
+  assert.deepEqual(Array.from(people.map(person => person.name)), [
+    'Kaito Ogasawara', 'Seraphine Rothwell', 'Inés Valdivieso',
+  ]);
+});
+
 test('WKW scene context preserves original message indices when blank messages are skipped', () => {
   assert.match(source, /\.map\(\(message, offset\) => \(\{ message, idx: sceneStart \+ offset \}\)\)/);
   assert.match(source, /\.filter\(\(\{ message \}\) => String\(message\?\.mes \|\| ''\)\.trim\(\)\)/);
