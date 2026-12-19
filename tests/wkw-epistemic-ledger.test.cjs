@@ -73,7 +73,7 @@ test('WKW JSON import preserves ledger fields and merges duplicate fact historie
     const block = source.slice(start, end);
     assert.ok(start >= 0 && end > start);
     assert.match(block, /\.\.\.deepClone\(it\)/);
-    assert.match(block, /normalizeWkwKnowledgeLedger\(importedRecord, roster\)/);
+    assert.match(block, /normalizeWkwKnowledgeLedger\(importedRecord, importRoster\)/);
     assert.match(block, /mergeWkwKnowledgeLedgers\(/);
     assert.match(block, /normalizeWkwFactKey\\(entry\\.fact\\)/);
     assert.match(source, /version: 2,\s*exportType: 'wkw-knowledge'/);
