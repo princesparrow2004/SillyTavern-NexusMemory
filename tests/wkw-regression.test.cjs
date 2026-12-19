@@ -105,9 +105,9 @@ test('active lorebook roster includes only explicitly person-classified entries'
 });
 
 test('WKW scene context preserves original message indices when blank messages are skipped', () => {
-  assert.match(source, /\.map\(\(message, offset\) => \(\{ message, idx: sceneStart \+ offset \}\)\)/);
-  assert.match(source, /\.filter\(\(\{ message \}\) => String\(message\?\.mes \|\| ''\)\.trim\(\)\)/);
-  assert.match(source, /\.map\(\(\{ message, idx \}\) => \`\[#\$\{idx \+ 1\}\]/);
+  assert.match(source, /\.map\(\(message, offset\) => \(\{ \.\.\.message, idx: sceneStart \+ offset \}\)\)/);
+  assert.match(source, /\.filter\(message => !message\.is_system && String\(message\?\.mes \|\| ''\)\.trim\(\)\)/);
+  assert.match(source, /message\.idx \+ 1/);
 });
 
 test('Unknown To contains only characters with affirmative evidence of not knowing', () => {
@@ -144,7 +144,7 @@ test('WKW extraction rejects model-supplied names outside the person roster', ()
   const start = source.indexOf('async function runWkwExtraction');
   const end = source.indexOf('async function commitWkwItemsIncrementally', start);
   const block = source.slice(start, end);
-  assert.match(block, /normalizeWkwKnowledgeForRoster\(it, batch, activeChat, allChars\)/);
+  assert.match(block, /normalizeWkwKnowledgeForRoster\(it, evidenceWindow, activeChat, allChars\)/);
   assert.doesNotMatch(block, /inferWkwDirectKnowledge\(/);
 });
 
@@ -215,6 +215,6 @@ test('WKW full scan uses roster-normalized knowledge instead of trusting model u
   const start = source.indexOf('async function runWkwFullChatScan');
   const end = source.indexOf('async function', start + 20);
   const block = source.slice(start, end);
-  assert.match(block, /normalizeWkwKnowledgeForRoster\(it, currentBatch, activeChat, allChars\)/);
+  assert.match(block, /normalizeWkwKnowledgeForRoster\(it, evidenceWindow, activeChat, allChars\)/);
   assert.doesNotMatch(block, /separateKnownUnknown\(knownBy, unknownTo\)/);
 });
