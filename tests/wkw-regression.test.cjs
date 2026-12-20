@@ -726,3 +726,34 @@ test('WKW prompt injection respects present-knower filtering and explicit visibi
   });
   assert.equal(unfiltered.includes('The vault contains the hidden archive.'), true);
 });
+
+
+test('WKW prompt cache signature changes for every rendered knowledge-state field', () => {
+  const signature = loadFunction('buildWkwPromptItemsSignature', 'injectWkwPrompt', {
+    hashString: value => value,
+    JSON, Array, String, Boolean,
+  });
+  const base = [{
+    id: 'fact-1',
+    fact: 'A secret fact',
+    manualEdited: false,
+    knowledgeLedger: [{
+      character: 'Julian Cross',
+      state: 'uncertain',
+      legacyClaim: 'known',
+    }],
+  }];
+  const changedLegacyClaim = [{
+    ...base[0],
+    knowledgeLedger: [{ ...base[0].knowledgeLedger[0], legacyClaim: 'unknown' }],
+  }];
+  const changedState = [{
+    ...base[0],
+    knowledgeLedger: [{ ...base[0].knowledgeLedger[0], state: 'known' }],
+  }];
+  const changedFact = [{ ...base[0], fact: 'A corrected secret fact' }];
+  assert.notEqual(signature(base), signature(changedLegacyClaim));
+  assert.notEqual(signature(base), signature(changedState));
+  assert.notEqual(signature(base), signature(changedFact));
+  assert.equal(signature(base), signature([{ ...base[0] }]));
+});
