@@ -796,3 +796,20 @@ test('WKW manual editor exposes and persists a separate suspected-by field', () 
   assert.match(source, /suspectedByInput/);
   assert.match(source, /state: known \? 'known' : \(suspected \? 'suspected'/);
 });
+
+
+test('WKW manual knowledge states remain mutually exclusive', () => {
+  const separate = loadFunction('separateWkwKnowledgeStates', 'getDefaultWkwChatData', {
+    dedupeNames: values => [...new Set((values || []).map(value => String(value).trim()).filter(Boolean))],
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    Set, Array, String,
+  });
+  const result = separate(
+    ['Julian Cross'],
+    ['Julian Cross', 'Mara Chen'],
+    ['Mara Chen', 'Inés Valdivieso'],
+  );
+  assert.deepEqual(Array.from(result.knownBy), ['Julian Cross']);
+  assert.deepEqual(Array.from(result.suspectedBy), []);
+  assert.deepEqual(Array.from(result.unknownTo), ['Mara Chen', 'Inés Valdivieso']);
+});
