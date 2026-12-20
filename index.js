@@ -3434,25 +3434,33 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null) {
         const m = msgs[i];
         if (!m) continue;
         const speaker = String(m.name || '').trim();
-        if (speaker && allChars.includes(speaker)) presence[normalizeName(speaker)] = i;
+        const canonicalSpeaker = speaker ? resolveWkwRosterName(speaker, allChars) : null;
+        if (canonicalSpeaker) presence[normalizeName(canonicalSpeaker)] = i;
         const text = String(m.mes || '');
         if (!text.trim()) continue;
         const lower = text.toLowerCase();
         for (const character of allChars) {
-            const name = normalizeName(character);
-            if (!name) continue;
-            const mentionPattern = new RegExp('(^|[^a-z0-9_])' + escapeRegex(name) + '(?=$|[^a-z0-9_])', 'gi');
-            for (const mention of lower.matchAll(mentionPattern)) {
-                // Only treat a nearby action as presence evidence when it follows
-                // the character's own mention in the same clause. A different
-                // character's action elsewhere in the sentence is not evidence.
-                const afterName = lower.slice(mention.index + mention[0].length).split(/[,.!?;:\n]/, 1)[0];
-                const action = afterName.match(physicalAction);
-                if (!action) continue;
-                const wordsBeforeAction = afterName.slice(0, action.index).trim().split(/\s+/).filter(Boolean).length;
-                if (wordsBeforeAction > 3) continue;
-                if (departureAction.test(action[0])) delete presence[name];
-                else presence[name] = i;
+            const canonicalName = normalizeName(character);
+            if (!canonicalName) continue;
+            const variants = new Set([canonicalName]);
+            const firstName = canonicalName.split(/\s+/)[0];
+            // A first-name mention/speaker is a safe alias only when it resolves
+            // to exactly one canonical character in this story roster.
+            if (firstName && resolveWkwRosterName(firstName, allChars) === character) variants.add(firstName);
+            for (const variant of variants) {
+                const mentionPattern = new RegExp('(^|[^a-z0-9_])' + escapeRegex(variant) + '(?=$|[^a-z0-9_])', 'gi');
+                for (const mention of lower.matchAll(mentionPattern)) {
+                    // Only treat a nearby action as presence evidence when it follows
+                    // the character's own mention in the same clause. A different
+                    // character's action elsewhere in the sentence is not evidence.
+                    const afterName = lower.slice(mention.index + mention[0].length).split(/[,.!?;:\n]/, 1)[0];
+                    const action = afterName.match(physicalAction);
+                    if (!action) continue;
+                    const wordsBeforeAction = afterName.slice(0, action.index).trim().split(/\s+/).filter(Boolean).length;
+                    if (wordsBeforeAction > 3) continue;
+                    if (departureAction.test(action[0])) delete presence[canonicalName];
+                    else presence[canonicalName] = i;
+                }
             }
         }
     }
