@@ -624,3 +624,89 @@ For each approved fix:
 6. Verify the relevant cross-system invariants.
 7. Report the exact commit, files changed, tests run, results, and remaining limitations.
 8. Keep unrelated improvements separate rather than bundling them into a risky patch.
+
+
+---
+
+## 21. Architecture and operational review leads
+
+The following items were raised during an external review and must be independently verified against the current source. Treat them as investigation leads, not confirmed defects. Record evidence and status using the finding/test templates above.
+
+### 21.1 Single-file architecture and module boundaries
+
+- [ ] Record `index.js` size, line count, and current subsystem/function inventory at the audited commit.
+- [ ] Identify natural boundaries for storage, WKW, extraction, retrieval/injection, UI, import/export, and optional modules.
+- [ ] Trace shared state, initialization order, circular dependencies, and cross-module calls before proposing extraction.
+- [ ] Determine whether static ES module splitting changes load behavior in SillyTavern; do not assume splitting alone improves mobile performance.
+- [ ] If modularization is approved, preserve the manifest entry point and verify all required files are included in extension installation/update paths.
+- [ ] Prefer staged extraction with behavior-preserving tests over a one-shot rewrite.
+- [ ] Benchmark startup/load time and memory before and after any performance-motivated change.
+
+### 21.2 Embedded ICA module and audit scope
+
+- [ ] Confirm all ICA code, settings, storage keys, event listeners, styles, and UI are identified.
+- [ ] Document the boundary between core memory and ICA, including shared helpers and lifecycle hooks.
+- [ ] Verify ICA can be disabled without affecting core memory, and core memory can be disabled without leaving ICA listeners or DOM decorations behind.
+- [ ] Check whether ICA's localStorage backup duplicates extension settings and how conflicts/migrations are resolved.
+- [ ] Decide explicitly whether ICA remains bundled, becomes a separate module loaded by the main entry point, or becomes a separate extension/repository.
+- [ ] Until that decision is made, keep ICA out of core feature acceptance claims but include shared-runtime and regression-impact checks.
+
+### 21.3 Critical-path test coverage
+
+- [ ] Map each critical subsystem to existing automated tests and identify untested branches.
+- [ ] Add focused tests for prompt/injection construction, WKW reconciliation, storage migration, import transaction safety, and generation interception.
+- [ ] Test failure paths, cancellation, duplicate events, chat switching, and partial writes—not only happy paths.
+- [ ] Keep test names and CI workflow aligned so every committed test is actually executed.
+- [ ] Distinguish CI syntax/test success from live SillyTavern integration testing.
+
+### 21.4 Token estimation and multilingual budgets
+
+- [ ] Locate every token-counting/estimation function and every consumer of its output.
+- [ ] Compare estimates with SillyTavern's available tokenizer for supported model/tokenizer configurations.
+- [ ] Measure estimation error across English, Indic scripts, CJK, mixed-language text, punctuation-heavy text, and code.
+- [ ] If exact tokenizer access is unavailable or too expensive, evaluate a configurable conservative fallback and document its limits.
+- [ ] Verify token-budget enforcement cannot silently exceed configured limits or systematically starve non-English memories.
+
+### 21.5 Generation interceptor reliability
+
+- [ ] Trace the interceptor signature and all arguments supplied by supported SillyTavern versions.
+- [ ] Verify handling of chat context, abort signals, and generation cancellation.
+- [ ] Ensure aborted generations do not continue expensive scans or inject stale content.
+- [ ] Replace silent catches on critical paths with appropriately scoped diagnostics while avoiding private story-content logging.
+- [ ] Verify errors fail safely and do not break unrelated generation behavior.
+
+### 21.6 Long-running scans and concurrency
+
+- [ ] Inventory all long-running scan/extraction entry points and their callers.
+- [ ] Verify cancellation is supported or define safe cancellation points.
+- [ ] Prevent duplicate concurrent scans for the same chat unless concurrency is explicitly safe.
+- [ ] Prevent in-flight work from writing into a different chat after a chat switch.
+- [ ] Verify progress, cancellation, and partial-result handling.
+- [ ] Test simultaneous manual and automatic extraction triggers.
+
+### 21.7 Release and update policy
+
+- [ ] Confirm the relationship between the manifest version, development/stable branches, tags, and `auto_update` behavior in SillyTavern.
+- [ ] Decide whether users should receive development commits automatically.
+- [ ] Document a stable release process and rollback path if a stable channel is needed.
+- [ ] Do not disable updates or change branch policy until actual updater behavior is verified.
+
+### 21.8 UI rendering and project documentation
+
+- [ ] Inventory large-list rendering paths and identify repeated full-list DOM replacement.
+- [ ] Benchmark realistic large datasets before replacing `innerHTML` patterns; prioritize correctness, escaping, and event-handler safety.
+- [ ] Add or verify a README covering installation, requirements, first-run setup, settings, backups, known limitations, and support/troubleshooting.
+- [ ] Keep README claims consistent with actual manifest and implementation behavior.
+
+### 21.9 Current source observations (baseline only)
+
+At the time this section was added, GitHub `main` showed:
+
+- `index.js` is 636,631 bytes and is the manifest's sole JavaScript entry point.
+- The manifest declares version `4.0.0-dev.1` and `auto_update: true`.
+- The root contains no `README.md`.
+- `tests/` contains three test files: import compatibility, WKW epistemic ledger, and WKW regression.
+- The source contains an embedded Inline Character Name Avatars module with a separate `localStorage` backup key, despite the earlier core-audit scope excluding the separate ICA project.
+- The GitHub Actions workflow runs `node --test tests/*.test.cjs` and `node --input-type=module --check < index.js`.
+
+These are repository-structure observations, not proof of runtime defects. Reconfirm them whenever the baseline commit changes.
