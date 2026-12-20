@@ -4714,7 +4714,7 @@ async function reconcileWkwOnMessageChange() {
         mem.lastProcessedMsgIdx = nextCursor;
         mem.lastProcessedMsgHash = nextHash;
         try { await saveWkwChatData(); }
-        catch (err) { Object.assign(mem, previous); throw err; }
+        catch (err) { Object.assign(mem, previous); try { clearWkwInjectedPrompt(); } catch { /* fail closed even if prompt clearing itself fails */ } throw err; }
         refreshWkwEntryList();
         setWkwStatus('WKW reconciled with the current chat. Automatic entries with changed or unverifiable source evidence were removed. Run Scan Now or wait for the next enabled auto-scan to rebuild them.', false);
     } else setWkwStatus('Chat changed; no source-backed WKW entries required removal.', false);
@@ -10820,25 +10820,25 @@ function registerWkwEvents() {
     if (evTypes.MESSAGE_DELETED) {
         wkwHandlers.push([evTypes.MESSAGE_DELETED, async () => {
             invalidateWkwScanForChatMutation();
-            try { await reconcileWkwOnMessageChange(); } catch (err) { setWkwStatus(`Delete reconciliation error: ${err?.message || err}`, true); }
+            try { await reconcileWkwOnMessageChange(); } catch (err) { try { clearWkwInjectedPrompt(); } catch { /* fail closed */ } setWkwStatus(`Delete reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
     if (evTypes.MESSAGE_SWIPED) {
         wkwHandlers.push([evTypes.MESSAGE_SWIPED, async () => {
             invalidateWkwScanForChatMutation();
-            try { await reconcileWkwOnSwipe(); } catch (err) { setWkwStatus(`Swipe reconciliation error: ${err?.message || err}`, true); }
+            try { await reconcileWkwOnSwipe(); } catch (err) { try { clearWkwInjectedPrompt(); } catch { /* fail closed */ } setWkwStatus(`Swipe reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
     if (evTypes.MESSAGE_SWIPE_DELETED) {
         wkwHandlers.push([evTypes.MESSAGE_SWIPE_DELETED, async () => {
             invalidateWkwScanForChatMutation();
-            try { await reconcileWkwOnMessageChange(); } catch (err) { setWkwStatus(`Swipe-delete reconciliation error: ${err?.message || err}`, true); }
+            try { await reconcileWkwOnMessageChange(); } catch (err) { try { clearWkwInjectedPrompt(); } catch { /* fail closed */ } setWkwStatus(`Swipe-delete reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
     if (evTypes.MESSAGE_UPDATED) {
         wkwHandlers.push([evTypes.MESSAGE_UPDATED, async () => {
             invalidateWkwScanForChatMutation();
-            try { await reconcileWkwOnMessageChange(); } catch (err) { setWkwStatus(`Update reconciliation error: ${err?.message || err}`, true); }
+            try { await reconcileWkwOnMessageChange(); } catch (err) { try { clearWkwInjectedPrompt(); } catch { /* fail closed */ } setWkwStatus(`Update reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
     if (evTypes.CHAT_CHANGED) {
