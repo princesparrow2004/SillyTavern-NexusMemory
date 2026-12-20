@@ -23,7 +23,7 @@
 
 ### WKW-INJ-001 — Scene-presence heuristic can mark absent characters present
 
-- **Status:** Bug confirmed by source inspection and targeted regression test; fix is on PR branch and awaits CI/merge.
+- **Status:** Fixed and verified on PR branch; merge pending.
 - **Severity:** High (potential secret-knowledge exposure through WKW prompt injection).
 - **Baseline:** `main` at `d080ef14dd2679c3ffaf2b603e14007a6d52e8e6`.
 - **Evidence:** Baseline `index.js`, `getWkwPresentChars`. The previous heuristic searched an 80-character window before and 120-character window after the first name occurrence for any physical-action verb. An action belonging to a different character could therefore mark the named character present. It also treated departure verbs such as “left” as positive presence evidence and never removed that character from the present set.
@@ -33,7 +33,7 @@
 - **Fix under review:** Narrow presence matching to an action following that character's own mention within the same clause, and treat explicit leave/depart/exit actions as removal from the present set. This is deliberately conservative: ambiguous mentions are not promoted to presence.
 - **Code commit on PR branch:** `8548f1fd51aa64c64027d6f706dfccd1dd5d9bf4`.
 - **Regression test added:** `WKW scene presence ignores unrelated nearby actions and clears explicit departures` in `tests/wkw-regression.test.cjs`.
-- **CI:** Pending. Do not close until the PR workflow passes and the change is merged.
+- **CI:** PR run #50693785228 passed: all 85 tests and the JavaScript syntax check. Code fix commit: `8548f1fd51aa64c64027d6f706dfccd1dd5d9bf4`; regression fixture correction commit: `9fec6ce9f023cb0968bf4157d9f1aa46806ca850`. Final merge SHA will be added after merge.
 
 ## Remaining scoped audit work
 
