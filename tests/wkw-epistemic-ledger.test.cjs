@@ -293,3 +293,22 @@ test('WKW JSON import accepts suspected state and rejects overlapping manual sta
         }],
     }), /multiple knowledge states/);
 });
+
+
+test('WKW roster normalization exposes suspectedBy separately', () => {
+    const normalize = loadFunction('normalizeWkwKnowledgeForRoster', 'resolveWkwRosterName', {
+        canonicalizeWkwCharacterNames: names => [...names],
+        applyWkwKnowledgeEvents: () => ({
+            ledger: [{ character: 'Julian Cross', state: 'suspected' }],
+            rejected: [],
+        }),
+        normalizeWkwKnowledgeLedger: () => [],
+        getWkwSourceRefsForItem: () => [],
+        Array, Set, Number,
+    });
+    const result = normalize({ knowledgeEvents: [{}] }, [], [], ['Julian Cross']);
+    assert.deepEqual(Array.from(result.knownBy), []);
+    assert.deepEqual(Array.from(result.suspectedBy), ['Julian Cross']);
+    assert.deepEqual(Array.from(result.unknownTo), []);
+    assert.deepEqual(Array.from(result.uncertain), []);
+});
