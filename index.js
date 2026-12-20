@@ -4539,6 +4539,99 @@ function injectWkwPrompt() {
     }
 }
 
+function hydrateWkwHistorySourceRefs(item, activeChat, currentByKey) {
+    const refs = Array.isArray(item?.evidence?.sourceMsgRefs)
+        ? item.evidence.sourceMsgRefs.slice()
+        : [];
+    const refsBySourceIdx = new Map();
+    for (const ref of refs) {
+        const index = Number(ref?.sourceMsgIdx);
+        if (Number.isFinite(index) && index >= 0) refsBySourceIdx.set(index, ref);
+    }
+    const ledger = Array.isArray(item?.knowledgeLedger) ? item.knowledgeLedger : [];
+    const history = ledger.flatMap(entry => Array.isArray(entry?.history) ? entry.history : []);
+    const rewindIndexes = refs.map(ref => Number(ref?.sourceMsgIdx)).filter(index => Number.isFinite(index) && index >= 0);
+    let invalidated = false;
+
+    const normalizedQuote = value => String(value || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase();
+    const addCurrentRef = index => {
+        const ref = buildWkwSourceRef(activeChat[index], index);
+        if (!ref) return false;
+        if (!refs.some(existing => existing?.key === ref.key)) refs.push(ref);
+        refsBySourceIdx.set(index, ref);
+        return true;
+    };
+
+    for (const event of history) {
+        const sourceIndexes = [...new Set((Array.isArray(event?.sourceMsgIdx) ? event.sourceMsgIdx : [])
+            .map(Number).filter(index => Number.isInteger(index) && index > 0))];
+        const quote = normalizedQuote(event?.evidenceQuote);
+        rewindIndexes.push(...sourceIndexes.map(index => index - 1));
+        if (!sourceIndexes.length || !quote) {
+            invalidated = true;
+            continue;
+        }
+
+        let hasTrackedSource = false;
+        const validCurrentIndexes = [];
+        for (const oneBased of sourceIndexes) {
+            const oldIndex = oneBased - 1;
+            const oldRef = refsBySourceIdx.get(oldIndex);
+            if (!oldRef) continue;
+            hasTrackedSource = true;
+            const currentRef = currentByKey.get(oldRef.key);
+            const currentMessage = currentRef ? activeChat[currentRef.sourceMsgIdx] : null;
+            const currentText = normalizedQuote(currentMessage?.mes);
+            if (currentRef && currentText.includes(quote)) validCurrentIndexes.push(currentRef.sourceMsgIdx);
+        }
+
+        if (validCurrentIndexes.length) {
+            event.sourceMsgIdx = [...new Set(validCurrentIndexes.map(index => index + 1))];
+            event.atMessageIdx = Math.max(...event.sourceMsgIdx);
+            continue;
+        }
+        // A previously tracked source that no longer exists is stale. Do not
+        // re-anchor it to an unrelated message that happens to repeat the quote.
+        if (hasTrackedSource) {
+            invalidated = true;
+            continue;
+        }
+
+        // Older automatic entries may have event history but lack the source
+        // refs introduced later. Backfill only when the exact quote identifies
+        // one current message, or the original cited index still contains it.
+        const matches = [];
+        for (let index = 0; index < activeChat.length; index++) {
+            if (normalizedQuote(activeChat[index]?.mes).includes(quote)) matches.push(index);
+        }
+        // A legacy numeric index alone is not a stable identity after a
+        // deletion shifts the transcript. Only a unique exact-quote match is safe.
+        const selected = matches.length === 1 ? matches : [];
+        if (!selected.length) {
+            invalidated = true;
+            continue;
+        }
+        const refsAdded = selected.every(addCurrentRef);
+        if (!refsAdded) {
+            invalidated = true;
+            continue;
+        }
+        event.sourceMsgIdx = selected.map(index => index + 1);
+        event.atMessageIdx = Math.max(...event.sourceMsgIdx);
+    }
+
+    for (const entry of ledger) {
+        if (Array.isArray(entry?.history)) {
+            entry.history.sort((a, b) => (Number(a?.atMessageIdx) || 0) - (Number(b?.atMessageIdx) || 0));
+        }
+    }
+    return {
+        sourceMsgRefs: refs,
+        invalidated,
+        rewindTo: rewindIndexes.length ? Math.min(...rewindIndexes) : 0,
+    };
+}
+
 function reconcileWkwSourceRefs(refs, currentByKey) {
     const kept = [], stale = [];
     for (const oldRef of (Array.isArray(refs) ? refs : [])) {
@@ -4553,9 +4646,6 @@ function reconcileWkwSourceRefs(refs, currentByKey) {
         kept,
         stale,
         invalidated: stale.length > 0,
-        // If any supporting message changes, discard the automatic entry and
-        // rewind to its earliest source so extraction can rebuild the fact and
-        // its full knowledge history from the current transcript.
         rewindTo: sourceIndexes.length ? Math.min(...sourceIndexes) : 0,
     };
 }
@@ -4572,16 +4662,23 @@ async function reconcileWkwOnMessageChange() {
     let earliestStaleIdx = Infinity;
     const nextItems = [];
     for (const item of mem.items) {
-        const refs = Array.isArray(item?.evidence?.sourceMsgRefs) ? item.evidence.sourceMsgRefs : null;
-        // Preserve legacy/manual entries whose source messages cannot be identified safely.
-        if (!refs || !refs.length || item.manualEdited) { nextItems.push(item); continue; }
+        // Preserve manual entries: their knowledge distribution is explicitly user-owned.
+        if (item.manualEdited) { nextItems.push(item); continue; }
+        const hydrated = hydrateWkwHistorySourceRefs(item, activeChat, currentByKey);
+        if (hydrated.invalidated) {
+            changed = true;
+            earliestStaleIdx = Math.min(earliestStaleIdx, hydrated.rewindTo);
+            continue;
+        }
+        const refs = hydrated.sourceMsgRefs;
+        if (!refs.length) { nextItems.push(item); continue; }
         const reconciled = reconcileWkwSourceRefs(refs, currentByKey);
         if (reconciled.invalidated) {
             // A surviving fact-origin reference does not make a deleted/edited
             // disclosure valid. Remove the whole automatic entry so its ledger
             // cannot retain knowledge acquired from stale evidence.
             changed = true;
-            earliestStaleIdx = Math.min(earliestStaleIdx, reconciled.rewindTo);
+            earliestStaleIdx = Math.min(earliestStaleIdx, hydrated.rewindTo, reconciled.rewindTo);
             continue;
         }
         item.evidence = { ...(item.evidence || {}), sourceMsgRefs: reconciled.kept };
@@ -4604,7 +4701,7 @@ async function reconcileWkwOnMessageChange() {
         try { await saveWkwChatData(); }
         catch (err) { Object.assign(mem, previous); throw err; }
         refreshWkwEntryList();
-        setWkwStatus('WKW reconciled with the current chat. Automatic entries with changed source evidence were removed and queued for re-extraction.', false);
+        setWkwStatus('WKW reconciled with the current chat. Automatic entries with changed or unverifiable source evidence were removed. Run Scan Now or wait for the next enabled auto-scan to rebuild them.', false);
     } else setWkwStatus('Chat changed; no source-backed WKW entries required removal.', false);
     injectWkwPrompt();
 }

@@ -82,6 +82,20 @@
 - **Regression test added:** `WKW source reconciliation invalidates an entry when any supporting message changes` in `tests/wkw-regression.test.cjs`.
 - **CI:** PR run #50694732279 passed the full test suite and JavaScript syntax check. PR #31 merged as `7092f84f8d73814c636e7979d6eab371854a4c2c`.
 
+### WKW-EXTRACT-003 — Older knowledge histories may lack per-event source refs
+
+- **Status:** Compatibility weakness confirmed by source inspection; backfill fix is on PR branch and awaits CI/merge.
+- **Severity:** High for legacy automatic entries with knowledge history but incomplete item-level source refs.
+- **Evidence:** PR #29 fixed source-ref collection for new existing-entry updates, and PR #31 invalidates entries when any tracked source changes. However, automatic entries created/updated before PR #29 can already contain `knowledgeLedger.history[].sourceMsgIdx` and `evidenceQuote` without a corresponding `item.evidence.sourceMsgRefs` entry. The reconciliation path previously treated those untracked events as legacy and could not detect their disclosure being edited/deleted.
+- **Expected:** During mutation reconciliation, recover a missing event reference only when its exact evidence quote identifies one unique current message. If a previously tracked source is gone, or the quote cannot be located unambiguously, invalidate the automatic entry rather than preserve unsupported knowledge.
+- **Actual:** Older history could remain untracked, so source mutation might not invalidate its knowledge event.
+- **Impact:** A legacy automatic entry could retain stale knowledge after a disclosure was removed, despite the newer source-reference protections.
+- **Fix under review:** Backfill event refs only from a unique exact-quote match; update shifted event indices; invalidate when evidence is missing/ambiguous or a previously tracked source is stale. Manual entries remain untouched.
+- **Code commits on PR branch:** `c158320c8b631e36351c7cc8b715724f9c78b8bc`, `456bcf802a3d9dcd3bc21820b7d98ba005019040`, `1767f47406ba0a4de55a40d1b3633f5bec57c4cf`.
+- **Regression-test commits:** `cfa139a6d6bd24b027cf75b1e2cbf936a7bc7fa2`, `f0c02e4716376e8ff7f0d3de95fbb1f85a34688d`.
+- **Regression tests added:** `WKW reconciliation backfills missing legacy event refs from exact evidence quotes`; `WKW reconciliation does not re-anchor a previously tracked deleted disclosure to a repeated quote`; `WKW legacy source backfill rejects duplicate evidence quotes`.
+- **CI:** Pending. Do not close until CI passes and the change is merged.
+
 ## Remaining scoped audit work
 
 ### WKW
