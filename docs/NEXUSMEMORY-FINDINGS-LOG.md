@@ -113,6 +113,20 @@
 - **Regression test added:** `WKW mutation reconciliation clears injected knowledge when reconciliation fails` in `tests/wkw-regression.test.cjs`.
 - **CI:** PR run #50695608558 passed the full test suite and JavaScript syntax check. PR #37 merged as `23e54e3af05cb8e28008f2bd75a78ce9f0db7683`.
 
+### WKW-EXTRACT-004 — Automatic facts can be accepted without any source reference
+
+- **Status:** Bug confirmed by source-path inspection; fix is on PR branch and awaits CI/merge.
+- **Severity:** Medium (untraceable automatic facts cannot be safely reconciled after message edits/deletions).
+- **Evidence:** `buildWkwExtractionPrompt` asks every fact to cite one or more exact message indices and includes item-level `sourceMsgIdx` in its output shape. `normalizeWkwKnowledgeForRoster` returns an empty `sourceMsgRefs` array when neither the item nor its knowledge events provide a valid source index. `runWkwExtraction` previously still created a new automatic item with that empty array.
+- **Expected:** An automatic fact must have at least one valid, stable source reference before it can be added or used to update an existing fact.
+- **Actual:** A model response with a fact but no valid source references could still create an automatic WKW item. Reconciliation treats empty-ref entries as legacy/untracked and cannot invalidate them when their supposed source is edited or deleted.
+- **Impact:** Untraceable automatic facts can persist without verifiable transcript support and cannot participate in safe mutation reconciliation.
+- **Fix under review:** Require `normalizedKnowledge.sourceMsgRefs` to contain at least one valid keyed reference before processing the fact. This still allows a fact with no explicit item-level source index when a validated knowledge event supplies a valid source reference.
+- **Code commit on PR branch:** `45220355b62d433f54266904b0fc5f50be1c44ec`.
+- **Regression-test commit:** `2b9e7adbaaa0ceb72c59217f8e11811ae7bfe155`.
+- **Regression test added:** `WKW extraction rejects facts without verifiable source references` in `tests/wkw-regression.test.cjs`.
+- **CI:** Pending. Do not close until CI passes and the change is merged.
+
 ## Remaining scoped audit work
 
 ### WKW
