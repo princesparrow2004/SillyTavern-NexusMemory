@@ -514,3 +514,113 @@ No implementation changes should begin until:
 - [ ] The user approves the proposed scope.
 
 **Core objective:** Make NexusMemory more accurate, reliable, portable, and maintainable while preserving its existing working features.
+
+
+---
+
+## 17. Make audit results measurable
+
+A checklist item is not complete merely because its code path was read. Use these evidence levels:
+
+- **E0 — Unchecked:** no inspection or test.
+- **E1 — Static evidence:** source path traced, but runtime behavior not exercised.
+- **E2 — Controlled test:** a repeatable test or fixture confirms the behavior.
+- **E3 — Regression-covered:** the test is automated or repeatably documented and included in the regression suite.
+
+Record both status and evidence level for important findings. E2 is the minimum for marking critical behavior Verified; critical behavior should reach E3 before release.
+
+### Severity definitions
+
+- **Critical:** private knowledge leaks, cross-chat data contamination, irreversible data loss/corruption, or extension-wide failure.
+- **High:** core memory behavior is materially wrong, important data is lost, or a major workflow is unusable.
+- **Medium:** a feature works inconsistently or has a meaningful limitation with a workaround.
+- **Low:** limited usability, cosmetic, diagnostic, or low-impact edge-case issue.
+
+Severity describes user impact, not how easy a fix appears.
+
+### Reproducible test record
+
+| Field | What to capture |
+|---|---|
+| Test ID | Stable ID, e.g. WKW-T03 |
+| Build | Commit SHA and extension version |
+| Environment | SillyTavern version, browser, relevant extension settings |
+| Fixture | Exact minimal chat/memory/import data used |
+| Action | Exact steps performed |
+| Expected | Explicit pass condition |
+| Actual | Observed result, including relevant output |
+| Evidence | Test output, screenshot, log excerpt, or source reference |
+| Result | Pass, Fail, Blocked, or Not run |
+
+Keep fixtures synthetic. Do not put private chat exports, API keys, credentials, or sensitive personal data in this repository.
+
+---
+
+## 18. Baseline and implementation inventory
+
+Before the first full audit pass:
+
+- [ ] Record the exact main commit SHA and date inspected.
+- [ ] Record manifest version and declared dependencies.
+- [ ] Inventory all tracked source, settings, styles, docs, tests, and build files.
+- [ ] Identify generated, bundled, archived, and obsolete files.
+- [ ] Identify every public UI action and map it to its implementation handler.
+- [ ] Identify every storage namespace, object store, key format, and migration version.
+- [ ] Identify every extraction, retrieval, classification, import, export, sync, and injection entry point.
+- [ ] Identify every SillyTavern event subscription and corresponding cleanup.
+- [ ] Identify every backend request path and role/profile selector.
+- [ ] Map major data flows from source chat → extraction → normalization → storage → retrieval → prompt injection/export.
+- [ ] Record existing automated tests, how to run them, and what they do not cover.
+- [ ] Do not treat a passing test suite as proof of correctness outside its actual coverage.
+
+Maintain a compact source map in the audit report. For each major subsystem, list its entry points, core functions, data structures, persistence path, and consumers.
+
+---
+
+## 19. Cross-system invariants
+
+These invariants must remain true across feature boundaries, not just within one function:
+
+- [ ] A memory belongs to the correct chat/group scope from creation through export and deletion.
+- [ ] Knowledge permissions survive extraction, editing, consolidation, migration, import, export, retrieval, and injection.
+- [ ] A fact's identity and provenance survive tier movement and synchronization.
+- [ ] Newer information does not silently erase historically relevant information.
+- [ ] Manual edits are not silently overwritten by automatic processes.
+- [ ] Retrying a failed operation does not duplicate already completed work.
+- [ ] Switching chats cannot redirect an in-flight operation into the newly active chat.
+- [ ] Disabling one feature does not unintentionally disable independent features.
+- [ ] Context budgets and injection settings are honored by every injection path.
+- [ ] Exported data can be restored without relying on hidden state from the original browser session.
+- [ ] Errors leave data either unchanged or in a clearly recoverable state.
+- [ ] Optional integrations failing do not corrupt core memory data.
+
+For each invariant, test at least one normal path and one failure/interruption path.
+
+---
+
+## 20. Completion gates and audit deliverables
+
+The audit is complete only when these deliverables exist:
+
+1. **Baseline report:** exact commit, version, environment, source map, and existing test coverage.
+2. **Findings register:** every Bug, Weakness, and Missing item has evidence, severity, reproduction, and recommendation.
+3. **Test matrix:** critical behavior has repeatable fixtures and recorded results.
+4. **Comparison report:** claims about other extensions are tied to inspected commits/files and separated from assumptions.
+5. **Prioritized plan:** fixes are ordered by impact and dependency, with minimal scope and regression risk.
+6. **Regression report:** approved changes pass relevant existing and new tests.
+7. **Final status:** remaining known limitations, untested areas, and user-facing caveats are explicit.
+
+Do not declare the extension fully verified if any critical area is only E0/E1, if high-severity failures remain, or if tests were not run in a real SillyTavern environment. Distinguish source-reviewed, automated-test-passed, and live-tested in all progress reports.
+
+### Safe change sequence
+
+For each approved fix:
+
+1. Capture the pre-change commit and relevant source/test baseline.
+2. Write or define a failing regression test where practical.
+3. Make the smallest isolated change that addresses the demonstrated cause.
+4. Run targeted tests, then the broader suite.
+5. Inspect the diff for unrelated changes, removed features, hardcoded scenario assumptions, and accidental formatting churn.
+6. Verify the relevant cross-system invariants.
+7. Report the exact commit, files changed, tests run, results, and remaining limitations.
+8. Keep unrelated improvements separate rather than bundling them into a risky patch.
