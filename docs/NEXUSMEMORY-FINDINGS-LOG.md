@@ -96,7 +96,7 @@
 **Squash merge commit:** `269c8e397f4f7bd704020ae3fcdcba91ca11930a`.
 - **Regression-test commits:** `cfa139a6d6bd24b027cf75b1e2cbf936a7bc7fa2`, `f0c02e4716376e8ff7f0d3de95fbb1f85a34688d`, `a4d2cb53ae24634f3c9d88eabe98b768cfde452b`, `e5faf9b842feacdbf1aa936cdc276604f1e704b4`.
 - **Regression tests added:** `WKW reconciliation backfills missing legacy event refs from exact evidence quotes`; `WKW reconciliation does not re-anchor a previously tracked deleted disclosure to a repeated quote`; `WKW legacy source backfill rejects duplicate evidence quotes`; `WKW reconciliation persists source-ref backfills and re-indexed history`.
-- **CI:** PR run #50695184918 passed all tests and the JavaScript syntax check. PR #33 merged as `269c8e397f4f7bd704020ae3fcdcba91ca11930a`.
+- **CI:** PR #33 run #50695184918 and persistence follow-up PR #35 run #50695407337 both passed all tests and the JavaScript syntax check. PR #33 merged as `269c8e397f4f7bd704020ae3fcdcba91ca11930a`; PR #35 merged as `3653f1ca148fab6bf6eedb2455b8819e7b4fb490`.
 
 ## Remaining scoped audit work
 
