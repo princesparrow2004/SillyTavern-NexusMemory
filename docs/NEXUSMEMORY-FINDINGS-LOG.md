@@ -54,16 +54,18 @@
 
 ### WKW-EXTRACT-001 — Existing-fact updates discard knowledge-event source references
 
-- **Status:** Bug confirmed by source-path inspection; fix is on PR branch and awaits CI/merge.
+- **Status:** Fixed, CI-verified, and merged in PR #29.
 - **Severity:** High (knowledge can remain assigned after the disclosure evidence is edited or deleted).
 - **Evidence:** `runWkwExtraction` builds `evidenceWindow` from earlier scene-context messages plus the current candidate batch. `normalizeWkwKnowledgeForRoster` correctly collects both item-level and per-event `sourceMsgIdx` values and resolves them into `normalizedKnowledge.sourceMsgRefs`. New facts use those normalized refs. The existing-fact branch instead called `getWkwSourceRefsForItem(it, batch, activeChat)` again, passing only the current candidate batch and only the raw item's top-level `sourceMsgIdx`. This drops references supplied solely by `knowledgeEvents` and references to earlier scene-context messages.
 - **Expected:** Existing-fact updates must merge every validated source reference returned by normalization, including event-only and earlier-scene-context references.
 - **Actual:** The knowledge ledger can gain a later `known` event without the corresponding source message being added to `item.evidence.sourceMsgRefs`. `reconcileWkwOnMessageChange` relies on those refs to detect edits/deletions, so the knowledge state may remain stale.
 - **Impact:** A deleted disclosure can leave a character incorrectly marked as knowing a secret, risking later WKW injection leakage.
 - **Fix under review:** Use `normalizedKnowledge.sourceMsgRefs` in the existing-fact update path, matching the new-item path.
-- **Code commit on PR branch:** `6ef25fae83a329d790d10050dac3dd5de874a8a5`.
+- **Code commit on PR branch:** `6ef25fae83a329d790d10050dac3dd5de874a8a5`.  
+**Regression-test commit:** `30f4ffc5628f1895070b2208176d84a6f3823210`.  
+**Squash merge commit:** `dd409b771f8451b79b4bcd5ebe8cb15f384bd88c`.
 - **Regression test added:** `WKW existing-entry updates retain source refs from knowledge events in prior scene context` in `tests/wkw-regression.test.cjs`.
-- **CI:** Pending. Do not close until CI passes and the change is merged.
+- **CI:** PR run #50694477467 passed the full test suite and JavaScript syntax check. PR #29 merged as `dd409b771f8451b79b4bcd5ebe8cb15f384bd88c`.
 
 ## Remaining scoped audit work
 

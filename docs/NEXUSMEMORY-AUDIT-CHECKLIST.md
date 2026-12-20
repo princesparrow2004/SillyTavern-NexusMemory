@@ -790,9 +790,9 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 
 ## 25. WKW-EXTRACT-001 — Existing-fact knowledge-event source references
 
-- **Status:** Confirmed bug; fix submitted on PR branch, pending CI and merge.
+- **Status:** Fixed, CI-verified, and merged in PR #29.
 - **Evidence:** The existing-fact update path recomputed source refs using only the current candidate batch and top-level item indices, discarding normalized refs from knowledge events and earlier scene context.
 - **Expected:** Merge `normalizedKnowledge.sourceMsgRefs` into existing fact evidence so edits/deletions can invalidate the correct knowledge event.
 - **Regression test:** `WKW existing-entry updates retain source refs from knowledge events in prior scene context` in `tests/wkw-regression.test.cjs`.
-- **Implementation commit under review:** `6ef25fae83a329d790d10050dac3dd5de874a8a5`.
-- **Verification:** CI pending. Live SillyTavern testing will still be required for disclosure-edit/deletion lifecycle behavior.
+- **Implementation commit:** `6ef25fae83a329d790d10050dac3dd5de874a8a5`; regression-test commit `30f4ffc5628f1895070b2208176d84a6f3823210`; merged commit `dd409b771f8451b79b4bcd5ebe8cb15f384bd88c`.
+- **Verification:** PR run #50694477467 passed the full test suite and JavaScript syntax check. The automated test confirms existing-entry updates retain event-only references from earlier scene context. Live SillyTavern testing is still required for actual disclosure-edit/deletion lifecycle behavior.
