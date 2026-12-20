@@ -37,6 +37,19 @@
 - **Regression test added:** `WKW scene presence ignores unrelated nearby actions and clears explicit departures` in `tests/wkw-regression.test.cjs`.
 - **CI:** PR run #50693847329 passed: all 85 tests and the JavaScript syntax check. The earlier run #50693725820 failed only because the new test fixture used a first name while the test roster required the canonical full name; this was corrected and the rerun passed. PR #24 was merged as `48d51ef59d9973d8abc0d0a87cad90376f686724`.
 
+### WKW-EXTRACT-001 — Existing-fact updates discard knowledge-event source references
+
+- **Status:** Bug confirmed by source-path inspection; fix is on PR branch and awaits CI/merge.
+- **Severity:** High (knowledge can remain assigned after the disclosure evidence is edited or deleted).
+- **Evidence:** `runWkwExtraction` builds `evidenceWindow` from earlier scene-context messages plus the current candidate batch. `normalizeWkwKnowledgeForRoster` correctly collects both item-level and per-event `sourceMsgIdx` values and resolves them into `normalizedKnowledge.sourceMsgRefs`. New facts use those normalized refs. The existing-fact branch instead called `getWkwSourceRefsForItem(it, batch, activeChat)` again, passing only the current candidate batch and only the raw item's top-level `sourceMsgIdx`. This drops references supplied solely by `knowledgeEvents` and references to earlier scene-context messages.
+- **Expected:** Existing-fact updates must merge every validated source reference returned by normalization, including event-only and earlier-scene-context references.
+- **Actual:** The knowledge ledger can gain a later `known` event without the corresponding source message being added to `item.evidence.sourceMsgRefs`. `reconcileWkwOnMessageChange` relies on those refs to detect edits/deletions, so the knowledge state may remain stale.
+- **Impact:** A deleted disclosure can leave a character incorrectly marked as knowing a secret, risking later WKW injection leakage.
+- **Fix under review:** Use `normalizedKnowledge.sourceMsgRefs` in the existing-fact update path, matching the new-item path.
+- **Code commit on PR branch:** `f82ac74e0cb4b9b3e294afa923145c75883e6a85`.
+- **Regression test added:** `WKW existing-entry updates retain source refs from knowledge events in prior scene context` in `tests/wkw-regression.test.cjs`.
+- **CI:** Pending. Do not close until CI passes and the change is merged.
+
 ## Remaining scoped audit work
 
 ### WKW
