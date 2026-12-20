@@ -240,3 +240,84 @@ test('WKW full scan uses roster-normalized knowledge instead of trusting model u
   assert.match(block, /normalizeWkwKnowledgeForRoster\(it, evidenceWindow, activeChat, allChars\)/);
   assert.doesNotMatch(block, /separateKnownUnknown\(knownBy, unknownTo\)/);
 });
+
+test('WKW full-chat retry maps transcript message indices to filtered candidate offsets', () => {
+  const getOffset = loadFunction('getWkwCandidateOffset', 'waitForWkwScanVisibility', {
+    Number,
+  });
+  const candidates = [
+    { idx: 0, text: 'first' },
+    { idx: 3, text: 'second' },
+    { idx: 6, text: 'third' },
+    { idx: 9, text: 'fourth' },
+  ];
+  assert.equal(getOffset(candidates, 0), 0);
+  assert.equal(getOffset(candidates, 6), 2);
+  assert.equal(getOffset(candidates, 9), 3);
+  assert.equal(getOffset(candidates, 7), -1);
+
+  // The retry must slice from the candidate offset, not the original chat index.
+  const retryStart = getOffset(candidates, 6);
+  assert.deepEqual(
+    Array.from(candidates.slice(retryStart), item => item.idx),
+    [6, 9],
+  );
+});
+
+test('WKW background visibility wait exits when the chat changes', async () => {
+  const runtime = {
+    _visibilityHidden: true,
+    chatEpoch: 4,
+    scanRunId: 12,
+    activeAbortController: null,
+  };
+  const wait = loadFunction('waitForWkwScanVisibility', 'runWkwFullChatScan', {
+    wkwRuntime: runtime,
+    setTimeout: callback => {
+      runtime.chatEpoch++;
+      callback();
+      return 1;
+    },
+    Promise,
+  });
+  assert.equal(await wait(4, 12), false);
+});
+
+test('WKW background visibility wait exits when its scan is aborted', async () => {
+  const controller = { signal: { aborted: false } };
+  const runtime = {
+    _visibilityHidden: true,
+    chatEpoch: 4,
+    scanRunId: 12,
+    activeAbortController: controller,
+  };
+  const wait = loadFunction('waitForWkwScanVisibility', 'runWkwFullChatScan', {
+    wkwRuntime: runtime,
+    setTimeout: callback => {
+      controller.signal.aborted = true;
+      callback();
+      return 1;
+    },
+    Promise,
+  });
+  assert.equal(await wait(4, 12), false);
+});
+
+test('WKW background visibility wait resumes normally when the page becomes visible', async () => {
+  const runtime = {
+    _visibilityHidden: true,
+    chatEpoch: 4,
+    scanRunId: 12,
+    activeAbortController: null,
+  };
+  const wait = loadFunction('waitForWkwScanVisibility', 'runWkwFullChatScan', {
+    wkwRuntime: runtime,
+    setTimeout: callback => {
+      runtime._visibilityHidden = false;
+      callback();
+      return 1;
+    },
+    Promise,
+  });
+  assert.equal(await wait(4, 12), true);
+});
