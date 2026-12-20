@@ -4552,12 +4552,16 @@ function hydrateWkwHistorySourceRefs(item, activeChat, currentByKey) {
     const history = ledger.flatMap(entry => Array.isArray(entry?.history) ? entry.history : []);
     const rewindIndexes = refs.map(ref => Number(ref?.sourceMsgIdx)).filter(index => Number.isFinite(index) && index >= 0);
     let invalidated = false;
+    let changed = false;
 
     const normalizedQuote = value => String(value || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase();
     const addCurrentRef = index => {
         const ref = buildWkwSourceRef(activeChat[index], index);
         if (!ref) return false;
-        if (!refs.some(existing => existing?.key === ref.key)) refs.push(ref);
+        if (!refs.some(existing => existing?.key === ref.key)) {
+            refs.push(ref);
+            changed = true;
+        }
         refsBySourceIdx.set(index, ref);
         return true;
     };
@@ -4586,8 +4590,12 @@ function hydrateWkwHistorySourceRefs(item, activeChat, currentByKey) {
         }
 
         if (validCurrentIndexes.length) {
-            event.sourceMsgIdx = [...new Set(validCurrentIndexes.map(index => index + 1))];
-            event.atMessageIdx = Math.max(...event.sourceMsgIdx);
+            const nextSourceIndexes = [...new Set(validCurrentIndexes.map(index => index + 1))];
+            const nextAtMessageIdx = Math.max(...nextSourceIndexes);
+            if (JSON.stringify(event.sourceMsgIdx) !== JSON.stringify(nextSourceIndexes)
+                || Number(event.atMessageIdx) !== nextAtMessageIdx) changed = true;
+            event.sourceMsgIdx = nextSourceIndexes;
+            event.atMessageIdx = nextAtMessageIdx;
             continue;
         }
         // A previously tracked source that no longer exists is stale. Do not
@@ -4616,8 +4624,12 @@ function hydrateWkwHistorySourceRefs(item, activeChat, currentByKey) {
             invalidated = true;
             continue;
         }
-        event.sourceMsgIdx = selected.map(index => index + 1);
-        event.atMessageIdx = Math.max(...event.sourceMsgIdx);
+        const nextSourceIndexes = selected.map(index => index + 1);
+        const nextAtMessageIdx = Math.max(...nextSourceIndexes);
+        if (JSON.stringify(event.sourceMsgIdx) !== JSON.stringify(nextSourceIndexes)
+            || Number(event.atMessageIdx) !== nextAtMessageIdx) changed = true;
+        event.sourceMsgIdx = nextSourceIndexes;
+        event.atMessageIdx = nextAtMessageIdx;
     }
 
     for (const entry of ledger) {
@@ -4628,6 +4640,7 @@ function hydrateWkwHistorySourceRefs(item, activeChat, currentByKey) {
     return {
         sourceMsgRefs: refs,
         invalidated,
+        changed,
         rewindTo: rewindIndexes.length ? Math.min(...rewindIndexes) : 0,
     };
 }
@@ -4670,6 +4683,7 @@ async function reconcileWkwOnMessageChange() {
             earliestStaleIdx = Math.min(earliestStaleIdx, hydrated.rewindTo);
             continue;
         }
+        if (hydrated.changed) changed = true;
         const refs = hydrated.sourceMsgRefs;
         if (!refs.length) { nextItems.push(item); continue; }
         const reconciled = reconcileWkwSourceRefs(refs, currentByKey);
@@ -4681,6 +4695,7 @@ async function reconcileWkwOnMessageChange() {
             earliestStaleIdx = Math.min(earliestStaleIdx, hydrated.rewindTo, reconciled.rewindTo);
             continue;
         }
+        if (JSON.stringify(item.evidence?.sourceMsgRefs || []) !== JSON.stringify(reconciled.kept)) changed = true;
         item.evidence = { ...(item.evidence || {}), sourceMsgRefs: reconciled.kept };
         nextItems.push(item);
     }
