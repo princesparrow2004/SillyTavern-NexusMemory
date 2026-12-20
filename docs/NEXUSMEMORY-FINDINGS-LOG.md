@@ -98,6 +98,19 @@
 - **Regression tests added:** `WKW reconciliation backfills missing legacy event refs from exact evidence quotes`; `WKW reconciliation does not re-anchor a previously tracked deleted disclosure to a repeated quote`; `WKW legacy source backfill rejects duplicate evidence quotes`; `WKW reconciliation persists source-ref backfills and re-indexed history`.
 - **CI:** PR #33 run #50695184918 and persistence follow-up PR #35 run #50695407337 both passed all tests and the JavaScript syntax check. PR #33 merged as `269c8e397f4f7bd704020ae3fcdcba91ca11930a`; PR #35 merged as `3653f1ca148fab6bf6eedb2455b8819e7b4fb490`.
 
+### WKW-INJ-003 — Mutation reconciliation errors can leave stale WKW prompt injected
+
+- **Status:** Bug confirmed by source-path inspection; fail-closed fix is on PR branch and awaits CI/merge.
+- **Severity:** High (stale secret knowledge can remain in the model prompt after a message mutation).
+- **Evidence:** The WKW message-delete, swipe, swipe-delete, and update handlers caught reconciliation errors only to update the status message. In addition, the save-failure rollback in `reconcileWkwOnMessageChange` restored the old in-memory data and rethrew without clearing the previously injected WKW prompt.
+- **Expected:** If message-mutation reconciliation fails for any reason, clear the dynamic WKW prompt immediately. A stale prompt must not remain active while the transcript and memory disagree.
+- **Actual:** A deleted/edited disclosure could trigger a reconciliation or save error while the old injected prompt remained in place.
+- **Impact:** The model could continue receiving a secret-knowledge assignment that the current transcript no longer supports.
+- **Fix under review:** Clear WKW injection on reconciliation save rollback and in all four message-mutation handler error paths; preserve error status reporting.
+- **Code commit on PR branch:** `77dd0ce6a77cf8aa3f122d82196a7044e916e470`.
+- **Regression test added:** `WKW mutation reconciliation clears injected knowledge when reconciliation fails` in `tests/wkw-regression.test.cjs`.
+- **CI:** Pending. Do not close until CI passes and the change is merged.
+
 ## Remaining scoped audit work
 
 ### WKW
