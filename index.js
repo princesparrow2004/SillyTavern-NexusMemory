@@ -3208,7 +3208,8 @@ function normalizeWkwKnowledgeLedger(item, allChars) {
                 ? `Legacy ${legacyClaim} claim retained without verified source evidence.`
                 : 'No validated knowledge evidence is recorded for this character.',
             evidence: [], history: [],
-            provenance: legacyClaim ? 'legacy-unverified' : 'unassessed',
+            provenance: legacyClaim === 'unknown' ? 'legacy-complement'
+                : (legacyClaim ? 'legacy-unverified' : 'unassessed'),
             ...(legacyClaim ? { legacyClaim } : {}),
         };
     });
