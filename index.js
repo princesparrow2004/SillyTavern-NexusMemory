@@ -2741,6 +2741,11 @@ function validateAgainstPinnedCanon(item, mem = null) {
     if (tier === 'secrets' && isPlainObj(item?.meta)) {
         if (item.meta.secret) candidateParts.push(`Secret: ${item.meta.secret}`);
     }
+    if (Array.isArray(item?.meta?.facts)) {
+        for (const fact of item.meta.facts) {
+            if (isPlainObj(fact) && typeof fact.key === 'string' && typeof fact.value === 'string') candidateParts.push(`${fact.key}: ${fact.value}`);
+        }
+    }
     const candidatePairs = extractFactPairs(candidateParts.filter(Boolean).join('\n'));
     if (!candidatePairs.length) return { ok: true, conflicts: [] };
 
