@@ -3690,6 +3690,11 @@ function applyWkwStagedExistingUpdates(originalItems, stagedItems, liveItems) {
     return { items: nextItems, updated };
 }
 
+function hasWkwSourceEvidence(normalizedKnowledge) {
+    return Array.isArray(normalizedKnowledge?.sourceMsgRefs)
+        && normalizedKnowledge.sourceMsgRefs.some(ref => ref && typeof ref.key === 'string' && ref.key.trim());
+}
+
 async function runWkwExtraction({ manual = false } = {}) {
     // A manual scan cancels any pending automatic debounce timer and runs immediately.
     if (manual && wkwRuntime.scanTimer) {
@@ -3848,6 +3853,9 @@ async function runWkwExtraction({ manual = false } = {}) {
                 if (!fact) continue;
                 const normalizedKnowledge = normalizeWkwKnowledgeForRoster(it, evidenceWindow, activeChat, allChars);
                 const { knownBy, unknownTo, uncertain, knowledgeLedger } = normalizedKnowledge;
+                // Automatic facts without any verifiable transcript source cannot
+                // be reconciled safely after later message edits/deletions.
+                if (!hasWkwSourceEvidence(normalizedKnowledge)) continue;
 
                 const existingMatch = [...stagedItems, ...stagedExistingItems].find(existing => {
                     if (!isPlainObj(existing) || Boolean(existing.manualEdited)) return false;
