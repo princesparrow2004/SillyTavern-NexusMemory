@@ -26,7 +26,7 @@ const common = {
     isPlainObj: value => Boolean(value && typeof value === 'object' && !Array.isArray(value)),
     deepClone: value => JSON.parse(JSON.stringify(value)),
     Map, Set, Number, String, Array, Math, JSON,
-    WKW_KNOWLEDGE_STATES: new Set(['known', 'unknown', 'uncertain']),
+    WKW_KNOWLEDGE_STATES: new Set(['known', 'suspected', 'unknown', 'uncertain']),
 };
 
 test('fact identity preserves negation, modality and uncertainty qualifiers', () => {
