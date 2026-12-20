@@ -788,6 +788,21 @@ test('WKW injection represents suspicion separately and never labels it as confi
     filterByPresentChars: true, hideUnknownFacts: true, maxTokenBudget: 0,
   });
   assert.equal(suspectedAbsent.includes('The seal is false.'), false);
+
+  const suspectedUnfiltered = build(items, [], roster, {
+    filterByPresentChars: false, hideUnknownFacts: true, maxTokenBudget: 0,
+  });
+  assert.equal(suspectedUnfiltered.includes('### Suspected Knowledge (not confirmed)'), true);
+  assert.equal(suspectedUnfiltered.includes('### Confirmed Knowledge'), false);
+
+  const unknownOnly = [{
+    fact: 'An unshared secret.',
+    knowledgeLedger: [{ character: 'Seraphine Rothwell', state: 'uncertain' }],
+  }];
+  const hiddenEvenWhenUnfiltered = build(unknownOnly, [], ['Seraphine Rothwell'], {
+    filterByPresentChars: false, hideUnknownFacts: true, maxTokenBudget: 0,
+  });
+  assert.equal(hiddenEvenWhenUnfiltered.includes('An unshared secret.'), false);
 });
 
 test('WKW manual editor exposes and persists a separate suspected-by field', () => {
