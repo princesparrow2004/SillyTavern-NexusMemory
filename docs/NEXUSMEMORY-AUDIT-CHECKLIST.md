@@ -760,12 +760,12 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 
 ### WKW-INJ-001 — Scene-presence false positives
 
-- **Status:** Fix verified on PR branch; merge pending.
+- **Status:** Fix verified and merged in PR #24.
 - **Evidence:** Baseline `index.js` `getWkwPresentChars` used a broad context window around a name and counted departure verbs as presence evidence.
 - **Expected:** Only action evidence associated with the named character should establish presence; explicit departure should remove that character from the present set.
 - **Regression test:** `WKW scene presence ignores unrelated nearby actions and clears explicit departures` in `tests/wkw-regression.test.cjs`.
 - **Implementation commit under review:** `8548f1fd51aa64c64027d6f706dfccd1dd5d9bf4`.
-- **Verification:** PR run #50693785228 passed all 85 tests and the JavaScript syntax check. Code commit `8548f1fd51aa64c64027d6f706dfccd1dd5d9bf4`; regression test fixture correction `9fec6ce9f023cb0968bf4157d9f1aa46806ca850`. Mark as verified after merge.
+- **Verification:** PR run #50693847329 passed all 85 tests and the JavaScript syntax check. Code commit `8548f1fd51aa64c64027d6f706dfccd1dd5d9bf4`; test fixture correction `9fec6ce9f023cb0968bf4157d9f1aa46806ca850`; merged commit `48d51ef59d9973d8abc0d0a87cad90376f686724`. The specific false-positive/departure cases are verified; broader live scene-presence behavior remains to be tested in SillyTavern.
 
 ### Scope and closure rule
 
