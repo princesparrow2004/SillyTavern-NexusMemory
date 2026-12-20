@@ -508,7 +508,7 @@ test('WKW source reconciliation invalidates an entry when any supporting message
   assert.ok(start >= 0 && end > start);
   const block = source.slice(start, end);
   assert.match(block, /if \(reconciled\.invalidated\)[\s\S]*?continue;/);
-  assert.match(block, /earliestStaleIdx = Math\.min\(earliestStaleIdx, reconciled\.rewindTo\)/);
+  assert.match(block, /earliestStaleIdx = Math\.min\(earliestStaleIdx, hydrated\.rewindTo\)/);
 });
 
 
