@@ -385,23 +385,23 @@ test('different explicit fact keys on the same entry are complementary and merge
 });
 
 test('legacy Wiki entries hydrate only explicit key-value facts and preserve original prose', () => {
-  const entry = { content: 'Julian studies at Eclipse Academy.\\nHall: Lunar\\nResidence: North Tower.' };
+  const entry = { content: 'Julian studies at Eclipse Academy.\nHall: Lunar\nResidence: North Tower.' };
   core.hydrateLegacyFactMetadata('wiki', entry);
   assert.deepEqual(Array.from(entry.facts, fact => ({ ...fact })), [
     { key: 'Hall', value: 'Lunar' },
     { key: 'Residence', value: 'North Tower' },
   ]);
-  assert.equal(entry.content, 'Julian studies at Eclipse Academy.\\nHall: Lunar\\nResidence: North Tower.');
+  assert.equal(entry.content, 'Julian studies at Eclipse Academy.\nHall: Lunar\nResidence: North Tower.');
 });
 
 test('legacy Secrets hydration excludes knowledge metadata and is idempotent', () => {
-  const entry = { secret: 'Known By: Seraphine\\nUnknown To: Viktor\\nAffiliation: Lunar Academy' };
+  const entry = { secret: 'Known By: Seraphine\nUnknown To: Viktor\nAffiliation: Lunar Academy' };
   core.hydrateLegacyFactMetadata('secrets', entry);
   core.hydrateLegacyFactMetadata('secrets', entry);
   assert.deepEqual(Array.from(entry.facts, fact => ({ ...fact })), [
     { key: 'Affiliation', value: 'Lunar Academy' },
   ]);
-  assert.equal(entry.secret, 'Known By: Seraphine\\nUnknown To: Viktor\\nAffiliation: Lunar Academy');
+  assert.equal(entry.secret, 'Known By: Seraphine\nUnknown To: Viktor\nAffiliation: Lunar Academy');
 });
 
 test('legacy fact hydration does not infer facts from ordinary prose or alter other tiers', () => {
