@@ -7127,11 +7127,13 @@ function applyReconcileOperation(tier, mem, operation, existing, candidate, msgE
             merged.aliases = [...new Set([...(merged.aliases || []), ...(candidate.meta?.aliases || [])])];
             merged.keywords = [...new Set([...(merged.keywords || []), ...(candidate.meta?.keywords || [])])];
             merged.knownBy = [...new Set([...(merged.knownBy || []), ...(candidate.meta?.knownBy || [])])];
+            merged.facts = [...(merged.facts || []), ...(candidate.meta?.facts || [])];
             merged.sourceRecordKeys = [...new Set([...(merged.sourceRecordKeys || []), ...(candidate.meta?.sourceRecordKeys || [])])];
             merged.icaCharacterKeys = [...new Set([...(merged.icaCharacterKeys || []), ...(candidate.meta?.icaCharacterKeys || [])])];
         } else if (tier === 'secrets') {
             merged.secret = [existing.secret || existing.content, candidate.content].filter(Boolean).join(' \n').trim();
             merged.knownBy = [...new Set([...(merged.knownBy || []), ...(candidate.meta?.knownBy || [])])];
+            merged.facts = [...(merged.facts || []), ...(candidate.meta?.facts || [])];
             merged.unknownTo = separateKnownUnknown(merged.knownBy, merged.unknownTo || []).unknownTo;
             merged.suspectedBy = [...new Set([...(merged.suspectedBy || []), ...(candidate.meta?.suspectedBy || [])])];
         } else if (tier === 'states') {
