@@ -3851,7 +3851,7 @@ async function runWkwExtraction({ manual = false } = {}) {
                     // existing entry's knowledge distribution instead of creating a duplicate.
                     const ev = {
                         sourceMsgIdx: cursorIdx >= 0 ? cursorIdx : -1,
-                        sourceMsgRefs: getWkwSourceRefsForItem(it, batch, activeChat),
+                        sourceMsgRefs: normalizedKnowledge.sourceMsgRefs,
                         sourceText: fact,
                         statementType: normalizeStatementType(it.statementType || 'narration'),
                         method: normalizeStatementType(it.method || 'narration'),
