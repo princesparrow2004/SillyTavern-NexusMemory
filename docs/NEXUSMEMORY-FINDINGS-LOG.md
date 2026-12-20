@@ -129,6 +129,15 @@
 - **Regression test added:** `WKW extraction rejects facts without verifiable source references` in `tests/wkw-regression.test.cjs`.
 - **CI:** PR run #50695857160 passed all tests and the JavaScript syntax check. PR #39 merged as `5c1c61a2840b8c8979b9b81f265235affd3125c6`.
 
+
+## Injection visibility regression coverage
+
+- **Status:** Test coverage added on PR branch; CI pending.
+- **Coverage:** `WKW prompt injection respects present-knower filtering and explicit visibility settings` in `tests/wkw-regression.test.cjs`.
+- **Assertions:** With `filterByPresentChars=true` and `hideUnknownFacts=true`, a fact is omitted when no confirmed knower is present; it is included with the correct Known/Unknown distribution when a confirmed knower is present; disabling present-character filtering intentionally restores unfiltered visibility.
+- **Test commit:** `5022ccfb3f51e8d080f3c7f98418ee8c02227aab`.
+- **CI:** Pending.
+
 ## Remaining scoped audit work
 
 ### WKW
