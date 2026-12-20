@@ -784,3 +784,15 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - **Regression test:** `WKW presence resolves unique first-name aliases but rejects ambiguous ones` in `tests/wkw-regression.test.cjs`.
 - **Implementation commit:** `9b138b59366a4124e22d3cc55d9a042dc7307970`; final test-helper commit `1b0780bb0cda97494a7ccd3b0ac2fd1679579b5f`; merged commit `5248bda507a079d57f94f9223647ee2150430d3b`.
 - **Verification:** PR run #50694259120 passed all 86 tests and the JavaScript syntax check. Unique first-name aliases now resolve; ambiguous first names remain unresolved. Broader live scene-presence behavior remains open. This was an under-injection issue, not a confirmed information leak.
+
+
+---
+
+## 25. WKW-EXTRACT-001 — Existing-fact knowledge-event source references
+
+- **Status:** Confirmed bug; fix submitted on PR branch, pending CI and merge.
+- **Evidence:** The existing-fact update path recomputed source refs using only the current candidate batch and top-level item indices, discarding normalized refs from knowledge events and earlier scene context.
+- **Expected:** Merge `normalizedKnowledge.sourceMsgRefs` into existing fact evidence so edits/deletions can invalidate the correct knowledge event.
+- **Regression test:** `WKW existing-entry updates retain source refs from knowledge events in prior scene context` in `tests/wkw-regression.test.cjs`.
+- **Implementation commit under review:** `6ef25fae83a329d790d10050dac3dd5de874a8a5`.
+- **Verification:** CI pending. Live SillyTavern testing will still be required for disclosure-edit/deletion lifecycle behavior.
