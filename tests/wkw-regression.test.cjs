@@ -757,3 +757,42 @@ test('WKW prompt cache signature changes for every rendered knowledge-state fiel
   assert.notEqual(signature(base), signature(changedFact));
   assert.equal(signature(base), signature([{ ...base[0] }]));
 });
+
+
+test('WKW injection represents suspicion separately and never labels it as confirmed knowledge', () => {
+  const build = loadFunction('buildWkwInjectionText', 'normalizeWkwItem', {
+    isPlainObj: value => Boolean(value) && typeof value === 'object' && !Array.isArray(value),
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
+    estimateWkwTokens: value => Math.ceil(String(value || '').length / 3.5),
+    EPISTEMIC_PREFIX: '[strict boundary]',
+    Array, Set, String, Math,
+  });
+  const items = [{
+    fact: 'The seal is false.',
+    knowledgeLedger: [
+      { character: 'Julian Cross', state: 'suspected' },
+      { character: 'Seraphine Rothwell', state: 'uncertain' },
+    ],
+  }];
+  const roster = ['Julian Cross', 'Seraphine Rothwell'];
+  const suspectedPresent = build(items, ['Julian Cross'], roster, {
+    filterByPresentChars: true, hideUnknownFacts: true, maxTokenBudget: 0,
+  });
+  assert.equal(suspectedPresent.includes('### Suspected Knowledge (not confirmed)'), true);
+  assert.equal(suspectedPresent.includes('Suspected By (not confirmed): Julian Cross'), true);
+  assert.equal(suspectedPresent.includes('Confirmed Known By: Julian Cross'), false);
+  assert.equal(suspectedPresent.includes('The seal is false.'), true);
+
+  const suspectedAbsent = build(items, ['Seraphine Rothwell'], roster, {
+    filterByPresentChars: true, hideUnknownFacts: true, maxTokenBudget: 0,
+  });
+  assert.equal(suspectedAbsent.includes('The seal is false.'), false);
+});
+
+test('WKW manual editor exposes and persists a separate suspected-by field', () => {
+  assert.match(source, /id="wkw-edit-suspectedby"/);
+  assert.match(source, /getElementById\('wkw-edit-suspectedby'\)/);
+  assert.match(source, /suspectedByInput/);
+  assert.match(source, /state: known \? 'known' : \(suspected \? 'suspected'/);
+});
