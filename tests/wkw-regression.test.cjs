@@ -18,6 +18,30 @@ function loadFunction(name, nextName, globals = {}) {
 
 
 
+test('WKW extraction prompt requires atomic facts and separates rumours from underlying claims', () => {
+  const prefixStart = source.indexOf('const EPISTEMIC_PREFIX = ');
+  const prefixEnd = source.indexOf('\n\nfunction buildWkwExtractionPrompt', prefixStart);
+  assert.ok(prefixStart >= 0 && prefixEnd > prefixStart);
+  const epistemicPrefix = vm.runInNewContext(
+    source.slice(prefixStart, prefixEnd) + '\nEPISTEMIC_PREFIX;',
+    { String },
+  );
+  const buildPrompt = loadFunction('buildWkwExtractionPrompt', 'estimateWkwTokens', {
+    String, JSON, EPISTEMIC_PREFIX: epistemicPrefix,
+  });
+  const prompt = buildPrompt(
+    'The transcript reveals one detail.',
+    ['Hana Kumagai'],
+    ['Hana Kumagai', 'Julian Cross'],
+    [],
+    '',
+  );
+  assert.match(prompt, /each item\.fact one independently knowable proposition/i);
+  assert.match(prompt, /Never mark a compound fact as known because the evidence supports only one clause/i);
+  assert.match(prompt, /Separate a rumour or belief from the underlying proposition/i);
+  assert.match(prompt, /Do not mark the underlying claim as true or known unless the transcript independently establishes it/i);
+});
+
 test('WKW roster excludes unrelated cards from the global character library', () => {
   const getRoster = loadFunction('getKnownChatCharacters', 'scanScenePresence', {
     normalizeName: value => String(value || '').trim().toLowerCase(),
