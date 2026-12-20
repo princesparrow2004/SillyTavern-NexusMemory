@@ -2659,6 +2659,32 @@ function extractFactPairs(text) {
     return out;
 }
 
+// Safely hydrate reconciliation facts from legacy entries without rewriting their
+// original prose. Only explicit key/value lines are promoted; inferred natural-language
+// claims are deliberately left untouched.
+function hydrateLegacyFactMetadata(tier, entry) {
+    if (!['wiki', 'secrets'].includes(tier) || !isPlainObj(entry)) return entry;
+    const text = String(tier === 'secrets' ? (entry.secret || '') : (entry.content || ''));
+    const parsed = extractFactPairs(text).filter(pair => {
+        const key = normalizeFactKey(pair.key);
+        // These are knowledge/protection metadata, not propositions about the subject.
+        return !['knownby', 'unknownto', 'suspectedby', 'hidingfrom', 'falsebeliefs',
+            'severity', 'keywords', 'aliases', 'category', 'segments'].includes(key);
+    });
+    if (!parsed.length) return entry;
+    if (!Array.isArray(entry.facts)) entry.facts = [];
+    const seen = new Set(entry.facts
+        .filter(fact => isPlainObj(fact) && typeof fact.key === 'string' && typeof fact.value === 'string')
+        .map(fact => `${normalizeFactKey(fact.key)}::${normalizeFactValue(fact.value)}`));
+    for (const fact of parsed) {
+        const key = `${normalizeFactKey(fact.key)}::${normalizeFactValue(fact.value)}`;
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        entry.facts.push({ key: fact.key, value: fact.value });
+    }
+    return entry;
+}
+
 function normalizeFactKey(key) {
     return String(key || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 }
@@ -5006,6 +5032,7 @@ function getChatMemory() {
                 if (!isPlainObj(entry)) continue;
                 normalizeReconcileEntry(entry);
                 hydrateEntryReconcileFields(entry);
+                if (tierKey === 'wiki' || tierKey === 'secrets') hydrateLegacyFactMetadata(tierKey, entry);
             }
         }
         if (!isPlainObj(cur.cacheLock)) cur.cacheLock = def.cacheLock;
