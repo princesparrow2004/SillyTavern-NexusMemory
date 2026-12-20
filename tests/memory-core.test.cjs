@@ -38,7 +38,7 @@ function grabConst(name) {
 const CONSTS = ['RECONCILE_OPS', 'CONFIDENCE'];
 const FUNCTIONS = [
   'estimateTokens', 'escapeHtml', 'escapeRegex', 'textContainsTerm', 'tokenizeWords', 'jaccardSim',
-  'isPlainObj', 'normalizeName', 'dedupeNames', 'separateKnownUnknown',
+  'isPlainObj', 'normalizeName', 'dedupeNames', 'separateKnownUnknown', 'normalizeImportedName', 'inferImportedSecretKnownBy',
   'extractFactPairs', 'normalizeFactKey', 'normalizeFactValue', 'factValuesConflict', 'reconcileFactPairsConflict',
   'normalizeStringArray', 'emptyParsedResult', 'salvageJsonBalanced', 'salvageJsonArrayByKey',
   'salvageJsonObjectByKey', 'parseTagFallbackBlocks', 'parseStructuredMemoryOutput',
@@ -97,6 +97,30 @@ test('jaccardSim scores identical, disjoint and partially overlapping text', () 
 
 test('dedupeNames is case-insensitive, trims, drops blanks and keeps first spelling', () => {
   assert.deepEqual(Array.from(core.dedupeNames(['Hana', ' hana ', 'Ama', '', null])), ['Hana', 'Ama']);
+});
+
+test('secret subject and owner are not inferred as people who know the secret', () => {
+  const known = core.inferImportedSecretKnownBy({
+    ownerCharacter: 'Julian Cross',
+    subjectName: 'Julian Cross',
+    character: 'Julian Cross',
+  }, 'Julian has a hidden past.');
+  assert.deepEqual(Array.from(known), []);
+});
+
+test('explicit knownBy metadata is retained without adding the secret owner', () => {
+  const known = core.inferImportedSecretKnownBy({
+    ownerCharacter: 'Julian Cross',
+    knownBy: ['Seraphine Rothwell', 'Viktor Zarubin'],
+  }, 'A hidden fact about Julian.');
+  assert.deepEqual(Array.from(known), ['Seraphine Rothwell', 'Viktor Zarubin']);
+});
+
+test('textual disclosure evidence can identify who knows a secret', () => {
+  const known = core.inferImportedSecretKnownBy({
+    ownerCharacter: 'Julian Cross',
+  }, 'This secret is known by Seraphine Rothwell and Viktor Zarubin.');
+  assert.deepEqual(Array.from(known), ['Seraphine Rothwell', 'Viktor Zarubin']);
 });
 
 test('separateKnownUnknown never lists the same person as both known and unknown', () => {
@@ -327,6 +351,31 @@ test('entryMatchKey and getEntryText read the right field per tier', () => {
 
 
 
+
+test('structured fact metadata detects contradictions in natural-language entries', () => {
+  const existing = [{ key: 'affiliation', value: 'Eclipse Academy' }];
+  const candidate = [{ key: 'affiliation', value: 'Lunar Academy' }];
+  assert.equal(core.reconcileFactPairsConflict(
+    'Julian studies at Eclipse Academy.',
+    'Julian transferred to Lunar Academy.',
+    existing,
+    candidate,
+  ), true);
+  const decision = core.classifyReconcileOperation('wiki',
+    { title: 'Julian', content: 'Julian studies at Eclipse Academy.', facts: existing },
+    { title: 'Julian', content: 'Julian transferred to Lunar Academy.', meta: { facts: candidate } },
+    CONF.HIGH, {});
+  assert.equal(decision.op, OPS.SUPERSEDE);
+});
+
+test('structured facts with different relation keys remain complementary', () => {
+  assert.equal(core.reconcileFactPairsConflict(
+    'Julian studies at Eclipse Academy.',
+    'Julian has a sister named Hana.',
+    [{ key: 'affiliation', value: 'Eclipse Academy' }],
+    [{ key: 'family', value: 'Hana' }],
+  ), false);
+});
 
 test('different explicit fact keys on the same entry are complementary and merge', () => {
   const existing = { title: 'Julian', content: 'Hall: Eclipse' };

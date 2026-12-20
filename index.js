@@ -525,7 +525,7 @@ function isRawImportedId(value) {
     return !text || /^(?:fact|entity|event|rule|state|secret|nif)[_-][a-z0-9_-]+$/i.test(text)
         || /^(?:fact|entity|event|rule|state|secret)[_-]?[a-z0-9]{5,}$/i.test(text);
 }
-function inferImportedSecretKnownBy(record, secretText = '', ownerCharacter = '') {
+function inferImportedSecretKnownBy(record, secretText = '') {
     const names = [];
     const add = value => {
         const values = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,;\n]|\s+and\s+/i) : [];
@@ -534,8 +534,8 @@ function inferImportedSecretKnownBy(record, secretText = '', ownerCharacter = ''
             if (clean && clean.length <= 100 && !/^(?:none|unknown|nobody|everyone|the reader|the narrator)$/i.test(clean)) names.push(clean);
         }
     };
-    add(ownerCharacter || record?.ownerCharacter || record?.characterName || record?.subjectName
-        || record?.subject || record?.owner || record?.character);
+    // Ownership/subject fields identify whose secret this is; they do not establish
+    // that the subject knows it. Only explicit knowledge lists or textual evidence count.
     add(record?.knownBy);
     const text = String(secretText || '');
     const patterns = [
@@ -557,7 +557,6 @@ function inferImportedSecretKnownBy(record, secretText = '', ownerCharacter = ''
         return true;
     });
 }
-
 function normalizeImportedSecretTitle(record, content = normalizeImportedText(record)) {
     const candidates = [
         record?.title, record?.name, record?.displayName, record?.label, record?.attributes?.name,
@@ -863,7 +862,7 @@ function projectImportedRecords(memory, records) {
                     next.tiers.wiki.push(makeDerived(entry, 'intimate', {
                         name: String(source?.name || entry.name || 'Character') + ' — Intimate Profile',
                         category: 'Intimate Profile', entityType: undefined, content: intimateText,
-                        knownBy: inferImportedSecretKnownBy(source || entry, intimateText, source?.name || entry.name || ''),
+                        knownBy: inferImportedSecretKnownBy(source || entry, intimateText),
                         aliases: [], keywords: [],
                     }));
                     intimateKeys.add(derivedKey);
@@ -880,7 +879,7 @@ function projectImportedRecords(memory, records) {
                         title: normalizeImportedSecretTitle({ name: source?.name || entry.name }, secretText),
                         secret: secretText, content: undefined,
                         ownerCharacter: String(source?.name || entry.name || ''),
-                        knownBy: inferImportedSecretKnownBy(source || entry, secretText, source?.name || entry.name || ''),
+                        knownBy: inferImportedSecretKnownBy(source || entry, secretText),
                         unknownTo: Array.isArray(source?.unknownTo) ? structuredClone(source.unknownTo) : [],
                         severity: source?.severity || 'medium',
                     }));
@@ -945,7 +944,7 @@ function projectImportedRecords(memory, records) {
             || source?.subject || source?.owner || source?.character
             || (source && isCharacterProfile(source, secretText) ? source.name : '')
             || (/:secrets$/i.test(String(secret.importedRecordKey || '')) ? secret.name : '');
-        const inferred = inferImportedSecretKnownBy(source || secret, secretText, owner);
+        const inferred = inferImportedSecretKnownBy(source || secret, secretText);
         const prior = Array.isArray(secret.knownBy) ? secret.knownBy : [];
         const mergedKnownBy = [...new Map([...prior, ...inferred].map(name => [normalizeImportedName(name), name])).values()];
         if (JSON.stringify(prior) !== JSON.stringify(mergedKnownBy)) { secret.knownBy = mergedKnownBy; healedSecretKnowledge++; }
@@ -1007,7 +1006,7 @@ function projectImportedRecords(memory, records) {
                 next.tiers.secrets.push({
                     ...structuredClone(state), id: String(state.id || 'state-bio') + '_secrets',
                     title: normalizeImportedSecretTitle({ name: characterName }, secretText), secret: secretText,
-                    content: undefined, ownerCharacter: characterName, knownBy: inferImportedSecretKnownBy(source || state, secretText, characterName),
+                    content: undefined, ownerCharacter: characterName, knownBy: inferImportedSecretKnownBy(source || state, secretText),
                     importedRecordKey: baseKey + ':secrets', manualEdited: false,
                 });
             }
@@ -1080,11 +1079,11 @@ function projectImportedRecords(memory, records) {
                 name: String(record.name || title) + ' — Relationships', category: 'Relationship', entityType: undefined, content: relationships, aliases: [], keywords: [], pinned: false });
             if (intimateText) next.tiers.wiki.push({ ...common, id: common.id + '_intimate', importedRecordKey: key + ':intimate',
                 name: String(record.name || title) + ' — Intimate Profile', category: 'Intimate Profile', entityType: undefined, content: intimateText,
-                knownBy: inferImportedSecretKnownBy(record, intimateText, record.name || title), aliases: [], keywords: [], pinned: false });
+                knownBy: inferImportedSecretKnownBy(record, intimateText), aliases: [], keywords: [], pinned: false });
             if (secretText) next.tiers.secrets.push({ ...common, id: common.id + '_secrets', importedRecordKey: key + ':secrets',
                 title: normalizeImportedSecretTitle({ name: record.name }, secretText), secret: secretText, content: undefined,
                 ownerCharacter: String(record.name || title),
-                knownBy: inferImportedSecretKnownBy(record, secretText, record.name || title),
+                knownBy: inferImportedSecretKnownBy(record, secretText),
                 unknownTo: Array.isArray(record.unknownTo) ? structuredClone(record.unknownTo) : [],
                 severity: record.severity || 'medium', suspectedBy: [], falseBeliefs: [], hidingFrom: [] });
         } else if (tier === 'wiki') {
@@ -1633,8 +1632,9 @@ const PRESET_TEMPLATES = {
             '{{SIDE_PROMPTS}}',
             'Existing Memory Summary:\n{{EXISTING_MEMORY}}',
             'Transcript:\n{{TRANSCRIPT}}',
-            'Return strict JSON with keys: recaps (array of {title,content,actors}), wiki (array of {name,category,aliases,keywords,content,knownBy,segments}), states (array of {character,location,mood,status,inventory,relationships,goals,content}), secrets (array of {title,secret,knownBy,unknownTo,severity,keywords,suspectedBy,falseBeliefs,hidingFrom}), pinned (array of {title,content,category}).',
+            'Return strict JSON with keys: recaps (array of {title,content,actors}), wiki (array of {name,category,aliases,keywords,content,knownBy,facts,segments}), states (array of {character,location,mood,status,inventory,relationships,goals,content}), secrets (array of {title,secret,knownBy,unknownTo,severity,keywords,suspectedBy,falseBeliefs,hidingFrom,facts}), pinned (array of {title,content,category}).',
             'For each Wiki item, read the complete content. Set segments to null for one coherent memory. Only split independent subjects; each segment must contain title, category and an exact verbatim portion of content, and concatenating segment content in order must reproduce the original content exactly. Otherwise use segments:null.',
+            'For Wiki and Secrets entries, include facts as an array of {key,value} pairs for explicit, durable claims in the entry. Use stable generic keys for comparable relations (for example affiliation, residence, occupation, identity, relationship, ownership, status); use the same key for the same relation across updates. Do not invent facts or turn unrelated details into contradictions. Omit temporary scene details.',
             'PINNED CANON: only durable, consequential facts that matter for future story continuity — major revelations or confirmed secrets, lasting character or relationship changes, important promises or irreversible decisions, established world rules and major historical facts.',
             'Do NOT pin: routine actions, temporary events, minor advice/observations/conversations, one-off demonstrations, ordinary scene descriptions, or unconfirmed rumours and speculation. Keep every line terse.',
         ].join('\n\n'),
@@ -1646,6 +1646,7 @@ const PRESET_TEMPLATES = {
         clip: [
             'Extract compact canonical facts from this clip into JSON ({recaps, wiki, states, secrets, pinned}).',
             'For each Wiki item, read the complete content. Set segments to null for one coherent memory. Only split independent subjects; each segment must contain title, category and an exact verbatim portion of content, and concatenating segment content in order must reproduce the original content exactly. Otherwise use segments:null.',
+            'For Wiki and Secrets entries, include facts as an array of {key,value} pairs for explicit, durable claims in the entry. Use stable generic keys for comparable relations (for example affiliation, residence, occupation, identity, relationship, ownership, status); use the same key for the same relation across updates. Do not invent facts or turn unrelated details into contradictions. Omit temporary scene details.',
             'PINNED CANON: only durable, consequential facts that matter for future story continuity — major revelations or confirmed secrets, lasting character or relationship changes, important promises or irreversible decisions, established world rules and major historical facts.',
             'Do NOT pin: routine actions, temporary events, minor advice/observations/conversations, one-off demonstrations, ordinary scene descriptions, or unconfirmed rumours and speculation.',
             'Characters: {{CHARACTERS}}\nClip:\n{{CLIP_TEXT}}',
@@ -1659,8 +1660,9 @@ const PRESET_TEMPLATES = {
             '{{SIDE_PROMPTS}}',
             'Existing Memory:\n{{EXISTING_MEMORY}}',
             'New Transcript:\n{{TRANSCRIPT}}',
-            'Respond with valid JSON ONLY: {"recaps":[{"title":"","content":"","actors":[]}],"wiki":[{"name":"","category":"","aliases":[],"keywords":[],"content":"","knownBy":[],"segments":null}],"states":[{"character":"","location":"","mood":"","status":"","inventory":"","relationships":"","goals":"","content":""}],"secrets":[{"title":"","secret":"","knownBy":[],"unknownTo":[],"severity":"medium","keywords":[],"suspectedBy":[],"falseBeliefs":[{"character":"","belief":""}],"hidingFrom":[]}],"pinned":[{"title":"","content":"","category":""}]}',
+            'Respond with valid JSON ONLY: {"recaps":[{"title":"","content":"","actors":[]}],"wiki":[{"name":"","category":"","aliases":[],"keywords":[],"content":"","knownBy":[],"facts":[],"segments":null}],"states":[{"character":"","location":"","mood":"","status":"","inventory":"","relationships":"","goals":"","content":""}],"secrets":[{"title":"","secret":"","knownBy":[],"unknownTo":[],"severity":"medium","keywords":[],"suspectedBy":[],"falseBeliefs":[{"character":"","belief":""}],"hidingFrom":[],"facts":[]}],"pinned":[{"title":"","content":"","category":""}]}',
             'For each Wiki item, read the complete content. Set segments to null for one coherent memory. Only split independent subjects; each segment must contain title, category and an exact verbatim portion of content, and concatenating segment content in order must reproduce the original content exactly. Otherwise use segments:null.',
+            'For Wiki and Secrets entries, include facts as an array of {key,value} pairs for explicit, durable claims in the entry. Use stable generic keys for comparable relations (for example affiliation, residence, occupation, identity, relationship, ownership, status); use the same key for the same relation across updates. Do not invent facts or turn unrelated details into contradictions. Omit temporary scene details.',
             'PINNED CANON: only durable, consequential facts that matter for future story continuity — major revelations or confirmed secrets, lasting character or relationship changes, important promises or irreversible decisions, established world rules and major historical facts.',
             'Do NOT pin: routine actions, temporary events, minor advice/observations/conversations, one-off demonstrations, ordinary scene descriptions, or unconfirmed rumours and speculation.',
         ].join('\n\n'),
@@ -1684,8 +1686,9 @@ const PRESET_TEMPLATES = {
             '{{SIDE_PROMPTS}}',
             'Existing Memory:\n{{EXISTING_MEMORY}}',
             'New Transcript:\n{{TRANSCRIPT}}',
-            'Respond with valid JSON ONLY: {"recaps":[{"title":"","content":"","actors":[]}],"wiki":[{"name":"","category":"","aliases":[],"keywords":[],"content":"","knownBy":[],"segments":null}],"states":[{"character":"","location":"","mood":"","status":"","inventory":"","relationships":"","goals":"","content":""}],"secrets":[{"title":"","secret":"","knownBy":[],"unknownTo":[],"severity":"high","keywords":[],"suspectedBy":[],"falseBeliefs":[{"character":"","belief":""}],"hidingFrom":[]}],"pinned":[{"title":"","content":"","category":""}]}',
+            'Respond with valid JSON ONLY: {"recaps":[{"title":"","content":"","actors":[]}],"wiki":[{"name":"","category":"","aliases":[],"keywords":[],"content":"","knownBy":[],"facts":[],"segments":null}],"states":[{"character":"","location":"","mood":"","status":"","inventory":"","relationships":"","goals":"","content":""}],"secrets":[{"title":"","secret":"","knownBy":[],"unknownTo":[],"severity":"high","keywords":[],"suspectedBy":[],"falseBeliefs":[{"character":"","belief":""}],"hidingFrom":[],"facts":[]}],"pinned":[{"title":"","content":"","category":""}]}',
             'For each Wiki item, read the complete content. Set segments to null for one coherent memory. Only split independent subjects; each segment must contain title, category and an exact verbatim portion of content, and concatenating segment content in order must reproduce the original content exactly. Otherwise use segments:null.',
+            'For Wiki and Secrets entries, include facts as an array of {key,value} pairs for explicit, durable claims. Use stable generic relation keys consistently across updates; do not invent facts or treat unrelated details as contradictions.',
             'PINNED CANON: only durable, consequential facts that matter for future story continuity — major revelations or confirmed secrets, lasting character or relationship changes, important promises or irreversible decisions, established world rules and major historical facts.',
             'Do NOT pin: routine actions, temporary events, minor advice/observations/conversations, one-off demonstrations, ordinary scene descriptions, or unconfirmed rumours and speculation.',
         ].join('\n\n'),
@@ -2694,9 +2697,13 @@ function factValuesConflict(a, b) {
 // Reconciliation compares values only when both entries explicitly identify the
 // same fact key. Different keys are complementary details, not contradictions.
 // Unstructured prose is deliberately treated as insufficient evidence of a conflict.
-function reconcileFactPairsConflict(existingText, candidateText) {
-    const existingPairs = extractFactPairs(existingText);
-    const candidatePairs = extractFactPairs(candidateText);
+function reconcileFactPairsConflict(existingText, candidateText, existingFacts = [], candidateFacts = []) {
+    const normalizePairs = facts => (Array.isArray(facts) ? facts : [])
+        .filter(fact => isPlainObj(fact) && typeof fact.key === 'string' && typeof fact.value === 'string')
+        .map(fact => ({ key: fact.key.trim(), value: fact.value.trim() }))
+        .filter(fact => fact.key && fact.value);
+    const existingPairs = [...extractFactPairs(existingText), ...normalizePairs(existingFacts)];
+    const candidatePairs = [...extractFactPairs(candidateText), ...normalizePairs(candidateFacts)];
     if (!existingPairs.length || !candidatePairs.length) return false;
 
     const existingByKey = new Map();
@@ -2733,6 +2740,11 @@ function validateAgainstPinnedCanon(item, mem = null) {
     }
     if (tier === 'secrets' && isPlainObj(item?.meta)) {
         if (item.meta.secret) candidateParts.push(`Secret: ${item.meta.secret}`);
+    }
+    if (Array.isArray(item?.meta?.facts)) {
+        for (const fact of item.meta.facts) {
+            if (isPlainObj(fact) && typeof fact.key === 'string' && typeof fact.value === 'string') candidateParts.push(`${fact.key}: ${fact.value}`);
+        }
     }
     const candidatePairs = extractFactPairs(candidateParts.filter(Boolean).join('\n'));
     if (!candidatePairs.length) return { ok: true, conflicts: [] };
@@ -6447,6 +6459,7 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
                     aliases: validSegments && part !== parts[0] ? [] : normalizeStringArray(w.aliases),
                     keywords: validSegments && part !== parts[0] ? [] : normalizeStringArray(w.keywords?.length ? w.keywords : [name]),
                     knownBy: kb,
+                    facts: Array.isArray(w.facts) ? w.facts : [],
                     secondhand: isSecondhand(kb),
                     sourceRecordKeys: sourceKeys,
                     icaCharacterKeys: icaKeys,
@@ -6551,6 +6564,7 @@ function computeDiffItems(parsedData, msgEndIdx, presentChars) {
                     : [],
                 severity: sec.severity || 'medium',
                 keywords: normalizeStringArray(sec.keywords),
+                facts: Array.isArray(sec.facts) ? sec.facts : [],
             },
             ...status,
             checked: !status.protectedSkip && status.action !== 'dedup',
@@ -6879,7 +6893,8 @@ function buildEvidence(candidate, sourceMsgIdx, existing, mem) {
     const conflictsWithCanon = Boolean(candidate.canonConflict);
     const conflictsWithExisting = Boolean(existing && reconcileFactPairsConflict(
         getEntryText(existing.tier || 'recaps', existing) || '',
-        candidate.content || candidate.secret || ''
+        candidate.content || candidate.secret || '',
+        existing.facts || [], candidate.meta?.facts || []
     ));
     return {
         sourceMsgIdx: typeof sourceMsgIdx === 'number' ? sourceMsgIdx : -1,
@@ -6939,7 +6954,7 @@ function classifyReconcileOperation(tier, existing, candidate, confidence, s) {
     if (isTemporary) {
         return { op: RECONCILE_OPS.UPDATE, reason: 'temporary condition updated in place', confidence };
     }
-    if (reconcileFactPairsConflict(oldBody, newBody)) {
+    if (reconcileFactPairsConflict(oldBody, newBody, existing.facts || [], candidate.meta?.facts || [])) {
         // Direct contradiction of an established fact.
         if (confidence === CONFIDENCE.HIGH) {
             return { op: RECONCILE_OPS.SUPERSEDE, reason: 'reliable evidence supersedes outdated claim; history retained', confidence };
@@ -7051,9 +7066,9 @@ function applyReconcileOperation(tier, mem, operation, existing, candidate, msgE
             ...baseFields,
             ...(tier === 'recaps' ? { title: candidate.title, content: candidate.content, actors: candidate.meta?.actors || [], secondhand: candidate.meta?.secondhand || false, msgStart: msgEndIdx, msgEnd: msgEndIdx } : {}),
             ...(tier === 'chapters' ? { chapterNum: Math.max(0, ...mem.tiers.chapters.map(c => Number(c.chapterNum) || 0)) + 1, title: candidate.title, content: candidate.content, tags: candidate.meta?.tags || [], msgStart: msgEndIdx, msgEnd: msgEndIdx } : {}),
-            ...(tier === 'wiki' ? { name: candidate.title, category: classifyImportedWikiCategory({ type: 'entity', category: candidate.meta?.category || 'Lore' }), aliases: candidate.meta?.aliases || [], keywords: candidate.meta?.keywords || [candidate.title], content: candidate.content, knownBy: candidate.meta?.knownBy || [], secondhand: candidate.meta?.secondhand || false, sourceRecordKeys: candidate.meta?.sourceRecordKeys || [], icaCharacterKeys: candidate.meta?.icaCharacterKeys || [] } : {}),
+            ...(tier === 'wiki' ? { name: candidate.title, category: classifyImportedWikiCategory({ type: 'entity', category: candidate.meta?.category || 'Lore' }), aliases: candidate.meta?.aliases || [], keywords: candidate.meta?.keywords || [candidate.title], content: candidate.content, knownBy: candidate.meta?.knownBy || [], facts: candidate.meta?.facts || [], secondhand: candidate.meta?.secondhand || false, sourceRecordKeys: candidate.meta?.sourceRecordKeys || [], icaCharacterKeys: candidate.meta?.icaCharacterKeys || [] } : {}),
             ...(tier === 'states' ? { character: candidate.meta?.character || candidate.title, location: candidate.meta?.location || '', mood: candidate.meta?.mood || '', status: candidate.meta?.status || '', inventory: candidate.meta?.inventory || '', relationships: candidate.meta?.relationships || '', goals: candidate.meta?.goals || '', content: candidate.content, sourceRecordKeys: candidate.meta?.sourceRecordKeys || [], icaCharacterKeys: candidate.meta?.icaCharacterKeys || [] } : {}),
-            ...(tier === 'secrets' ? { title: normalizeImportedSecretTitle({ title: candidate.title, name: candidate.meta?.name, keys: candidate.meta?.keys || candidate.meta?.keywords, summary: candidate.meta?.summary }, candidate.content), secret: candidate.content, knownBy: candidate.meta?.knownBy || [], unknownTo: candidate.meta?.unknownTo || [], severity: candidate.meta?.severity || 'medium', keywords: candidate.meta?.keywords || [], suspectedBy: candidate.meta?.suspectedBy || [], falseBeliefs: candidate.meta?.falseBeliefs || [], hidingFrom: candidate.meta?.hidingFrom || [] } : {}),
+            ...(tier === 'secrets' ? { title: normalizeImportedSecretTitle({ title: candidate.title, name: candidate.meta?.name, keys: candidate.meta?.keys || candidate.meta?.keywords, summary: candidate.meta?.summary }, candidate.content), secret: candidate.content, facts: candidate.meta?.facts || [], knownBy: candidate.meta?.knownBy || [], unknownTo: candidate.meta?.unknownTo || [], severity: candidate.meta?.severity || 'medium', keywords: candidate.meta?.keywords || [], suspectedBy: candidate.meta?.suspectedBy || [], falseBeliefs: candidate.meta?.falseBeliefs || [], hidingFrom: candidate.meta?.hidingFrom || [] } : {}),
             ...(tier === 'pinned' ? { title: candidate.title, content: candidate.content, category: candidate.meta?.category || 'Canon', pinned: true } : {}),
         };
         if (candidate.knowledgeCategory) entry.knowledgeCategory = candidate.knowledgeCategory;
@@ -7067,7 +7082,7 @@ function applyReconcileOperation(tier, mem, operation, existing, candidate, msgE
     if (op === RECONCILE_OPS.UPDATE) {
         const prev = deepClone(existing);
         const updated = { ...existing, ...baseFields, evidence };
-        if (tier === 'wiki') { updated.name = candidate.title; updated.content = candidate.content; if (candidate.meta) { updated.category = classifyImportedWikiCategory({ type: 'entity', category: candidate.meta.category || updated.category || 'Lore' }); updated.aliases = candidate.meta.aliases || updated.aliases; updated.keywords = candidate.meta.keywords || updated.keywords; updated.sourceRecordKeys = candidate.meta.sourceRecordKeys?.length ? candidate.meta.sourceRecordKeys : updated.sourceRecordKeys; updated.icaCharacterKeys = candidate.meta.icaCharacterKeys?.length ? candidate.meta.icaCharacterKeys : updated.icaCharacterKeys; } }
+        if (tier === 'wiki') { updated.name = candidate.title; updated.content = candidate.content; if (candidate.meta) { if (Array.isArray(candidate.meta.facts)) updated.facts = candidate.meta.facts; updated.category = classifyImportedWikiCategory({ type: 'entity', category: candidate.meta.category || updated.category || 'Lore' }); updated.aliases = candidate.meta.aliases || updated.aliases; updated.keywords = candidate.meta.keywords || updated.keywords; updated.sourceRecordKeys = candidate.meta.sourceRecordKeys?.length ? candidate.meta.sourceRecordKeys : updated.sourceRecordKeys; updated.icaCharacterKeys = candidate.meta.icaCharacterKeys?.length ? candidate.meta.icaCharacterKeys : updated.icaCharacterKeys; } }
         else if (tier === 'states') {
             updated.character = candidate.meta?.character || candidate.title;
             for (const k of STATE_FIELDS) { if (candidate.meta && candidate.meta[k] !== undefined) updated[k] = candidate.meta[k]; }
@@ -7075,7 +7090,7 @@ function applyReconcileOperation(tier, mem, operation, existing, candidate, msgE
             if (candidate.meta?.sourceRecordKeys?.length) updated.sourceRecordKeys = candidate.meta.sourceRecordKeys;
             if (candidate.meta?.icaCharacterKeys?.length) updated.icaCharacterKeys = candidate.meta.icaCharacterKeys;
         }
-        else if (tier === 'secrets') { updated.title = normalizeImportedSecretTitle({ title: candidate.title, name: candidate.meta?.name, keys: candidate.meta?.keys || candidate.meta?.keywords, summary: candidate.meta?.summary }, candidate.content); updated.secret = candidate.content; if (candidate.meta) { updated.knownBy = candidate.meta.knownBy || updated.knownBy; updated.unknownTo = candidate.meta.unknownTo || updated.unknownTo; updated.severity = candidate.meta.severity || updated.severity; updated.keywords = candidate.meta.keywords || updated.keywords; } }
+        else if (tier === 'secrets') { updated.title = normalizeImportedSecretTitle({ title: candidate.title, name: candidate.meta?.name, keys: candidate.meta?.keys || candidate.meta?.keywords, summary: candidate.meta?.summary }, candidate.content); updated.secret = candidate.content; if (candidate.meta) { if (Array.isArray(candidate.meta.facts)) updated.facts = candidate.meta.facts; updated.knownBy = candidate.meta.knownBy || updated.knownBy; updated.unknownTo = candidate.meta.unknownTo || updated.unknownTo; updated.severity = candidate.meta.severity || updated.severity; updated.keywords = candidate.meta.keywords || updated.keywords; } }
         else { updated.title = candidate.title; updated.content = candidate.content; }
         pushRevision(updated, revisionRecord(RECONCILE_OPS.UPDATE, prev, updated, msgEndIdx, evidence, operation.reason, operation.confidence));
         const idx = mem.tiers[tier].findIndex(e => e.id === existing.id);
@@ -7097,9 +7112,9 @@ function applyReconcileOperation(tier, mem, operation, existing, candidate, msgE
             ...baseFields,
             ...(tier === 'recaps' ? { title: candidate.title, content: candidate.content, actors: candidate.meta?.actors || [], secondhand: candidate.meta?.secondhand || false, msgStart: msgEndIdx, msgEnd: msgEndIdx } : {}),
             ...(tier === 'chapters' ? { chapterNum: Math.max(0, ...mem.tiers.chapters.map(c => Number(c.chapterNum) || 0)) + 1, title: candidate.title, content: candidate.content, tags: candidate.meta?.tags || [], msgStart: msgEndIdx, msgEnd: msgEndIdx } : {}),
-            ...(tier === 'wiki' ? { name: candidate.title, category: classifyImportedWikiCategory({ type: 'entity', category: candidate.meta?.category || 'Lore' }), aliases: candidate.meta?.aliases || [], keywords: candidate.meta?.keywords || [candidate.title], content: candidate.content, knownBy: candidate.meta?.knownBy || [], secondhand: candidate.meta?.secondhand || false, sourceRecordKeys: candidate.meta?.sourceRecordKeys || [], icaCharacterKeys: candidate.meta?.icaCharacterKeys || [] } : {}),
+            ...(tier === 'wiki' ? { name: candidate.title, category: classifyImportedWikiCategory({ type: 'entity', category: candidate.meta?.category || 'Lore' }), aliases: candidate.meta?.aliases || [], keywords: candidate.meta?.keywords || [candidate.title], content: candidate.content, knownBy: candidate.meta?.knownBy || [], facts: candidate.meta?.facts || [], secondhand: candidate.meta?.secondhand || false, sourceRecordKeys: candidate.meta?.sourceRecordKeys || [], icaCharacterKeys: candidate.meta?.icaCharacterKeys || [] } : {}),
             ...(tier === 'states' ? { character: candidate.meta?.character || candidate.title, location: candidate.meta?.location || '', mood: candidate.meta?.mood || '', status: candidate.meta?.status || '', inventory: candidate.meta?.inventory || '', relationships: candidate.meta?.relationships || '', goals: candidate.meta?.goals || '', content: candidate.content, sourceRecordKeys: candidate.meta?.sourceRecordKeys || [], icaCharacterKeys: candidate.meta?.icaCharacterKeys || [] } : {}),
-            ...(tier === 'secrets' ? { title: normalizeImportedSecretTitle({ title: candidate.title, name: candidate.meta?.name, keys: candidate.meta?.keys || candidate.meta?.keywords, summary: candidate.meta?.summary }, candidate.content), secret: candidate.content, knownBy: candidate.meta?.knownBy || [], unknownTo: candidate.meta?.unknownTo || [], severity: candidate.meta?.severity || 'medium', keywords: candidate.meta?.keywords || [], suspectedBy: candidate.meta?.suspectedBy || [], falseBeliefs: candidate.meta?.falseBeliefs || [], hidingFrom: candidate.meta?.hidingFrom || [] } : {}),
+            ...(tier === 'secrets' ? { title: normalizeImportedSecretTitle({ title: candidate.title, name: candidate.meta?.name, keys: candidate.meta?.keys || candidate.meta?.keywords, summary: candidate.meta?.summary }, candidate.content), secret: candidate.content, facts: candidate.meta?.facts || [], knownBy: candidate.meta?.knownBy || [], unknownTo: candidate.meta?.unknownTo || [], severity: candidate.meta?.severity || 'medium', keywords: candidate.meta?.keywords || [], suspectedBy: candidate.meta?.suspectedBy || [], falseBeliefs: candidate.meta?.falseBeliefs || [], hidingFrom: candidate.meta?.hidingFrom || [] } : {}),
             ...(tier === 'pinned' ? { title: candidate.title, content: candidate.content, category: candidate.meta?.category || 'Canon', pinned: true } : {}),
         };
         replacement.evidence = evidence;
@@ -7117,11 +7132,13 @@ function applyReconcileOperation(tier, mem, operation, existing, candidate, msgE
             merged.aliases = [...new Set([...(merged.aliases || []), ...(candidate.meta?.aliases || [])])];
             merged.keywords = [...new Set([...(merged.keywords || []), ...(candidate.meta?.keywords || [])])];
             merged.knownBy = [...new Set([...(merged.knownBy || []), ...(candidate.meta?.knownBy || [])])];
+            merged.facts = [...(merged.facts || []), ...(candidate.meta?.facts || [])];
             merged.sourceRecordKeys = [...new Set([...(merged.sourceRecordKeys || []), ...(candidate.meta?.sourceRecordKeys || [])])];
             merged.icaCharacterKeys = [...new Set([...(merged.icaCharacterKeys || []), ...(candidate.meta?.icaCharacterKeys || [])])];
         } else if (tier === 'secrets') {
             merged.secret = [existing.secret || existing.content, candidate.content].filter(Boolean).join(' \n').trim();
             merged.knownBy = [...new Set([...(merged.knownBy || []), ...(candidate.meta?.knownBy || [])])];
+            merged.facts = [...(merged.facts || []), ...(candidate.meta?.facts || [])];
             merged.unknownTo = separateKnownUnknown(merged.knownBy, merged.unknownTo || []).unknownTo;
             merged.suspectedBy = [...new Set([...(merged.suspectedBy || []), ...(candidate.meta?.suspectedBy || [])])];
         } else if (tier === 'states') {
