@@ -814,9 +814,9 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 
 ## 27. WKW-EXTRACT-003 — Backfill legacy knowledge-event source references
 
-- **Status:** Compatibility weakness confirmed; fix submitted on PR branch, pending CI and merge.
+- **Status:** Fixed, CI-verified, and merged in PR #33.
 - **Evidence:** Older automatic entries may contain per-character history source indices and evidence quotes without matching item-level source refs, so message mutation could bypass the newer invalidation logic.
 - **Expected:** Recover missing event refs only from a unique exact-quote match; invalidate an automatic entry when its tracked evidence is stale, repeated, or cannot be safely recovered.
 - **Regression tests:** `WKW reconciliation backfills missing legacy event refs from exact evidence quotes`; `WKW reconciliation does not re-anchor a previously tracked deleted disclosure to a repeated quote`; `WKW legacy source backfill rejects duplicate evidence quotes`.
 - **Implementation commits under review:** `c158320c8b631e36351c7cc8b715724f9c78b8bc`, `456bcf802a3d9dcd3bc21820b7d98ba005019040`, `1767f47406ba0a4de55a40d1b3633f5bec57c4cf`; test commits `cfa139a6d6bd24b027cf75b1e2cbf936a7bc7fa2`, `f0c02e4716376e8ff7f0d3de95fbb1f85a34688`.
-- **Verification:** CI pending. Live legacy-data migration and edit/delete behavior remain to be tested in SillyTavern.
+- **Verification:** PR run #50695184918 passed all tests and the JavaScript syntax check. Backfill requires a unique exact-quote match; duplicate/ambiguous quotes and stale tracked refs invalidate the automatic entry. Live legacy-data migration and edit/delete behavior remain to be tested in SillyTavern.
