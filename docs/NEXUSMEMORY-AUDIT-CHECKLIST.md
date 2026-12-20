@@ -796,3 +796,15 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - **Regression test:** `WKW existing-entry updates retain source refs from knowledge events in prior scene context` in `tests/wkw-regression.test.cjs`.
 - **Implementation commit:** `6ef25fae83a329d790d10050dac3dd5de874a8a5`; regression-test commit `30f4ffc5628f1895070b2208176d84a6f3823210`; merged commit `dd409b771f8451b79b4bcd5ebe8cb15f384bd88c`.
 - **Verification:** PR run #50694477467 passed the full test suite and JavaScript syntax check. The automated test confirms existing-entry updates retain event-only references from earlier scene context. Live SillyTavern testing is still required for actual disclosure-edit/deletion lifecycle behavior.
+
+
+---
+
+## 26. WKW-EXTRACT-002 — Stale knowledge after source-message mutation
+
+- **Status:** Confirmed bug; fix submitted on PR branch, pending CI and merge.
+- **Evidence:** When an automatic entry had both an original fact source and a later disclosure source, deleting/editing the disclosure removed only that reference. The entry survived because its original source remained, but its knowledge ledger still retained the stale disclosure event.
+- **Expected:** Invalidate the automatic entry if any tracked supporting source changes, and rewind before its earliest source so extraction can rebuild the entry and ledger from current chat content.
+- **Regression test:** `WKW source reconciliation invalidates an entry when any supporting message changes` in `tests/wkw-regression.test.cjs`.
+- **Implementation commit under review:** `89c6ba5f9da118992c812b8c4ff48947cdd3be49`.
+- **Verification:** CI pending. Live SillyTavern testing remains necessary for actual edit/delete and re-extraction lifecycle behavior.
