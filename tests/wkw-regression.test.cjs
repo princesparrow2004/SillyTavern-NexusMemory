@@ -266,7 +266,7 @@ test('WKW knowledge events reject non-roster names and preserve unassessed chara
     getWkwSourceRefsForItem: () => [],
     isPlainObj: value => Boolean(value && typeof value === 'object' && !Array.isArray(value)),
     deepClone: value => JSON.parse(JSON.stringify(value)),
-    WKW_KNOWLEDGE_STATES: new Set(['known', 'unknown', 'uncertain']),
+    WKW_KNOWLEDGE_STATES: new Set(['known', 'suspected', 'unknown', 'uncertain']),
     Map, Set, Number, String, Array, Math, JSON,
   });
   const activeChat = [{ name: 'Narrator', mes: 'Julian was directly told a private fact.' }];
@@ -456,7 +456,7 @@ test('WKW existing-entry updates retain source refs from knowledge events in pri
       return indexes.filter(index => evidenceWindow.some(message => message.idx === index))
         .map(index => ({ key: 'message-' + index, sourceMsgIdx: index }));
     },
-    WKW_KNOWLEDGE_STATES: new Set(['known', 'unknown', 'uncertain']),
+    WKW_KNOWLEDGE_STATES: new Set(['known', 'suspected', 'unknown', 'uncertain']),
     Array, Set, Number, String,
   });
   const evidenceWindow = [{ idx: 3, mes: 'Julian was told the private fact.' }];
