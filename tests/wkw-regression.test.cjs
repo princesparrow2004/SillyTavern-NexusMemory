@@ -671,3 +671,19 @@ test('WKW mutation reconciliation clears injected knowledge when reconciliation 
   const handlers = source.slice(handlersStart, handlersEnd);
   assert.equal((handlers.match(/catch \(err\) \{ try \{ clearWkwInjectedPrompt\(\);/g) || []).length, 4);
 });
+
+
+test('WKW extraction rejects facts without verifiable source references', () => {
+  const hasEvidence = loadFunction('hasWkwSourceEvidence', 'async function runWkwExtraction', {
+    Array, String,
+  });
+  assert.equal(hasEvidence({ sourceMsgRefs: [] }), false);
+  assert.equal(hasEvidence({ sourceMsgRefs: [{ sourceMsgIdx: 2 }] }), false);
+  assert.equal(hasEvidence({ sourceMsgRefs: [{ key: '' }] }), false);
+  assert.equal(hasEvidence({ sourceMsgRefs: [{ key: 'message-key', sourceMsgIdx: 2 }] }), true);
+
+  const runStart = source.indexOf('async function runWkwExtraction');
+  const guardAt = source.indexOf('if (!hasWkwSourceEvidence(normalizedKnowledge)) continue;', runStart);
+  const matchAt = source.indexOf('const existingMatch =', runStart);
+  assert.ok(runStart >= 0 && guardAt > runStart && matchAt > guardAt);
+});
