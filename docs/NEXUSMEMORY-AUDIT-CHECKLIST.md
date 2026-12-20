@@ -772,3 +772,15 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - WKW, extraction quality, and injection are the only active audit sections.
 - A checklist item is verified only when the source behavior and a targeted regression test support it; record the exact commit and CI run in `docs/NEXUSMEMORY-FINDINGS-LOG.md`.
 - After these three areas are complete, stop and report the remaining live SillyTavern tests. Do not continue into unrelated sections or broad refactoring.
+
+
+---
+
+## 25. WKW-EXTRACT-001 — Existing-fact knowledge-event source references
+
+- **Status:** Confirmed bug; fix submitted on PR branch, pending CI and merge.
+- **Evidence:** The existing-fact update path recomputed source refs from only the current candidate batch and top-level item indices, discarding normalized refs from knowledge events and earlier scene context.
+- **Expected:** Merge `normalizedKnowledge.sourceMsgRefs` into existing fact evidence so edits/deletions can invalidate the correct knowledge event.
+- **Regression test:** `WKW existing-entry updates retain source refs from knowledge events in prior scene context` in `tests/wkw-regression.test.cjs`.
+- **Implementation commit under review:** `f82ac74e0cb4b9b3e294afa923145c75883e6a85`.
+- **Verification:** CI pending. Live SillyTavern testing will still be required for disclosure-edit/deletion lifecycle behavior.
