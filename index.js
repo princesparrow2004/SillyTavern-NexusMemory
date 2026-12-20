@@ -3553,10 +3553,11 @@ function buildWkwInjectionText(items, presentChars, allChars, s) {
             `  Unverified legacy claims: ${ledger.filter(entry => entry.legacyClaim).map(entry => entry.character + ' (' + entry.legacyClaim + ')').join(', ') || 'None'}`,
             '  Do not transfer this knowledge to anyone without story evidence of how they learned it.',
         ].join('\n');
-        if (knownPresent.length || !filterByPresent) knownSection.push(line);
-        else if (suspectedPresent.length) suspectedSection.push(line);
+        const hasVisibleKnowledge = knownBy.length > 0 || suspectedBy.length > 0;
+        if (knownBy.length && (!filterByPresent || knownPresent.length)) knownSection.push(line);
+        else if (suspectedBy.length && (!filterByPresent || suspectedPresent.length)) suspectedSection.push(line);
         else if (!s.hideUnknownFacts && unknownTo.length) unknownSection.push(line);
-        if (uncertain.length && (!filterByPresent || knownPresent.length || suspectedPresent.length || !s.hideUnknownFacts)) {
+        if (uncertain.length && (!s.hideUnknownFacts || knownPresent.length || suspectedPresent.length || (!filterByPresent && hasVisibleKnowledge))) {
             uncertainSection.push(`- Fact: ${item.fact}\n  Knowledge is NOT established for: ${uncertain.join(', ')}. Do not assume they know or assume they definitely do not know.`);
         }
     }
