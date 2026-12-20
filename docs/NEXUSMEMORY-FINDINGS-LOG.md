@@ -140,17 +140,19 @@
 
 ### WKW-INJ-004 — Prompt cache signature omits rendered legacy-claim metadata
 
-- **Status:** Cache invalidation defect confirmed by source inspection; fix is on PR branch and awaits CI/merge.
+- **Status:** Fixed, CI-verified, and merged in PR #42.
 - **Severity:** Low/Medium (the prompt can retain stale unverified-claim labels after an import or ledger update).
 - **Evidence:** `buildWkwInjectionText` renders each ledger entry's `legacyClaim` in the `Unverified legacy claims` line. The previous `injectWkwPrompt` item signature included item ID, fact, Known By, Unknown To, and `manualEdited`, but not `legacyClaim`. If that metadata changed while those fields stayed the same, the cache equality check returned early and retained old prompt text.
 - **Expected:** The cache signature must include every item/ledger field that affects rendered injection text.
 - **Actual:** A legacy-claim metadata change could be invisible to the cache.
 - **Impact:** The model could receive stale classification context about an unverified legacy knowledge assertion.
 - **Fix under review:** Build a deterministic signature from item ID, fact, manual-edit state, and every rendered ledger character/state/legacyClaim tuple.
-- **Code commit on PR branch:** `aa4f92e457b1f5831c38e2c7e250ca50192815fe`.
+- **Code commit on PR branch:** `aa4f92e457b1f5831c38e2c7e250ca50192815fe`.  
+**Regression-test commit:** `1811fa4daab080e65f71cdbe5178103a6329c8ac`.  
+**Squash merge commit:** `d32e80051e12e72c8c25d95c36cb8a2bcbe9e031`.
 - **Regression-test commit:** `1811fa4daab080e65f71cdbe5178103a6329c8ac`.
 - **Regression test added:** `WKW prompt cache signature changes for every rendered knowledge-state field` in `tests/wkw-regression.test.cjs`.
-- **CI:** Pending. Do not close until CI passes and the change is merged.
+- **CI:** PR run #50696306784 passed all tests and the JavaScript syntax check. PR #42 merged as `d32e80051e12e72c8c25d95c36cb8a2bcbe9e031`.
 
 ## Remaining scoped audit work
 

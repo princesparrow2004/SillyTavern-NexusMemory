@@ -850,9 +850,9 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 
 ## 30. WKW-INJ-004 — Include all rendered ledger fields in prompt cache signature
 
-- **Status:** Confirmed cache invalidation defect; fix submitted on PR branch, pending CI and merge.
+- **Status:** Fixed, CI-verified, and merged in PR #42.
 - **Evidence:** Injection text includes `legacyClaim`, but the previous item signature did not. A legacy-claim change alone could leave cached prompt text stale.
 - **Expected:** Cache signature changes whenever any field rendered by WKW injection changes.
 - **Regression test:** `WKW prompt cache signature changes for every rendered knowledge-state field` in `tests/wkw-regression.test.cjs`.
-- **Implementation commit under review:** `aa4f92e457b1f5831c38e2c7e250ca50192815fe`; test commit `1811fa4daab080e65f71cdbe5178103a6329c8ac`.
-- **Verification:** CI pending.
+- **Implementation commit:** `aa4f92e457b1f5831c38e2c7e250ca50192815fe`; regression-test commit `1811fa4daab080e65f71cdbe5178103a6329c8ac`; merged commit `d32e80051e12e72c8c25d95c36cb8a2bcbe9e031`.
+- **Verification:** PR run #50696306784 passed all tests and the JavaScript syntax check. The prompt cache signature now changes for every rendered ledger field, including legacy-claim metadata.
