@@ -1597,7 +1597,7 @@ const wkwRuntime = {
     pendingScan: false,
     lorebookPeople: [],
     lorebookScopeSig: '',
-    entryEditor: { id: null, fact: '', knownBy: '', unknownTo: '' },
+    entryEditor: { id: null, fact: '', knownBy: '', suspectedBy: '', unknownTo: '' },
 };
 
 let wkwPromptCache = { text: '', itemsSig: '', presentSig: '', settingsSig: '', depth: 0, role: 0 };
@@ -5015,12 +5015,15 @@ function validateWkwImport(data) {
         seenFacts.add(factKey);
         if (!Array.isArray(it.knownBy)) throw new Error(`Invalid WKW JSON: item ${i} knownBy must be an array.`);
         if (!Array.isArray(it.unknownTo)) throw new Error(`Invalid WKW JSON: item ${i} unknownTo must be an array.`);
+        if (it.suspectedBy !== undefined && !Array.isArray(it.suspectedBy)) throw new Error(`Invalid WKW JSON: item ${i} suspectedBy must be an array.`);
         const kb = dedupeNames(it.knownBy);
+        const suspected = dedupeNames(it.suspectedBy || []);
         const ut = dedupeNames(it.unknownTo);
-        const kbLower = new Set(kb.map(normalizeName));
-        const overlap = ut.filter(n => kbLower.has(normalizeName(n)));
-        if (overlap.length) throw new Error(`Invalid WKW JSON: item ${i} has characters in both knownBy and unknownTo: ${overlap.join(', ')}.`);
-        for (const n of [...kb, ...ut]) {
+        const knownKeys = new Set(kb.map(normalizeName));
+        const occupied = new Set([...kb, ...ut].map(normalizeName));
+        const overlap = [...suspected.filter(n => occupied.has(normalizeName(n))), ...ut.filter(n => knownKeys.has(normalizeName(n)))];
+        if (overlap.length) throw new Error(`Invalid WKW JSON: item ${i} has characters in multiple knowledge states: ${[...new Set(overlap)].join(', ')}.`);
+        for (const n of [...kb, ...suspected, ...ut]) {
             if (!String(n).trim()) throw new Error(`Invalid WKW JSON: item ${i} has an empty character name.`);
         }
         for (const ledgerKey of ['knowledgeLedger', 'orphanedKnowledgeLedger']) {
