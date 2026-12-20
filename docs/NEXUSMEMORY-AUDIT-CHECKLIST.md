@@ -862,10 +862,10 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 
 ## 31. WKW-KNOW-001 — Separate suspected from confirmed knowledge
 
-- **Status:** Capability gap confirmed; implementation submitted on PR branch, pending CI and merge.
+- **Status:** Implemented, CI-verified, and merged in PR #44.
 - **Expected:** Keep `suspected` distinct from `known`, `unknown`, and `uncertain`; suspected facts must never be labelled confirmed.
 - **Implementation:** New ledger state; extraction prompt rules; separate suspected injection section; manual editor/list support; backward-compatible import/export handling.
 - **Regression tests:** Suspected-to-known progression; legacy manual vs automatic migration; roster normalization; JSON import; mutually exclusive manual states; suspected-only injection and visibility filtering.
-- **Implementation commits:** `4066c09980e51d00b51f9b46fa76af9e313d010a`, `191b40ba698ff82e0db58075cd65caa9c22da021`, `0e19f5f02e1050bf4b62b3249603146945ab542d`, `8aa8163e9d600c30bd83f986ddc502246e4c9685`, `aeea8fce7695ec7ce4bd13aea32f819a1b0f5551`.
+- **Implementation commits:** `4066c09980e51d00b51f9b46fa76af9e313d010a`, `191b40ba698ff82e0db58075cd65caa9c22da021`, `0e19f5f02e1050bf4b62b3249603146945ab542d`, `8aa8163e9d600c30bd83f986ddc502246e4c9685`, `aeea8fce7695ec7ce4bd13aea32f819a1b0f5551`, `5e4660d26d84acb1f18e6ca9b095b90e03decd5e`; regression-test commits `2ce2b45eb6da6622fd949f31f42cd697a894d9a4`, `908eb918567280d15a9c517a82bbdd6629ec5a57`, `1c8c034bf2c3952ba048727fe17f5207569ba994`, `bcb90d04bcfdb83d4217a86016eca71ad7e66ad8`, `5772bc1c25290a97e04eae871c895f1198038b06`, `3acdde27e02c53e1aa953855170a235c6e8e122f`, `212944b4143c5e247d5c9042de7293ad6120bb2d`; merged commit `a6e48fcced305165b2f6bef45eef0b4a0abcb22e`.
 - **Test commits:** `2ce2b45eb6da6622fd949f31f42cd697a894d9a4`, `908eb918567280d15a9c517a82bbdd6629ec5a57`, `1c8c034bf2c3952ba048727fe17f5207569ba994`, `bcb90d04bcfdb83d4217a86016eca71ad7e66ad8`, `5772bc1c25290a97e04eae871c895f1198038b06`.
-- **Verification:** CI pending. Live model-output testing is still needed to confirm the extractor distinguishes explicit suspicion from vague uncertainty in varied scenes.
+- **Verification:** PR run #50697594018 passed all tests and the JavaScript syntax check. Suspected knowledge is now represented separately, shown in its own injection section, and preserved through manual editing and import/export. Live model-output testing is still needed to confirm the extractor distinguishes explicit suspicion from vague uncertainty in varied scenes.
