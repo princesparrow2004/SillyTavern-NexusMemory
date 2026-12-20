@@ -1,0 +1,60 @@
+# NexusMemory scoped findings log
+
+**Repository:** `princesparrow2004/SillyTavern-NexusMemory`  
+**Scope:** Original NexusMemory only. Active audit areas: WKW, extraction quality, and prompt injection. All unrelated audit sections are out of scope unless they directly affect these areas.
+
+## Verification rules
+
+- A finding is closed only when the implementation change, a targeted regression test, and passing CI are recorded.
+- A source inspection alone does not count as runtime verification.
+- Each merged PR must update this log and the master audit checklist with its commit SHA, test name(s), and CI result.
+- Live SillyTavern behavior remains separate from automated verification.
+
+## Previously merged and verified work
+
+| Finding / area | Change | Commit | Regression evidence | CI |
+|---|---|---|---|---|
+| Reconciliation: negation and normalization | PR #17 corrected negation polarity handling and normalization order. | `8b87ef70f360032773d57edcf677d49837945298` | `factValuesConflict` negation/normalization tests in `tests/memory-core.test.cjs`. | Post-merge run #50690723064 passed. |
+| Reconciliation: fact-key-aware conflicts | PR #18 separated structured same-key contradiction detection from general value conflict checks. | `cc8c74da19c45e15e1bfe7248a50657d71613744` | Complementary keys, same-key equivalent values, unstructured prose, and explicit-key conflict tests in `tests/memory-core.test.cjs`. | PR run #50691009019 and post-merge run #50691054632 passed. |
+| WKW: secret owner vs. knowers; structured facts | PR #19 stopped inferring that a secret's subject automatically knows it; added structured fact metadata and evidence-backed reconciliation. | `832769d8d5e26ed830d704e4abd1379692bd48cb` | Secret-owner/knower regressions and structured-fact reconciliation tests. | PR run #50691674653 passed. |
+| Legacy Wiki/Secrets fact metadata | PR #20 hydrates only explicit key-value facts into structured metadata, preserving source text and avoiding prose inference. | `cbbcd6ead7d14b6d19a5c2f01f30922bde35f6ec` | Legacy Wiki/Secrets hydration, idempotence, metadata exclusion, prose-preservation, and bullet/semicolon parsing tests. | PR run #50692225248 and post-merge run #50692294719 passed. |
+
+## Current finding
+
+### WKW-INJ-001 — Scene-presence heuristic can mark absent characters present
+
+- **Status:** Bug confirmed by source inspection and targeted regression test; fix is on PR branch and awaits CI/merge.
+- **Severity:** High (potential secret-knowledge exposure through WKW prompt injection).
+- **Baseline:** `main` at `d080ef14dd2679c3ffaf2b603e14007a6d52e8e6`.
+- **Evidence:** Baseline `index.js`, `getWkwPresentChars`. The previous heuristic searched an 80-character window before and 120-character window after the first name occurrence for any physical-action verb. An action belonging to a different character could therefore mark the named character present. It also treated departure verbs such as “left” as positive presence evidence and never removed that character from the present set.
+- **Expected:** Presence evidence should be tied to an action associated with that character, not a nearby action belonging to someone else. An explicit departure should remove the character from the present set for that message.
+- **Actual:** A transcript such as “Inés entered the room. Julian was across town.” could mark Julian present because “entered” fell inside the broad context window around his name. “Julian left the room” also marked Julian present.
+- **Impact:** When WKW filters facts by present characters, a false-positive present character who is a confirmed knower can cause a private fact to be included in the shared injected prompt.
+- **Fix under review:** Narrow presence matching to an action following that character's own mention within the same clause, and treat explicit leave/depart/exit actions as removal from the present set. This is deliberately conservative: ambiguous mentions are not promoted to presence.
+- **Code commit on PR branch:** `8548f1fd51aa64c64027d6f706dfccd1dd5d9bf4`.
+- **Regression test added:** `WKW scene presence ignores unrelated nearby actions and clears explicit departures` in `tests/wkw-regression.test.cjs`.
+- **CI:** Pending. Do not close until the PR workflow passes and the change is merged.
+
+## Remaining scoped audit work
+
+### WKW
+- [ ] Verify suspected, partial, mistaken, and rumour-based knowledge semantics end to end.
+- [ ] Verify staged disclosure and corrections across extraction batches.
+- [ ] Verify roster growth, aliases, ambiguous identities, and large casts.
+- [ ] Verify group scenes and present-character filtering against realistic transcripts.
+- [ ] Verify imported and manually edited WKW records preserve knowledge boundaries.
+
+### Extraction quality
+- [ ] Test atomicity and evidence validation on multi-clause and multi-character events.
+- [ ] Test partial disclosures, overhearing, public announcements, rumours, mistaken beliefs, corrections, and retractions.
+- [ ] Test retry, cancellation, chat switching, long messages, and multi-batch reconciliation for data loss or duplicate events.
+
+### Injection
+- [ ] Verify no-knowner-present behavior under default and alternate settings.
+- [ ] Verify uncertainty and explicit-unknown sections do not disclose a fact outside the configured visibility policy.
+- [ ] Verify cache invalidation after every knowledge-state and roster change.
+- [ ] Verify group chats, token-budget truncation, prompt placement, and prompt clearing on chat switch/disable.
+
+## Stop condition
+
+When the three scoped areas above have been audited and confirmed defects fixed with passing automated checks, stop code work and provide only the remaining live SillyTavern tests. Do not expand into unrelated audit sections or general refactoring.
