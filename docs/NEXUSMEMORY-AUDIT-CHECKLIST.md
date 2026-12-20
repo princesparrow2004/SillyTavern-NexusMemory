@@ -1,0 +1,516 @@
+# NexusMemory — Master Audit Checklist
+
+**Repository:** [SillyTavern-NexusMemory](https://github.com/princesparrow2004/SillyTavern-NexusMemory)  
+**Branch:** `main`  
+**Purpose:** A durable, evidence-based audit plan for reviewing NexusMemory against its intended behavior and relevant SillyTavern extensions.  
+**Scope:** Original NexusMemory only. This document does not authorize changes to NexusMemory-ICA, Whisper, Scenario Importer, or Scenario Exporter.
+
+> **Audit mode:** Read-only during the investigation. Do not modify implementation code until findings have been documented, prioritized, and approved.
+
+---
+
+## 1. How to use this checklist
+
+Every checklist item must receive one status:
+
+- [ ] **Not inspected** — no source-level or behavioral review yet.
+- [ ] **Verified** — implementation inspected and behavior supported by a test or strong evidence.
+- [ ] **Bug** — demonstrably incorrect behavior, with reproduction/evidence.
+- [ ] **Weakness** — works in ordinary cases but has a reliability, correctness, scalability, or usability limitation.
+- [ ] **Missing** — capability is absent and there is a justified need for it.
+- [ ] **Not applicable** — explain why it does not apply to NexusMemory.
+
+Do not mark an item Verified merely because a setting, button, function, or comment exists. Trace the implementation and, where possible, test the behavior.
+
+### Finding record template
+
+For every Bug, Weakness, or Missing item, record:
+
+| Field | Required information |
+|---|---|
+| ID | Stable identifier, e.g. WKW-001 |
+| Area | Checklist section |
+| Status / severity | Bug, Weakness, Missing; Critical, High, Medium, Low |
+| Evidence | File, function, relevant lines or commit |
+| Expected behavior | What should happen |
+| Actual behavior | What happens now |
+| Reproduction | Minimal steps or test case |
+| Impact | User-visible consequence and data-loss/security risk |
+| Comparison | How relevant extensions or SillyTavern handle it |
+| Recommendation | Minimal safe correction or optional enhancement |
+| Regression tests | Existing and new tests needed |
+
+### Audit principles
+
+1. Preserve working features; do not rewrite functioning systems without evidence.
+2. Separate confirmed defects from design preferences and feature requests.
+3. Do not hardcode story names, character names, locations, or scenario-specific assumptions.
+4. Treat character knowledge, narrator knowledge, and globally stored canon as separate concepts.
+5. Test realistic edge cases, large casts, long chats, group chats, and multilingual content.
+6. Inspect current `main` before relying on earlier audit notes or historical commits.
+7. Read comparison projects as references, not as unquestioned authorities; verify their behavior and maintenance state.
+8. Do not copy code or architecture blindly. Record the problem a proposed feature solves.
+9. Any later code change must have a narrowly defined scope, tests, and a rollback path.
+10. Keep this checklist and the findings log updated as the audit progresses.
+
+---
+
+## 2. WKW — World Knowledge and Who Knows What
+
+**Priority: Critical.** The system must represent knowledge accurately without leaking secrets or inventing witnesses.
+
+### 2.1 Knowledge model and semantics
+
+- [ ] Distinguish the subject/owner of a secret from characters who know it.
+- [ ] Distinguish narrator/global canon from each character's personal knowledge.
+- [ ] Support any number of known-by characters; no arbitrary two-character ceiling.
+- [ ] Support any number of unknown-to characters.
+- [ ] Represent suspected knowledge separately from confirmed knowledge.
+- [ ] Represent partial, incomplete, distorted, or mistaken knowledge.
+- [ ] Distinguish witnessing an event from being told about it later.
+- [ ] Distinguish hearing a rumour from knowing a fact.
+- [ ] Represent the source of knowledge (witness, disclosure, inference, document, public announcement).
+- [ ] Preserve uncertainty; do not convert inference into certainty.
+- [ ] Avoid assuming a character knows a secret simply because it concerns them.
+- [ ] Avoid assuming presence means awareness or comprehension.
+- [ ] Support aliases and identity resolution without scenario-specific hardcoding.
+- [ ] Handle unnamed, newly introduced, and ambiguously identified characters.
+- [ ] Define how collective entities, factions, crowds, and groups are represented.
+
+### 2.2 Extraction and updates
+
+- [ ] Identify who disclosed information, to whom, and what exactly was disclosed.
+- [ ] Detect overheard conversations and witnessed events when supported by the text.
+- [ ] Detect public announcements and distinguish them from private disclosures.
+- [ ] Track staged revelations: a character may learn only part of a secret.
+- [ ] Track knowledge gained after the original fact was created.
+- [ ] Track corrections, retractions, deception, and mistaken beliefs.
+- [ ] Handle characters entering or leaving a scene without rewriting historical knowledge.
+- [ ] Avoid adding every character in a scene as a witness.
+- [ ] Avoid dropping valid witnesses when more than two are present.
+- [ ] Avoid replacing explicit knowledge lists with inferred defaults.
+- [ ] Update existing records rather than creating duplicate knowledge facts.
+- [ ] Preserve manual corrections during automatic extraction.
+- [ ] Preserve provenance and timestamps/history where the data model supports them.
+
+### 2.3 Filtering and prompt injection
+
+- [ ] Filter character-visible facts using the correct present-character set.
+- [ ] Ensure a character cannot receive a secret they do not know through WKW injection.
+- [ ] Keep narrator/global canon available only in the appropriate prompt scope.
+- [ ] Verify that character knowledge is not accidentally treated as narrator knowledge, or vice versa.
+- [ ] Handle group chats and multi-character scenes.
+- [ ] Handle missing, stale, or ambiguous present-character detection safely.
+- [ ] Define safe behavior when the system cannot determine who is present.
+- [ ] Ensure disabling WKW does not disable unrelated memory tiers.
+- [ ] Ensure WKW injection respects token budgets and ordering.
+- [ ] Prevent duplicate WKW injection.
+- [ ] Verify that prompt output preserves the distinction between known, unknown, and suspected.
+- [ ] Test large casts and many overlapping secrets.
+
+### 2.4 WKW adversarial test scenarios
+
+- [ ] A secret is about Character A, but only Character B knows it.
+- [ ] Character A discovers their own secret later.
+- [ ] Three or more characters witness the same event.
+- [ ] One character hears only half of a conversation.
+- [ ] A character is present but asleep, distracted, absent-minded, or unable to understand.
+- [ ] A character receives a false rumour and believes it.
+- [ ] A character suspects a secret but has no confirmation.
+- [ ] A secret is disclosed privately to one person, then publicly later.
+- [ ] A character changes identity or is revealed to be using an alias.
+- [ ] Two characters have similar names or titles.
+- [ ] A character leaves the scene before a later disclosure.
+- [ ] A previously unknown character joins a scene.
+- [ ] A fact is corrected after multiple characters learned the incorrect version.
+- [ ] A long-running secret has many witnesses, non-witnesses, and partial knowers.
+- [ ] Imported WKW data contains missing, malformed, or contradictory knowledge fields.
+
+---
+
+## 3. Automatic extraction and memory quality
+
+### 3.1 Fact and event extraction
+
+- [ ] Extract consequential events rather than only broad summaries.
+- [ ] Preserve names, aliases, dates, quantities, locations, titles, and relationships.
+- [ ] Preserve small details that later become plot-relevant.
+- [ ] Distinguish events from character traits, world rules, and temporary states.
+- [ ] Distinguish a new fact from a changed version of an existing fact.
+- [ ] Preserve chronology and causal relationships.
+- [ ] Detect unresolved promises, threats, mysteries, and plot threads.
+- [ ] Capture relationship changes and their causes.
+- [ ] Avoid merging separate events into one record.
+- [ ] Avoid splitting a single event into meaningless fragments.
+- [ ] Avoid treating generated speculation as established canon.
+- [ ] Avoid hallucinating facts absent from the source conversation.
+- [ ] Preserve relevant user-authored facts and distinguish them from model-generated narration where possible.
+- [ ] Handle first-person, third-person, dialogue, and indirect references.
+- [ ] Handle long messages and long chat histories without silent truncation.
+- [ ] Handle status trackers without deleting narrative content.
+- [ ] Handle formatting, code blocks, quotes, and unusual punctuation.
+- [ ] Handle non-English and mixed-language conversations.
+
+### 3.2 Extraction lifecycle and reliability
+
+- [ ] Verify which events trigger automatic extraction.
+- [ ] Verify AI-message and user-message extraction settings independently.
+- [ ] Verify lookback-window boundaries and off-by-one behavior.
+- [ ] Verify batch size and batch ordering.
+- [ ] Verify no message is extracted twice after retries or reinitialization.
+- [ ] Verify partial batch success is preserved when another batch fails.
+- [ ] Retry transient failures without duplicating successful records.
+- [ ] Handle malformed JSON and partial model responses.
+- [ ] Handle empty or incomplete model responses.
+- [ ] Handle request timeouts and cancellation.
+- [ ] Avoid overlapping extraction jobs for the same chat.
+- [ ] Avoid stale jobs writing into a newly selected chat.
+- [ ] Verify progress indicators match actual completed work.
+- [ ] Verify API-call counts and token usage against configured limits.
+- [ ] Verify model/profile routing for each extraction task.
+- [ ] Verify graceful behavior when a configured backend is unavailable.
+
+### 3.3 Deduplication and consolidation
+
+- [ ] Detect exact duplicate records.
+- [ ] Detect semantic near-duplicates without merging distinct events.
+- [ ] Preserve unique details when consolidating records.
+- [ ] Avoid merging facts about different characters with similar names.
+- [ ] Avoid merging repeated events that happened at different times.
+- [ ] Preserve references between related memories.
+- [ ] Preserve provenance during consolidation.
+- [ ] Ensure repeated extraction is idempotent where expected.
+- [ ] Verify manual records are not silently deleted or rewritten.
+
+---
+
+## 4. Memory tiers, retrieval, ranking, and context injection
+
+### 4.1 Tier responsibilities
+
+- [ ] Document the intended purpose and schema of every memory tier.
+- [ ] Verify Pinned canon behavior and priority.
+- [ ] Verify chapter storage, boundaries, and retrieval.
+- [ ] Verify recap creation and retrieval.
+- [ ] Verify timeline ordering and date interpretation.
+- [ ] Verify state records represent current state rather than stale history.
+- [ ] Verify secrets are isolated from ordinary public facts where required.
+- [ ] Verify Wiki/entity records and category assignment.
+- [ ] Verify relationship records and relationship changes.
+- [ ] Verify tier-specific settings are actually respected.
+- [ ] Verify empty or disabled tiers do not interfere with others.
+- [ ] Identify overlap between tiers and define which tier owns each kind of information.
+
+### 4.2 Retrieval correctness
+
+- [ ] Retrieve exact names, rare terms, numbers, dates, and unique phrases.
+- [ ] Retrieve relevant memories from indirect references and paraphrases.
+- [ ] Retrieve older facts that remain important.
+- [ ] Avoid retrieving irrelevant memories because of superficial word overlap.
+- [ ] Avoid losing relevant memories due to strict keyword matching.
+- [ ] Combine exact matching and semantic similarity appropriately.
+- [ ] Evaluate multilingual and non-Latin retrieval.
+- [ ] Evaluate aliases, spelling variations, and transliteration.
+- [ ] Evaluate retrieval when multiple characters share similar names.
+- [ ] Evaluate contradictory or superseded facts.
+- [ ] Avoid treating outdated states as current.
+- [ ] Avoid treating a character's belief as objective truth.
+- [ ] Provide explainable reasons for retrieval where practical.
+
+### 4.3 Ranking and token budgets
+
+- [ ] Verify relevance scoring.
+- [ ] Verify importance/salience scoring.
+- [ ] Verify recency/freshness scoring.
+- [ ] Verify exact-match boosts.
+- [ ] Verify repeated-recall or reinforcement behavior, if implemented.
+- [ ] Verify tier priority and ordering.
+- [ ] Verify per-tier and total token budgets.
+- [ ] Verify token estimates against actual model tokenization sufficiently for safe budgeting.
+- [ ] Ensure one large memory cannot crowd out all other important memories.
+- [ ] Ensure high-priority pinned canon is not accidentally excluded.
+- [ ] Ensure token trimming does not corrupt or reverse meaning.
+- [ ] Verify prompt placement, depth, role, and scan settings.
+- [ ] Verify context injection disabled/enabled behavior independently of extraction.
+- [ ] Verify injected text is not duplicated across prompt-building events.
+
+### 4.4 Comparative retrieval experiments
+
+- [ ] Compare event-based memory representation (e.g. VectFox patterns).
+- [ ] Compare hybrid sparse/keyword and dense/semantic retrieval.
+- [ ] Compare character-specific retrieval scopes (e.g. MemPalace patterns).
+- [ ] Compare relevance, importance, freshness, and recall-based scoring.
+- [ ] Compare retrieval diagnostics and query inspection tools.
+- [ ] Compare memory consolidation approaches.
+- [ ] Record measurable benefits and trade-offs before proposing adoption.
+
+---
+
+## 5. Storage, persistence, migration, and isolation
+
+- [ ] Verify chat and group storage keys are stable and collision-resistant.
+- [ ] Verify no memory leaks between unrelated chats.
+- [ ] Verify group-chat isolation and identity handling.
+- [ ] Verify chat switching while extraction or import is running.
+- [ ] Verify browser refresh and extension reinitialization.
+- [ ] Verify IndexedDB unavailable, blocked, or quota-exceeded behavior.
+- [ ] Verify interrupted writes and transaction failures.
+- [ ] Verify concurrent writes do not overwrite newer data.
+- [ ] Verify corrupt or partially written records are handled safely.
+- [ ] Verify legacy migration preserves every supported field.
+- [ ] Verify migration is safe to retry.
+- [ ] Verify migration does not delete the source before successful completion.
+- [ ] Verify schema/version upgrades and rollback/error behavior.
+- [ ] Verify deletion and cleanup target only the intended chat/data.
+- [ ] Verify backup and restoration behavior.
+- [ ] Evaluate portability across browsers and devices.
+- [ ] Evaluate optional synchronization only if it can preserve privacy and conflict safety.
+- [ ] Verify storage growth and performance with large memory databases.
+
+---
+
+## 6. Import, export, and portability
+
+- [ ] Inventory every supported import/export format.
+- [ ] Validate imported root objects and every nested record.
+- [ ] Validate required fields and field types for each record type.
+- [ ] Reject malformed arrays, objects, and invalid nested structures safely.
+- [ ] Handle missing optional fields without crashing.
+- [ ] Handle unknown future fields without destroying compatible data.
+- [ ] Handle old formats and version migrations.
+- [ ] Preserve IDs, relationships, chronology, metadata, and provenance.
+- [ ] Preserve WKW known-by, unknown-to, and suspected-by data.
+- [ ] Preserve images and character associations where supported.
+- [ ] Verify merge versus overwrite semantics.
+- [ ] Verify duplicate detection during import.
+- [ ] Verify imports cannot silently overwrite unrelated chats.
+- [ ] Verify large ZIP imports and batch boundaries.
+- [ ] Measure API-call efficiency and ensure batch sizes are honored.
+- [ ] Handle partial import failures and safe retry.
+- [ ] Verify progress and error reporting.
+- [ ] Verify export contains all intended records and excludes unintended data.
+- [ ] Test export → clean environment → import → export round trips.
+- [ ] Compare round-trip data structurally, not merely by record count.
+- [ ] Verify package compatibility across supported extension versions.
+
+---
+
+## 7. Lorebook, Wiki, and chapter management
+
+### 7.1 Lorebook synchronization
+
+- [ ] Verify lorebook creation and updates.
+- [ ] Verify directionality and ownership of synchronized fields.
+- [ ] Preserve manual lorebook edits.
+- [ ] Avoid duplicate entries after repeated synchronization.
+- [ ] Handle renamed characters and aliases.
+- [ ] Handle merged, deleted, or reclassified entities.
+- [ ] Handle missing lorebooks and unavailable APIs.
+- [ ] Verify entry keys, content, comments, insertion order, and activation settings.
+- [ ] Verify synchronization does not overwrite unrelated lorebook entries.
+- [ ] Verify token budgets and injection settings.
+
+### 7.2 Wiki and semantic classification
+
+- [ ] Verify all supported categories and aliases.
+- [ ] Test ambiguous records that could fit multiple categories.
+- [ ] Test records containing multiple genuinely distinct subjects.
+- [ ] Verify classification does not split coherent character profiles unnecessarily.
+- [ ] Verify full content is preserved during classification.
+- [ ] Verify failed classification can be retried safely.
+- [ ] Verify unavailable backend behavior is explicit and recoverable.
+- [ ] Verify imported records are not silently misclassified.
+- [ ] Verify category changes preserve IDs and links.
+
+### 7.3 Chapters and chronology
+
+- [ ] Verify chapter boundary detection.
+- [ ] Verify chapter ordering and numbering.
+- [ ] Verify chapter merging and split behavior.
+- [ ] Preserve all source content during merges.
+- [ ] Preserve chronology and event references.
+- [ ] Handle missing dates and ambiguous time jumps.
+- [ ] Avoid merging unrelated chapters.
+- [ ] Preserve manual chapter edits.
+- [ ] Verify recap regeneration does not corrupt source chapters.
+- [ ] Verify large chapter histories remain performant.
+
+---
+
+## 8. SillyTavern integration and prompt lifecycle
+
+- [ ] Verify manifest metadata and dependency declarations.
+- [ ] Verify settings HTML IDs match JavaScript selectors.
+- [ ] Verify every visible control is wired to the intended action.
+- [ ] Verify extension menu/dropdown registration.
+- [ ] Verify prompt injection API usage and placement constants.
+- [ ] Verify event names against supported SillyTavern versions.
+- [ ] Verify listener registration occurs once.
+- [ ] Verify listeners are removed on disable/reinitialization where required.
+- [ ] Verify chat-change and group-change lifecycle handling.
+- [ ] Verify character/card changes refresh relevant context.
+- [ ] Verify asynchronous tasks cannot write to the wrong active chat.
+- [ ] Verify disabling the extension clears its prompt injection.
+- [ ] Verify disable/re-enable does not duplicate UI or listeners.
+- [ ] Verify compatibility with other extensions.
+- [ ] Verify no unintended modification of original chat messages.
+- [ ] Verify context injection can be disabled without disabling independent features.
+- [ ] Verify all supported SillyTavern environments and versions.
+
+---
+
+## 9. User interface, settings, and usability
+
+- [ ] Verify all visible buttons, tabs, menus, dropdowns, and toggles.
+- [ ] Verify settings save and reload correctly.
+- [ ] Verify default settings and migration of old settings.
+- [ ] Verify dependent settings enable/disable the correct controls.
+- [ ] Verify modal open, close, cancel, and cleanup behavior.
+- [ ] Verify mobile layout, scrolling, and touch targets.
+- [ ] Verify large lists and long text remain usable.
+- [ ] Verify progress indicators and cancellation.
+- [ ] Verify errors are understandable and actionable.
+- [ ] Verify destructive actions require suitable confirmation.
+- [ ] Verify empty states and first-run experience.
+- [ ] Verify accessibility basics: labels, focus, keyboard use, and contrast.
+- [ ] Verify settings do not claim capabilities that are unavailable.
+- [ ] Verify no dead controls or obsolete settings remain.
+
+---
+
+## 10. Backend routing and model/API reliability
+
+- [ ] Inventory all backend roles and their intended tasks.
+- [ ] Verify each role resolves to the correct connection/profile.
+- [ ] Verify fallback behavior when a profile is missing.
+- [ ] Verify request payloads and response parsing for each backend type.
+- [ ] Verify JSON mode and token limits where supported.
+- [ ] Verify timeouts, abort signals, and cancellation.
+- [ ] Verify retry policy distinguishes transient and permanent failures.
+- [ ] Verify no duplicate requests are issued after timeouts.
+- [ ] Verify concurrent requests do not mix responses or state.
+- [ ] Verify errors are surfaced instead of silently swallowed.
+- [ ] Verify API-call counts for bulk extraction/import/classification.
+- [ ] Verify rate-limit handling and backoff.
+- [ ] Verify settings changes take effect without stale cached routing.
+- [ ] Verify logs do not expose unnecessary private story content or credentials.
+
+---
+
+## 11. Security, data integrity, and performance
+
+- [ ] Validate untrusted imported data before use.
+- [ ] Validate external URLs and downloaded assets where applicable.
+- [ ] Avoid unsafe HTML insertion and script injection.
+- [ ] Check escaping of user-controlled text in UI.
+- [ ] Check regex configuration, invalid patterns, and catastrophic backtracking risks.
+- [ ] Check prototype-pollution and unsafe object-merge paths.
+- [ ] Check storage writes for atomicity and integrity.
+- [ ] Check error paths for partial data corruption.
+- [ ] Check cleanup of event listeners, observers, timers, and pending tasks.
+- [ ] Check memory usage with large chats and databases.
+- [ ] Check performance of repeated retrieval and rendering.
+- [ ] Check unnecessary reprocessing and redundant API calls.
+- [ ] Check sensitive data exposure in console logs and exports.
+- [ ] Check external dependencies and proxy/service availability.
+- [ ] Check graceful degradation when optional services fail.
+
+---
+
+## 12. Comparative extension research
+
+Compare behavior and implementation patterns, not feature counts alone. For each candidate, record repository, branch/commit inspected, maintenance state, relevant files, observed design, limitations, and whether the approach is suitable for NexusMemory.
+
+Candidate references to investigate:
+
+- [VectFox](https://github.com/KritBlade/VectFox) — event-oriented memory, hybrid retrieval, lore retrieval diagnostics.
+- [Silly-Tavern-MemPalace-Extension](https://github.com/ShinRalexis/Silly-Tavern-MemPalace-Extension) — character-scoped memory, typed facts, salience/freshness retrieval.
+- [SillyTavern MemoryBooks](https://github.com/aikohanasaki/SillyTavern-MemoryBooks) — scene-based memory and lorebook-backed storage.
+- [SillyTavern documentation and core](https://github.com/SillyTavern/SillyTavern) — supported extension APIs, event lifecycle, prompt injection, data-bank/vector patterns.
+
+Research checklist:
+
+- [ ] Confirm each repository exists and identify its current default branch.
+- [ ] Record latest commit and maintenance/activity status.
+- [ ] Inspect actual source files rather than relying only on README claims.
+- [ ] Map data models and storage formats.
+- [ ] Map extraction triggers and extraction prompts.
+- [ ] Map retrieval algorithms and ranking.
+- [ ] Map prompt injection and character scoping.
+- [ ] Map import/export and migration.
+- [ ] Map lifecycle cleanup and event handling.
+- [ ] Identify known limitations and compatibility constraints.
+- [ ] Compare measured behavior on equivalent test scenarios.
+- [ ] Recommend only improvements with a clear benefit and manageable regression risk.
+
+---
+
+## 13. Regression and acceptance test matrix
+
+Run these against the original NexusMemory before and after any approved changes.
+
+- [ ] New chat starts with no unrelated chat memories.
+- [ ] Switching between two chats never mixes their records.
+- [ ] Group chat uses the correct group and character context.
+- [ ] Refresh preserves stored data.
+- [ ] Disable/re-enable does not duplicate listeners, UI, or injection.
+- [ ] Extraction disabled while manual memory management still works.
+- [ ] Context injection disabled while extraction and storage behave as configured.
+- [ ] One backend failure does not corrupt successful work.
+- [ ] Malformed import is rejected without damaging existing data.
+- [ ] Export/import round trip preserves all supported fields.
+- [ ] WKW supports more than two known characters.
+- [ ] A secret's subject is not automatically treated as a knower.
+- [ ] Unknown characters do not receive private knowledge.
+- [ ] A character who learns a secret later receives it only after the disclosure.
+- [ ] Contradictory facts remain distinguishable and are not silently conflated.
+- [ ] Large imports respect configured batch size and avoid unnecessary API calls.
+- [ ] Long chats do not silently lose early or late relevant information.
+- [ ] Non-English text remains searchable and retrievable.
+- [ ] Manual edits survive extraction, sync, import, and migration as intended.
+- [ ] No original chat messages are rewritten by memory processing.
+
+---
+
+## 14. Audit execution order
+
+1. WKW correctness and knowledge-leakage tests.
+2. Extraction correctness, idempotency, and batching.
+3. Retrieval relevance, ranking, and prompt injection.
+4. Persistence, migration, and chat isolation.
+5. Import/export round-trip and malformed-input tests.
+6. Lorebook synchronization, Wiki classification, and chapter merging.
+7. Backend routing and API reliability.
+8. UI controls and SillyTavern lifecycle compatibility.
+9. Security, performance, and comparative feature opportunities.
+
+For each phase, produce a findings report before moving to implementation proposals.
+
+---
+
+## 15. Findings log
+
+Add findings below using the template in Section 1. Keep confirmed bugs separate from optional enhancements.
+
+| ID | Area | Status | Severity | Short description | Evidence / test |
+|---|---|---|---|---|---|
+| — | — | Not inspected | — | Audit not yet completed | — |
+
+### Preliminary lead — not yet confirmed
+
+A source section inspected during the initial review contained import normalization that appeared to add a secret's subject/owner to its `knownBy` list. This may conflate the person a secret concerns with the people who know it. Trace all producers, import paths, persistence, and injection consumers before classifying it as a confirmed defect.
+
+---
+
+## 16. Change-control gate
+
+No implementation changes should begin until:
+
+- [ ] The relevant checklist area has been inspected end-to-end.
+- [ ] Findings have evidence and reproduction steps.
+- [ ] Existing behavior and dependencies are understood.
+- [ ] A minimal correction or enhancement is proposed.
+- [ ] Regression tests are defined.
+- [ ] The user approves the proposed scope.
+
+**Core objective:** Make NexusMemory more accurate, reliable, portable, and maintainable while preserving its existing working features.
