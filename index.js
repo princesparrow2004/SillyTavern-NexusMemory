@@ -2691,6 +2691,32 @@ function factValuesConflict(a, b) {
     return true;
 }
 
+// Reconciliation compares values only when both entries explicitly identify the
+// same fact key. Different keys are complementary details, not contradictions.
+// Unstructured prose is deliberately treated as insufficient evidence of a conflict.
+function reconcileFactPairsConflict(existingText, candidateText) {
+    const existingPairs = extractFactPairs(existingText);
+    const candidatePairs = extractFactPairs(candidateText);
+    if (!existingPairs.length || !candidatePairs.length) return false;
+
+    const existingByKey = new Map();
+    for (const pair of existingPairs) {
+        const key = normalizeFactKey(pair.key);
+        if (!key) continue;
+        if (!existingByKey.has(key)) existingByKey.set(key, []);
+        existingByKey.get(key).push(pair.value);
+    }
+
+    for (const candidate of candidatePairs) {
+        const key = normalizeFactKey(candidate.key);
+        if (!key || !existingByKey.has(key)) continue;
+        for (const previousValue of existingByKey.get(key)) {
+            if (factValuesConflict(previousValue, candidate.value)) return true;
+        }
+    }
+    return false;
+}
+
 function validateAgainstPinnedCanon(item, mem = null) {
     const s = getSettings();
     if (s.canonFactGuard === false) return { ok: true, conflicts: [], disabled: true };
@@ -6851,9 +6877,9 @@ function buildEvidence(candidate, sourceMsgIdx, existing, mem) {
     const statementType = normalizeStatementType(ev.statementType || candidate.statementType || 'narration');
     const method = normalizeStatementType(ev.method || candidate.method || 'narration');
     const conflictsWithCanon = Boolean(candidate.canonConflict);
-    const conflictsWithExisting = Boolean(existing && (
-        factValuesConflict(getEntryText(existing.tier || 'recaps', existing) || '', candidate.content || candidate.secret || '')
-        || factValuesConflict(String(existing.title || existing.name || existing.character || ''), String(candidate.title || candidate.name || candidate.character || ''))
+    const conflictsWithExisting = Boolean(existing && reconcileFactPairsConflict(
+        getEntryText(existing.tier || 'recaps', existing) || '',
+        candidate.content || candidate.secret || ''
     ));
     return {
         sourceMsgIdx: typeof sourceMsgIdx === 'number' ? sourceMsgIdx : -1,
@@ -6913,7 +6939,7 @@ function classifyReconcileOperation(tier, existing, candidate, confidence, s) {
     if (isTemporary) {
         return { op: RECONCILE_OPS.UPDATE, reason: 'temporary condition updated in place', confidence };
     }
-    if (factValuesConflict(oldBody, newBody)) {
+    if (reconcileFactPairsConflict(oldBody, newBody)) {
         // Direct contradiction of an established fact.
         if (confidence === CONFIDENCE.HIGH) {
             return { op: RECONCILE_OPS.SUPERSEDE, reason: 'reliable evidence supersedes outdated claim; history retained', confidence };

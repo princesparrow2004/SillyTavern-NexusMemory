@@ -39,7 +39,7 @@ const CONSTS = ['RECONCILE_OPS', 'CONFIDENCE'];
 const FUNCTIONS = [
   'estimateTokens', 'escapeHtml', 'escapeRegex', 'textContainsTerm', 'tokenizeWords', 'jaccardSim',
   'isPlainObj', 'normalizeName', 'dedupeNames', 'separateKnownUnknown',
-  'extractFactPairs', 'normalizeFactKey', 'normalizeFactValue', 'factValuesConflict',
+  'extractFactPairs', 'normalizeFactKey', 'normalizeFactValue', 'factValuesConflict', 'reconcileFactPairsConflict',
   'normalizeStringArray', 'emptyParsedResult', 'salvageJsonBalanced', 'salvageJsonArrayByKey',
   'salvageJsonObjectByKey', 'parseTagFallbackBlocks', 'parseStructuredMemoryOutput',
   'statementTypeScore', 'speakerReliabilityScore', 'computeEvidenceConfidence',
@@ -296,9 +296,9 @@ test('an identical restatement is deduplicated, not duplicated', () => {
   assert.equal(res.dedup, true);
 });
 
-test('a direct contradiction supersedes only with high confidence', () => {
-  const existing = { title: 'Hall', content: 'Julian is in Eclipse Hall.' };
-  const candidate = { title: 'Hall', content: 'Julian sleeps in Lunar Hall now.' };
+test('a contradiction on the same explicit fact key supersedes only with high confidence', () => {
+  const existing = { title: 'Julian', content: 'Hall: Eclipse' };
+  const candidate = { title: 'Julian', content: 'Hall: Lunar' };
   assert.equal(core.classifyReconcileOperation('wiki', existing, candidate, CONF.HIGH, {}).op, OPS.SUPERSEDE);
   const weak = core.classifyReconcileOperation('wiki', existing, candidate, CONF.MEDIUM, {});
   assert.equal(weak.op, OPS.CREATE);
@@ -323,6 +323,31 @@ test('entryMatchKey and getEntryText read the right field per tier', () => {
   assert.equal(core.entryMatchKey('wiki', null), '');
   assert.equal(core.getEntryText('secrets', { secret: 'S', content: 'C' }), 'S');
   assert.equal(core.getEntryText('wiki', { secret: 'S', content: 'C' }), 'C');
+});
+
+
+
+
+test('different explicit fact keys on the same entry are complementary and merge', () => {
+  const existing = { title: 'Julian', content: 'Hall: Eclipse' };
+  const candidate = { title: 'Julian', content: 'Patron: Moon' };
+  assert.equal(core.reconcileFactPairsConflict(existing.content, candidate.content), false);
+  assert.equal(core.classifyReconcileOperation('wiki', existing, candidate, CONF.MEDIUM, {}).op, OPS.MERGE);
+});
+
+test('same fact key with equivalent values is not a conflict', () => {
+  assert.equal(core.reconcileFactPairsConflict('Hall: Lunar', 'Hall: Lunar Hall'), false);
+});
+
+test('unstructured prose alone is not enough to supersede an existing entry', () => {
+  const existing = { title: 'Julian', content: 'Julian studies at Eclipse Academy.' };
+  const candidate = { title: 'Julian', content: 'Julian has a sister named Hana.' };
+  assert.equal(core.reconcileFactPairsConflict(existing.content, candidate.content), false);
+  assert.equal(core.classifyReconcileOperation('wiki', existing, candidate, CONF.HIGH, {}).op, OPS.MERGE);
+});
+
+test('different explicit fact keys do not become a conflict merely because values differ', () => {
+  assert.equal(core.reconcileFactPairsConflict('Hall: Eclipse', 'Residence: Lunar Tower'), false);
 });
 
 // ---------------------------------------------------------------------------------------
