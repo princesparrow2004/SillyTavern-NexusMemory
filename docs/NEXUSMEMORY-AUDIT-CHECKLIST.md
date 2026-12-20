@@ -802,9 +802,9 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 
 ## 26. WKW-EXTRACT-002 — Stale knowledge after source-message mutation
 
-- **Status:** Confirmed bug; fix submitted on PR branch, pending CI and merge.
+- **Status:** Fixed, CI-verified, and merged in PR #31.
 - **Evidence:** When an automatic entry had both an original fact source and a later disclosure source, deleting/editing the disclosure removed only that reference. The entry survived because its original source remained, but its knowledge ledger still retained the stale disclosure event.
 - **Expected:** Invalidate the automatic entry if any tracked supporting source changes, and rewind before its earliest source so extraction can rebuild the entry and ledger from current chat content.
 - **Regression test:** `WKW source reconciliation invalidates an entry when any supporting message changes` in `tests/wkw-regression.test.cjs`.
-- **Implementation commit under review:** `89c6ba5f9da118992c812b8c4ff48947cdd3be49`.
-- **Verification:** CI pending. Live SillyTavern testing remains necessary for actual edit/delete and re-extraction lifecycle behavior.
+- **Implementation commit:** `89c6ba5f9da118992c812b8c4ff48947cdd3be49`; regression-test commit `589c11a1d7752a1593b47afcbd481844d114be26`; merged commit `7092f84f8d73814c636e7979d6eab371854a4c2c`.
+- **Verification:** PR run #50694732279 passed the full test suite and JavaScript syntax check. Automatic entries are now invalidated and rewound when any tracked source ref changes. Live SillyTavern testing remains necessary for actual edit/delete and re-extraction lifecycle behavior.
