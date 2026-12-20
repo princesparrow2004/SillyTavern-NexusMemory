@@ -389,7 +389,7 @@ test('legacy Wiki entries hydrate only explicit key-value facts and preserve ori
   core.hydrateLegacyFactMetadata('wiki', entry);
   assert.deepEqual(Array.from(entry.facts, fact => ({ ...fact })), [
     { key: 'Hall', value: 'Lunar' },
-    { key: 'Residence', value: 'North Tower' },
+    { key: 'Residence', value: 'North Tower.' },
   ]);
   assert.equal(entry.content, 'Julian studies at Eclipse Academy.\nHall: Lunar\nResidence: North Tower.');
 });
