@@ -372,3 +372,25 @@ test('WKW background visibility wait resumes normally when the page becomes visi
   });
   assert.equal(await wait(4, 12), true);
 });
+
+
+test('WKW scene presence ignores unrelated nearby actions and clears explicit departures', () => {
+  const roster = ['Inés Valdivieso', 'Julian Cross'];
+  let messages = [{ name: 'Narrator', mes: 'Inés Valdivieso entered the room. Julian Cross was across town.' }];
+  const getPresent = loadFunction('getWkwPresentChars', 'canonicalizeWkwCharacterNames', {
+    getActiveContext: () => ({}),
+    getActiveChat: () => messages,
+    getKnownChatCharacters: () => roster,
+    toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+    String, Math, RegExp,
+  });
+  assert.deepEqual(Array.from(getPresent(8).presentChars), ['Inés Valdivieso']);
+
+  messages = [{ name: 'Narrator', mes: 'Julian Cross entered the room.' }];
+  assert.deepEqual(Array.from(getPresent(8).presentChars), ['Julian Cross']);
+
+  messages = [{ name: 'Narrator', mes: 'Julian Cross left the room.' }];
+  assert.deepEqual(Array.from(getPresent(8).presentChars), []);
+});

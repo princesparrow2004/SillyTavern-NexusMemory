@@ -3428,7 +3428,8 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null) {
     const start = Math.max(0, maxIdx - lookback + 1);
     const allChars = getKnownChatCharacters(ctx);
     const presence = {};
-    const physicalAction = /\b(?:walk(?:s|ed|ing)?|run(?:s|ning)?|stand(?:s|ing)?|sit(?:s|ting)?|enter(?:s|ed|ing)?|leave(?:s|ing)?|arrive(?:s|d)?|approach(?:es|ed|ing)?|attack(?:s|ed|ing)?|throw(?:s|n|ing)?|grab(?:s|bed|bing)?|touch(?:es|ed|ing)?|hold(?:s|ing)?|speak(?:s|ing)?|say(?:s|ing)?|shout(?:s|ing)?|look(?:s|ing)?|turn(?:s|ing)?|smile(?:s|d)?|frown(?:s|ed)?|nod(?:s|ding)?|fall(?:s|en|ing)?)\b/i;
+    const physicalAction = /\b(?:walk(?:s|ed|ing)?|run(?:s|ning)?|stand(?:s|ing)?|sit(?:s|ting)?|enter(?:s|ed|ing)?|leave(?:s|ing)?|depart(?:s|ed|ing)?|exit(?:s|ed|ing)?|arrive(?:s|d)?|approach(?:es|ed|ing)?|attack(?:s|ed|ing)?|throw(?:s|n|ing)?|grab(?:s|bed|bing)?|touch(?:es|ed|ing)?|hold(?:s|ing)?|speak(?:s|ing)?|say(?:s|ing)?|shout(?:s|ing)?|look(?:s|ing)?|turn(?:s|ing)?|smile(?:s|d)?|frown(?:s|ed)?|nod(?:s|ding)?|fall(?:s|en|ing)?)\b/i;
+    const departureAction = /\b(?:leave|leaves|left|depart|departs|departed|departing|exit|exits|exited|exiting)\b/i;
     for (let i = start; i <= maxIdx; i++) {
         const m = msgs[i];
         if (!m) continue;
@@ -3439,10 +3440,20 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null) {
         const lower = text.toLowerCase();
         for (const character of allChars) {
             const name = normalizeName(character);
-            if (!name || !textContainsTerm(lower, name)) continue;
-            const mentionAt = lower.indexOf(name);
-            const context = lower.slice(Math.max(0, mentionAt - 80), Math.min(lower.length, mentionAt + name.length + 120));
-            if (physicalAction.test(context)) presence[name] = i;
+            if (!name) continue;
+            const mentionPattern = new RegExp('(^|[^a-z0-9_])' + escapeRegex(name) + '(?=$|[^a-z0-9_])', 'gi');
+            for (const mention of lower.matchAll(mentionPattern)) {
+                // Only treat a nearby action as presence evidence when it follows
+                // the character's own mention in the same clause. A different
+                // character's action elsewhere in the sentence is not evidence.
+                const afterName = lower.slice(mention.index + mention[0].length).split(/[,.!?;:\n]/, 1)[0];
+                const action = afterName.match(physicalAction);
+                if (!action) continue;
+                const wordsBeforeAction = afterName.slice(0, action.index).trim().split(/\s+/).filter(Boolean).length;
+                if (wordsBeforeAction > 3) continue;
+                if (departureAction.test(action[0])) delete presence[name];
+                else presence[name] = i;
+            }
         }
     }
     const presentChars = allChars.filter(character => presence[normalizeName(character)] !== undefined);
