@@ -832,3 +832,15 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - **Regression test:** `WKW mutation reconciliation clears injected knowledge when reconciliation fails` in `tests/wkw-regression.test.cjs`.
 - **Implementation commit:** `77dd0ce6a77cf8aa3f122d82196a7044e916e470`; regression-test commit `d8e8a479a3fc81fd5d107bc5091b0fd8a70218ec`; merged commit `23e54e3af05cb8e28008f2bd75a78ce9f0db7683`.
 - **Verification:** PR run #50695608558 passed the full test suite and JavaScript syntax check. The four mutation event handlers and save rollback now clear WKW injection on errors. Live testing must still confirm the extension clears the prompt after a simulated save/reconciliation failure.
+
+
+---
+
+## 29. WKW-EXTRACT-004 — Reject automatic facts without source evidence
+
+- **Status:** Confirmed extraction-quality bug; fix submitted on PR branch, pending CI and merge.
+- **Evidence:** The extraction prompt requires item-level source message indices, but the extraction loop previously accepted a fact even when normalization produced no valid source refs.
+- **Expected:** Do not add or update an automatic fact unless it has at least one valid keyed source reference from the item or its validated knowledge events.
+- **Regression test:** `WKW extraction rejects facts without verifiable source references` in `tests/wkw-regression.test.cjs`.
+- **Implementation commit under review:** `45220355b62d433f54266904b0fc5f50be1c44ec`; test commit `2b9e7adbaaa0ceb72c59217f8e11811ae7bfe155`.
+- **Verification:** CI pending. Live model-output testing should confirm the extractor still handles fact-only items with valid item-level source indices and event-only source indices.
