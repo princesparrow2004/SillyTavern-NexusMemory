@@ -8152,6 +8152,32 @@ function sanitizeWorldInfoName(name) {
     return String(name || '').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim();
 }
 
+function applyLorebookKnowledgeRestriction(entry, restricted) {
+    if (!isPlainObj(entry)) return entry;
+    const extensions = isPlainObj(entry.extensions) ? entry.extensions : {};
+    if (restricted) {
+        if (extensions.nexusMemoryKnowledgeBlocked === true) return entry;
+        return {
+            ...entry,
+            disable: true,
+            extensions: {
+                ...extensions,
+                nexusMemoryKnowledgeBlocked: true,
+                nexusMemoryPreviousDisable: entry.disable === true,
+            },
+        };
+    }
+    if (extensions.nexusMemoryKnowledgeBlocked !== true) return entry;
+    const next = {
+        ...entry,
+        disable: extensions.nexusMemoryPreviousDisable === true,
+        extensions: { ...extensions },
+    };
+    delete next.extensions.nexusMemoryKnowledgeBlocked;
+    delete next.extensions.nexusMemoryPreviousDisable;
+    return next;
+}
+
 async function syncLorebook({ silent = false } = {}) {
     const s = getSettings();
     const lb = s.lorebook || {};
@@ -8214,9 +8240,30 @@ async function syncLorebook({ silent = false } = {}) {
         return true;
     };
 
+    const updateWikiKnowledgeRestriction = (entryId, restricted) => {
+        const foundPair = Object.entries(wiData.entries).find(([, entry]) =>
+            entry?.extensions?.nexusMemoryId === entryId || String(entry?.comment || '').startsWith(`[NM:${entryId}]`));
+        if (!foundPair) return false;
+        const [entryKey, existing] = foundPair;
+        const next = applyLorebookKnowledgeRestriction(existing, restricted);
+        if (next === existing) return false;
+        wiData.entries[entryKey] = next;
+        return true;
+    };
+
     let synced = 0;
     if (lb.syncWiki) {
         for (const w of mem.tiers.wiki) {
+            // World Info has no per-character knowledge filter. A Wiki entry with
+            // explicit witnesses must stay out of independently-triggered lorebook
+            // injection; disable only the matching NexusMemory-owned entry and
+            // remember its prior disabled state so it can be restored later.
+            const knowledgeRestricted = Array.isArray(w.knownBy) && w.knownBy.some(name => String(name || '').trim());
+            if (knowledgeRestricted) {
+                if (updateWikiKnowledgeRestriction(w.id, true)) synced++;
+                continue;
+            }
+            if (updateWikiKnowledgeRestriction(w.id, false)) synced++;
             const keys = [w.name, ...(w.aliases || []), ...(w.keywords || [])].filter(Boolean);
             if (upsertEntry(w.id, 'wiki', w.name, keys, w.content)) synced++;
         }
