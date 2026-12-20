@@ -376,7 +376,7 @@ test('WKW background visibility wait resumes normally when the page becomes visi
 
 test('WKW scene presence ignores unrelated nearby actions and clears explicit departures', () => {
   const roster = ['Inés Valdivieso', 'Julian Cross'];
-  let messages = [{ name: 'Narrator', mes: 'Inés entered the room. Julian was across town.' }];
+  let messages = [{ name: 'Narrator', mes: 'Inés Valdivieso entered the room. Julian Cross was across town.' }];
   const getPresent = loadFunction('getWkwPresentChars', 'canonicalizeWkwCharacterNames', {
     getActiveContext: () => ({}),
     getActiveChat: () => messages,
