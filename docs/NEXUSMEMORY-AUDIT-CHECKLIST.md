@@ -869,3 +869,28 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - **Implementation commits:** `4066c09980e51d00b51f9b46fa76af9e313d010a`, `191b40ba698ff82e0db58075cd65caa9c22da021`, `0e19f5f02e1050bf4b62b3249603146945ab542d`, `8aa8163e9d600c30bd83f986ddc502246e4c9685`, `aeea8fce7695ec7ce4bd13aea32f819a1b0f5551`, `5e4660d26d84acb1f18e6ca9b095b90e03decd5e`; regression-test commits `2ce2b45eb6da6622fd949f31f42cd697a894d9a4`, `908eb918567280d15a9c517a82bbdd6629ec5a57`, `1c8c034bf2c3952ba048727fe17f5207569ba994`, `bcb90d04bcfdb83d4217a86016eca71ad7e66ad8`, `5772bc1c25290a97e04eae871c895f1198038b06`, `3acdde27e02c53e1aa953855170a235c6e8e122f`, `212944b4143c5e247d5c9042de7293ad6120bb2d`; merged commit `a6e48fcced305165b2f6bef45eef0b4a0abcb22e`.
 - **Test commits:** `2ce2b45eb6da6622fd949f31f42cd697a894d9a4`, `908eb918567280d15a9c517a82bbdd6629ec5a57`, `1c8c034bf2c3952ba048727fe17f5207569ba994`, `bcb90d04bcfdb83d4217a86016eca71ad7e66ad8`, `5772bc1c25290a97e04eae871c895f1198038b06`.
 - **Verification:** PR run #50697594018 passed all tests and the JavaScript syntax check. Suspected knowledge is now represented separately, shown in its own injection section, and preserved through manual editing and import/export. Live model-output testing is still needed to confirm the extractor distinguishes explicit suspicion from vague uncertainty in varied scenes.
+
+
+---
+
+## 32. Scoped audit completion matrix
+
+### Verified by automated tests
+- [x] WKW confirmed/suspected/unknown/uncertain states and later learning. PR #44; `WKW suspected knowledge stays distinct from confirmation and can later become known`.
+- [x] WKW roster growth, aliases, ambiguity rejection, and active-group roster membership. `ledger entries absent from the current roster are preserved and restored when the roster grows`; `first-name ledger aliases resolve only when the roster match is unambiguous`; `active group members are included in the story roster even before they speak`.
+- [x] WKW import/manual state preservation and mutually exclusive manual states. `WKW JSON import preserves ledger fields and merges duplicate fact histories`; `WKW JSON import accepts suspected state and rejects overlapping manual states`.
+- [x] WKW source provenance, mutation invalidation, legacy backfill, and fail-closed error handling. PRs #33, #35, #37.
+- [x] Extraction prompt atomicity/rumour separation and evidence validation. `WKW extraction prompt requires atomic facts and separates rumours from underlying claims`; `knowledge events require a canonical character, valid state and source evidence`.
+- [x] WKW retry index mapping and background cancellation. `WKW full-chat retry maps transcript message indices to filtered candidate offsets`; chat-change and abort visibility-wait tests.
+- [x] Prompt visibility under present-knower filtering. PR #41; CI run #50696161009; merge `184c548a3fb9f2b3ad3df0b9d6f9123cf9d88c65`.
+- [x] Prompt fail-closed mutation errors and full rendered-item cache signature. PRs #37 and #42.
+
+### Pending automated verification
+- [ ] Presence/roster cache signature test in PR #46. Do not close the audit until this PR passes and merges.
+
+### Remaining live SillyTavern tests
+- [ ] Real-model extraction of partial disclosures, overhearing, public announcements, rumours, mistaken beliefs, suspicions, corrections, and retractions.
+- [ ] Multi-batch extraction with long messages and staged disclosures; check omissions and duplicate events.
+- [ ] Group scenes, group-chat roster changes, aliases, departures, large casts, and present-character filtering.
+- [ ] Prompt token-budget truncation, placement/depth, cache refresh after chat/roster changes, and disable/chat-switch clearing.
+- [ ] Simulated save/reconciliation failure to confirm stale WKW prompt text is cleared in the running extension.
