@@ -352,6 +352,31 @@ test('entryMatchKey and getEntryText read the right field per tier', () => {
 
 
 
+test('structured fact metadata detects contradictions in natural-language entries', () => {
+  const existing = [{ key: 'affiliation', value: 'Eclipse Academy' }];
+  const candidate = [{ key: 'affiliation', value: 'Lunar Academy' }];
+  assert.equal(core.reconcileFactPairsConflict(
+    'Julian studies at Eclipse Academy.',
+    'Julian transferred to Lunar Academy.',
+    existing,
+    candidate,
+  ), true);
+  const decision = core.classifyReconcileOperation('wiki',
+    { title: 'Julian', content: 'Julian studies at Eclipse Academy.', facts: existing },
+    { title: 'Julian', content: 'Julian transferred to Lunar Academy.', meta: { facts: candidate } },
+    CONF.HIGH, {});
+  assert.equal(decision.op, OPS.SUPERSEDE);
+});
+
+test('structured facts with different relation keys remain complementary', () => {
+  assert.equal(core.reconcileFactPairsConflict(
+    'Julian studies at Eclipse Academy.',
+    'Julian has a sister named Hana.',
+    [{ key: 'affiliation', value: 'Eclipse Academy' }],
+    [{ key: 'family', value: 'Hana' }],
+  ), false);
+});
+
 test('different explicit fact keys on the same entry are complementary and merge', () => {
   const existing = { title: 'Julian', content: 'Hall: Eclipse' };
   const candidate = { title: 'Julian', content: 'Patron: Moon' };
