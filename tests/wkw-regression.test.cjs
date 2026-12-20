@@ -656,3 +656,18 @@ test('WKW reconciliation persists source-ref backfills and re-indexed history', 
   const block = source.slice(start, end);
   assert.match(block, /if \(hydrated\.changed\) changed = true/);
 });
+
+
+test('WKW mutation reconciliation clears injected knowledge when reconciliation fails', () => {
+  const start = source.indexOf('async function reconcileWkwOnMessageChange');
+  const end = source.indexOf('\nasync function reconcileWkwOnSwipe', start);
+  assert.ok(start >= 0 && end > start);
+  const reconcile = source.slice(start, end);
+  assert.match(reconcile, /catch \(err\) \{ Object\.assign\(mem, previous\); try \{ clearWkwInjectedPrompt\(\); \}/);
+
+  const handlersStart = source.indexOf('if (evTypes.MESSAGE_DELETED)');
+  const handlersEnd = source.indexOf('for (const [evName, fn] of wkwHandlers)', handlersStart);
+  assert.ok(handlersStart >= 0 && handlersEnd > handlersStart);
+  const handlers = source.slice(handlersStart, handlersEnd);
+  assert.equal((handlers.match(/catch \(err\) \{ try \{ clearWkwInjectedPrompt\(\);/g) || []).length, 4);
+});
