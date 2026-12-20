@@ -808,3 +808,15 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - **Regression test:** `WKW source reconciliation invalidates an entry when any supporting message changes` in `tests/wkw-regression.test.cjs`.
 - **Implementation commit:** `89c6ba5f9da118992c812b8c4ff48947cdd3be49`; regression-test commit `589c11a1d7752a1593b47afcbd481844d114be26`; merged commit `7092f84f8d73814c636e7979d6eab371854a4c2c`.
 - **Verification:** PR run #50694732279 passed the full test suite and JavaScript syntax check. Automatic entries are now invalidated and rewound when any tracked source ref changes. Live SillyTavern testing remains necessary for actual edit/delete and re-extraction lifecycle behavior.
+
+
+---
+
+## 27. WKW-EXTRACT-003 — Backfill legacy knowledge-event source references
+
+- **Status:** Compatibility weakness confirmed; fix submitted on PR branch, pending CI and merge.
+- **Evidence:** Older automatic entries may contain per-character history source indices and evidence quotes without matching item-level source refs, so message mutation could bypass the newer invalidation logic.
+- **Expected:** Recover missing event refs only from exact, unambiguous quote matches; invalidate an automatic entry when its tracked evidence is stale or cannot be safely recovered.
+- **Regression tests:** `WKW reconciliation backfills missing legacy event refs from exact evidence quotes`; `WKW reconciliation does not re-anchor a previously tracked deleted disclosure to a repeated quote`.
+- **Implementation commits under review:** `c158320c8b631e36351c7cc8b715724f9c78b8bc`, `456bcf802a3d9dcd3bc21820b7d98ba005019040`; test commit `cfa139a6d6bd24b027cf75b1e2cbf936a7bc7fa2`.
+- **Verification:** CI pending. Live legacy-data migration and edit/delete behavior remain to be tested in SillyTavern.
