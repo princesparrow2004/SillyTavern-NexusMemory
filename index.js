@@ -4810,7 +4810,7 @@ function renderWkwEntryList() {
             `    <div><b>${escapeHtml(item.fact)}</b></div>`,
             `    <span class="nm-pill ${manualCls}">${manualLabel}</span>`,
             '  </div>',
-            `  <div class="nm-hint"><b>Known By:</b> ${escapeHtml((item.knownBy || []).join(', ') || 'None established')} &nbsp;|&nbsp; <b>Explicitly Unknown:</b> ${escapeHtml(unknownNames.join(', ') || 'None established')} &nbsp;|&nbsp; <b>Uncertain:</b> ${escapeHtml((item.uncertain || []).join(', ') || 'None')} &nbsp;|&nbsp; <b>Unverified Legacy:</b> ${escapeHtml((item.knowledgeLedger || []).filter(entry => entry.legacyClaim).map(entry => entry.character + ' (' + entry.legacyClaim + ')').join(', ') || 'None')}</div>`,
+            `  <div class="nm-hint"><b>Known By:</b> ${escapeHtml((item.knownBy || []).join(', ') || 'None established')} &nbsp;|&nbsp; <b>Suspected By:</b> ${escapeHtml((item.suspectedBy || []).join(', ') || 'None established')} &nbsp;|&nbsp; <b>Explicitly Unknown:</b> ${escapeHtml(unknownNames.join(', ') || 'None established')} &nbsp;|&nbsp; <b>Uncertain:</b> ${escapeHtml((item.uncertain || []).join(', ') || 'None')} &nbsp;|&nbsp; <b>Unverified Legacy:</b> ${escapeHtml((item.knowledgeLedger || []).filter(entry => entry.legacyClaim).map(entry => entry.character + ' (' + entry.legacyClaim + ')').join(', ') || 'None')}</div>`,
             '  <div class="nm-entry-actions">',
             `    <button type="button" class="menu_button wkw-btn-edit" data-id="${escapeHtml(item.id)}">Edit</button>`,
             `    <button type="button" class="menu_button wkw-btn-delete" data-id="${escapeHtml(item.id)}">Delete</button>`,
