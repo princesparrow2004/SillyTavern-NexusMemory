@@ -826,9 +826,9 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 
 ## 28. WKW-INJ-003 — Fail closed when message reconciliation errors
 
-- **Status:** Confirmed injection-safety bug; fix submitted on PR branch, pending CI and merge.
+- **Status:** Fixed, CI-verified, and merged in PR #37.
 - **Evidence:** Mutation event handlers previously reported reconciliation errors without clearing the old injected prompt; save rollback likewise restored old memory but left stale prompt text active.
 - **Expected:** Clear WKW injection on every message-mutation reconciliation error, including save failures.
 - **Regression test:** `WKW mutation reconciliation clears injected knowledge when reconciliation fails` in `tests/wkw-regression.test.cjs`.
-- **Implementation commit under review:** `77dd0ce6a77cf8aa3f122d82196a7044e916e470`; test commit `d8e8a479a3fc81fd5d107bc5091b0fd8a70218ec`.
-- **Verification:** CI pending. Live testing must still confirm the extension clears the prompt after a simulated save/reconciliation failure.
+- **Implementation commit:** `77dd0ce6a77cf8aa3f122d82196a7044e916e470`; regression-test commit `d8e8a479a3fc81fd5d107bc5091b0fd8a70218ec`; merged commit `23e54e3af05cb8e28008f2bd75a78ce9f0db7683`.
+- **Verification:** PR run #50695608558 passed the full test suite and JavaScript syntax check. The four mutation event handlers and save rollback now clear WKW injection on errors. Live testing must still confirm the extension clears the prompt after a simulated save/reconciliation failure.
