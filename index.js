@@ -4604,8 +4604,9 @@ function hydrateWkwHistorySourceRefs(item, activeChat, currentByKey) {
         for (let index = 0; index < activeChat.length; index++) {
             if (normalizedQuote(activeChat[index]?.mes).includes(quote)) matches.push(index);
         }
-        const originalMatches = matches.filter(index => sourceIndexes.includes(index + 1));
-        const selected = originalMatches.length ? originalMatches : (matches.length === 1 ? matches : []);
+        // A legacy numeric index alone is not a stable identity after a
+        // deletion shifts the transcript. Only a unique exact-quote match is safe.
+        const selected = matches.length === 1 ? matches : [];
         if (!selected.length) {
             invalidated = true;
             continue;
