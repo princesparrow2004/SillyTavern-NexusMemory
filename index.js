@@ -525,7 +525,7 @@ function isRawImportedId(value) {
     return !text || /^(?:fact|entity|event|rule|state|secret|nif)[_-][a-z0-9_-]+$/i.test(text)
         || /^(?:fact|entity|event|rule|state|secret)[_-]?[a-z0-9]{5,}$/i.test(text);
 }
-function inferImportedSecretKnownBy(record, secretText = '', ownerCharacter = '') {
+function inferImportedSecretKnownBy(record, secretText = '') {
     const names = [];
     const add = value => {
         const values = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,;\n]|\s+and\s+/i) : [];
@@ -534,8 +534,8 @@ function inferImportedSecretKnownBy(record, secretText = '', ownerCharacter = ''
             if (clean && clean.length <= 100 && !/^(?:none|unknown|nobody|everyone|the reader|the narrator)$/i.test(clean)) names.push(clean);
         }
     };
-    add(ownerCharacter || record?.ownerCharacter || record?.characterName || record?.subjectName
-        || record?.subject || record?.owner || record?.character);
+    // Ownership/subject fields identify whose secret this is; they do not establish
+    // that the subject knows it. Only explicit knowledge lists or textual evidence count.
     add(record?.knownBy);
     const text = String(secretText || '');
     const patterns = [
@@ -557,7 +557,6 @@ function inferImportedSecretKnownBy(record, secretText = '', ownerCharacter = ''
         return true;
     });
 }
-
 function normalizeImportedSecretTitle(record, content = normalizeImportedText(record)) {
     const candidates = [
         record?.title, record?.name, record?.displayName, record?.label, record?.attributes?.name,
@@ -863,7 +862,7 @@ function projectImportedRecords(memory, records) {
                     next.tiers.wiki.push(makeDerived(entry, 'intimate', {
                         name: String(source?.name || entry.name || 'Character') + ' — Intimate Profile',
                         category: 'Intimate Profile', entityType: undefined, content: intimateText,
-                        knownBy: inferImportedSecretKnownBy(source || entry, intimateText, source?.name || entry.name || ''),
+                        knownBy: inferImportedSecretKnownBy(source || entry, intimateText),
                         aliases: [], keywords: [],
                     }));
                     intimateKeys.add(derivedKey);
@@ -880,7 +879,7 @@ function projectImportedRecords(memory, records) {
                         title: normalizeImportedSecretTitle({ name: source?.name || entry.name }, secretText),
                         secret: secretText, content: undefined,
                         ownerCharacter: String(source?.name || entry.name || ''),
-                        knownBy: inferImportedSecretKnownBy(source || entry, secretText, source?.name || entry.name || ''),
+                        knownBy: inferImportedSecretKnownBy(source || entry, secretText),
                         unknownTo: Array.isArray(source?.unknownTo) ? structuredClone(source.unknownTo) : [],
                         severity: source?.severity || 'medium',
                     }));
@@ -1007,7 +1006,7 @@ function projectImportedRecords(memory, records) {
                 next.tiers.secrets.push({
                     ...structuredClone(state), id: String(state.id || 'state-bio') + '_secrets',
                     title: normalizeImportedSecretTitle({ name: characterName }, secretText), secret: secretText,
-                    content: undefined, ownerCharacter: characterName, knownBy: inferImportedSecretKnownBy(source || state, secretText, characterName),
+                    content: undefined, ownerCharacter: characterName, knownBy: inferImportedSecretKnownBy(source || state, secretText),
                     importedRecordKey: baseKey + ':secrets', manualEdited: false,
                 });
             }
@@ -1080,11 +1079,11 @@ function projectImportedRecords(memory, records) {
                 name: String(record.name || title) + ' — Relationships', category: 'Relationship', entityType: undefined, content: relationships, aliases: [], keywords: [], pinned: false });
             if (intimateText) next.tiers.wiki.push({ ...common, id: common.id + '_intimate', importedRecordKey: key + ':intimate',
                 name: String(record.name || title) + ' — Intimate Profile', category: 'Intimate Profile', entityType: undefined, content: intimateText,
-                knownBy: inferImportedSecretKnownBy(record, intimateText, record.name || title), aliases: [], keywords: [], pinned: false });
+                knownBy: inferImportedSecretKnownBy(record, intimateText), aliases: [], keywords: [], pinned: false });
             if (secretText) next.tiers.secrets.push({ ...common, id: common.id + '_secrets', importedRecordKey: key + ':secrets',
                 title: normalizeImportedSecretTitle({ name: record.name }, secretText), secret: secretText, content: undefined,
                 ownerCharacter: String(record.name || title),
-                knownBy: inferImportedSecretKnownBy(record, secretText, record.name || title),
+                knownBy: inferImportedSecretKnownBy(record, secretText),
                 unknownTo: Array.isArray(record.unknownTo) ? structuredClone(record.unknownTo) : [],
                 severity: record.severity || 'medium', suspectedBy: [], falseBeliefs: [], hidingFrom: [] });
         } else if (tier === 'wiki') {
