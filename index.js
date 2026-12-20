@@ -4958,13 +4958,15 @@ function deleteWkwManualEntry(entryId) {
 }
 
 function closeWkwEntryEditor() {
-    wkwRuntime.entryEditor = { id: null, fact: '', knownBy: '', unknownTo: '' };
+    wkwRuntime.entryEditor = { id: null, fact: '', knownBy: '', suspectedBy: '', unknownTo: '' };
     const factInp = document.getElementById('wkw-edit-fact');
     const knownInp = document.getElementById('wkw-edit-knownby');
+    const suspectedInp = document.getElementById('wkw-edit-suspectedby');
     const unkInp = document.getElementById('wkw-edit-unknownto');
     const idInp = document.getElementById('wkw-edit-entry-id');
     if (factInp) factInp.value = '';
     if (knownInp) knownInp.value = '';
+    if (suspectedInp) suspectedInp.value = '';
     if (unkInp) unkInp.value = '';
     if (idInp) idInp.value = '';
     const editorPanel = document.getElementById('wkw-entry-editor');
