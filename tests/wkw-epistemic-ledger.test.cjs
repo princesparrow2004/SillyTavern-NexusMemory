@@ -216,7 +216,10 @@ test('conflicting states at the same transcript point become uncertain', () => {
 
 
 test('WKW suspected knowledge stays distinct from confirmation and can later become known', () => {
-    const apply = loadFunction('applyWkwKnowledgeEvents', 'reconcileWkwLedgerWithRoster', common);
+    const apply = loadFunction('applyWkwKnowledgeEvents', 'reconcileWkwLedgerWithRoster', {
+        ...common,
+        validateWkwKnowledgeEvent: loadFunction('validateWkwKnowledgeEvent', 'applyWkwKnowledgeEvents', common),
+    });
     const first = apply([], [{
         character: 'Julian Cross',
         state: 'suspected',
@@ -261,7 +264,7 @@ test('WKW extraction prompt explicitly separates suspicion from confirmed knowle
     const prompt = build('Julian suspects the seal is false.', ['Julian Cross'], ['Julian Cross'], []);
     assert.match(prompt, /Use state "suspected"/);
     assert.match(prompt, /Suspicion is not confirmed knowledge/);
-    assert.match(prompt, /Uncertain means the story establishes neither knowledge, suspicion/);
+    assert.match(prompt, /Use state \"uncertain\" when evidence is ambiguous.*knowledge, suspicion, or explicit ignorance/);
 });
 
 
