@@ -820,3 +820,15 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - **Regression tests:** `WKW reconciliation backfills missing legacy event refs from exact evidence quotes`; `WKW reconciliation does not re-anchor a previously tracked deleted disclosure to a repeated quote`; `WKW legacy source backfill rejects duplicate evidence quotes`; `WKW reconciliation persists source-ref backfills and re-indexed history`.
 - **Implementation commits under review:** `c158320c8b631e36351c7cc8b715724f9c78b8bc`, `456bcf802a3d9dcd3bc21820b7d98ba005019040`, `1767f47406ba0a4de55a40d1b3633f5bec57c4cf`; test commits `cfa139a6d6bd24b027cf75b1e2cbf936a7bc7fa2`, `f0c02e4716376e8ff7f0d3de95fbb1f85a34688`.
 - **Verification:** PR #33 run #50695184918 and PR #35 run #50695407337 passed all tests and the JavaScript syntax check. Backfill requires a unique exact-quote match; duplicate/ambiguous quotes and stale tracked refs invalidate the automatic entry. Recovered refs and re-indexed history are now persisted. Live legacy-data migration and edit/delete behavior remain to be tested in SillyTavern.
+
+
+---
+
+## 28. WKW-INJ-003 — Fail closed when message reconciliation errors
+
+- **Status:** Confirmed injection-safety bug; fix submitted on PR branch, pending CI and merge.
+- **Evidence:** Mutation event handlers previously reported reconciliation errors without clearing the old injected prompt; save rollback likewise restored old memory but left stale prompt text active.
+- **Expected:** Clear WKW injection on every message-mutation reconciliation error, including save failures.
+- **Regression test:** `WKW mutation reconciliation clears injected knowledge when reconciliation fails` in `tests/wkw-regression.test.cjs`.
+- **Implementation commit under review:** `77dd0ce6a77cf8aa3f122d82196a7044e916e470`; test commit `d8e8a479a3fc81fd5d107bc5091b0fd8a70218ec`.
+- **Verification:** CI pending. Live testing must still confirm the extension clears the prompt after a simulated save/reconciliation failure.
