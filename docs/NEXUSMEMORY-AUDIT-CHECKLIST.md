@@ -782,5 +782,5 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - **Evidence:** Baseline `getWkwPresentChars` compared only full canonical names, so a unique first-name mention/speaker did not match the canonical roster entry.
 - **Expected:** Resolve first-name aliases only when the roster contains exactly one matching canonical character; preserve ambiguity when names collide.
 - **Regression test:** `WKW presence resolves unique first-name aliases but rejects ambiguous ones` in `tests/wkw-regression.test.cjs`.
-- **Implementation commit under review:** `9b138b59366a4124e22d3cc55d9a042dc7307970`.
-- **Verification:** CI pending. This is an under-injection issue, not a confirmed information leak.
+- **Implementation commit:** `9b138b59366a4124e22d3cc55d9a042dc7307970`; final test-helper commit `1b0780bb0cda97494a7ccd3b0ac2fd1679579b5f`; merged commit `5248bda507a079d57f94f9223647ee2150430d3b`.
+- **Verification:** PR run #50694259120 passed all 86 tests and the JavaScript syntax check. Unique first-name aliases now resolve; ambiguous first names remain unresolved. Broader live scene-presence behavior remains open. This was an under-injection issue, not a confirmed information leak.
