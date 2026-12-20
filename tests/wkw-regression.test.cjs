@@ -18,6 +18,29 @@ function loadFunction(name, nextName, globals = {}) {
 
 
 
+test('WKW existing-fact updates stay staged until commit and preserve concurrent edits', () => {
+  const applyUpdates = loadFunction('applyWkwStagedExistingUpdates', 'runWkwExtraction', {
+    deepClone: value => JSON.parse(JSON.stringify(value)),
+    isPlainObj: value => Boolean(value && typeof value === 'object' && !Array.isArray(value)),
+    JSON, String, Array,
+  });
+  const original = { id: 'fact-1', fact: 'A is a mage.', knownBy: [], manualEdited: false };
+  const staged = { ...original, knownBy: ['Hana'] };
+  const applied = applyUpdates([original], [staged], [{ ...original }]);
+  assert.deepEqual(Array.from(applied.items[0].knownBy), ['Hana']);
+  assert.equal(applied.updated, 1);
+
+  const concurrentEdit = { ...original, fact: 'A is not a mage.', manualEdited: true };
+  const preserved = applyUpdates([original], [staged], [concurrentEdit]);
+  assert.equal(preserved.items[0].fact, 'A is not a mage.');
+  assert.equal(preserved.items[0].manualEdited, true);
+  assert.equal(preserved.updated, 0);
+
+  const deletedDuringScan = applyUpdates([original], [staged], []);
+  assert.equal(deletedDuringScan.items.length, 0);
+  assert.equal(deletedDuringScan.updated, 0);
+});
+
 test('WKW extraction prompt requires atomic facts and separates rumours from underlying claims', () => {
   const prefixStart = source.indexOf('const EPISTEMIC_PREFIX = ');
   const prefixEnd = source.indexOf('\n\nfunction buildWkwExtractionPrompt', prefixStart);

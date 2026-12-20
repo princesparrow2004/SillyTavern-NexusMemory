@@ -3650,6 +3650,27 @@ function mergeWkwKnowledge(existing, knownBy, unknownTo, { knowledgeCategory, ac
     return existing;
 }
 
+function applyWkwStagedExistingUpdates(originalItems, stagedItems, liveItems) {
+    const nextItems = deepClone(Array.isArray(liveItems) ? liveItems : []);
+    let updated = 0;
+    for (const staged of (Array.isArray(stagedItems) ? stagedItems : [])) {
+        if (!isPlainObj(staged)) continue;
+        const id = String(staged.id || '').trim();
+        if (!id) continue;
+        const original = (Array.isArray(originalItems) ? originalItems : [])
+            .find(item => isPlainObj(item) && String(item.id || '') === id);
+        if (!original || JSON.stringify(staged) === JSON.stringify(original)) continue;
+        const liveIndex = nextItems.findIndex(item => isPlainObj(item) && String(item.id || '') === id);
+        if (liveIndex < 0) continue;
+        const current = nextItems[liveIndex];
+        // Do not overwrite an edit/import made while the extraction request was running.
+        if (current.manualEdited || JSON.stringify(current) !== JSON.stringify(original)) continue;
+        nextItems[liveIndex] = deepClone(staged);
+        updated++;
+    }
+    return { items: nextItems, updated };
+}
+
 async function runWkwExtraction({ manual = false } = {}) {
     // A manual scan cancels any pending automatic debounce timer and runs immediately.
     if (manual && wkwRuntime.scanTimer) {
@@ -3677,6 +3698,10 @@ async function runWkwExtraction({ manual = false } = {}) {
         }
 
         const mem = getWkwChatData();
+        // Keep existing-entry changes isolated until every batch succeeds. A later
+        // batch failure must not leave partially merged knowledge in live chat data.
+        const originalExistingItems = deepClone(mem.items);
+        const stagedExistingItems = deepClone(originalExistingItems);
         const maxProcessable = activeChat.length - 1;
         if (maxProcessable <= mem.lastProcessedMsgIdx) {
             setWkwStatus('Idle');
@@ -3805,7 +3830,7 @@ async function runWkwExtraction({ manual = false } = {}) {
                 const normalizedKnowledge = normalizeWkwKnowledgeForRoster(it, evidenceWindow, activeChat, allChars);
                 const { knownBy, unknownTo, uncertain, knowledgeLedger } = normalizedKnowledge;
 
-                const existingMatch = [...stagedItems, ...mem.items].find(existing => {
+                const existingMatch = [...stagedItems, ...stagedExistingItems].find(existing => {
                     if (!isPlainObj(existing) || Boolean(existing.manualEdited)) return false;
                     return String(existing.wkwFactKey || normalizeWkwFactKey(existing.fact)) === normalizeWkwFactKey(fact);
                 });
@@ -3870,7 +3895,10 @@ async function runWkwExtraction({ manual = false } = {}) {
 
         const meta = getActiveChatMetadata();
         const live = getWkwChatData();
-        const nextItems = deepClone(live.items);
+        const stagedUpdates = applyWkwStagedExistingUpdates(
+            originalExistingItems, stagedExistingItems, live.items,
+        );
+        const nextItems = stagedUpdates.items;
         let committed = 0;
         for (const item of stagedItems) {
             const isDup = nextItems.some(existing => {
