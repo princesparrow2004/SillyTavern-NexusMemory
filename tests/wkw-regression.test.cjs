@@ -480,3 +480,35 @@ test('WKW existing-entry updates retain source refs from knowledge events in pri
   assert.match(existingUpdate, /sourceMsgRefs:\s*normalizedKnowledge\.sourceMsgRefs/);
   assert.doesNotMatch(existingUpdate, /getWkwSourceRefsForItem\(it,\s*batch,\s*activeChat\)/);
 });
+
+
+test('WKW source reconciliation invalidates an entry when any supporting message changes', () => {
+  const reconcile = loadFunction('reconcileWkwSourceRefs', 'reconcileWkwOnMessageChange', {
+    Number, Array, Math,
+  });
+  const refs = [
+    { key: 'fact-origin', sourceMsgIdx: 1 },
+    { key: 'later-disclosure', sourceMsgIdx: 6 },
+  ];
+  const currentByKey = new Map([
+    ['fact-origin', { key: 'fact-origin', sourceMsgIdx: 1 }],
+  ]);
+  const result = reconcile(refs, currentByKey);
+  assert.equal(result.invalidated, true);
+  assert.deepEqual(Array.from(result.stale, ref => ref.key), ['later-disclosure']);
+  assert.deepEqual(Array.from(result.kept, ref => ref.key), ['fact-origin']);
+  // Rewind before the original fact too, so extraction can rebuild the whole
+  // record without retaining the knowledge event from the deleted disclosure.
+  assert.equal(result.rewindTo, 1);
+
+  const unchanged = reconcile(refs, new Map(refs.map(ref => [ref.key, ref])));
+  assert.equal(unchanged.invalidated, false);
+  assert.equal(unchanged.kept.length, 2);
+
+  const start = source.indexOf('async function reconcileWkwOnMessageChange');
+  const end = source.indexOf('\nasync function reconcileWkwOnSwipe', start);
+  assert.ok(start >= 0 && end > start);
+  const block = source.slice(start, end);
+  assert.match(block, /if \(reconciled\.invalidated\)[\s\S]*?continue;/);
+  assert.match(block, /earliestStaleIdx = Math\.min\(earliestStaleIdx, reconciled\.rewindTo\)/);
+});
