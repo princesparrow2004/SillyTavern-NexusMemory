@@ -383,7 +383,14 @@ test('WKW scene presence ignores unrelated nearby actions and clears explicit de
     getKnownChatCharacters: () => roster,
     toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
     normalizeName: value => String(value || '').trim().toLowerCase(),
-    escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+    resolveWkwRosterName: (value, roster) => {
+      const key = String(value || '').trim().toLowerCase();
+      const exact = roster.find(name => name.toLowerCase() === key);
+      if (exact) return exact;
+      const partial = roster.filter(name => name.toLowerCase().startsWith(key + ' '));
+      return partial.length === 1 ? partial[0] : null;
+    },
+    escapeRegex: value => String(value),
     String, Math, RegExp,
   });
   assert.deepEqual(Array.from(getPresent(8).presentChars), ['Inés Valdivieso']);
@@ -393,4 +400,41 @@ test('WKW scene presence ignores unrelated nearby actions and clears explicit de
 
   messages = [{ name: 'Narrator', mes: 'Julian Cross left the room.' }];
   assert.deepEqual(Array.from(getPresent(8).presentChars), []);
+});
+
+
+test('WKW presence resolves unique first-name aliases but rejects ambiguous ones', () => {
+  const resolveWkwRosterName = (value, roster) => {
+    const key = String(value || '').trim().toLowerCase();
+    if (!key) return null;
+    const exact = roster.find(name => name.toLowerCase() === key);
+    if (exact) return exact;
+    const partial = roster.filter(name => name.toLowerCase().startsWith(key + ' '));
+    return partial.length === 1 ? partial[0] : null;
+  };
+  const run = (roster, messages) => {
+    const getPresent = loadFunction('getWkwPresentChars', 'canonicalizeWkwCharacterNames', {
+      getActiveContext: () => ({}),
+      getActiveChat: () => messages,
+      getKnownChatCharacters: () => roster,
+      resolveWkwRosterName,
+      toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
+      normalizeName: value => String(value || '').trim().toLowerCase(),
+      escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+      String, Math, RegExp, Set,
+    });
+    return Array.from(getPresent(8).presentChars);
+  };
+  assert.deepEqual(run(
+    ['Julian Cross'],
+    [{ name: 'Narrator', mes: 'Julian entered the room.' }],
+  ), ['Julian Cross']);
+  assert.deepEqual(run(
+    ['Julian Cross'],
+    [{ name: 'Julian', mes: 'I am here.' }],
+  ), ['Julian Cross']);
+  assert.deepEqual(run(
+    ['Julian Cross', 'Julian Smith'],
+    [{ name: 'Narrator', mes: 'Julian entered the room.' }],
+  ), []);
 });

@@ -772,3 +772,15 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - WKW, extraction quality, and injection are the only active audit sections.
 - A checklist item is verified only when the source behavior and a targeted regression test support it; record the exact commit and CI run in `docs/NEXUSMEMORY-FINDINGS-LOG.md`.
 - After these three areas are complete, stop and report the remaining live SillyTavern tests. Do not continue into unrelated sections or broad refactoring.
+
+
+---
+
+## 24. WKW-INJ-002 — Unambiguous first-name presence aliases
+
+- **Status:** Confirmed under-injection weakness; fix submitted on PR branch, pending CI and merge.
+- **Evidence:** Baseline `getWkwPresentChars` compared only full canonical names, so a unique first-name mention/speaker did not match the canonical roster entry.
+- **Expected:** Resolve first-name aliases only when the roster contains exactly one matching canonical character; preserve ambiguity when names collide.
+- **Regression test:** `WKW presence resolves unique first-name aliases but rejects ambiguous ones` in `tests/wkw-regression.test.cjs`.
+- **Implementation commit under review:** `9b138b59366a4124e22d3cc55d9a042dc7307970`.
+- **Verification:** CI pending. This is an under-injection issue, not a confirmed information leak.
