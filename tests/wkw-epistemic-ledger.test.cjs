@@ -218,6 +218,7 @@ test('conflicting states at the same transcript point become uncertain', () => {
 test('WKW suspected knowledge stays distinct from confirmation and can later become known', () => {
     const apply = loadFunction('applyWkwKnowledgeEvents', 'reconcileWkwLedgerWithRoster', {
         ...common,
+        normalizeWkwKnowledgeLedger: loadFunction('normalizeWkwKnowledgeLedger', 'validateWkwKnowledgeEvent', common),
         validateWkwKnowledgeEvent: loadFunction('validateWkwKnowledgeEvent', 'applyWkwKnowledgeEvents', common),
     });
     const first = apply([], [{
