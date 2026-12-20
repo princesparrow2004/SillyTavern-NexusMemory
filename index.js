@@ -3687,7 +3687,7 @@ function mergeWkwKnowledge(existing, knownBy, unknownTo, { knowledgeCategory, ac
         existing.uncertain = existing.knowledgeLedger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
     } else {
         const kb = [...new Set([...(existing.knownBy || []), ...(knownBy || [])])];
-        const sep = separateKnownUnknown(kb, []);
+        const sep = separateWkwKnowledgeStates(kb, existing.suspectedBy || [], []);
         existing.knownBy = sep.knownBy;
         existing.suspectedBy = sep.suspectedBy;
         existing.unknownTo = [];
@@ -4846,15 +4846,16 @@ function openWkwEntryEditor(entryId = null) {
     const entry = entryId ? mem.items.find(i => i.id === entryId) : null;
     const factInp = document.getElementById('wkw-edit-fact');
     const knownInp = document.getElementById('wkw-edit-knownby');
+    const suspectedInp = document.getElementById('wkw-edit-suspectedby');
     const unkInp = document.getElementById('wkw-edit-unknownto');
     const idInp = document.getElementById('wkw-edit-entry-id');
     const saveBtn = document.getElementById('wkw-btn-save-entry');
     const delBtn = document.getElementById('wkw-btn-delete-entry');
-    wkwRuntime.entryEditor = { id: entryId, fact: '', knownBy: '', unknownTo: '' };
+    wkwRuntime.entryEditor = { id: entryId, fact: '', knownBy: '', suspectedBy: '', unknownTo: '' };
     const editorPanel = document.getElementById('wkw-entry-editor');
     if (entry) {
         const allChars = getKnownChatCharacters(getActiveContext());
-        wkwRuntime.entryEditor = { id: entry.id, fact: entry.fact, knownBy: (entry.knownBy || []).join(', '), unknownTo: getWkwUnknownTo(entry, allChars).join(', ') };
+        wkwRuntime.entryEditor = { id: entry.id, fact: entry.fact, knownBy: (entry.knownBy || []).join(', '), suspectedBy: (entry.suspectedBy || []).join(', '), unknownTo: getWkwUnknownTo(entry, allChars).join(', ') };
         if (saveBtn) saveBtn.textContent = 'Save Entry';
         if (delBtn) { delBtn.style.display = 'inline-block'; delBtn.dataset.id = entry.id; }
     } else {
@@ -4864,6 +4865,7 @@ function openWkwEntryEditor(entryId = null) {
     if (idInp) idInp.value = entryId || '';
     if (factInp) factInp.value = wkwRuntime.entryEditor.fact;
     if (knownInp) knownInp.value = wkwRuntime.entryEditor.knownBy;
+    if (suspectedInp) suspectedInp.value = wkwRuntime.entryEditor.suspectedBy;
     if (unkInp) unkInp.value = wkwRuntime.entryEditor.unknownTo;
     const editorStatus = document.getElementById('wkw-editor-status');
     if (editorStatus) editorStatus.textContent = '';
@@ -4877,28 +4879,33 @@ function openWkwEntryEditor(entryId = null) {
 function saveWkwManualEntry() {
     const factInp = document.getElementById('wkw-edit-fact');
     const knownInp = document.getElementById('wkw-edit-knownby');
+    const suspectedInp = document.getElementById('wkw-edit-suspectedby');
     const unkInp = document.getElementById('wkw-edit-unknownto');
     const idInp = document.getElementById('wkw-edit-entry-id');
     const fact = String(factInp ? factInp.value : '').trim();
     if (!fact) { setWkwStatus('Enter a fact/secret.', true); return; }
     const knownByInput = dedupeNames(String(knownInp ? knownInp.value : '').split(/[,;]/));
+    const suspectedByInput = dedupeNames(String(suspectedInp ? suspectedInp.value : '').split(/[,;]/));
     const unknownToInput = dedupeNames(String(unkInp ? unkInp.value : '').split(/[,;]/));
     const allChars = getWkwPresentChars(getWkwSettings().lookbackWindow).allChars;
-    const sep = separateKnownUnknown(knownByInput, unknownToInput);
+    const sep = separateWkwKnowledgeStates(knownByInput, suspectedByInput, unknownToInput);
     const knowledgeLedger = allChars.map(character => {
         const known = sep.knownBy.some(name => normalizeName(name) === normalizeName(character));
+        const suspected = sep.suspectedBy.some(name => normalizeName(name) === normalizeName(character));
         const unknown = sep.unknownTo.some(name => normalizeName(name) === normalizeName(character));
         return {
             character,
-            state: known ? 'known' : (unknown ? 'unknown' : 'uncertain'),
+            state: known ? 'known' : (suspected ? 'suspected' : (unknown ? 'unknown' : 'uncertain')),
             method: 'manual-assertion',
             confidence: 1,
             rationale: known ? 'Manually marked as knowing this fact.'
-                : (unknown ? 'Manually marked as not knowing this fact.' : 'No manual assertion either way.'),
+                : (suspected ? 'Manually marked as suspecting this fact without confirmation.'
+                    : (unknown ? 'Manually marked as not knowing this fact.' : 'No manual assertion either way.')),
             evidence: [], history: [], provenance: 'manual',
         };
     });
     const knownBy = knowledgeLedger.filter(entry => entry.state === 'known').map(entry => entry.character);
+    const suspectedBy = knowledgeLedger.filter(entry => entry.state === 'suspected').map(entry => entry.character);
     const unknownTo = knowledgeLedger.filter(entry => entry.state === 'unknown').map(entry => entry.character);
     const uncertain = knowledgeLedger.filter(entry => entry.state === 'uncertain').map(entry => entry.character);
     const id = idInp ? idInp.value : '';
@@ -4912,13 +4919,13 @@ function saveWkwManualEntry() {
             setWkwStatus('Cannot overwrite an automatic entry manually. Delete it first, then re-add.', true);
             return;
         }
-        mem.items[idx] = { ...deepClone(existing), id: existing.id, fact, wkwFactKey: normalizeWkwFactKey(fact), knownBy, unknownTo, uncertain, knowledgeLedger, manualEdited: true };
+        mem.items[idx] = { ...deepClone(existing), id: existing.id, fact, wkwFactKey: normalizeWkwFactKey(fact), knownBy, suspectedBy, unknownTo, uncertain, knowledgeLedger, manualEdited: true };
     } else {
         if (mem.items.some(i => String(i.wkwFactKey || normalizeWkwFactKey(i.fact)) === normalizeWkwFactKey(fact) && !i.manualEdited)) {
             setWkwStatus('A similar automatic entry already exists.', true);
             return;
         }
-        mem.items.push({ id: uid('wkw_item'), fact, wkwFactKey: normalizeWkwFactKey(fact), knownBy, unknownTo, uncertain, knowledgeLedger, manualEdited: true });
+        mem.items.push({ id: uid('wkw_item'), fact, wkwFactKey: normalizeWkwFactKey(fact), knownBy, suspectedBy, unknownTo, uncertain, knowledgeLedger, manualEdited: true });
     }
     saveWkwChatData().then(() => {
         refreshWkwEntryList();
