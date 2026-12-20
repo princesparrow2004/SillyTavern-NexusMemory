@@ -23,7 +23,7 @@
 
 ### WKW-INJ-001 — Scene-presence heuristic can mark absent characters present
 
-- **Status:** Fixed and verified on PR branch; merge pending.
+- **Status:** Fixed, CI-verified, and merged in PR #24.
 - **Severity:** High (potential secret-knowledge exposure through WKW prompt injection).
 - **Baseline:** `main` at `d080ef14dd2679c3ffaf2b603e14007a6d52e8e6`.
 - **Evidence:** Baseline `index.js`, `getWkwPresentChars`. The previous heuristic searched an 80-character window before and 120-character window after the first name occurrence for any physical-action verb. An action belonging to a different character could therefore mark the named character present. It also treated departure verbs such as “left” as positive presence evidence and never removed that character from the present set.
@@ -31,9 +31,11 @@
 - **Actual:** A transcript such as “Inés entered the room. Julian was across town.” could mark Julian present because “entered” fell inside the broad context window around his name. “Julian left the room” also marked Julian present.
 - **Impact:** When WKW filters facts by present characters, a false-positive present character who is a confirmed knower can cause a private fact to be included in the shared injected prompt.
 - **Fix under review:** Narrow presence matching to an action following that character's own mention within the same clause, and treat explicit leave/depart/exit actions as removal from the present set. This is deliberately conservative: ambiguous mentions are not promoted to presence.
-- **Code commit on PR branch:** `8548f1fd51aa64c64027d6f706dfccd1dd5d9bf4`.
+- **Code commit on PR branch:** `8548f1fd51aa64c64027d6f706dfccd1dd5d9bf4`.  
+**Regression fixture correction:** `9fec6ce9f023cb0968bf4157d9f1aa46806ca850`.  
+**Squash merge commit:** `48d51ef59d9973d8abc0d0a87cad90376f686724`.
 - **Regression test added:** `WKW scene presence ignores unrelated nearby actions and clears explicit departures` in `tests/wkw-regression.test.cjs`.
-- **CI:** PR run #50693785228 passed: all 85 tests and the JavaScript syntax check. Code fix commit: `8548f1fd51aa64c64027d6f706dfccd1dd5d9bf4`; regression fixture correction commit: `9fec6ce9f023cb0968bf4157d9f1aa46806ca850`. Final merge SHA will be added after merge.
+- **CI:** PR run #50693847329 passed: all 85 tests and the JavaScript syntax check. The earlier run #50693725820 failed only because the new test fixture used a first name while the test roster required the canonical full name; this was corrected and the rerun passed. PR #24 was merged as `48d51ef59d9973d8abc0d0a87cad90376f686724`.
 
 ## Remaining scoped audit work
 
