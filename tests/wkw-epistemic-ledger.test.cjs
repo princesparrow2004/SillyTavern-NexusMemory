@@ -262,3 +262,33 @@ test('WKW extraction prompt explicitly separates suspicion from confirmed knowle
     assert.match(prompt, /Suspicion is not confirmed knowledge/);
     assert.match(prompt, /Uncertain means the story establishes neither knowledge, suspicion/);
 });
+
+
+test('WKW JSON import accepts suspected state and rejects overlapping manual states', () => {
+    const validate = loadFunction('validateWkwImport', 'importWkwJson', {
+        isPlainObj: value => Boolean(value && typeof value === 'object' && !Array.isArray(value)),
+        normalizeWkwFactKey: value => String(value || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').trim(),
+        dedupeNames: values => [...new Set((values || []).map(value => String(value).trim()).filter(Boolean))],
+        normalizeName,
+        WKW_KNOWLEDGE_STATES: new Set(['known', 'suspected', 'unknown', 'uncertain']),
+        Set, String, Array,
+    });
+    const valid = {
+        items: [{
+            id: 'fact-1',
+            fact: 'The seal is false.',
+            knownBy: [],
+            suspectedBy: ['Julian Cross'],
+            unknownTo: ['Seraphine Rothwell'],
+            knowledgeLedger: [{ character: 'Julian Cross', state: 'suspected' }],
+        }],
+    };
+    assert.equal(validate(valid), true);
+    assert.throws(() => validate({
+        items: [{
+            ...valid.items[0],
+            knownBy: ['Julian Cross'],
+            suspectedBy: ['Julian Cross'],
+        }],
+    }), /multiple knowledge states/);
+});
