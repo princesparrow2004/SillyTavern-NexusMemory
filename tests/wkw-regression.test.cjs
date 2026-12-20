@@ -806,7 +806,8 @@ test('WKW injection represents suspicion separately and never labels it as confi
 });
 
 test('WKW manual editor exposes and persists a separate suspected-by field', () => {
-  assert.match(source, /id="wkw-edit-suspectedby"/);
+  const settings = fs.readFileSync(require('node:path').join(__dirname, '..', 'settings.html'), 'utf8');
+  assert.match(settings, /id="wkw-edit-suspectedby"/);
   assert.match(source, /getElementById\('wkw-edit-suspectedby'\)/);
   assert.match(source, /suspectedByInput/);
   assert.match(source, /state: known \? 'known' : \(suspected \? 'suspected'/);
