@@ -37,7 +37,7 @@ function grabConst(name) {
 
 const CONSTS = ['RECONCILE_OPS', 'CONFIDENCE'];
 const FUNCTIONS = [
-  'estimateTokens', 'escapeHtml', 'escapeRegex', 'textContainsTerm', 'tokenizeWords', 'jaccardSim',
+  'applyLorebookKnowledgeRestriction', 'estimateTokens', 'escapeHtml', 'escapeRegex', 'textContainsTerm', 'tokenizeWords', 'jaccardSim',
   'isPlainObj', 'normalizeName', 'dedupeNames', 'separateKnownUnknown', 'normalizeImportedName', 'inferImportedSecretKnownBy',
   'extractFactPairs', 'normalizeFactKey', 'normalizeFactValue', 'hydrateLegacyFactMetadata', 'factValuesConflict', 'reconcileFactPairsConflict',
   'normalizeStringArray', 'emptyParsedResult', 'salvageJsonBalanced', 'salvageJsonArrayByKey',
@@ -447,6 +447,33 @@ test('unstructured prose alone is not enough to supersede an existing entry', ()
 
 test('different explicit fact keys do not become a conflict merely because values differ', () => {
   assert.equal(core.reconcileFactPairsConflict('Hall: Eclipse', 'Residence: Lunar Tower'), false);
+});
+
+test('restricted Wiki lorebook entries are disabled reversibly without losing user data', () => {
+  const original = {
+    uid: 7,
+    comment: '[WIKI] Secret affiliation',
+    content: 'Full restricted Wiki content',
+    disable: false,
+    extensions: { nexusMemoryId: 'wiki-1', tier: 'wiki', custom: 'preserve-me' },
+  };
+  const blocked = core.applyLorebookKnowledgeRestriction(original, true);
+  assert.equal(blocked.disable, true);
+  assert.equal(blocked.content, original.content);
+  assert.equal(blocked.extensions.custom, 'preserve-me');
+  assert.equal(blocked.extensions.nexusMemoryKnowledgeBlocked, true);
+  assert.equal(core.applyLorebookKnowledgeRestriction(blocked, true), blocked);
+
+  const restored = core.applyLorebookKnowledgeRestriction(blocked, false);
+  assert.equal(restored.disable, false);
+  assert.equal(restored.content, original.content);
+  assert.equal(restored.extensions.custom, 'preserve-me');
+  assert.equal('nexusMemoryKnowledgeBlocked' in restored.extensions, false);
+
+  const originallyDisabled = core.applyLorebookKnowledgeRestriction({
+    ...original, disable: true,
+  }, true);
+  assert.equal(core.applyLorebookKnowledgeRestriction(originallyDisabled, false).disable, true);
 });
 
 // ---------------------------------------------------------------------------------------
