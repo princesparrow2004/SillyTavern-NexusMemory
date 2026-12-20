@@ -510,3 +510,77 @@ test('WKW source reconciliation invalidates an entry when any supporting message
   assert.match(block, /if \(reconciled\.invalidated\)[\s\S]*?continue;/);
   assert.match(block, /earliestStaleIdx = Math\.min\(earliestStaleIdx, reconciled\.rewindTo\)/);
 });
+
+
+test('WKW reconciliation backfills missing legacy event refs from exact evidence quotes', () => {
+  const hydrate = loadFunction('hydrateWkwHistorySourceRefs', 'reconcileWkwSourceRefs', {
+    buildWkwSourceRef: (message, index) => message
+      ? { key: 'message-' + index, sourceMsgIdx: index }
+      : null,
+    Array, Map, Set, Number, String, Math,
+  });
+  const originRef = { key: 'message-0', sourceMsgIdx: 0 };
+  const activeChat = [
+    { name: 'Narrator', mes: 'The private fact was established.' },
+    { name: 'Narrator', mes: 'A transition.' },
+    { name: 'Narrator', mes: 'Another transition.' },
+    { name: 'Narrator', mes: 'More scene text.' },
+    { name: 'Narrator', mes: 'Still more scene text.' },
+    { name: 'Narrator', mes: 'Julian told her the secret.' },
+  ];
+  const item = {
+    evidence: { sourceMsgRefs: [originRef] },
+    knowledgeLedger: [{
+      character: 'Julian Cross',
+      history: [{
+        state: 'known',
+        sourceMsgIdx: [6],
+        atMessageIdx: 6,
+        evidenceQuote: 'Julian told her the secret.',
+      }],
+    }],
+  };
+  const currentByKey = new Map([
+    [originRef.key, originRef],
+  ]);
+  const hydrated = hydrate(item, activeChat, currentByKey);
+  assert.equal(hydrated.invalidated, false);
+  assert.deepEqual(Array.from(hydrated.sourceMsgRefs, ref => ref.sourceMsgIdx), [0, 5]);
+  assert.deepEqual(Array.from(item.knowledgeLedger[0].history[0].sourceMsgIdx), [6]);
+
+  const afterDeletion = hydrate(item, activeChat.slice(0, 5), currentByKey);
+  assert.equal(afterDeletion.invalidated, true);
+  assert.equal(afterDeletion.rewindTo, 0);
+});
+
+test('WKW reconciliation does not re-anchor a previously tracked deleted disclosure to a repeated quote', () => {
+  const hydrate = loadFunction('hydrateWkwHistorySourceRefs', 'reconcileWkwSourceRefs', {
+    buildWkwSourceRef: (message, index) => message
+      ? { key: 'message-' + index, sourceMsgIdx: index }
+      : null,
+    Array, Map, Set, Number, String, Math,
+  });
+  const originRef = { key: 'message-0', sourceMsgIdx: 0 };
+  const deletedDisclosureRef = { key: 'old-disclosure-key', sourceMsgIdx: 5 };
+  const item = {
+    evidence: { sourceMsgRefs: [originRef, deletedDisclosureRef] },
+    knowledgeLedger: [{
+      history: [{
+        state: 'known',
+        sourceMsgIdx: [6],
+        atMessageIdx: 6,
+        evidenceQuote: 'Julian told her the secret.',
+      }],
+    }],
+  };
+  const activeChat = [
+    { name: 'Narrator', mes: 'The private fact was established.' },
+    { name: 'Narrator', mes: 'Julian told her the secret.' },
+  ];
+  const currentByKey = new Map([
+    [originRef.key, originRef],
+    ['message-1', { key: 'message-1', sourceMsgIdx: 1 }],
+  ]);
+  const hydrated = hydrate(item, activeChat, currentByKey);
+  assert.equal(hydrated.invalidated, true);
+});
