@@ -750,3 +750,25 @@ Baseline re-confirmed on `main`: commit `ff8cfe30f850f7eab74248831ae4c73c14eca15
 - [ ] Add the regression tests above before changing implementation code.
 
 No extension implementation code was changed during this audit pass.
+
+
+---
+
+## 23. Scoped audit status — 2026-12-21
+
+The active audit is intentionally limited to **WKW, extraction quality, and prompt injection**. Other checklist sections are out of scope unless they directly affect these areas.
+
+### WKW-INJ-001 — Scene-presence false positives
+
+- **Status:** Confirmed bug; fix submitted on PR branch, pending CI and merge.
+- **Evidence:** Baseline `index.js` `getWkwPresentChars` used a broad context window around a name and counted departure verbs as presence evidence.
+- **Expected:** Only action evidence associated with the named character should establish presence; explicit departure should remove that character from the present set.
+- **Regression test:** `WKW scene presence ignores unrelated nearby actions and clears explicit departures` in `tests/wkw-regression.test.cjs`.
+- **Implementation commit under review:** `8548f1fd51aa64c64027d6f706dfccd1dd5d9bf4`.
+- **Verification:** Automated CI pending. Do not mark the related presence-filter item verified until CI passes.
+
+### Scope and closure rule
+
+- WKW, extraction quality, and injection are the only active audit sections.
+- A checklist item is verified only when the source behavior and a targeted regression test support it; record the exact commit and CI run in `docs/NEXUSMEMORY-FINDINGS-LOG.md`.
+- After these three areas are complete, stop and report the remaining live SillyTavern tests. Do not continue into unrelated sections or broad refactoring.
