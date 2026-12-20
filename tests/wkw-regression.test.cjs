@@ -390,8 +390,7 @@ test('WKW scene presence ignores unrelated nearby actions and clears explicit de
       const partial = roster.filter(name => name.toLowerCase().startsWith(key + ' '));
       return partial.length === 1 ? partial[0] : null;
     },
-    escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\    normalizeName: value => String(value || '').trim().toLowerCase(),
-    escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),'),
+    escapeRegex: value => String(value),
     String, Math, RegExp,
   });
   assert.deepEqual(Array.from(getPresent(8).presentChars), ['Inés Valdivieso']);
