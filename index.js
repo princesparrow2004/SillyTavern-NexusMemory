@@ -4521,6 +4521,20 @@ function clearWkwInjectedPrompt() {
     invalidateWkwPromptCache();
 }
 
+function buildWkwPromptItemsSignature(items) {
+    const signature = (Array.isArray(items) ? items : []).map(item => ({
+        id: String(item?.id || ''),
+        fact: String(item?.fact || ''),
+        manualEdited: Boolean(item?.manualEdited),
+        knowledge: (Array.isArray(item?.knowledgeLedger) ? item.knowledgeLedger : []).map(entry => [
+            String(entry?.character || ''),
+            String(entry?.state || ''),
+            String(entry?.legacyClaim || ''),
+        ]),
+    }));
+    return hashString(JSON.stringify(signature));
+}
+
 function injectWkwPrompt() {
     const s = getWkwSettings();
     if (!s.enablePromptInjection) {
@@ -4532,7 +4546,7 @@ function injectWkwPrompt() {
     const { presentChars, allChars } = getWkwPresentChars(s.lookbackWindow);
     const depth = toSafeInt(s.injectionDepth, 2, 0, 99);
     const role = 0;
-    const itemsSig = hashString(JSON.stringify(mem.items.map(i => [i.id, i.fact, i.knownBy.join(','), i.unknownTo.join(','), i.manualEdited].join('|'))));
+    const itemsSig = buildWkwPromptItemsSignature(mem.items);
     const presentSig = hashString(`${presentChars.sort().join(',')}|ALL:${allChars.slice().sort().join(',')}`);
     const settingsSig = hashString(`${s.enablePromptInjection}|${s.hideUnknownFacts}|${s.filterByPresentChars}|${s.maxTokenBudget}`);
     if (wkwPromptCache.text && wkwPromptCache.itemsSig === itemsSig && wkwPromptCache.presentSig === presentSig && wkwPromptCache.settingsSig === settingsSig && wkwPromptCache.depth === depth && wkwPromptCache.role === role) {

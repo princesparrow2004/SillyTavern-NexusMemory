@@ -844,3 +844,15 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - **Regression test:** `WKW extraction rejects facts without verifiable source references` in `tests/wkw-regression.test.cjs`.
 - **Implementation commit:** `45220355b62d433f54266904b0fc5f50be1c44ec`; regression-test commit `2b9e7adbaaa0ceb72c59217f8e11811ae7bfe155`; test-loader correction `e56b5cce432655ac718da0443c1f0f2ac408c311`; merged commit `5c1c61a2840b8c8979b9b81f265235affd3125c6`.
 - **Verification:** PR run #50695857160 passed all tests and the JavaScript syntax check. The extractor now requires at least one valid keyed source ref, whether from the fact-level indices or validated knowledge events. Live model-output testing should confirm both valid source paths still work.
+
+
+---
+
+## 30. WKW-INJ-004 — Include all rendered ledger fields in prompt cache signature
+
+- **Status:** Confirmed cache invalidation defect; fix submitted on PR branch, pending CI and merge.
+- **Evidence:** Injection text includes `legacyClaim`, but the previous item signature did not. A legacy-claim change alone could leave cached prompt text stale.
+- **Expected:** Cache signature changes whenever any field rendered by WKW injection changes.
+- **Regression test:** `WKW prompt cache signature changes for every rendered knowledge-state field` in `tests/wkw-regression.test.cjs`.
+- **Implementation commit under review:** `aa4f92e457b1f5831c38e2c7e250ca50192815fe`; test commit `1811fa4daab080e65f71cdbe5178103a6329c8ac`.
+- **Verification:** CI pending.
