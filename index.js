@@ -4539,6 +4539,27 @@ function injectWkwPrompt() {
     }
 }
 
+function reconcileWkwSourceRefs(refs, currentByKey) {
+    const kept = [], stale = [];
+    for (const oldRef of (Array.isArray(refs) ? refs : [])) {
+        const current = currentByKey.get(oldRef?.key);
+        if (current) kept.push(current);
+        else stale.push(oldRef);
+    }
+    const sourceIndexes = (Array.isArray(refs) ? refs : [])
+        .map(ref => Number(ref?.sourceMsgIdx))
+        .filter(index => Number.isFinite(index) && index >= 0);
+    return {
+        kept,
+        stale,
+        invalidated: stale.length > 0,
+        // If any supporting message changes, discard the automatic entry and
+        // rewind to its earliest source so extraction can rebuild the fact and
+        // its full knowledge history from the current transcript.
+        rewindTo: sourceIndexes.length ? Math.min(...sourceIndexes) : 0,
+    };
+}
+
 async function reconcileWkwOnMessageChange() {
     const mem = getWkwChatData();
     const activeChat = getActiveChat();
@@ -4554,19 +4575,16 @@ async function reconcileWkwOnMessageChange() {
         const refs = Array.isArray(item?.evidence?.sourceMsgRefs) ? item.evidence.sourceMsgRefs : null;
         // Preserve legacy/manual entries whose source messages cannot be identified safely.
         if (!refs || !refs.length || item.manualEdited) { nextItems.push(item); continue; }
-        const kept = [];
-        for (const oldRef of refs) {
-            const current = currentByKey.get(oldRef?.key);
-            if (current) kept.push(current);
-            else {
-                changed = true;
-                const oldIdx = Number(oldRef?.sourceMsgIdx);
-                if (Number.isFinite(oldIdx) && oldIdx >= 0) earliestStaleIdx = Math.min(earliestStaleIdx, oldIdx);
-            }
+        const reconciled = reconcileWkwSourceRefs(refs, currentByKey);
+        if (reconciled.invalidated) {
+            // A surviving fact-origin reference does not make a deleted/edited
+            // disclosure valid. Remove the whole automatic entry so its ledger
+            // cannot retain knowledge acquired from stale evidence.
+            changed = true;
+            earliestStaleIdx = Math.min(earliestStaleIdx, reconciled.rewindTo);
+            continue;
         }
-        if (!kept.length) { changed = true; continue; }
-        if (kept.length !== refs.length) item.evidence = { ...(item.evidence || {}), sourceMsgRefs: kept, sourceMsgIdx: kept[0].sourceMsgIdx };
-        else item.evidence = { ...(item.evidence || {}), sourceMsgRefs: kept };
+        item.evidence = { ...(item.evidence || {}), sourceMsgRefs: reconciled.kept };
         nextItems.push(item);
     }
     const oldCursor = Number(mem.lastProcessedMsgIdx);
@@ -4586,11 +4604,10 @@ async function reconcileWkwOnMessageChange() {
         try { await saveWkwChatData(); }
         catch (err) { Object.assign(mem, previous); throw err; }
         refreshWkwEntryList();
-        setWkwStatus('WKW reconciled with the current chat. Unsupported automatic entries removed; surviving evidence retained.', false);
+        setWkwStatus('WKW reconciled with the current chat. Automatic entries with changed source evidence were removed and queued for re-extraction.', false);
     } else setWkwStatus('Chat changed; no source-backed WKW entries required removal.', false);
     injectWkwPrompt();
 }
-
 async function reconcileWkwOnSwipe() {
     await reconcileWkwOnMessageChange();
 }
