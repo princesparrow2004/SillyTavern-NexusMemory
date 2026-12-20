@@ -829,3 +829,17 @@ test('WKW manual knowledge states remain mutually exclusive', () => {
   assert.deepEqual(Array.from(result.suspectedBy), []);
   assert.deepEqual(Array.from(result.unknownTo), ['Mara Chen', 'Inés Valdivieso']);
 });
+
+
+test('WKW prompt cache presence signature changes with roster and present-character changes', () => {
+  const signature = loadFunction('buildWkwPromptPresenceSignature', 'injectWkwPrompt', {
+    hashString: value => value,
+    Array,
+  });
+  const roster = ['Julian Cross', 'Seraphine Rothwell'];
+  const base = signature(['Julian Cross'], roster);
+  assert.notEqual(base, signature(['Seraphine Rothwell'], roster));
+  assert.notEqual(base, signature(['Julian Cross'], [...roster, 'Mara Chen']));
+  assert.equal(base, signature(['Julian Cross'], [...roster].reverse()));
+  assert.equal(base, signature(['Julian Cross'], roster.slice()));
+});
