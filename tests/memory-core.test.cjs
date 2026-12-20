@@ -130,9 +130,7 @@ test('normalizeFactKey and normalizeFactValue ignore case, punctuation and smart
   assert.equal(core.normalizeFactValue('[Lunar Hall]'), 'lunar hall');
 });
 
-test('normalizeFactValue strips trailing punctuation even when followed by whitespace', {
-  todo: 'known weakness: trim() runs after the punctuation strip, so "Lunar Hall. " keeps its period',
-}, () => {
+test('normalizeFactValue strips trailing punctuation even when followed by whitespace', () => {
   assert.equal(core.normalizeFactValue('Lunar Hall. '), 'lunar hall');
 });
 
@@ -144,9 +142,7 @@ test('factValuesConflict: equal or contained values do not conflict, different v
   assert.equal(core.factValuesConflict('never lunar', 'not lunar'), true);
 });
 
-test('factValuesConflict flags a negated claim against the positive claim', {
-  todo: 'known weakness: "not wounded" contains "wounded", so the substring shortcut hides the contradiction',
-}, () => {
+test('factValuesConflict flags a negated claim against the positive claim', () => {
   assert.equal(core.factValuesConflict('not wounded', 'wounded'), true);
 });
 

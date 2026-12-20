@@ -2665,6 +2665,7 @@ function normalizeFactValue(value) {
         .toLowerCase()
         .replace(/[\u2018\u2019\u201c\u201d]/g, '')
         .replace(/\s+/g, ' ')
+        .trim()
         .replace(/^[\[(]+|[\]).,;:!?]+$/g, '')
         .trim();
 }
@@ -2673,13 +2674,20 @@ function factValuesConflict(a, b) {
     const na = normalizeFactValue(a);
     const nb = normalizeFactValue(b);
     if (!na || !nb) return false;
-    if (na === nb || na.includes(nb) || nb.includes(na)) return false;
-    const stripNeg = v => v.replace(/^(?:not|no|never|without)\s+/, '');
+
+    const stripNeg = value => value.replace(/^(?:not|no|never|without)\s+/, '');
     const sa = stripNeg(na);
     const sb = stripNeg(nb);
-    if (sa !== na || sb !== nb) {
-        if (sa === sb || sa.includes(sb) || sb.includes(sa)) return true;
-    }
+    const aNegated = sa !== na;
+    const bNegated = sb !== nb;
+    const sameUnderlyingClaim = sa === sb || sa.includes(sb) || sb.includes(sa);
+
+    // Check polarity before the containment shortcut: "not wounded" contains
+    // "wounded", but the two statements assert opposite things.
+    if (aNegated !== bNegated && sameUnderlyingClaim) return true;
+
+    if (na === nb || na.includes(nb) || nb.includes(na)) return false;
+    if ((aNegated || bNegated) && sameUnderlyingClaim) return true;
     return true;
 }
 
