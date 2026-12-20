@@ -39,7 +39,7 @@ const CONSTS = ['RECONCILE_OPS', 'CONFIDENCE'];
 const FUNCTIONS = [
   'estimateTokens', 'escapeHtml', 'escapeRegex', 'textContainsTerm', 'tokenizeWords', 'jaccardSim',
   'isPlainObj', 'normalizeName', 'dedupeNames', 'separateKnownUnknown', 'normalizeImportedName', 'inferImportedSecretKnownBy',
-  'extractFactPairs', 'normalizeFactKey', 'normalizeFactValue', 'factValuesConflict', 'reconcileFactPairsConflict',
+  'extractFactPairs', 'normalizeFactKey', 'normalizeFactValue', 'hydrateLegacyFactMetadata', 'factValuesConflict', 'reconcileFactPairsConflict',
   'normalizeStringArray', 'emptyParsedResult', 'salvageJsonBalanced', 'salvageJsonArrayByKey',
   'salvageJsonObjectByKey', 'parseTagFallbackBlocks', 'parseStructuredMemoryOutput',
   'statementTypeScore', 'speakerReliabilityScore', 'computeEvidenceConfidence',
@@ -382,6 +382,56 @@ test('different explicit fact keys on the same entry are complementary and merge
   const candidate = { title: 'Julian', content: 'Patron: Moon' };
   assert.equal(core.reconcileFactPairsConflict(existing.content, candidate.content), false);
   assert.equal(core.classifyReconcileOperation('wiki', existing, candidate, CONF.MEDIUM, {}).op, OPS.MERGE);
+});
+
+test('legacy Wiki entries hydrate only explicit key-value facts and preserve original prose', () => {
+  const entry = { content: 'Julian studies at Eclipse Academy.\nHall: Lunar\nResidence: North Tower.' };
+  core.hydrateLegacyFactMetadata('wiki', entry);
+  assert.deepEqual(Array.from(entry.facts, fact => ({ ...fact })), [
+    { key: 'Hall', value: 'Lunar' },
+    { key: 'Residence', value: 'North Tower.' },
+  ]);
+  assert.equal(entry.content, 'Julian studies at Eclipse Academy.\nHall: Lunar\nResidence: North Tower.');
+});
+
+test('legacy Secrets hydration excludes knowledge metadata and is idempotent', () => {
+  const entry = { secret: 'Known By: Seraphine\nUnknown To: Viktor\nAffiliation: Lunar Academy' };
+  core.hydrateLegacyFactMetadata('secrets', entry);
+  core.hydrateLegacyFactMetadata('secrets', entry);
+  assert.deepEqual(Array.from(entry.facts, fact => ({ ...fact })), [
+    { key: 'Affiliation', value: 'Lunar Academy' },
+  ]);
+  assert.equal(entry.secret, 'Known By: Seraphine\nUnknown To: Viktor\nAffiliation: Lunar Academy');
+});
+
+test('legacy hydration handles bullet and semicolon-delimited explicit facts', () => {
+  const entry = { content: '• Hall: Lunar; Residence: North Tower' };
+  core.hydrateLegacyFactMetadata('wiki', entry);
+  assert.deepEqual(Array.from(entry.facts, fact => ({ ...fact })), [
+    { key: 'Hall', value: 'Lunar' },
+    { key: 'Residence', value: 'North Tower' },
+  ]);
+});
+
+test('legacy hydration retains existing structured facts and does not duplicate them', () => {
+  const entry = {
+    content: 'Hall: Lunar',
+    facts: [{ key: 'Hall', value: 'Lunar' }, { key: 'Residence', value: 'North Tower' }],
+  };
+  core.hydrateLegacyFactMetadata('wiki', entry);
+  assert.deepEqual(Array.from(entry.facts, fact => ({ ...fact })), [
+    { key: 'Hall', value: 'Lunar' },
+    { key: 'Residence', value: 'North Tower' },
+  ]);
+});
+
+test('legacy fact hydration does not infer facts from ordinary prose or alter other tiers', () => {
+  const wiki = { content: 'Julian transferred to Lunar Academy.' };
+  core.hydrateLegacyFactMetadata('wiki', wiki);
+  assert.equal(wiki.facts, undefined);
+  const state = { content: 'Hall: Lunar' };
+  core.hydrateLegacyFactMetadata('states', state);
+  assert.equal(state.facts, undefined);
 });
 
 test('same fact key with equivalent values is not a conflict', () => {
