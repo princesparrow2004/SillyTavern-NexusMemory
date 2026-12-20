@@ -4619,6 +4619,11 @@ function hydrateWkwHistorySourceRefs(item, activeChat, currentByKey) {
         event.atMessageIdx = Math.max(...event.sourceMsgIdx);
     }
 
+    for (const entry of ledger) {
+        if (Array.isArray(entry?.history)) {
+            entry.history.sort((a, b) => (Number(a?.atMessageIdx) || 0) - (Number(b?.atMessageIdx) || 0));
+        }
+    }
     return {
         sourceMsgRefs: refs,
         invalidated,
