@@ -19,8 +19,15 @@ function loadFunction(name, nextName, globals = {}) {
 
 
 test('WKW extraction prompt requires atomic facts and separates rumours from underlying claims', () => {
+  const prefixStart = source.indexOf('const EPISTEMIC_PREFIX = ');
+  const prefixEnd = source.indexOf('\n\nfunction buildWkwExtractionPrompt', prefixStart);
+  assert.ok(prefixStart >= 0 && prefixEnd > prefixStart);
+  const epistemicPrefix = vm.runInNewContext(
+    source.slice(prefixStart, prefixEnd) + '\nEPISTEMIC_PREFIX;',
+    { String },
+  );
   const buildPrompt = loadFunction('buildWkwExtractionPrompt', 'estimateWkwTokens', {
-    String, JSON,
+    String, JSON, EPISTEMIC_PREFIX: epistemicPrefix,
   });
   const prompt = buildPrompt(
     'The transcript reveals one detail.',
