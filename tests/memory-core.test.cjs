@@ -38,7 +38,7 @@ function grabConst(name) {
 const CONSTS = ['RECONCILE_OPS', 'CONFIDENCE'];
 const FUNCTIONS = [
   'estimateTokens', 'escapeHtml', 'escapeRegex', 'textContainsTerm', 'tokenizeWords', 'jaccardSim',
-  'isPlainObj', 'normalizeName', 'dedupeNames', 'separateKnownUnknown',
+  'isPlainObj', 'normalizeName', 'dedupeNames', 'separateKnownUnknown', 'normalizeImportedName', 'inferImportedSecretKnownBy',
   'extractFactPairs', 'normalizeFactKey', 'normalizeFactValue', 'factValuesConflict', 'reconcileFactPairsConflict',
   'normalizeStringArray', 'emptyParsedResult', 'salvageJsonBalanced', 'salvageJsonArrayByKey',
   'salvageJsonObjectByKey', 'parseTagFallbackBlocks', 'parseStructuredMemoryOutput',
@@ -97,6 +97,30 @@ test('jaccardSim scores identical, disjoint and partially overlapping text', () 
 
 test('dedupeNames is case-insensitive, trims, drops blanks and keeps first spelling', () => {
   assert.deepEqual(Array.from(core.dedupeNames(['Hana', ' hana ', 'Ama', '', null])), ['Hana', 'Ama']);
+});
+
+test('secret subject and owner are not inferred as people who know the secret', () => {
+  const known = core.inferImportedSecretKnownBy({
+    ownerCharacter: 'Julian Cross',
+    subjectName: 'Julian Cross',
+    character: 'Julian Cross',
+  }, 'Julian has a hidden past.');
+  assert.deepEqual(Array.from(known), []);
+});
+
+test('explicit knownBy metadata is retained without adding the secret owner', () => {
+  const known = core.inferImportedSecretKnownBy({
+    ownerCharacter: 'Julian Cross',
+    knownBy: ['Seraphine Rothwell', 'Viktor Zarubin'],
+  }, 'A hidden fact about Julian.');
+  assert.deepEqual(Array.from(known), ['Seraphine Rothwell', 'Viktor Zarubin']);
+});
+
+test('textual disclosure evidence can identify who knows a secret', () => {
+  const known = core.inferImportedSecretKnownBy({
+    ownerCharacter: 'Julian Cross',
+  }, 'This secret is known by Seraphine Rothwell and Viktor Zarubin.');
+  assert.deepEqual(Array.from(known), ['Seraphine Rothwell', 'Viktor Zarubin']);
 });
 
 test('separateKnownUnknown never lists the same person as both known and unknown', () => {
