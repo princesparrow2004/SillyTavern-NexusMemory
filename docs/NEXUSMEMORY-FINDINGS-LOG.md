@@ -154,6 +154,19 @@
 - **Regression test added:** `WKW prompt cache signature changes for every rendered knowledge-state field` in `tests/wkw-regression.test.cjs`.
 - **CI:** PR run #50696306784 passed all tests and the JavaScript syntax check. PR #42 merged as `d32e80051e12e72c8c25d95c36cb8a2bcbe9e031`.
 
+### WKW-KNOW-001 — Suspicion was conflated with uncertainty
+
+- **Status:** Capability gap confirmed; implementation and regression tests are on PR branch and await CI/merge.
+- **Severity:** Medium (story state loses the distinction between active suspicion and no established awareness).
+- **Evidence:** The WKW ledger previously allowed only `known`, `unknown`, and `uncertain`. The extraction prompt directed ambiguous suspicion into `uncertain`, and injection had no separate way to tell the model that a character actively suspected a fact without confirmation. The wider extension already stores `suspectedBy` for Secrets, but WKW did not.
+- **Expected:** WKW should represent suspicion separately from confirmed knowledge, explicit ignorance, and no established awareness. A suspected fact must never be labelled or injected as confirmed knowledge.
+- **Actual:** Suspicion and no established awareness were merged into the same `uncertain` state.
+- **Fix under review:** Add a `suspected` ledger state, extraction instruction, separate prompt-injection section, manual editor field, entry-list display, and import/export validation. Preserve manual legacy `suspectedBy` as suspected; keep automatic legacy claims unverified rather than promoting them.
+- **Key implementation commits:** `4066c09980e51d00b51f9b46fa76af9e313d010a`, `191b40ba698ff82e0db58075cd65caa9c22da021`, `0e19f5f02e1050bf4b62b3249603146945ab542d`, `8aa8163e9d600c30bd83f986ddc502246e4c9685`, `aeea8fce7695ec7ce4bd13aea32f819a1b0f5551`.
+- **Regression-test commits:** `2ce2b45eb6da6622fd949f31f42cd697a894d9a4`, `908eb918567280d15a9c517a82bbdd6629ec5a57`, `1c8c034bf2c3952ba048727fe17f5207569ba994`, `bcb90d04bcfdb83d4217a86016eca71ad7e66ad8`, `5772bc1c25290a97e04eae871c895f1198038b06`.
+- **Regression coverage:** Suspected-to-known progression, legacy manual/automatic migration, prompt instructions, roster projection, import validation, manual editor persistence, injection separation, and default hiding when the suspected character is absent.
+- **CI:** Pending. Do not close until CI passes and the change is merged.
+
 ## Remaining scoped audit work
 
 ### WKW

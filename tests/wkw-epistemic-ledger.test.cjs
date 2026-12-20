@@ -6,7 +6,8 @@ const source = fs.readFileSync(require('node:path').join(__dirname, '..', 'index
 
 function loadFunction(name, nextName, globals = {}) {
     const start = source.indexOf('function ' + name + '(');
-    const end = source.indexOf('\nfunction ' + nextName + '(', start);
+    let end = source.indexOf('\nfunction ' + nextName + '(', start);
+    if (end < 0) end = source.indexOf('\nasync function ' + nextName + '(', start);
     assert.ok(start >= 0 && end > start, name + ' function boundaries exist');
     return vm.runInNewContext(source.slice(start, end) + '\n' + name + ';', globals);
 }
@@ -26,7 +27,7 @@ const common = {
     isPlainObj: value => Boolean(value && typeof value === 'object' && !Array.isArray(value)),
     deepClone: value => JSON.parse(JSON.stringify(value)),
     Map, Set, Number, String, Array, Math, JSON,
-    WKW_KNOWLEDGE_STATES: new Set(['known', 'unknown', 'uncertain']),
+    WKW_KNOWLEDGE_STATES: new Set(['known', 'suspected', 'unknown', 'uncertain']),
 };
 
 test('fact identity preserves negation, modality and uncertainty qualifiers', () => {
@@ -211,4 +212,107 @@ test('conflicting states at the same transcript point become uncertain', () => {
     ], ['Julian'], [{ idx: 2, mes: 'Julian knows the secret, but Julian does not know the secret.' }]);
     assert.equal(result.ledger[0].state, 'uncertain');
     assert.equal(result.ledger[0].method, 'conflicting-evidence');
+});
+
+
+test('WKW suspected knowledge stays distinct from confirmation and can later become known', () => {
+    const apply = loadFunction('applyWkwKnowledgeEvents', 'reconcileWkwLedgerWithRoster', {
+        ...common,
+        normalizeWkwKnowledgeLedger: loadFunction('normalizeWkwKnowledgeLedger', 'validateWkwKnowledgeEvent', common),
+        validateWkwKnowledgeEvent: loadFunction('validateWkwKnowledgeEvent', 'applyWkwKnowledgeEvents', common),
+    });
+    const first = apply([], [{
+        character: 'Julian Cross',
+        state: 'suspected',
+        method: 'inference',
+        confidence: 0.8,
+        rationale: 'The scene establishes suspicion but no confirmation.',
+        evidenceQuote: 'Julian suspects the seal is false.',
+        sourceMsgIdx: [1],
+    }], ['Julian Cross'], [{ idx: 0, mes: 'Julian suspects the seal is false.' }]);
+    assert.equal(first.ledger[0].state, 'suspected');
+    assert.equal(first.rejected.length, 0);
+
+    const later = apply(first.ledger, [{
+        character: 'Julian Cross',
+        state: 'known',
+        method: 'direct-communication',
+        confidence: 0.95,
+        rationale: 'A later disclosure confirms the fact.',
+        evidenceQuote: 'The seal is false; I checked it myself.',
+        sourceMsgIdx: [2],
+    }], ['Julian Cross'], [{ idx: 1, mes: 'The seal is false; I checked it myself.' }]);
+    assert.equal(later.ledger[0].state, 'known');
+    assert.equal(later.ledger[0].history.length, 2);
+});
+
+test('legacy suspectedBy is preserved for manual entries but remains unverified for automatic entries', () => {
+    const normalize = loadFunction('normalizeWkwKnowledgeLedger', 'validateWkwKnowledgeEvent', common);
+    const manual = normalize({ suspectedBy: ['Julian'], manualEdited: true }, ['Julian Cross']);
+    assert.equal(manual[0].state, 'suspected');
+    assert.equal(manual[0].provenance, 'manual-legacy');
+
+    const automatic = normalize({ suspectedBy: ['Julian'], manualEdited: false }, ['Julian Cross']);
+    assert.equal(automatic[0].state, 'uncertain');
+    assert.equal(automatic[0].legacyClaim, 'suspected');
+});
+
+test('WKW extraction prompt explicitly separates suspicion from confirmed knowledge', () => {
+    const build = loadFunction('buildWkwExtractionPrompt', 'estimateWkwTokens', {
+        Array, String, JSON, Set, Math,
+        EPISTEMIC_PREFIX: '[strict boundary]',
+    });
+    const prompt = build('Julian suspects the seal is false.', ['Julian Cross'], ['Julian Cross'], []);
+    assert.match(prompt, /Use state "suspected"/);
+    assert.match(prompt, /Suspicion is not confirmed knowledge/);
+    assert.match(prompt, /Use state \"uncertain\" when evidence is ambiguous.*knowledge, suspicion, or explicit ignorance/);
+});
+
+
+test('WKW JSON import accepts suspected state and rejects overlapping manual states', () => {
+    const validate = loadFunction('validateWkwImport', 'importWkwJson', {
+        isPlainObj: value => Boolean(value && typeof value === 'object' && !Array.isArray(value)),
+        normalizeWkwFactKey: value => String(value || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').trim(),
+        dedupeNames: values => [...new Set((values || []).map(value => String(value).trim()).filter(Boolean))],
+        normalizeName,
+        WKW_KNOWLEDGE_STATES: new Set(['known', 'suspected', 'unknown', 'uncertain']),
+        Set, String, Array,
+    });
+    const valid = {
+        items: [{
+            id: 'fact-1',
+            fact: 'The seal is false.',
+            knownBy: [],
+            suspectedBy: ['Julian Cross'],
+            unknownTo: ['Seraphine Rothwell'],
+            knowledgeLedger: [{ character: 'Julian Cross', state: 'suspected' }],
+        }],
+    };
+    assert.equal(validate(valid), true);
+    assert.throws(() => validate({
+        items: [{
+            ...valid.items[0],
+            knownBy: ['Julian Cross'],
+            suspectedBy: ['Julian Cross'],
+        }],
+    }), /multiple knowledge states/);
+});
+
+
+test('WKW roster normalization exposes suspectedBy separately', () => {
+    const normalize = loadFunction('normalizeWkwKnowledgeForRoster', 'resolveWkwRosterName', {
+        canonicalizeWkwCharacterNames: names => [...names],
+        applyWkwKnowledgeEvents: () => ({
+            ledger: [{ character: 'Julian Cross', state: 'suspected' }],
+            rejected: [],
+        }),
+        normalizeWkwKnowledgeLedger: () => [],
+        getWkwSourceRefsForItem: () => [],
+        Array, Set, Number,
+    });
+    const result = normalize({ knowledgeEvents: [{}] }, [], [], ['Julian Cross']);
+    assert.deepEqual(Array.from(result.knownBy), []);
+    assert.deepEqual(Array.from(result.suspectedBy), ['Julian Cross']);
+    assert.deepEqual(Array.from(result.unknownTo), []);
+    assert.deepEqual(Array.from(result.uncertain), []);
 });

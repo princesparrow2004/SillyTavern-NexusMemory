@@ -266,7 +266,7 @@ test('WKW knowledge events reject non-roster names and preserve unassessed chara
     getWkwSourceRefsForItem: () => [],
     isPlainObj: value => Boolean(value && typeof value === 'object' && !Array.isArray(value)),
     deepClone: value => JSON.parse(JSON.stringify(value)),
-    WKW_KNOWLEDGE_STATES: new Set(['known', 'unknown', 'uncertain']),
+    WKW_KNOWLEDGE_STATES: new Set(['known', 'suspected', 'unknown', 'uncertain']),
     Map, Set, Number, String, Array, Math, JSON,
   });
   const activeChat = [{ name: 'Narrator', mes: 'Julian was directly told a private fact.' }];
@@ -456,7 +456,7 @@ test('WKW existing-entry updates retain source refs from knowledge events in pri
       return indexes.filter(index => evidenceWindow.some(message => message.idx === index))
         .map(index => ({ key: 'message-' + index, sourceMsgIdx: index }));
     },
-    WKW_KNOWLEDGE_STATES: new Set(['known', 'unknown', 'uncertain']),
+    WKW_KNOWLEDGE_STATES: new Set(['known', 'suspected', 'unknown', 'uncertain']),
     Array, Set, Number, String,
   });
   const evidenceWindow = [{ idx: 3, mes: 'Julian was told the private fact.' }];
@@ -756,4 +756,76 @@ test('WKW prompt cache signature changes for every rendered knowledge-state fiel
   assert.notEqual(signature(base), signature(changedState));
   assert.notEqual(signature(base), signature(changedFact));
   assert.equal(signature(base), signature([{ ...base[0] }]));
+});
+
+
+test('WKW injection represents suspicion separately and never labels it as confirmed knowledge', () => {
+  const build = loadFunction('buildWkwInjectionText', 'normalizeWkwItem', {
+    isPlainObj: value => Boolean(value) && typeof value === 'object' && !Array.isArray(value),
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
+    estimateWkwTokens: value => Math.ceil(String(value || '').length / 3.5),
+    EPISTEMIC_PREFIX: '[strict boundary]',
+    Array, Set, String, Math,
+  });
+  const items = [{
+    fact: 'The seal is false.',
+    knowledgeLedger: [
+      { character: 'Julian Cross', state: 'suspected' },
+      { character: 'Seraphine Rothwell', state: 'uncertain' },
+    ],
+  }];
+  const roster = ['Julian Cross', 'Seraphine Rothwell'];
+  const suspectedPresent = build(items, ['Julian Cross'], roster, {
+    filterByPresentChars: true, hideUnknownFacts: true, maxTokenBudget: 0,
+  });
+  assert.equal(suspectedPresent.includes('### Suspected Knowledge (not confirmed)'), true);
+  assert.equal(suspectedPresent.includes('Suspected By (not confirmed): Julian Cross'), true);
+  assert.equal(suspectedPresent.includes('Confirmed Known By: Julian Cross'), false);
+  assert.equal(suspectedPresent.includes('The seal is false.'), true);
+
+  const suspectedAbsent = build(items, ['Seraphine Rothwell'], roster, {
+    filterByPresentChars: true, hideUnknownFacts: true, maxTokenBudget: 0,
+  });
+  assert.equal(suspectedAbsent.includes('The seal is false.'), false);
+
+  const suspectedUnfiltered = build(items, [], roster, {
+    filterByPresentChars: false, hideUnknownFacts: true, maxTokenBudget: 0,
+  });
+  assert.equal(suspectedUnfiltered.includes('### Suspected Knowledge (not confirmed)'), true);
+  assert.equal(suspectedUnfiltered.includes('### Confirmed Knowledge'), false);
+
+  const unknownOnly = [{
+    fact: 'An unshared secret.',
+    knowledgeLedger: [{ character: 'Seraphine Rothwell', state: 'uncertain' }],
+  }];
+  const hiddenEvenWhenUnfiltered = build(unknownOnly, [], ['Seraphine Rothwell'], {
+    filterByPresentChars: false, hideUnknownFacts: true, maxTokenBudget: 0,
+  });
+  assert.equal(hiddenEvenWhenUnfiltered.includes('An unshared secret.'), false);
+});
+
+test('WKW manual editor exposes and persists a separate suspected-by field', () => {
+  const settings = fs.readFileSync(require('node:path').join(__dirname, '..', 'settings.html'), 'utf8');
+  assert.match(settings, /id="wkw-edit-suspectedby"/);
+  assert.match(source, /getElementById\('wkw-edit-suspectedby'\)/);
+  assert.match(source, /suspectedByInput/);
+  assert.match(source, /state: known \? 'known' : \(suspected \? 'suspected'/);
+});
+
+
+test('WKW manual knowledge states remain mutually exclusive', () => {
+  const separate = loadFunction('separateWkwKnowledgeStates', 'getDefaultWkwChatData', {
+    dedupeNames: values => [...new Set((values || []).map(value => String(value).trim()).filter(Boolean))],
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    Set, Array, String,
+  });
+  const result = separate(
+    ['Julian Cross'],
+    ['Julian Cross', 'Mara Chen'],
+    ['Mara Chen', 'Inés Valdivieso'],
+  );
+  assert.deepEqual(Array.from(result.knownBy), ['Julian Cross']);
+  assert.deepEqual(Array.from(result.suspectedBy), []);
+  assert.deepEqual(Array.from(result.unknownTo), ['Mara Chen', 'Inés Valdivieso']);
 });
