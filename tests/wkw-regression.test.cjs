@@ -687,3 +687,42 @@ test('WKW extraction rejects facts without verifiable source references', () => 
   const matchAt = source.indexOf('const existingMatch =', runStart);
   assert.ok(runStart >= 0 && guardAt > runStart && matchAt > guardAt);
 });
+
+
+test('WKW prompt injection respects present-knower filtering and explicit visibility settings', () => {
+  const build = loadFunction('buildWkwInjectionText', 'normalizeWkwItem', {
+    isPlainObj: value => Boolean(value) && typeof value === 'object' && !Array.isArray(value),
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
+    estimateWkwTokens: value => Math.ceil(String(value || '').length / 3.5),
+    EPISTEMIC_PREFIX: '[epistemic boundary]',
+    Array, Set, String, Math,
+  });
+  const items = [{
+    fact: 'The vault contains the hidden archive.',
+    knowledgeLedger: [
+      { character: 'Julian Cross', state: 'known' },
+      { character: 'Inés Valdivieso', state: 'unknown' },
+      { character: 'Mara Chen', state: 'uncertain' },
+    ],
+  }];
+  const roster = ['Julian Cross', 'Inés Valdivieso', 'Mara Chen'];
+
+  const hidden = build(items, ['Inés Valdivieso'], roster, {
+    filterByPresentChars: true, hideUnknownFacts: true, maxTokenBudget: 0,
+  });
+  assert.equal(hidden.includes('The vault contains the hidden archive.'), false);
+
+  const visibleToKnower = build(items, ['Julian Cross', 'Inés Valdivieso'], roster, {
+    filterByPresentChars: true, hideUnknownFacts: true, maxTokenBudget: 0,
+  });
+  assert.equal(visibleToKnower.includes('The vault contains the hidden archive.'), true);
+  assert.equal(visibleToKnower.includes('Confirmed Known By: Julian Cross'), true);
+  assert.equal(visibleToKnower.includes('Explicitly Unknown: Inés Valdivieso'), true);
+  assert.equal(visibleToKnower.includes('Do not transfer this knowledge'), true);
+
+  const unfiltered = build(items, ['Inés Valdivieso'], roster, {
+    filterByPresentChars: false, hideUnknownFacts: true, maxTokenBudget: 0,
+  });
+  assert.equal(unfiltered.includes('The vault contains the hidden archive.'), true);
+});
