@@ -545,6 +545,7 @@ test('WKW reconciliation backfills missing legacy event refs from exact evidence
   ]);
   const hydrated = hydrate(item, activeChat, currentByKey);
   assert.equal(hydrated.invalidated, false);
+  assert.equal(hydrated.changed, true);
   assert.deepEqual(Array.from(hydrated.sourceMsgRefs, ref => ref.sourceMsgIdx), [0, 5]);
   assert.deepEqual(Array.from(item.knowledgeLedger[0].history[0].sourceMsgIdx), [6]);
 
@@ -613,4 +614,45 @@ test('WKW legacy source backfill rejects duplicate evidence quotes', () => {
   };
   const hydrated = hydrate(item, activeChat, new Map([[originRef.key, originRef]]));
   assert.equal(hydrated.invalidated, true);
+});
+
+
+test('WKW reconciliation persists source-ref backfills and re-indexed history', () => {
+  const hydrate = loadFunction('hydrateWkwHistorySourceRefs', 'reconcileWkwSourceRefs', {
+    buildWkwSourceRef: (message, index) => message
+      ? { key: 'message-' + index, sourceMsgIdx: index }
+      : null,
+    Array, Map, Set, Number, String, Math,
+  });
+  const originRef = { key: 'message-0', sourceMsgIdx: 0 };
+  const disclosureRef = { key: 'message-5', sourceMsgIdx: 5 };
+  const activeChat = [
+    { name: 'Narrator', mes: 'Origin.' },
+    { name: 'Narrator', mes: 'Julian told her the secret.' },
+  ];
+  const item = {
+    evidence: { sourceMsgRefs: [originRef, disclosureRef] },
+    knowledgeLedger: [{
+      history: [{
+        state: 'known',
+        sourceMsgIdx: [6],
+        atMessageIdx: 6,
+        evidenceQuote: 'Julian told her the secret.',
+      }],
+    }],
+  };
+  const currentByKey = new Map([
+    [originRef.key, originRef],
+    [disclosureRef.key, { key: 'message-1', sourceMsgIdx: 1 }],
+  ]);
+  const hydrated = hydrate(item, activeChat, currentByKey);
+  assert.equal(hydrated.invalidated, false);
+  assert.equal(hydrated.changed, true);
+  assert.deepEqual(Array.from(item.knowledgeLedger[0].history[0].sourceMsgIdx), [2]);
+  assert.equal(item.knowledgeLedger[0].history[0].atMessageIdx, 2);
+
+  const start = source.indexOf('async function reconcileWkwOnMessageChange');
+  const end = source.indexOf('\nasync function reconcileWkwOnSwipe', start);
+  const block = source.slice(start, end);
+  assert.match(block, /if \(hydrated\.changed\) changed = true/);
 });
