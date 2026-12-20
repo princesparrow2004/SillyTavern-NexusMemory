@@ -1,0 +1,371 @@
+// Behavioural tests for NexusMemory's pure core logic: model-output parsing,
+// reconcile decisions, evidence confidence, token budgeting and small helpers.
+//
+// index.js is a browser ES module that imports SillyTavern internals, so it cannot be
+// require()d. Like the other tests in this folder, these tests slice the needed
+// function source out of index.js and evaluate it in an isolated vm context.
+// Only pure functions are loaded; nothing here touches the DOM or SillyTavern.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
+
+// Top-level declarations start at column 0, so the next one marks the end of this one.
+const NEXT_TOP_LEVEL = /\n(?=(?:async )?function |const |let |var |\/\/ ={5}|globalThis\.)/;
+
+function grabFunction(name) {
+  const match = new RegExp('(^|\\n)(async )?function ' + name + '\\(').exec(source);
+  assert.ok(match, 'function exists in index.js: ' + name);
+  const start = match.index + (match[1] ? 1 : 0);
+  const rest = source.slice(start);
+  const end = rest.slice(1).search(NEXT_TOP_LEVEL);
+  return end < 0 ? rest : rest.slice(0, end + 1);
+}
+
+function grabConst(name) {
+  const start = source.indexOf('const ' + name + ' = ');
+  assert.ok(start >= 0, 'const exists in index.js: ' + name);
+  const rest = source.slice(start);
+  const end = rest.search(/\};\s*\n/);
+  assert.ok(end > 0, 'const block ends: ' + name);
+  return rest.slice(0, end + 2);
+}
+
+const CONSTS = ['RECONCILE_OPS', 'CONFIDENCE'];
+const FUNCTIONS = [
+  'estimateTokens', 'escapeHtml', 'escapeRegex', 'textContainsTerm', 'tokenizeWords', 'jaccardSim',
+  'isPlainObj', 'normalizeName', 'dedupeNames', 'separateKnownUnknown',
+  'extractFactPairs', 'normalizeFactKey', 'normalizeFactValue', 'factValuesConflict',
+  'normalizeStringArray', 'emptyParsedResult', 'salvageJsonBalanced', 'salvageJsonArrayByKey',
+  'salvageJsonObjectByKey', 'parseTagFallbackBlocks', 'parseStructuredMemoryOutput',
+  'statementTypeScore', 'speakerReliabilityScore', 'computeEvidenceConfidence',
+  'normalizeStatementType', 'isGenuineStateProgression', 'classifyReconcileOperation',
+  'entryMatchKey', 'getEntryText', 'budgetListToText',
+];
+
+const code = [
+  ...CONSTS.map(grabConst),
+  ...FUNCTIONS.map(grabFunction),
+  '({ ' + [...CONSTS, ...FUNCTIONS].join(', ') + ' })',
+].join('\n');
+
+const core = vm.runInNewContext(code, { Set, Map, Math, JSON, String, Array, Object, RegExp, Boolean, Number });
+const { RECONCILE_OPS: OPS, CONFIDENCE: CONF } = core;
+
+// ---------------------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------------------
+
+test('estimateTokens uses ~3.8 chars per token and handles empty input', () => {
+  assert.equal(core.estimateTokens(''), 0);
+  assert.equal(core.estimateTokens(null), 0);
+  assert.equal(core.estimateTokens('abcd'), 2);
+  assert.equal(core.estimateTokens('x'.repeat(38)), 10);
+});
+
+test('escapeHtml escapes every HTML-significant character and tolerates null', () => {
+  assert.equal(core.escapeHtml('<b>"x" & \'y\'</b>'), '&lt;b&gt;&quot;x&quot; &amp; &#39;y&#39;&lt;/b&gt;');
+  assert.equal(core.escapeHtml(null), '');
+  assert.equal(core.escapeHtml(undefined), '');
+  assert.equal(core.escapeHtml(42), '42');
+});
+
+test('textContainsTerm matches whole words only for plain ASCII terms', () => {
+  assert.equal(core.textContainsTerm('the hall is open', 'hall'), true);
+  assert.equal(core.textContainsTerm('the hallway is open', 'hall'), false);
+  assert.equal(core.textContainsTerm('lunar hall', 'lunar hall'), true);
+  assert.equal(core.textContainsTerm('', 'hall'), false);
+  assert.equal(core.textContainsTerm('the hall', ''), false);
+});
+
+test('textContainsTerm falls back to substring matching for non-ASCII terms', () => {
+  assert.equal(core.textContainsTerm('inés spoke first', 'inés'), true);
+  assert.equal(core.textContainsTerm('ines spoke first', 'inés'), false);
+});
+
+test('jaccardSim scores identical, disjoint and partially overlapping text', () => {
+  assert.equal(core.jaccardSim('the red fox', 'the red fox'), 1);
+  assert.equal(core.jaccardSim('', ''), 1);
+  assert.equal(core.jaccardSim('the red fox', ''), 0);
+  assert.equal(core.jaccardSim('the red fox', 'the red dog'), 0.5);
+  assert.equal(core.jaccardSim('alpha beta', 'gamma delta'), 0);
+});
+
+test('dedupeNames is case-insensitive, trims, drops blanks and keeps first spelling', () => {
+  assert.deepEqual(Array.from(core.dedupeNames(['Hana', ' hana ', 'Ama', '', null])), ['Hana', 'Ama']);
+});
+
+test('separateKnownUnknown never lists the same person as both known and unknown', () => {
+  const out = core.separateKnownUnknown(['Hana', 'Ama'], ['hana', 'Qiu']);
+  assert.deepEqual(Array.from(out.knownBy), ['Hana', 'Ama']);
+  assert.deepEqual(Array.from(out.unknownTo), ['Qiu']);
+});
+
+test('normalizeStringArray accepts arrays and delimited strings', () => {
+  assert.deepEqual(Array.from(core.normalizeStringArray(['a', ' b ', '', null])), ['a', 'b']);
+  assert.deepEqual(Array.from(core.normalizeStringArray('a, b; c | d')), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(Array.from(core.normalizeStringArray(undefined)), []);
+});
+
+// ---------------------------------------------------------------------------------------
+// Fact pairs and conflict detection
+// ---------------------------------------------------------------------------------------
+
+test('extractFactPairs reads key/value pairs across separators and de-duplicates', () => {
+  const pairs = core.extractFactPairs('Money: 46 crowns | Hall: Lunar; Rank = Archmage\nMoney: 46 crowns');
+  assert.deepEqual(
+    Array.from(pairs, p => [p.key, p.value]),
+    [['Money', '46 crowns'], ['Hall', 'Lunar'], ['Rank', 'Archmage']],
+  );
+  assert.deepEqual(Array.from(core.extractFactPairs('')), []);
+});
+
+test('normalizeFactKey and normalizeFactValue ignore case, punctuation and smart quotes', () => {
+  assert.equal(core.normalizeFactKey('Hall / Year'), 'hallyear');
+  assert.equal(core.normalizeFactValue('  \u201cLunar   Hall\u201d.'), 'lunar hall');
+  assert.equal(core.normalizeFactValue('[Lunar Hall]'), 'lunar hall');
+});
+
+test('normalizeFactValue strips trailing punctuation even when followed by whitespace', {
+  todo: 'known weakness: trim() runs after the punctuation strip, so "Lunar Hall. " keeps its period',
+}, () => {
+  assert.equal(core.normalizeFactValue('Lunar Hall. '), 'lunar hall');
+});
+
+test('factValuesConflict: equal or contained values do not conflict, different values do', () => {
+  assert.equal(core.factValuesConflict('46 crowns', '46 crowns'), false);
+  assert.equal(core.factValuesConflict('Lunar', 'Lunar Hall'), false);
+  assert.equal(core.factValuesConflict('40 crowns', '46 crowns'), true);
+  assert.equal(core.factValuesConflict('', 'anything'), false);
+  assert.equal(core.factValuesConflict('never lunar', 'not lunar'), true);
+});
+
+test('factValuesConflict flags a negated claim against the positive claim', {
+  todo: 'known weakness: "not wounded" contains "wounded", so the substring shortcut hides the contradiction',
+}, () => {
+  assert.equal(core.factValuesConflict('not wounded', 'wounded'), true);
+});
+
+// ---------------------------------------------------------------------------------------
+// Parsing model output
+// ---------------------------------------------------------------------------------------
+
+test('parseStructuredMemoryOutput parses clean JSON', () => {
+  const raw = JSON.stringify({ recaps: [{ title: 'Gate', content: 'They arrived.' }], wiki: [{ name: 'Hana' }] });
+  const res = core.parseStructuredMemoryOutput(raw);
+  assert.equal(res.ok, true);
+  assert.equal(res.mode, 'json');
+  assert.equal(res.data.recaps.length, 1);
+  assert.equal(res.data.wiki[0].name, 'Hana');
+  assert.deepEqual(Array.from(res.data.secrets), []);
+});
+
+test('parseStructuredMemoryOutput strips <think> blocks, code fences and trailing commas', () => {
+  const raw = '<think>planning {not json}</think>\n```json\n{"recaps":[{"title":"A","content":"b",},],}\n```';
+  const res = core.parseStructuredMemoryOutput(raw);
+  assert.equal(res.ok, true);
+  assert.equal(res.mode, 'json');
+  assert.equal(res.data.recaps[0].title, 'A');
+});
+
+test('parseStructuredMemoryOutput salvages complete arrays from truncated JSON', () => {
+  const raw = '{"recaps":[{"title":"A","content":"b"}], "wiki":[{"name":"X"';
+  const res = core.parseStructuredMemoryOutput(raw);
+  assert.equal(res.ok, true);
+  assert.equal(res.mode, 'partial-json');
+  assert.equal(res.data.recaps.length, 1);
+  assert.equal(res.data.wiki.length, 0);
+});
+
+test('parseStructuredMemoryOutput falls back to tagged blocks', () => {
+  const raw = '[RECAP] Market deal\ncontent: Wick paid twenty-two crowns.\nactors: Julian, Ama\n\n[PINNED] Starting money\ncontent: Outsiders start with 40 crowns.';
+  const res = core.parseStructuredMemoryOutput(raw);
+  assert.equal(res.ok, true);
+  assert.equal(res.mode, 'tag-fallback');
+  assert.equal(res.data.recaps[0].title, 'Market deal');
+  assert.equal(res.data.recaps[0].content, 'Wick paid twenty-two crowns.');
+  assert.deepEqual(Array.from(res.data.recaps[0].actors), ['Julian', 'Ama']);
+  assert.equal(res.data.pinned[0].title, 'Starting money');
+});
+
+test('parseStructuredMemoryOutput reports failure on unusable text', () => {
+  for (const raw of ['', 'Sorry, I cannot help with that.', '{ broken', null]) {
+    const res = core.parseStructuredMemoryOutput(raw);
+    assert.equal(res.ok, false, 'fails for: ' + String(raw));
+    assert.equal(res.mode, 'failed');
+    assert.deepEqual(Array.from(res.data.recaps), []);
+  }
+});
+
+test('salvageJsonBalanced ignores braces inside strings and escaped quotes', () => {
+  const raw = 'xx {"a":"}{ \\" }","b":[1,2]} trailing';
+  const parsed = core.salvageJsonBalanced(raw, '{', '}', raw.indexOf('{'));
+  assert.deepEqual(JSON.parse(JSON.stringify(parsed)), { a: '}{ " }', b: [1, 2] });
+  assert.equal(core.salvageJsonBalanced('{"a":', '{', '}', 0), null);
+});
+
+// ---------------------------------------------------------------------------------------
+// Evidence confidence
+// ---------------------------------------------------------------------------------------
+
+test('normalizeStatementType maps synonyms and passes unknown values through', () => {
+  assert.equal(core.normalizeStatementType('lie'), 'deception');
+  assert.equal(core.normalizeStatementType('RUMOR'), 'rumour');
+  assert.equal(core.normalizeStatementType('narrative'), 'narration');
+  assert.equal(core.normalizeStatementType('told'), 'directly_told');
+  assert.equal(core.normalizeStatementType('something_else'), 'something_else');
+});
+
+test('computeEvidenceConfidence rates reliable narration high and rumour low', () => {
+  assert.equal(core.computeEvidenceConfidence({ statementType: 'narration', method: 'narration', speakerReliable: true }), CONF.HIGH);
+  assert.equal(core.computeEvidenceConfidence({ statementType: 'rumour', method: 'rumour', speakerReliable: false }), CONF.LOW);
+  assert.equal(core.computeEvidenceConfidence({ statementType: 'dialogue', method: 'dialogue', speakerReliable: null }), CONF.MEDIUM);
+  assert.equal(core.computeEvidenceConfidence(null), CONF.LOW);
+});
+
+test('computeEvidenceConfidence downgrades evidence that contradicts canon', () => {
+  const strong = { statementType: 'narration', method: 'narration', speakerReliable: true };
+  assert.equal(core.computeEvidenceConfidence(strong), CONF.HIGH);
+  assert.equal(core.computeEvidenceConfidence({ ...strong, conflictsWithCanon: true }), CONF.LOW);
+  assert.notEqual(core.computeEvidenceConfidence({ ...strong, conflictsWithExisting: true }), CONF.LOW);
+});
+
+test('isGenuineStateProgression accepts only high-confidence, reliable, permanent narration or told facts', () => {
+  const narration = { evidence: { statementType: 'narration' } };
+  assert.equal(core.isGenuineStateProgression(narration, CONF.HIGH), true);
+  assert.equal(core.isGenuineStateProgression({ evidence: { statementType: 'told' } }, CONF.HIGH), true);
+  assert.equal(core.isGenuineStateProgression(narration, CONF.MEDIUM), false);
+  assert.equal(core.isGenuineStateProgression({ evidence: { statementType: 'rumour' } }, CONF.HIGH), false);
+  assert.equal(core.isGenuineStateProgression({ evidence: { statementType: 'dialogue' } }, CONF.HIGH), false);
+  assert.equal(core.isGenuineStateProgression({ evidence: { statementType: 'narration', speakerReliable: false } }, CONF.HIGH), false);
+  assert.equal(core.isGenuineStateProgression({ evidence: { statementType: 'narration', temporaryCondition: true } }, CONF.HIGH), false);
+});
+
+// ---------------------------------------------------------------------------------------
+// Reconcile decisions
+// ---------------------------------------------------------------------------------------
+
+test('classifyReconcileOperation never overwrites a manually edited entry', () => {
+  const existing = { title: 'Hana', content: 'Shy first-year.', manualEdited: true };
+  const candidate = { title: 'Hana', content: 'Bold first-year.' };
+  const res = core.classifyReconcileOperation('wiki', existing, candidate, CONF.HIGH, {});
+  assert.equal(res.op, OPS.CREATE);
+  assert.equal(res.preserve, true);
+});
+
+test('manual-edit protection can be switched off', () => {
+  const existing = { title: 'Hana', content: 'Shy first-year.', manualEdited: true };
+  const candidate = { title: 'Hana', content: 'Shy first-year from Nagasaki.' };
+  const res = core.classifyReconcileOperation('wiki', existing, candidate, CONF.HIGH, { preserveManualEdits: false });
+  assert.notEqual(res.preserve, true);
+});
+
+test('pinned canon resists weak evidence but accepts a confirmed state progression', () => {
+  const existing = { title: 'Julian hall', content: 'Julian is unsorted.', pinned: true };
+  const weak = { title: 'Julian hall', content: 'Julian is in Crescent.', evidence: { statementType: 'rumour' } };
+  const kept = core.classifyReconcileOperation('pinned', existing, weak, CONF.LOW, {});
+  assert.equal(kept.op, OPS.CREATE);
+  assert.equal(kept.preserve, true);
+
+  const confirmed = { title: 'Julian hall', content: 'Julian is in Lunar.', evidence: { statementType: 'narration' } };
+  const updated = core.classifyReconcileOperation('pinned', existing, confirmed, CONF.HIGH, {});
+  assert.equal(updated.op, OPS.UPDATE);
+
+  const disabled = core.classifyReconcileOperation('pinned', existing, confirmed, CONF.HIGH, { autoUpdatePinnedCanon: false });
+  assert.equal(disabled.op, OPS.CREATE);
+  assert.equal(disabled.preserve, true);
+});
+
+test('a new entry with no existing match is created', () => {
+  const res = core.classifyReconcileOperation('wiki', null, { title: 'Wick', content: 'Undermarket broker.' }, CONF.MEDIUM, {});
+  assert.equal(res.op, OPS.CREATE);
+  assert.equal(res.confidence, CONF.MEDIUM);
+});
+
+test('a character state with the same key is updated in place', () => {
+  const existing = { character: 'Julian', content: 'Money: 40 crowns.' };
+  const candidate = { character: 'Julian', content: 'Money: 46 crowns.' };
+  const res = core.classifyReconcileOperation('states', existing, candidate, CONF.HIGH, {});
+  assert.equal(res.op, OPS.UPDATE);
+});
+
+test('an identical restatement is deduplicated, not duplicated', () => {
+  const existing = { title: 'Wick', content: 'Undermarket broker.' };
+  const res = core.classifyReconcileOperation('wiki', existing, { title: 'Wick', content: 'Undermarket broker.' }, CONF.HIGH, {});
+  assert.equal(res.op, OPS.CREATE);
+  assert.equal(res.dedup, true);
+});
+
+test('a direct contradiction supersedes only with high confidence', () => {
+  const existing = { title: 'Hall', content: 'Julian is in Eclipse Hall.' };
+  const candidate = { title: 'Hall', content: 'Julian sleeps in Lunar Hall now.' };
+  assert.equal(core.classifyReconcileOperation('wiki', existing, candidate, CONF.HIGH, {}).op, OPS.SUPERSEDE);
+  const weak = core.classifyReconcileOperation('wiki', existing, candidate, CONF.MEDIUM, {});
+  assert.equal(weak.op, OPS.CREATE);
+  assert.equal(weak.preserve, true);
+});
+
+test('a temporary condition updates in place instead of superseding history', () => {
+  const existing = { title: 'Julian health', content: 'Julian is uninjured.' };
+  const candidate = { title: 'Julian health', content: 'Julian has a bruised hip.', evidence: { temporaryCondition: true } };
+  assert.equal(core.classifyReconcileOperation('wiki', existing, candidate, CONF.HIGH, {}).op, OPS.UPDATE);
+});
+
+test('new detail that contains the old text is merged', () => {
+  const existing = { title: 'Kaito', content: 'Kaito is a fourth-year' };
+  const candidate = { title: 'Kaito', content: 'Kaito is a fourth-year with a cane and a cold temper' };
+  assert.equal(core.classifyReconcileOperation('wiki', existing, candidate, CONF.MEDIUM, {}).op, OPS.MERGE);
+});
+
+test('entryMatchKey and getEntryText read the right field per tier', () => {
+  assert.equal(core.entryMatchKey('wiki', { name: '  Hana  ' }), 'hana');
+  assert.equal(core.entryMatchKey('states', { character: 'Ama' }), 'ama');
+  assert.equal(core.entryMatchKey('wiki', null), '');
+  assert.equal(core.getEntryText('secrets', { secret: 'S', content: 'C' }), 'S');
+  assert.equal(core.getEntryText('wiki', { secret: 'S', content: 'C' }), 'C');
+});
+
+// ---------------------------------------------------------------------------------------
+// Token budgeting for prompt injection
+// ---------------------------------------------------------------------------------------
+
+test('budgetListToText returns nothing for an empty list', () => {
+  const res = core.budgetListToText([], x => x, 100);
+  assert.deepEqual({ ...res }, { text: '', used: 0, max: 100, trimmed: false, overflow: false });
+});
+
+test('budgetListToText keeps entries in order until the budget is spent', () => {
+  const lines = ['a'.repeat(38), 'b'.repeat(38), 'c'.repeat(38)]; // 10 tokens each
+  const res = core.budgetListToText(lines, x => x, 25);
+  assert.equal(res.text, lines[0] + '\n' + lines[1]);
+  assert.equal(res.used, 20);
+  assert.equal(res.trimmed, true);
+  assert.equal(res.overflow, false);
+});
+
+test('budgetListToText with newestFirst keeps the newest entries but preserves their order', () => {
+  const lines = ['a'.repeat(38), 'b'.repeat(38), 'c'.repeat(38)];
+  const res = core.budgetListToText(lines, x => x, 25, { newestFirst: true });
+  assert.equal(res.text, lines[1] + '\n' + lines[2]);
+  assert.equal(res.trimmed, true);
+});
+
+test('budgetListToText truncates a single oversized entry instead of dropping everything', () => {
+  const big = 'z'.repeat(380); // 100 tokens
+  const res = core.budgetListToText([big], x => x, 30);
+  assert.equal(res.overflow, true);
+  assert.equal(res.trimmed, true);
+  assert.equal(res.used, 30);
+  assert.ok(res.text.endsWith('...'));
+  assert.ok(res.text.length < big.length);
+});
+
+test('budgetListToText drops an oversized first entry when the budget is tiny', () => {
+  const res = core.budgetListToText(['z'.repeat(380)], x => x, 10);
+  assert.equal(res.text, '');
+  assert.equal(res.trimmed, true);
+});
