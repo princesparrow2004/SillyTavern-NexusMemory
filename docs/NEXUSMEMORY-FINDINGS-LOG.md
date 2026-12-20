@@ -67,6 +67,19 @@
 - **Regression test added:** `WKW existing-entry updates retain source refs from knowledge events in prior scene context` in `tests/wkw-regression.test.cjs`.
 - **CI:** PR run #50694477467 passed the full test suite and JavaScript syntax check. PR #29 merged as `dd409b771f8451b79b4bcd5ebe8cb15f384bd88c`.
 
+### WKW-EXTRACT-002 — Partial source loss leaves stale knowledge events active
+
+- **Status:** Bug confirmed by source-path inspection; fix is on PR branch and awaits CI/merge.
+- **Severity:** High (a deleted/edited disclosure can leave a character marked as knowing a secret).
+- **Evidence:** `reconcileWkwOnMessageChange` built a set of current source references, removed stale refs, and retained an automatic entry whenever at least one other source ref survived. It did not remove or replay the `knowledgeLedger.history` event supported by the stale source. For an existing fact with both an original fact source and a later disclosure source, deleting the disclosure kept the original ref and the stale `known` event.
+- **Expected:** If any source supporting an automatic WKW entry changes or disappears, the entry must not retain knowledge derived from that stale source. Its fact and knowledge history should be rebuilt from the current transcript.
+- **Actual:** The entry and its old knowledge ledger survived as long as one unrelated source ref remained. `injectWkwPrompt` then rebuilt the prompt from the unchanged stale ledger.
+- **Impact:** A character may continue to be treated as knowing a secret after the only disclosure that established their knowledge was edited or deleted.
+- **Fix under review:** Conservatively invalidate the entire automatic entry whenever any tracked supporting source ref is stale, then rewind the extraction cursor to the earliest source ref so the fact and knowledge distribution can be re-extracted. Manual and legacy entries without safe source refs remain preserved.
+- **Code commit on PR branch:** `89c6ba5f9da118992c812b8c4ff48947cdd3be49`.
+- **Regression test added:** `WKW source reconciliation invalidates an entry when any supporting message changes` in `tests/wkw-regression.test.cjs`.
+- **CI:** Pending. Do not close until CI passes and the change is merged.
+
 ## Remaining scoped audit work
 
 ### WKW
