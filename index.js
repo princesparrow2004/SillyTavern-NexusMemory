@@ -3692,7 +3692,7 @@ function mergeWkwKnowledge(existing, knownBy, unknownTo, { knowledgeCategory, ac
         existing.suspectedBy = sep.suspectedBy;
         existing.unknownTo = [];
         existing.uncertain = canonicalizeWkwCharacterNames(allChars || getKnownChatCharacters())
-            .filter(name => !existing.knownBy.some(known => normalizeName(known) === normalizeName(name)));
+            .filter(name => ![...existing.knownBy, ...existing.suspectedBy].some(value => normalizeName(value) === normalizeName(name)));
     }
     existing.evidence = isPlainObj(evidence) ? { ...(existing.evidence || {}), ...evidence, sourceMsgRefs: mergedRefs } : existing.evidence;
     if (knowledgeCategory) existing.knowledgeCategory = knowledgeCategory;
