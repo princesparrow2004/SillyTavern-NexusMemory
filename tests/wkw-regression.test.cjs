@@ -674,7 +674,7 @@ test('WKW mutation reconciliation clears injected knowledge when reconciliation 
 
 
 test('WKW extraction rejects facts without verifiable source references', () => {
-  const hasEvidence = loadFunction('hasWkwSourceEvidence', 'async function runWkwExtraction', {
+  const hasEvidence = loadFunction('hasWkwSourceEvidence', 'runWkwExtraction', {
     Array, String,
   });
   assert.equal(hasEvidence({ sourceMsgRefs: [] }), false);
