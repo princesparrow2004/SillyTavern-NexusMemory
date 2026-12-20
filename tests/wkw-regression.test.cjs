@@ -438,3 +438,45 @@ test('WKW presence resolves unique first-name aliases but rejects ambiguous ones
     [{ name: 'Narrator', mes: 'Julian entered the room.' }],
   ), []);
 });
+
+
+test('WKW existing-entry updates retain source refs from knowledge events in prior scene context', () => {
+  const normalize = loadFunction('normalizeWkwKnowledgeForRoster', 'normalizeWkwKnowledgeLedger', {
+    canonicalizeWkwCharacterNames: names => [...names],
+    applyWkwKnowledgeEvents: () => ({
+      ledger: [{ character: 'Julian Cross', state: 'known' }],
+      rejected: [],
+    }),
+    getWkwSourceRefsForItem: (item, evidenceWindow) => {
+      const raw = Array.isArray(item.sourceMsgIdx) ? item.sourceMsgIdx : [];
+      const indexes = [...new Set([
+        ...raw,
+        ...(item.knowledgeEvents || []).flatMap(event => event.sourceMsgIdx || []),
+      ])].map(value => Number(value) - 1);
+      return indexes.filter(index => evidenceWindow.some(message => message.idx === index))
+        .map(index => ({ key: 'message-' + index, sourceMsgIdx: index }));
+    },
+    WKW_KNOWLEDGE_STATES: new Set(['known', 'unknown', 'uncertain']),
+    Array, Set, Number, String,
+  });
+  const evidenceWindow = [{ idx: 3, mes: 'Julian was told the private fact.' }];
+  const activeChat = [null, null, null, evidenceWindow[0]];
+  const result = normalize({
+    fact: 'A private fact',
+    knowledgeEvents: [{
+      character: 'Julian Cross',
+      state: 'known',
+      sourceMsgIdx: [4],
+      evidenceQuote: 'Julian was told the private fact.',
+    }],
+  }, evidenceWindow, activeChat, ['Julian Cross']);
+  assert.deepEqual(Array.from(result.sourceMsgRefs, ref => ref.sourceMsgIdx), [3]);
+
+  const runStart = source.indexOf('async function runWkwExtraction');
+  const existingStart = source.indexOf('if (existingMatch) {', runStart);
+  const existingEnd = source.indexOf('newItems.push({', existingStart);
+  assert.ok(runStart >= 0 && existingStart > runStart && existingEnd > existingStart);
+  const existingUpdate = source.slice(existingStart, existingEnd);
+  assert.match(existingUpdate, /sourceMsgRefs:\s*normalizedKnowledge\.sourceMsgRefs/);
+  assert.doesNotMatch(existingUpdate, /getWkwSourceRefsForItem\(it,\s*batch,\s*activeChat\)/);
+});
