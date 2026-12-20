@@ -37,6 +37,19 @@
 - **Regression test added:** `WKW scene presence ignores unrelated nearby actions and clears explicit departures` in `tests/wkw-regression.test.cjs`.
 - **CI:** PR run #50693847329 passed: all 85 tests and the JavaScript syntax check. The earlier run #50693725820 failed only because the new test fixture used a first name while the test roster required the canonical full name; this was corrected and the rerun passed. PR #24 was merged as `48d51ef59d9973d8abc0d0a87cad90376f686724`.
 
+### WKW-INJ-002 — Unambiguous first-name references are missed by presence detection
+
+- **Status:** Weakness confirmed by source inspection; fix is on PR branch and awaits CI/merge.
+- **Severity:** Medium (false-negative presence can suppress relevant WKW context for a character who is actually in the scene).
+- **Evidence:** Baseline `index.js`, `getWkwPresentChars`, compared message speaker names and transcript mentions only against the full canonical roster name. A character canonically stored as `Julian Cross` was not detected from a message speaker or narration that used only `Julian`, even when that first name uniquely identified one roster member.
+- **Expected:** Resolve a first-name speaker or mention only when it maps to exactly one canonical roster character. If multiple roster members share that first name, do not guess.
+- **Actual:** A unique first-name mention did not mark the canonical character present, causing WKW's present-character filter to omit that character's relevant known facts.
+- **Impact:** Under-injection rather than a secret leak: a character may fail to receive WKW guidance despite being present. Ambiguous names must remain unresolved to avoid attributing presence to the wrong character.
+- **Fix under review:** Reuse the existing exact/unique-prefix roster resolver for speaker names and add the first token as a presence alias only when it resolves uniquely.
+- **Code commit on PR branch:** `9b138b59366a4124e22d3cc55d9a042dc7307970`.
+- **Regression test added:** `WKW presence resolves unique first-name aliases but rejects ambiguous ones` in `tests/wkw-regression.test.cjs`.
+- **CI:** Pending. Do not close until CI passes and the change is merged.
+
 ## Remaining scoped audit work
 
 ### WKW
