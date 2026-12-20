@@ -156,16 +156,16 @@
 
 ### WKW-KNOW-001 — Suspicion was conflated with uncertainty
 
-- **Status:** Capability gap confirmed; implementation and regression tests are on PR branch and await CI/merge.
+- **Status:** Implemented, CI-verified, and merged in PR #44.
 - **Severity:** Medium (story state loses the distinction between active suspicion and no established awareness).
 - **Evidence:** The WKW ledger previously allowed only `known`, `unknown`, and `uncertain`. The extraction prompt directed ambiguous suspicion into `uncertain`, and injection had no separate way to tell the model that a character actively suspected a fact without confirmation. The wider extension already stores `suspectedBy` for Secrets, but WKW did not.
 - **Expected:** WKW should represent suspicion separately from confirmed knowledge, explicit ignorance, and no established awareness. A suspected fact must never be labelled or injected as confirmed knowledge.
 - **Actual:** Suspicion and no established awareness were merged into the same `uncertain` state.
 - **Fix under review:** Add a `suspected` ledger state, extraction instruction, separate prompt-injection section, manual editor field, entry-list display, and import/export validation. Preserve manual legacy `suspectedBy` as suspected; keep automatic legacy claims unverified rather than promoting them.
-- **Key implementation commits:** `4066c09980e51d00b51f9b46fa76af9e313d010a`, `191b40ba698ff82e0db58075cd65caa9c22da021`, `0e19f5f02e1050bf4b62b3249603146945ab542d`, `8aa8163e9d600c30bd83f986ddc502246e4c9685`, `aeea8fce7695ec7ce4bd13aea32f819a1b0f5551`.
-- **Regression-test commits:** `2ce2b45eb6da6622fd949f31f42cd697a894d9a4`, `908eb918567280d15a9c517a82bbdd6629ec5a57`, `1c8c034bf2c3952ba048727fe17f5207569ba994`, `bcb90d04bcfdb83d4217a86016eca71ad7e66ad8`, `5772bc1c25290a97e04eae871c895f1198038b06`.
+- **Key implementation commits:** `4066c09980e51d00b51f9b46fa76af9e313d010a`, `191b40ba698ff82e0db58075cd65caa9c22da021`, `0e19f5f02e1050bf4b62b3249603146945ab542d`, `8aa8163e9d600c30bd83f986ddc502246e4c9685`, `aeea8fce7695ec7ce4bd13aea32f819a1b0f5551`, `5e4660d26d84acb1f18e6ca9b095b90e03decd5e`.
+- **Regression-test commits:** `2ce2b45eb6da6622fd949f31f42cd697a894d9a4`, `908eb918567280d15a9c517a82bbdd6629ec5a57`, `1c8c034bf2c3952ba048727fe17f5207569ba994`, `bcb90d04bcfdb83d4217a86016eca71ad7e66ad8`, `5772bc1c25290a97e04eae871c895f1198038b06`, `3acdde27e02c53e1aa953855170a235c6e8e122f`, `212944b4143c5e247d5c9042de7293ad6120bb2d`.
 - **Regression coverage:** Suspected-to-known progression, legacy manual/automatic migration, prompt instructions, roster projection, import validation, manual editor persistence, injection separation, and default hiding when the suspected character is absent.
-- **CI:** Pending. Do not close until CI passes and the change is merged.
+- **CI:** PR run #50697594018 passed all tests and the JavaScript syntax check. PR #44 merged as `a6e48fcced305165b2f6bef45eef0b4a0abcb22e`.
 
 ## Remaining scoped audit work
 
