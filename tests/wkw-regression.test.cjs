@@ -584,3 +584,33 @@ test('WKW reconciliation does not re-anchor a previously tracked deleted disclos
   const hydrated = hydrate(item, activeChat, currentByKey);
   assert.equal(hydrated.invalidated, true);
 });
+
+
+test('WKW legacy source backfill rejects duplicate evidence quotes', () => {
+  const hydrate = loadFunction('hydrateWkwHistorySourceRefs', 'reconcileWkwSourceRefs', {
+    buildWkwSourceRef: (message, index) => message
+      ? { key: 'message-' + index, sourceMsgIdx: index }
+      : null,
+    Array, Map, Set, Number, String, Math,
+  });
+  const originRef = { key: 'message-0', sourceMsgIdx: 0 };
+  const repeatedQuote = 'Julian told her the secret.';
+  const activeChat = [
+    { name: 'Narrator', mes: 'The private fact was established.' },
+    { name: 'Narrator', mes: repeatedQuote },
+    { name: 'Narrator', mes: repeatedQuote },
+  ];
+  const item = {
+    evidence: { sourceMsgRefs: [originRef] },
+    knowledgeLedger: [{
+      history: [{
+        state: 'known',
+        sourceMsgIdx: [6],
+        atMessageIdx: 6,
+        evidenceQuote: repeatedQuote,
+      }],
+    }],
+  };
+  const hydrated = hydrate(item, activeChat, new Map([[originRef.key, originRef]]));
+  assert.equal(hydrated.invalidated, true);
+});
