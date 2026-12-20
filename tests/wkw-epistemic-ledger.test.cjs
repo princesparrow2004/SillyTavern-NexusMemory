@@ -212,3 +212,52 @@ test('conflicting states at the same transcript point become uncertain', () => {
     assert.equal(result.ledger[0].state, 'uncertain');
     assert.equal(result.ledger[0].method, 'conflicting-evidence');
 });
+
+
+test('WKW suspected knowledge stays distinct from confirmation and can later become known', () => {
+    const apply = loadFunction('applyWkwKnowledgeEvents', 'reconcileWkwLedgerWithRoster', common);
+    const first = apply([], [{
+        character: 'Julian Cross',
+        state: 'suspected',
+        method: 'inference',
+        confidence: 0.8,
+        rationale: 'The scene establishes suspicion but no confirmation.',
+        evidenceQuote: 'Julian suspects the seal is false.',
+        sourceMsgIdx: [1],
+    }], ['Julian Cross'], [{ idx: 0, mes: 'Julian suspects the seal is false.' }]);
+    assert.equal(first.ledger[0].state, 'suspected');
+    assert.equal(first.rejected.length, 0);
+
+    const later = apply(first.ledger, [{
+        character: 'Julian Cross',
+        state: 'known',
+        method: 'direct-communication',
+        confidence: 0.95,
+        rationale: 'A later disclosure confirms the fact.',
+        evidenceQuote: 'The seal is false; I checked it myself.',
+        sourceMsgIdx: [2],
+    }], ['Julian Cross'], [{ idx: 1, mes: 'The seal is false; I checked it myself.' }]);
+    assert.equal(later.ledger[0].state, 'known');
+    assert.equal(later.ledger[0].history.length, 2);
+});
+
+test('legacy suspectedBy is preserved for manual entries but remains unverified for automatic entries', () => {
+    const normalize = loadFunction('normalizeWkwKnowledgeLedger', 'validateWkwKnowledgeEvent', common);
+    const manual = normalize({ suspectedBy: ['Julian'], manualEdited: true }, ['Julian Cross']);
+    assert.equal(manual[0].state, 'suspected');
+    assert.equal(manual[0].provenance, 'manual-legacy');
+
+    const automatic = normalize({ suspectedBy: ['Julian'], manualEdited: false }, ['Julian Cross']);
+    assert.equal(automatic[0].state, 'uncertain');
+    assert.equal(automatic[0].legacyClaim, 'suspected');
+});
+
+test('WKW extraction prompt explicitly separates suspicion from confirmed knowledge', () => {
+    const build = loadFunction('buildWkwExtractionPrompt', 'estimateWkwTokens', {
+        Array, String, JSON, Set, Math,
+    });
+    const prompt = build('Julian suspects the seal is false.', ['Julian Cross'], ['Julian Cross'], []);
+    assert.match(prompt, /Use state "suspected"/);
+    assert.match(prompt, /Suspicion is not confirmed knowledge/);
+    assert.match(prompt, /Uncertain means the story establishes neither knowledge, suspicion/);
+});
