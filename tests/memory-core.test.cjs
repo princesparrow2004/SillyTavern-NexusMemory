@@ -404,6 +404,15 @@ test('legacy Secrets hydration excludes knowledge metadata and is idempotent', (
   assert.equal(entry.secret, 'Known By: Seraphine\nUnknown To: Viktor\nAffiliation: Lunar Academy');
 });
 
+test('legacy hydration handles bullet and semicolon-delimited explicit facts', () => {
+  const entry = { content: '• Hall: Lunar; Residence: North Tower' };
+  core.hydrateLegacyFactMetadata('wiki', entry);
+  assert.deepEqual(Array.from(entry.facts, fact => ({ ...fact })), [
+    { key: 'Hall', value: 'Lunar' },
+    { key: 'Residence', value: 'North Tower' },
+  ]);
+});
+
 test('legacy hydration retains existing structured facts and does not duplicate them', () => {
   const entry = {
     content: 'Hall: Lunar',
