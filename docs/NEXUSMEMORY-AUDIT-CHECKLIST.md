@@ -710,3 +710,43 @@ At the time this section was added, GitHub `main` showed:
 - The GitHub Actions workflow runs `node --test tests/*.test.cjs` and `node --input-type=module --check < index.js`.
 
 These are repository-structure observations, not proof of runtime defects. Reconfirm them whenever the baseline commit changes.
+
+
+---
+
+## 22. Findings recorded during the current read-only audit
+
+Baseline re-confirmed on `main`: commit `ff8cfe30f850f7eab74248831ae4c73c14eca155`. Source evidence below is from the same baseline.
+
+### WKW-SCAN-001 — Full-chat retry slices candidates using a transcript index
+
+- **Status:** Bug — confirmed by static control-flow inspection; runtime regression test still required.
+- **Severity:** Medium.
+- **Evidence:** `index.js:4031` uses `candidates.slice(startMsg)` while `startMsg` is taken from `batch[0].idx` (the original chat-message index) at approximately `index.js:4022`. The `candidates` array is separately constructed after filtering system and empty messages, so its array offsets are not guaranteed to equal original chat-message indices.
+- **Expected:** On a failed batch, rebuild smaller batches beginning at the failed batch's candidate-array offset, preserving every remaining candidate exactly once.
+- **Actual:** Retry treats an original transcript message index as a candidate-array offset. If earlier transcript messages were filtered, or the scan has already reached a later batch, the slice can start too far into the candidates or be empty. The retry path can therefore omit remaining work or fail while trying to read the rebuilt current batch.
+- **Reproduction shape:** Use a transcript where candidate message indices are non-contiguous (for example, `[0, 3, 6, 9]`) and force a later batch to fail once. With a batch beginning at transcript index `6`, `candidates.slice(6)` does not mean “from candidate 6”; it starts at array offset 6 and may return no candidates.
+- **Impact:** Full-chat WKW scans can fail during retry and leave the chat only partially scanned. Previously committed batches remain saved; the scan should report an error rather than silently claiming full success.
+- **Recommendation:** Track the candidate-array start offset separately from the original transcript message index. Rebuild from that offset and add a regression test with filtered messages plus a forced retry in a later batch.
+- **Regression tests:** Contiguous candidate indices; non-contiguous indices after system/blank filtering; retry in first and later batches; verify no candidate is skipped or duplicated and cursor values remain original transcript indices.
+
+### WKW-SCAN-002 — Background pause is not cancellation-aware
+
+- **Status:** Weakness — confirmed by static control-flow inspection; runtime lifecycle test still required.
+- **Severity:** Low.
+- **Evidence:** `index.js:4002` waits in a polling promise until `wkwRuntime._visibilityHidden` becomes false. The chat-epoch and abort checks occur before this wait, not inside it.
+- **Expected:** A paused scan should notice chat changes/cancellation while hidden and release its busy state safely, without waiting for the tab to become visible.
+- **Actual:** If the chat changes or cancellation occurs while the page is hidden, the scan remains suspended in the visibility wait until the page becomes visible again. The stale-request guard prevents a later commit, but it does not promptly release the paused operation.
+- **Impact:** The WKW scanner can remain marked busy while the app is backgrounded, delaying a new scan after a chat switch.
+- **Recommendation:** Make the visibility wait cancellation- and epoch-aware, with a cleanup path that removes listeners and releases scan state exactly once.
+- **Regression tests:** Hide the page, change chat or abort, and verify the wait settles and a new chat can start a scan without reopening the old chat.
+
+### Remaining WKW verification
+
+- [ ] Exercise WKW extraction and full-chat scanning in a live SillyTavern session.
+- [ ] Verify scene-presence heuristics against negated, hypothetical, remembered, and indirect mentions; do not assume a name near an action verb proves physical presence.
+- [ ] Test ledger merging across multiple batches, later disclosures, corrections, and roster changes.
+- [ ] Verify prompt injection with multiple present characters, no present confirmed knowers, and large uncertain ledgers.
+- [ ] Add the regression tests above before changing implementation code.
+
+No extension implementation code was changed during this audit pass.
