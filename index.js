@@ -3900,6 +3900,26 @@ async function commitWkwItemsIncrementally(stagedItems, mem, cursorIdx = mem.las
     return committed;
 }
 
+function getWkwCandidateOffset(candidates, transcriptMessageIdx) {
+    return candidates.findIndex(candidate => Number(candidate?.idx) === Number(transcriptMessageIdx));
+}
+
+function waitForWkwScanVisibility(epoch, runId) {
+    return new Promise(resolve => {
+        const check = () => {
+            const stillCurrent = epoch === wkwRuntime.chatEpoch
+                && runId === wkwRuntime.scanRunId
+                && !wkwRuntime.activeAbortController?.signal?.aborted;
+            if (!stillCurrent || !wkwRuntime._visibilityHidden) {
+                resolve(stillCurrent);
+                return;
+            }
+            setTimeout(check, 200);
+        };
+        check();
+    });
+}
+
 async function runWkwFullChatScan({ manual = false } = {}) {
     if (wkwRuntime.busy) {
         if (manual) setWkwStatus('A WKW scan is already in progress.', false);
@@ -4001,13 +4021,11 @@ async function runWkwFullChatScan({ manual = false } = {}) {
             // pause rather than burn CPU/network. Resume automatically when visible.
             if (wkwRuntime._visibilityHidden) {
                 setWkwStatus('Paused (app backgrounded) — will resume when visible.');
-                await new Promise(r => {
-                    const check = () => {
-                        if (!wkwRuntime._visibilityHidden) r();
-                        else setTimeout(check, 200);
-                    };
-                    check();
-                });
+                const canResume = await waitForWkwScanVisibility(epoch, runId);
+                if (!canResume) {
+                    setWkwStatus('Idle - scan cancelled while app was backgrounded.');
+                    return { ok: false, reason: 'chat-changed', completedBatches, failedBatches };
+                }
                 setWkwStatus(`Resuming batch ${bIdx + 1}/${batches.length}…`);
             }
 
@@ -4028,7 +4046,14 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                     // Shrink the batch for the retry: re-slice from this batch onward.
                     const smaller = Math.max(1, Math.floor(batchSize / 2));
                     batchSize = smaller;
-                    const remaining = candidates.slice(startMsg);
+                    // startMsg is an original transcript index, not an offset in
+                    // candidates (which excludes system and blank messages).
+                    const remainingStart = getWkwCandidateOffset(candidates, startMsg);
+                    if (remainingStart < 0) {
+                        lastErr = new Error(`Could not locate retry start message #${startMsg + 1} in the candidate list.`);
+                        break;
+                    }
+                    const remaining = candidates.slice(remainingStart);
                     const rebuilt = [];
                     for (let i = 0; i < remaining.length; i += batchSize) {
                         rebuilt.push(remaining.slice(i, i + batchSize));
