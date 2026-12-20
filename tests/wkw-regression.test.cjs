@@ -6,7 +6,11 @@ const source = fs.readFileSync(require('node:path').join(__dirname, '..', 'index
 
 function loadFunction(name, nextName, globals = {}) {
   const start = source.indexOf('function ' + name + '(');
-  const end = source.indexOf('\nfunction ' + nextName + '(', start);
+  const boundaries = [
+    source.indexOf('\nfunction ' + nextName + '(', start),
+    source.indexOf('\nasync function ' + nextName + '(', start),
+  ].filter(index => index >= 0);
+  const end = boundaries.length ? Math.min(...boundaries) : -1;
   assert.ok(start >= 0 && end > start, name + ' function boundaries exist');
   const code = source.slice(start, end);
   return vm.runInNewContext(code + '\n' + name + ';', globals);
