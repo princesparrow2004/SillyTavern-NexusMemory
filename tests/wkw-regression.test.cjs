@@ -383,7 +383,15 @@ test('WKW scene presence ignores unrelated nearby actions and clears explicit de
     getKnownChatCharacters: () => roster,
     toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
     normalizeName: value => String(value || '').trim().toLowerCase(),
-    escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+    resolveWkwRosterName: (value, roster) => {
+      const key = String(value || '').trim().toLowerCase();
+      const exact = roster.find(name => name.toLowerCase() === key);
+      if (exact) return exact;
+      const partial = roster.filter(name => name.toLowerCase().startsWith(key + ' '));
+      return partial.length === 1 ? partial[0] : null;
+    },
+    escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\    normalizeName: value => String(value || '').trim().toLowerCase(),
+    escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),'),
     String, Math, RegExp,
   });
   assert.deepEqual(Array.from(getPresent(8).presentChars), ['Inés Valdivieso']);
