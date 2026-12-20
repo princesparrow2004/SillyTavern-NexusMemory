@@ -90,12 +90,12 @@
 - **Expected:** During mutation reconciliation, recover a missing event reference only when its exact evidence quote identifies one unique current message. If a previously tracked source is gone, or the quote cannot be located unambiguously, invalidate the automatic entry rather than preserve unsupported knowledge.
 - **Actual:** Older history could remain untracked, so source mutation might not invalidate its knowledge event.
 - **Impact:** A legacy automatic entry could retain stale knowledge after a disclosure was removed, despite the newer source-reference protections.
-- **Fix under review:** Backfill event refs only from a unique exact-quote match; update shifted event indices; invalidate when evidence is missing/ambiguous or a previously tracked source is stale. Manual entries remain untouched.
-- **Code commits on PR branch:** `c158320c8b631e36351c7cc8b715724f9c78b8bc`, `456bcf802a3d9dcd3bc21820b7d98ba005019040`, `1767f47406ba0a4de55a40d1b3633f5bec57c4cf`.  
+- **Fix under review:** Backfill event refs only from a unique exact-quote match; update shifted event indices; invalidate when evidence is missing/ambiguous or a previously tracked source is stale. Persist any recovered refs and re-indexed history even when the entry remains valid. Manual entries remain untouched.
+- **Code commits on PR branch:** `c158320c8b631e36351c7cc8b715724f9c78b8bc`, `456bcf802a3d9dcd3bc21820b7d98ba005019040`, `1767f47406ba0a4de55a40d1b3633f5bec57c4cf`, `9713b0cf9656ef7885864cd476857463b91c3740`.  
 **Final test assertion commit:** `a4d2cb53ae24634f3c9d88eabe98b768cfde452b`.  
 **Squash merge commit:** `269c8e397f4f7bd704020ae3fcdcba91ca11930a`.
-- **Regression-test commits:** `cfa139a6d6bd24b027cf75b1e2cbf936a7bc7fa2`, `f0c02e4716376e8ff7f0d3de95fbb1f85a34688d`, `a4d2cb53ae24634f3c9d88eabe98b768cfde452b`.
-- **Regression tests added:** `WKW reconciliation backfills missing legacy event refs from exact evidence quotes`; `WKW reconciliation does not re-anchor a previously tracked deleted disclosure to a repeated quote`; `WKW legacy source backfill rejects duplicate evidence quotes`.
+- **Regression-test commits:** `cfa139a6d6bd24b027cf75b1e2cbf936a7bc7fa2`, `f0c02e4716376e8ff7f0d3de95fbb1f85a34688d`, `a4d2cb53ae24634f3c9d88eabe98b768cfde452b`, `e5faf9b842feacdbf1aa936cdc276604f1e704b4`.
+- **Regression tests added:** `WKW reconciliation backfills missing legacy event refs from exact evidence quotes`; `WKW reconciliation does not re-anchor a previously tracked deleted disclosure to a repeated quote`; `WKW legacy source backfill rejects duplicate evidence quotes`; `WKW reconciliation persists source-ref backfills and re-indexed history`.
 - **CI:** PR run #50695184918 passed all tests and the JavaScript syntax check. PR #33 merged as `269c8e397f4f7bd704020ae3fcdcba91ca11930a`.
 
 ## Remaining scoped audit work
