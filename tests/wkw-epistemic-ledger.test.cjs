@@ -255,6 +255,7 @@ test('legacy suspectedBy is preserved for manual entries but remains unverified 
 test('WKW extraction prompt explicitly separates suspicion from confirmed knowledge', () => {
     const build = loadFunction('buildWkwExtractionPrompt', 'estimateWkwTokens', {
         Array, String, JSON, Set, Math,
+        EPISTEMIC_PREFIX: '[strict boundary]',
     });
     const prompt = build('Julian suspects the seal is false.', ['Julian Cross'], ['Julian Cross'], []);
     assert.match(prompt, /Use state "suspected"/);
