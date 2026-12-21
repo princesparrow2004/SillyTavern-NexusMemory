@@ -3990,6 +3990,7 @@ async function runWkwExtraction({ manual = false } = {}) {
 
     const epoch = wkwRuntime.chatEpoch;
     const runId = ++wkwRuntime.scanRunId;
+    const debugScan = beginWkwDebugScan(manual ? 'Manual incremental scan' : 'Automatic incremental scan');
     wkwRuntime.busy = true;
     setWkwStatus('Scanning...');
 
@@ -3997,6 +3998,7 @@ async function runWkwExtraction({ manual = false } = {}) {
         await refreshWkwLorebookPeople();
         const activeChat = getActiveChat();
         if (!activeChat.length) {
+            debugScan.status = 'empty chat';
             setWkwStatus('Idle');
             return { ok: true, processed: 0 };
         }
@@ -4128,14 +4130,20 @@ async function runWkwExtraction({ manual = false } = {}) {
 
             const newItems = [];
             for (const it of parsed.items) {
-                if (!isPlainObj(it)) continue;
+                if (!isPlainObj(it)) { recordWkwDebugRejection(debugScan, 'invalid_item_shape'); continue; }
                 const fact = String(it.fact || '').trim();
-                if (!fact) continue;
+                if (!fact) { recordWkwDebugRejection(debugScan, 'missing_fact_text'); continue; }
                 const normalizedKnowledge = normalizeWkwKnowledgeForRoster(it, evidenceWindow, activeChat, allChars);
                 const { knownBy, suspectedBy, unknownTo, uncertain, knowledgeLedger } = normalizedKnowledge;
+                for (const rejected of normalizedKnowledge.rejectedKnowledgeEvents || []) {
+                    recordWkwDebugRejection(debugScan, 'knowledge_event:' + (rejected?.reason || 'invalid'));
+                }
                 // Automatic facts without any verifiable transcript source cannot
                 // be reconciled safely after later message edits/deletions.
-                if (!hasWkwSourceEvidence(normalizedKnowledge)) continue;
+                if (!hasWkwSourceEvidence(normalizedKnowledge)) {
+                    recordWkwDebugRejection(debugScan, 'missing_source_evidence');
+                    continue;
+                }
 
                 const existingMatch = [...stagedItems, ...stagedExistingItems].find(existing => {
                     if (!isPlainObj(existing) || Boolean(existing.manualEdited)) return false;
@@ -4143,6 +4151,7 @@ async function runWkwExtraction({ manual = false } = {}) {
                 });
 
                 if (existingMatch) {
+                    recordWkwDebugAcceptance(debugScan, 'updated');
                     // A character (re)learning an already-tracked fact updates the
                     // existing entry's knowledge distribution instead of creating a duplicate.
                     const ev = {
@@ -4166,6 +4175,7 @@ async function runWkwExtraction({ manual = false } = {}) {
                     continue;
                 }
 
+                recordWkwDebugAcceptance(debugScan, 'created');
                 newItems.push({
                     id: uid('wkw_item'),
                     fact,
@@ -4214,6 +4224,7 @@ async function runWkwExtraction({ manual = false } = {}) {
                 return String(item.wkwFactKey || normalizeWkwFactKey(item.fact)) === String(existing.wkwFactKey || normalizeWkwFactKey(existing.fact));
             });
             if (isDup) {
+                debugScan.duplicates++;
                 const match = nextItems.find(existing => !Boolean(existing.manualEdited) && String(item.wkwFactKey || normalizeWkwFactKey(item.fact)) === String(existing.wkwFactKey || normalizeWkwFactKey(existing.fact)));
                 const oldRefs = Array.isArray(match?.evidence?.sourceMsgRefs) ? match.evidence.sourceMsgRefs : [];
                 const newRefs = Array.isArray(item.evidence?.sourceMsgRefs) ? item.evidence.sourceMsgRefs : [];
@@ -4243,14 +4254,21 @@ async function runWkwExtraction({ manual = false } = {}) {
         live.lastProcessedMsgHash = nextHash;
         live.items = nextItems;
 
+        debugScan.status = 'completed';
+        debugScan.committed = committed;
+        debugScan.updatedExisting = stagedUpdates.updated;
         setWkwStatus(`Scan complete (${committed} new fact(s)).`);
         refreshWkwEntryList();
         injectWkwPrompt();
         return { ok: true, processed: committed };
     } catch (err) {
+        debugScan.status = 'error';
+        recordWkwDebugRejection(debugScan, 'scan_error');
         setWkwStatus(`Scan error: ${err?.message || err}`, true);
         return { ok: false, reason: 'exception', error: err?.message || err };
     } finally {
+        if (debugScan.status === 'running') debugScan.status = 'interrupted';
+        finishWkwDebugScan(debugScan);
         if (wkwRuntime.scanRunId === runId) {
             wkwRuntime.busy = false;
             wkwRuntime.activeAbortController = null;
