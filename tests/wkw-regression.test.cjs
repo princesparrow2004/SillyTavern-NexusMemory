@@ -75,7 +75,7 @@ test('WKW manual Present now is stored in per-chat WKW data and exposed in setti
   assert.match(html, /id="wkw-btn-save-present-now"/);
   assert.match(html, /id="wkw-btn-clear-present-now"/);
   assert.match(source, /manualPresentNow/);
-  assert.match(source, /persistScopedMemoryPatch({ wkw: data })/);
+  assert.ok(source.includes('persistScopedMemoryPatch({ wkw: data })'));
 });
 
 test('WKW existing-fact updates stay staged until commit and preserve concurrent edits', () => {
