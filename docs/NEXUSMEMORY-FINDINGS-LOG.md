@@ -257,10 +257,25 @@ Automated work for the scoped WKW, extraction-quality, and injection paths is co
 
 ## 36. WKW-SOURCE-001 — Ignore formatting-only message edits during source reconciliation
 
-- **Status:** Implementation and regression tests added; PR CI pending.
+- **Status:** Merged, PR CI-verified, and post-merge CI-verified.
 - **Finding:** WKW source identity hashed trimmed raw message text and included mutable message timestamps. Harmless whitespace, heading/markup, or timestamp-header edits could invalidate source-backed facts and their knowledge ledger.
 - **Change:** Added a canonical source-text normalizer that preserves text while normalizing Unicode, whitespace, Markdown heading/blockquote/emphasis markers, and HTML presentation tags. Source identity no longer includes mutable send-date/generation-time metadata. Speaker and user-role attribution remain part of identity. Repeated identical messages from the same speaker/role receive occurrence ordinals so they do not collide.
 - **Regression tests:** `WKW source normalization ignores whitespace, heading and formatting-only edits`; `WKW source identity keeps identical repeated messages distinct`; `WKW source-history reconciliation tolerates formatting-only evidence edits`. Semantic text changes are still required to invalidate the source identity.
 - **Implementation commit:** `69f7ae2896d3de49296277c8ae7b60e57dcc467a`.
 - **Regression-test commits:** `74f296513934dff900b4bf05dc4850545a7f0944`, `664e6631a9e9da938bce1b722adc0369231349b4`.
+- **PR:** #51.
+- **PR CI:** Run #50774463033 passed the full test suite and JavaScript syntax check.
+- **Squash merge commit:** `41e56ec56e9bb7a8cf6fbab9b7939d34072a02d8`.
+- **Post-merge CI:** Run #50774551683 passed the full test suite and JavaScript syntax check.
+- **Stable channel:** The `stable` branch was promoted to `41e56ec56e9bb7a8cf6fbab9b7939d34072a02d8` after the post-merge run passed.
 - **Ambiguous decision:** "Header-only" is interpreted as mutable timestamp/generation metadata and presentation headings/markup. Speaker identity and user-vs-character role remain significant because they affect attribution of evidence. If a duplicate identical message is deleted ahead of another, the occurrence ordinal changes and the old ref is invalidated rather than reassigned to the remaining duplicate.
+
+
+---
+
+## 37. FACT-KEY-001 — Canonical fact-key aliases
+
+- **Status:** Investigation started; implementation and regression tests pending.
+- **Goal:** Normalize known aliases for the same relation to one canonical fact key without conflating different relations or changing original display text.
+- **Scope:** Structured fact extraction, legacy hydration, pinned-canon comparisons, and reconciliation should share one canonical key resolver.
+- **Ambiguous decision:** Alias mappings must be generic relation synonyms (for example, residence/home only if their semantics are truly equivalent); do not add story-specific names or infer aliases from overlapping words. Keep original key text for display and use the canonical key only for identity/comparison.
