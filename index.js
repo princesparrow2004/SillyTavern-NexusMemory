@@ -1599,6 +1599,7 @@ const wkwRuntime = {
     lorebookScopeSig: '',
     entryEditor: { id: null, fact: '', knownBy: '', suspectedBy: '', unknownTo: '' },
     debug: null,
+    debugChatVersion: 0,
 };
 
 let wkwPromptCache = { text: '', itemsSig: '', presentSig: '', settingsSig: '', depth: 0, role: 0 };
@@ -1609,7 +1610,7 @@ function invalidateWkwPromptCache() {
 function getWkwDebugScopeKey() {
     try {
         const key = getScopedStoryKey();
-        if (key) return String(key);
+        if (key) return String(key) + '|debug-session:' + String(wkwRuntime.debugChatVersion || 0);
     } catch { /* fall back to a transcript fingerprint when chat metadata is incomplete */ }
     const chat = getActiveChat();
     const meta = getActiveChatMetadata();
@@ -1622,7 +1623,7 @@ function getWkwDebugScopeKey() {
     return 'fallback:' + hashString(JSON.stringify([
         chat.length, first.send_date || '', first.name || '', hashString(first.mes || ''),
         last.send_date || '', last.name || '', hashString(last.mes || ''),
-    ]));
+    ])) + '|debug-session:' + String(wkwRuntime.debugChatVersion || 0);
 }
 
 function createWkwDebugState(scopeKey) {
@@ -11276,6 +11277,7 @@ function registerWkwEvents() {
             wkwRuntime.pendingScan = false;
             if (wkwRuntime.scanTimer) { clearTimeout(wkwRuntime.scanTimer); wkwRuntime.scanTimer = null; }
             wkwRuntime.activeAbortController = null;
+            wkwRuntime.debugChatVersion = (wkwRuntime.debugChatVersion || 0) + 1;
             resetWkwDebugState();
             clearWkwInjectedPrompt();
             setWkwStatus('Idle');
