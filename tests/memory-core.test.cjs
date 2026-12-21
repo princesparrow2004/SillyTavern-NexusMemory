@@ -334,13 +334,13 @@ test('manual-edit protection can be switched off', () => {
 });
 
 test('pinned canon resists weak evidence but accepts a confirmed state progression', () => {
-  const existing = { title: 'Julian hall', content: 'Julian is unsorted.', pinned: true };
-  const weak = { title: 'Julian hall', content: 'Julian is in Crescent.', evidence: { statementType: 'rumour' } };
+  const existing = { title: 'Subject category', content: 'Category: Type Alpha', pinned: true };
+  const weak = { title: 'Subject category', content: 'Category: Type Beta', evidence: { statementType: 'rumour' } };
   const kept = core.classifyReconcileOperation('pinned', existing, weak, CONF.LOW, {});
   assert.equal(kept.op, OPS.CREATE);
   assert.equal(kept.preserve, true);
 
-  const confirmed = { title: 'Julian hall', content: 'Julian is in Lunar.', evidence: { statementType: 'narration' } };
+  const confirmed = { title: 'Subject category', content: 'Category: Type Gamma', evidence: { statementType: 'narration' } };
   const updated = core.classifyReconcileOperation('pinned', existing, confirmed, CONF.HIGH, {});
   assert.equal(updated.op, OPS.UPDATE);
 
@@ -379,8 +379,8 @@ test('a contradiction on the same explicit fact key supersedes only with high co
 });
 
 test('a temporary condition updates in place instead of superseding history', () => {
-  const existing = { title: 'Julian health', content: 'Julian is uninjured.' };
-  const candidate = { title: 'Julian health', content: 'Julian has a bruised hip.', evidence: { temporaryCondition: true } };
+  const existing = { title: 'Subject status', content: 'Status: active' };
+  const candidate = { title: 'Subject status', content: 'Status: temporarily unavailable', evidence: { temporaryCondition: true } };
   assert.equal(core.classifyReconcileOperation('wiki', existing, candidate, CONF.HIGH, {}).op, OPS.UPDATE);
 });
 
@@ -500,14 +500,14 @@ test('fact reconciliation ignores duplicate structured key/value pairs after nor
   assert.equal(core.reconcileFactPairsConflict(
     '',
     '',
-    [{ key: 'Hall / Year', value: 'Lunar Hall' }, { key: 'hall-year', value: '“Lunar   Hall”.' }],
-    [{ key: 'Hall/Year', value: 'Lunar Hall' }],
+    [{ key: 'Group / Level', value: 'Alpha Group' }, { key: 'group-level', value: '“Alpha   Group”.' }],
+    [{ key: 'Group/Level', value: 'Alpha Group' }],
   ), false);
 });
 
 test('unstructured prose alone is not enough to supersede an existing entry', () => {
-  const existing = { title: 'Julian', content: 'Julian studies at Eclipse Academy.' };
-  const candidate = { title: 'Julian', content: 'Julian has a sister named Hana.' };
+  const existing = { title: 'Subject', content: 'The subject is assigned to Unit Alpha.' };
+  const candidate = { title: 'Subject', content: 'The subject has a dependent named Person Beta.' };
   assert.equal(core.reconcileFactPairsConflict(existing.content, candidate.content), false);
   assert.equal(core.classifyReconcileOperation('wiki', existing, candidate, CONF.HIGH, {}).op, OPS.MERGE);
 });
