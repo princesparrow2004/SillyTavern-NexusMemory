@@ -903,4 +903,7 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - [x] **FACT-MERGE-001:** Normalized key/value de-duplication in explicit extraction, legacy hydration, and structured reconciliation. PR #48; tests: `extractFactPairs de-duplicates by normalized key and value, not raw spelling`, `structured fact de-duplication preserves distinct values and invalid metadata`, and `fact reconciliation ignores duplicate structured key/value pairs after normalization`. PR CI #50772438637 and post-merge CI #50772510996 passed; squash merge `6f451dddfba778a2974d1c48b4557381aaaceb8c`.
 
 
-- [ ] **CANON-FACT-001:** Pinned-canon structured-fact validation and fact preservation/deduplication through Wiki/Secrets merge and supersede operations. Tests in `tests/pinned-canon-facts.test.cjs`; PR CI pending.
+- [x] **CANON-FACT-001:** Pinned-canon structured-fact validation and fact preservation/deduplication through Wiki/Secrets merge and supersede operations. Tests in `tests/pinned-canon-facts.test.cjs`; PR CI #50773049904 and post-merge CI #50773132260 passed; squash merge `bbabcf3a390c90170503cb67f61510f6f66c8352`.
+
+
+- [ ] **WKW-PRES-001:** Recent named references count as presence unless explicitly absent/departed; preserve secret-leak filtering and require explicit re-entry after departure. Tests in `tests/wkw-regression.test.cjs`; PR CI pending.
