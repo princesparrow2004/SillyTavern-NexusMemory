@@ -906,4 +906,7 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - [x] **CANON-FACT-001:** Pinned-canon structured-fact validation and fact preservation/deduplication through Wiki/Secrets merge and supersede operations. Tests in `tests/pinned-canon-facts.test.cjs`; PR CI #50773049904 and post-merge CI #50773132260 passed; squash merge `bbabcf3a390c90170503cb67f61510f6f66c8352`.
 
 
-- [ ] **WKW-PRES-001:** Recent named references count as presence unless explicitly absent/departed; preserve secret-leak filtering and require explicit re-entry after departure. Tests in `tests/wkw-regression.test.cjs`; PR CI pending.
+- [x] **WKW-PRES-001:** Recent named references count as presence unless explicitly absent/departed; preserve secret-leak filtering and require explicit re-entry after departure. Tests in `tests/wkw-regression.test.cjs`; PR CI #50773782802 and post-merge CI #50773899969 passed; squash merge `f15e7b3637c25eb6b60ad10b521729f28cd27776`.
+
+
+- [ ] **WKW-SOURCE-001:** Ignore whitespace, presentation header/formatting, and mutable timestamp-only edits in WKW source identity while retaining semantic and speaker attribution. Tests in `tests/wkw-regression.test.cjs`; PR CI pending.
