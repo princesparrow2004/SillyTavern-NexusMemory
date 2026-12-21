@@ -5171,6 +5171,7 @@ function renderWkwEntryList() {
 
 function refreshWkwEntryList() {
     renderWkwEntryList();
+    refreshWkwDebugPanel();
 }
 
 function scrollEditorIntoView(element) {
@@ -12828,6 +12829,7 @@ async function bootExtension() {
     refreshMountedSettingsUI();
     updateTokenBarUI();
     refreshWkwEntryList();
+    refreshWkwDebugPanel();
     showSuccessBanner('Nexus Memory v4.0.0 loaded.');
 }
 
