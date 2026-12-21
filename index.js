@@ -4800,6 +4800,12 @@ function clearWkwInjectedPrompt() {
     const placement = promptTypes.IN_CHAT ?? 1;
     fn('wkw_dynamic', '', placement, 0, false, 0);
     invalidateWkwPromptCache();
+    const debug = getWkwDebugState();
+    debug.lastInjectedText = '';
+    debug.injectionEnabled = false;
+    debug.injectionReason = 'WKW prompt cleared.';
+    debug.lastInjectedAt = Date.now();
+    refreshWkwDebugPanel();
 }
 
 function buildWkwPromptItemsSignature(items) {
@@ -4824,9 +4830,15 @@ function buildWkwPromptPresenceSignature(presentChars, allChars) {
 
 function injectWkwPrompt() {
     const s = getWkwSettings();
+    const debug = getWkwDebugState();
     if (!s.enablePromptInjection) {
         clearWkwInjectedPrompt();
         wkwPromptCache = { text: '', itemsSig: '', presentSig: '', settingsSig: '', depth: 0, role: 0 };
+        debug.lastInjectedText = '';
+        debug.injectionEnabled = false;
+        debug.injectionReason = 'Prompt injection is disabled in WKW settings.';
+        debug.lastInjectedAt = Date.now();
+        refreshWkwDebugPanel();
         return;
     }
     const mem = getWkwChatData();
@@ -4837,15 +4849,28 @@ function injectWkwPrompt() {
     const presentSig = buildWkwPromptPresenceSignature(presentChars, allChars);
     const settingsSig = hashString(`${s.enablePromptInjection}|${s.hideUnknownFacts}|${s.filterByPresentChars}|${s.maxTokenBudget}`);
     if (wkwPromptCache.text && wkwPromptCache.itemsSig === itemsSig && wkwPromptCache.presentSig === presentSig && wkwPromptCache.settingsSig === settingsSig && wkwPromptCache.depth === depth && wkwPromptCache.role === role) {
+        debug.lastInjectedText = wkwPromptCache.text;
+        debug.injectionEnabled = true;
+        debug.injectionReason = 'Exact cached WKW prompt remains injected.';
+        refreshWkwDebugPanel();
         return;
     }
     const text = buildWkwInjectionText(mem.items, presentChars, allChars, s);
     wkwPromptCache = { text, itemsSig, presentSig, settingsSig, depth, role };
     if (text) {
         applyWkwExtensionPrompt(text, depth, role);
+        debug.lastInjectedText = text;
+        debug.injectionEnabled = true;
+        debug.injectionReason = 'Exact WKW prompt text applied to the active chat.';
+        debug.lastInjectedAt = Date.now();
     } else {
         clearWkwInjectedPrompt();
+        debug.lastInjectedText = '';
+        debug.injectionEnabled = true;
+        debug.injectionReason = 'No facts passed the current visibility filters; nothing was injected.';
+        debug.lastInjectedAt = Date.now();
     }
+    refreshWkwDebugPanel();
 }
 
 function hydrateWkwHistorySourceRefs(item, activeChat, currentByKey) {
