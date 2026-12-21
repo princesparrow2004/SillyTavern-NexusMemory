@@ -132,11 +132,12 @@
 
 ## Injection visibility regression coverage
 
-- **Status:** Test coverage added on PR branch; CI pending.
+- **Status:** Verified and merged in PR #41.
 - **Coverage:** `WKW prompt injection respects present-knower filtering and explicit visibility settings` in `tests/wkw-regression.test.cjs`.
 - **Assertions:** With `filterByPresentChars=true` and `hideUnknownFacts=true`, a fact is omitted when no confirmed knower is present; it is included with the correct Known/Unknown distribution when a confirmed knower is present; disabling present-character filtering intentionally restores unfiltered visibility.
-- **Test commit:** `5022ccfb3f51e8d080f3c7f98418ee8c02227aab`.
-- **CI:** Pending.
+- **Test commit:** `5022ccfb3f51e8d080f3c7f98418ee8c02227aab`.  
+**Merge commit:** `184c548a3fb9f2b3ad3df0b9d6f9123cf9d88c65`.
+- **CI:** PR run #50696161009 passed all tests and the JavaScript syntax check.
 
 ### WKW-INJ-004 — Prompt cache signature omits rendered legacy-claim metadata
 
@@ -169,24 +170,25 @@
 
 ## Remaining scoped audit work
 
-### WKW
-- [ ] Verify suspected, partial, mistaken, and rumour-based knowledge semantics end to end.
-- [ ] Verify staged disclosure and corrections across extraction batches.
-- [ ] Verify roster growth, aliases, ambiguous identities, and large casts.
-- [ ] Verify group scenes and present-character filtering against realistic transcripts.
-- [ ] Verify imported and manually edited WKW records preserve knowledge boundaries.
+### WKW — automated checks verified
+- [x] Separate confirmed, suspected, explicitly unknown, and uncertain states, including later suspected-to-known progression. (PR #44; tests: `WKW suspected knowledge stays distinct from confirmation and can later become known`, `WKW extraction prompt explicitly separates suspicion from confirmed knowledge`.)
+- [x] Preserve roster growth, unambiguous aliases, ambiguous-name rejection, and active-group roster membership. (Tests: `ledger entries absent from the current roster are preserved and restored when the roster grows`, `first-name ledger aliases resolve only when the roster match is unambiguous`, `active group members are included in the story roster even before they speak`.)
+- [x] Preserve import/manual knowledge boundaries and reject overlapping manual states. (Tests: `WKW JSON import preserves ledger fields and merges duplicate fact histories`, `legacy manual Known By assertions are preserved distinctly from auto legacy assertions`, `WKW JSON import accepts suspected state and rejects overlapping manual states`.)
+- [x] Reconcile source-backed facts after message edits/deletions, including legacy backfill and fail-closed error handling. (PRs #33, #35, #37; regression tests in `tests/wkw-regression.test.cjs`.)
+- [ ] Live-test partial knowledge, suspicion, mistaken beliefs, rumours, staged disclosures, and corrections across real extraction batches.
+- [ ] Live-test group-scene presence detection, aliases, departures, and large casts against realistic transcripts.
 
-### Extraction quality
-- [ ] Test atomicity and evidence validation on multi-clause and multi-character events.
-- [ ] Test partial disclosures, overhearing, public announcements, rumours, mistaken beliefs, corrections, and retractions.
-- [ ] Test retry, cancellation, chat switching, long messages, and multi-batch reconciliation for data loss or duplicate events.
+### Extraction quality — automated checks verified
+- [x] Prompt-level atomicity and rumour/belief separation; event-level roster, state, quote, and source-index validation. (Tests: `WKW extraction prompt requires atomic facts and separates rumours from underlying claims`, `knowledge events require a canonical character, valid state and source evidence`.)
+- [x] Retry index mapping, chat-change cancellation, abort handling, and source-provenance reconciliation. (Tests: `WKW full-chat retry maps transcript message indices to filtered candidate offsets`, `WKW background visibility wait exits when the chat changes`, `WKW background visibility wait exits when its scan is aborted`.)
+- [ ] Live-test multi-clause extraction, partial disclosures, overhearing, public announcements, mistaken beliefs, corrections/retractions, long messages, and multi-batch extraction for omissions or duplicates.
 
-### Injection
-- [ ] Verify no-knowner-present behavior under default and alternate settings.
-- [ ] Verify uncertainty and explicit-unknown sections do not disclose a fact outside the configured visibility policy.
-- [ ] Verify cache invalidation after every knowledge-state and roster change.
-- [ ] Verify group chats, token-budget truncation, prompt placement, and prompt clearing on chat switch/disable.
+### Injection — automated checks verified
+- [x] Present-knower filtering and explicit visibility settings. (PR #41; test: `WKW prompt injection respects present-knower filtering and explicit visibility settings`.)
+- [x] Distinguish suspected from confirmed knowledge and keep unconfirmed/unknown facts out of the default filtered prompt when no eligible character is present. (PR #44; tests in `tests/wkw-regression.test.cjs`.)
+- [x] Fail closed on message-mutation reconciliation errors and include rendered ledger fields in cache invalidation. (PRs #37 and #42; tests: `WKW mutation reconciliation clears injected knowledge when reconciliation fails`, `WKW prompt cache signature changes for every rendered knowledge-state field`.)
+- [ ] Live-test roster/presence cache refresh, group-chat behavior, token-budget truncation, prompt placement, chat switching, and disabling injection in SillyTavern.
 
 ## Stop condition
 
-When the three scoped areas above have been audited and confirmed defects fixed with passing automated checks, stop code work and provide only the remaining live SillyTavern tests. Do not expand into unrelated audit sections or general refactoring.
+Automated work for the scoped WKW, extraction-quality, and injection paths is complete once the presence-cache regression in PR #46 passes and merges. After that, stop code work and provide only the remaining live SillyTavern tests. Do not expand into unrelated audit sections or general refactoring.
