@@ -184,16 +184,16 @@ test('normalizeFactKey maps only conservative generic relation aliases', () => {
 
 test('fact-pair de-duplication and reconciliation use canonical key aliases', () => {
   const facts = core.dedupeFactPairs([
-    { key: 'Home', value: 'North Tower' },
-    { key: 'Residence', value: 'North Tower' },
+    { key: 'Home', value: 'Value A' },
+    { key: 'Residence', value: 'Value A' },
   ]);
   assert.deepEqual(Array.from(facts, fact => ({ ...fact })), [
-    { key: 'Home', value: 'North Tower' },
+    { key: 'Home', value: 'Value A' },
   ]);
   assert.equal(core.reconcileFactPairsConflict(
     '', '',
-    [{ key: 'Home', value: 'North Tower' }],
-    [{ key: 'Residence', value: 'South Tower' }],
+    [{ key: 'Home', value: 'Value A' }],
+    [{ key: 'Residence', value: 'Value B' }],
   ), true);
 });
 
@@ -210,7 +210,7 @@ test('normalizeFactValue strips trailing punctuation even when followed by white
 test('factValuesConflict: equal or contained values do not conflict, different values do', () => {
   assert.equal(core.factValuesConflict('46 units', '46 units'), false);
   assert.equal(core.factValuesConflict('Alpha', 'Alpha Group'), false);
-  assert.equal(core.factValuesConflict('40 crowns', '46 units'), true);
+  assert.equal(core.factValuesConflict('40 units', '46 units'), true);
   assert.equal(core.factValuesConflict('', 'anything'), false);
   assert.equal(core.factValuesConflict('never active', 'not active'), true);
 });
@@ -458,19 +458,19 @@ test('legacy hydration handles bullet and semicolon-delimited explicit facts', (
   core.hydrateLegacyFactMetadata('wiki', entry);
   assert.deepEqual(Array.from(entry.facts, fact => ({ ...fact })), [
     { key: 'Hall', value: 'Lunar' },
-    { key: 'Residence', value: 'North Tower' },
+    { key: 'Residence', value: 'Value A' },
   ]);
 });
 
 test('legacy hydration retains existing structured facts and does not duplicate them', () => {
   const entry = {
     content: 'Hall: Lunar',
-    facts: [{ key: 'Hall', value: 'Lunar' }, { key: 'Residence', value: 'North Tower' }],
+    facts: [{ key: 'Hall', value: 'Lunar' }, { key: 'Residence', value: 'Value A' }],
   };
   core.hydrateLegacyFactMetadata('wiki', entry);
   assert.deepEqual(Array.from(entry.facts, fact => ({ ...fact })), [
     { key: 'Hall', value: 'Lunar' },
-    { key: 'Residence', value: 'North Tower' },
+    { key: 'Residence', value: 'Value A' },
   ]);
 });
 
@@ -487,7 +487,7 @@ test('legacy fact hydration de-duplicates canonical aliases and preserves the fi
   const entry = { content: 'Home: North Tower\nResidence: North Tower' };
   core.hydrateLegacyFactMetadata('wiki', entry);
   assert.deepEqual(Array.from(entry.facts, fact => ({ ...fact })), [
-    { key: 'Home', value: 'North Tower' },
+    { key: 'Home', value: 'Value A' },
   ]);
   assert.equal(entry.content, 'Home: North Tower\nResidence: North Tower');
 });
