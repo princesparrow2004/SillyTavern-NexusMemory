@@ -17,6 +17,66 @@ function loadFunction(name, nextName, globals = {}) {
 }
 
 
+function runWkwPresence(messages, roster, options = {}) {
+  const getPresent = loadFunction('getWkwPresentChars', 'canonicalizeWkwCharacterNames', {
+    getActiveContext: () => ({}),
+    getActiveChat: () => messages,
+    getKnownChatCharacters: () => roster,
+    getWkwChatData: () => ({ manualPresentNow: options.manualPresentNow || [] }),
+    toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    resolveWkwRosterName: (value, names) => {
+      const key = String(value || '').trim().toLowerCase();
+      const exact = names.find(name => name.toLowerCase() === key);
+      if (exact) return exact;
+      const partial = names.filter(name => name.toLowerCase().startsWith(key + ' '));
+      return partial.length === 1 ? partial[0] : null;
+    },
+    escapeRegex: value => String(value),
+    String, Math, RegExp, Set, Array,
+  });
+  return Array.from(getPresent(8, null, Boolean(options.useManualOverride)).presentChars);
+}
+
+test('WKW presence excludes hypothetical, reported, modal, possessive and object-only mentions', () => {
+  const scene = [{
+    name: 'Narrator',
+    mes: "Alice thought what Bob would do about this. And told Carol. 'Don't worry, Bob won't get scared.'",
+  }];
+  assert.deepEqual(runWkwPresence(scene, ['Alice', 'Bob', 'Carol']), ['Alice', 'Carol']);
+
+  const reportedAndObjectOnly = [{
+    name: 'Narrator',
+    mes: 'Alice told Carol that Bob had left. Alice asked Dave to fetch Eve. Frank\'s father owns a ship.',
+  }];
+  assert.deepEqual(runWkwPresence(reportedAndObjectOnly, ['Alice', 'Bob', 'Carol', 'Dave', 'Eve', 'Frank']), ['Alice', 'Carol', 'Dave']);
+
+  const modalCases = [{
+    name: 'Narrator',
+    mes: 'Alice wondered whether Bob would attend. Carol might arrive. Dave could help. Eve will return.',
+  }];
+  assert.deepEqual(runWkwPresence(modalCases, ['Alice', 'Bob', 'Carol', 'Dave', 'Eve']), ['Alice']);
+});
+
+test('WKW manual Present now overrides automatic presence only when enabled and non-empty', () => {
+  const messages = [{ name: 'Narrator', mes: 'Alice is here.' }];
+  const roster = ['Alice', 'Bob', 'Carol'];
+  assert.deepEqual(runWkwPresence(messages, roster), ['Alice']);
+  assert.deepEqual(runWkwPresence(messages, roster, { useManualOverride: true, manualPresentNow: ['Bob'] }), ['Bob']);
+  assert.deepEqual(runWkwPresence(messages, roster, { useManualOverride: true, manualPresentNow: [] }), ['Alice']);
+  assert.deepEqual(runWkwPresence(messages, roster, { useManualOverride: false, manualPresentNow: ['Bob'] }), ['Alice']);
+});
+
+test('WKW manual Present now is stored in per-chat WKW data and exposed in settings', () => {
+  const defaultData = loadFunction('getDefaultWkwChatData', 'normalizeWkwSourceText', { Array, String })();
+  assert.deepEqual(Array.from(defaultData.manualPresentNow), []);
+  const html = fs.readFileSync(require('node:path').join(__dirname, '..', 'settings.html'), 'utf8');
+  assert.match(html, /id="wkw-present-now-input"/);
+  assert.match(html, /id="wkw-btn-save-present-now"/);
+  assert.match(html, /id="wkw-btn-clear-present-now"/);
+  assert.match(source, /manualPresentNow/);
+  assert.match(source, /persistScopedMemoryPatch({ wkw: data })/);
+});
 
 test('WKW existing-fact updates stay staged until commit and preserve concurrent edits', () => {
   const applyUpdates = loadFunction('applyWkwStagedExistingUpdates', 'runWkwExtraction', {
