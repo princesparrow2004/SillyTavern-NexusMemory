@@ -39,7 +39,7 @@ const CONSTS = ['RECONCILE_OPS', 'CONFIDENCE'];
 const FUNCTIONS = [
   'applyLorebookKnowledgeRestriction', 'estimateTokens', 'escapeHtml', 'escapeRegex', 'textContainsTerm', 'tokenizeWords', 'jaccardSim',
   'isPlainObj', 'normalizeName', 'dedupeNames', 'separateKnownUnknown', 'normalizeImportedName', 'inferImportedSecretKnownBy',
-  'extractFactPairs', 'normalizeFactKey', 'normalizeFactValue', 'hydrateLegacyFactMetadata', 'factValuesConflict', 'reconcileFactPairsConflict',
+  'dedupeFactPairs', 'extractFactPairs', 'normalizeFactKey', 'normalizeFactValue', 'hydrateLegacyFactMetadata', 'factValuesConflict', 'reconcileFactPairsConflict',
   'normalizeStringArray', 'emptyParsedResult', 'salvageJsonBalanced', 'salvageJsonArrayByKey',
   'salvageJsonObjectByKey', 'parseTagFallbackBlocks', 'parseStructuredMemoryOutput',
   'statementTypeScore', 'speakerReliabilityScore', 'computeEvidenceConfidence',
@@ -146,6 +146,27 @@ test('extractFactPairs reads key/value pairs across separators and de-duplicates
     [['Money', '46 crowns'], ['Hall', 'Lunar'], ['Rank', 'Archmage']],
   );
   assert.deepEqual(Array.from(core.extractFactPairs('')), []);
+});
+
+test('extractFactPairs de-duplicates by normalized key and value, not raw spelling', () => {
+  const pairs = core.extractFactPairs('Hall / Year: “Lunar   Hall”.\n hall-year = lunar hall; Hall/Year: Lunar Hall');
+  assert.deepEqual(Array.from(pairs, p => [p.key, p.value]), [
+    ['Hall / Year', '“Lunar   Hall”.'],
+  ]);
+});
+
+test('structured fact de-duplication preserves distinct values and invalid metadata', () => {
+  const facts = core.dedupeFactPairs([
+    { key: 'Hall / Year', value: 'Lunar Hall', source: 'first' },
+    { key: 'hall-year', value: '“Lunar   Hall”.', source: 'duplicate' },
+    { key: 'Hall', value: 'Eclipse' },
+    { note: 'preserve unrelated metadata' },
+  ]);
+  assert.deepEqual(Array.from(facts, fact => ({ ...fact })), [
+    { key: 'Hall / Year', value: 'Lunar Hall', source: 'first' },
+    { key: 'Hall', value: 'Eclipse' },
+    { note: 'preserve unrelated metadata' },
+  ]);
 });
 
 test('normalizeFactKey and normalizeFactValue ignore case, punctuation and smart quotes', () => {
@@ -436,6 +457,15 @@ test('legacy fact hydration does not infer facts from ordinary prose or alter ot
 
 test('same fact key with equivalent values is not a conflict', () => {
   assert.equal(core.reconcileFactPairsConflict('Hall: Lunar', 'Hall: Lunar Hall'), false);
+});
+
+test('fact reconciliation ignores duplicate structured key/value pairs after normalization', () => {
+  assert.equal(core.reconcileFactPairsConflict(
+    '',
+    '',
+    [{ key: 'Hall / Year', value: 'Lunar Hall' }, { key: 'hall-year', value: '“Lunar   Hall”.' }],
+    [{ key: 'Hall/Year', value: 'Lunar Hall' }],
+  ), false);
 });
 
 test('unstructured prose alone is not enough to supersede an existing entry', () => {

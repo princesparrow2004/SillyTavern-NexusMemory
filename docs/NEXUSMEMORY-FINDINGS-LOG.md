@@ -203,3 +203,18 @@
 ## Stop condition
 
 Automated work for the scoped WKW, extraction-quality, and injection paths is complete: PR #46 passed CI and merged. Stop code work and provide only the remaining live SillyTavern tests. Do not expand into unrelated audit sections or general refactoring. Do not expand into unrelated audit sections or general refactoring.
+
+
+---
+
+## 33. FACT-MERGE-001 — Normalized key/value fact de-duplication
+
+- **Status:** Implementation and regression tests pass PR CI; merge and post-merge verification pending.
+- **Finding:** Explicit fact extraction previously de-duplicated only by raw lowercased text. Formatting variants of the same relation/value could survive as duplicate facts, even though reconciliation uses normalized key/value identity.
+- **Change:** Added a shared de-duplication helper using `normalizeFactKey(key)::normalizeFactValue(value)`. Applied it to explicit fact extraction, legacy Wiki/Secrets hydration, and structured fact reconciliation. The first valid representation is retained; distinct values remain distinct; unrelated malformed metadata entries are preserved.
+- **Regression tests:** `extractFactPairs de-duplicates by normalized key and value, not raw spelling`; `structured fact de-duplication preserves distinct values and invalid metadata`; `fact reconciliation ignores duplicate structured key/value pairs after normalization`.
+- **Implementation commit:** `7bc90e6b83295054ec5d3c386d5eea98acd20421`.
+- **Regression-test commits:** `77ed73ca081f6a3692c9af75e8ccff261b673177`, `881f28f02c3de08e840bbeb7bc0339c0d42853e1`.
+- **PR:** #48.
+- **PR CI:** Run #50772310342 passed all 108 tests and the JavaScript syntax check after correcting the test fixture's newline separator. The initial run #50772202278 correctly failed on that fixture issue; it was fixed before the passing run.
+- **Merge commit / post-merge CI:** Pending.
