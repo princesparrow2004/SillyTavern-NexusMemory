@@ -484,12 +484,12 @@ test('legacy fact hydration does not infer facts from ordinary prose or alter ot
 });
 
 test('legacy fact hydration de-duplicates canonical aliases and preserves the first display key', () => {
-  const entry = { content: 'Home: North Tower\\nResidence: North Tower' };
+  const entry = { content: 'Home: North Tower\nResidence: North Tower' };
   core.hydrateLegacyFactMetadata('wiki', entry);
   assert.deepEqual(Array.from(entry.facts, fact => ({ ...fact })), [
     { key: 'Home', value: 'North Tower' },
   ]);
-  assert.equal(entry.content, 'Home: North Tower\\nResidence: North Tower');
+  assert.equal(entry.content, 'Home: North Tower\nResidence: North Tower');
 });
 
 test('same fact key with equivalent values is not a conflict', () => {
