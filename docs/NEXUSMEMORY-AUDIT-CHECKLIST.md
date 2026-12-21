@@ -885,8 +885,8 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - [x] Prompt visibility under present-knower filtering. PR #41; CI run #50696161009; merge `184c548a3fb9f2b3ad3df0b9d6f9123cf9d88c65`.
 - [x] Prompt fail-closed mutation errors and full rendered-item cache signature. PRs #37 and #42.
 
-### Pending automated verification
-- [ ] Presence/roster cache signature test in PR #46. Do not close the audit until this PR passes and merges.
+### Verified by PR #46
+- [x] Presence/roster cache signature changes when present characters or the roster changes and is stable across order-only changes. Test: `WKW prompt cache presence signature changes with roster and present-character changes`. PR CI run #50697913211 passed; merge commit `f64380c4906762d0ed3edfe7e41f7345aafc73c7`. Post-merge CI run #50697979482 was queued at the time of this documentation update.
 
 ### Remaining live SillyTavern tests
 - [ ] Real-model extraction of partial disclosures, overhearing, public announcements, rumours, mistaken beliefs, suspicions, corrections, and retractions.
