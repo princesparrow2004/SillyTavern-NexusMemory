@@ -35,7 +35,7 @@ function grabConst(name) {
   return rest.slice(0, end + 2);
 }
 
-const CONSTS = ['RECONCILE_OPS', 'CONFIDENCE'];
+const CONSTS = ['RECONCILE_OPS', 'CONFIDENCE', 'FACT_KEY_ALIASES'];
 const FUNCTIONS = [
   'applyLorebookKnowledgeRestriction', 'estimateTokens', 'escapeHtml', 'escapeRegex', 'textContainsTerm', 'tokenizeWords', 'jaccardSim',
   'isPlainObj', 'normalizeName', 'dedupeNames', 'separateKnownUnknown', 'normalizeImportedName', 'inferImportedSecretKnownBy',
@@ -167,6 +167,34 @@ test('structured fact de-duplication preserves distinct values and invalid metad
     { key: 'Hall', value: 'Eclipse' },
     { note: 'preserve unrelated metadata' },
   ]);
+});
+
+test('normalizeFactKey maps only conservative generic relation aliases', () => {
+  assert.equal(core.normalizeFactKey('Place of Residence'), 'residence');
+  assert.equal(core.normalizeFactKey('Home'), 'residence');
+  assert.equal(core.normalizeFactKey('Profession'), 'occupation');
+  assert.equal(core.normalizeFactKey('Job'), 'occupation');
+  assert.equal(core.normalizeFactKey('Place of Birth'), 'birthplace');
+  assert.equal(core.normalizeFactKey('Birthplace'), 'birthplace');
+  assert.equal(core.normalizeFactKey('Hair Colour'), 'haircolor');
+  assert.equal(core.normalizeFactKey('Hair Color'), 'haircolor');
+  assert.notEqual(core.normalizeFactKey('affiliation'), core.normalizeFactKey('occupation'));
+  assert.notEqual(core.normalizeFactKey('rank'), core.normalizeFactKey('title'));
+});
+
+test('fact-pair de-duplication and reconciliation use canonical key aliases', () => {
+  const facts = core.dedupeFactPairs([
+    { key: 'Home', value: 'North Tower' },
+    { key: 'Residence', value: 'North Tower' },
+  ]);
+  assert.deepEqual(Array.from(facts, fact => ({ ...fact })), [
+    { key: 'Home', value: 'North Tower' },
+  ]);
+  assert.equal(core.reconcileFactPairsConflict(
+    '', '',
+    [{ key: 'Home', value: 'North Tower' }],
+    [{ key: 'Residence', value: 'South Tower' }],
+  ), true);
 });
 
 test('normalizeFactKey and normalizeFactValue ignore case, punctuation and smart quotes', () => {
@@ -453,6 +481,15 @@ test('legacy fact hydration does not infer facts from ordinary prose or alter ot
   const state = { content: 'Hall: Lunar' };
   core.hydrateLegacyFactMetadata('states', state);
   assert.equal(state.facts, undefined);
+});
+
+test('legacy fact hydration de-duplicates canonical aliases and preserves the first display key', () => {
+  const entry = { content: 'Home: North Tower\nResidence: North Tower' };
+  core.hydrateLegacyFactMetadata('wiki', entry);
+  assert.deepEqual(Array.from(entry.facts, fact => ({ ...fact })), [
+    { key: 'Home', value: 'North Tower' },
+  ]);
+  assert.equal(entry.content, 'Home: North Tower\nResidence: North Tower');
 });
 
 test('same fact key with equivalent values is not a conflict', () => {

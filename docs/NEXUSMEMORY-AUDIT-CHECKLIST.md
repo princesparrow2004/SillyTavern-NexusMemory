@@ -909,4 +909,7 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - [x] **WKW-PRES-001:** Recent named references count as presence unless explicitly absent/departed; preserve secret-leak filtering and require explicit re-entry after departure. Tests in `tests/wkw-regression.test.cjs`; PR CI #50773782802 and post-merge CI #50773899969 passed; squash merge `f15e7b3637c25eb6b60ad10b521729f28cd27776`.
 
 
-- [ ] **WKW-SOURCE-001:** Ignore whitespace, presentation header/formatting, and mutable timestamp-only edits in WKW source identity while retaining semantic and speaker attribution. Tests in `tests/wkw-regression.test.cjs`; PR CI pending.
+- [x] **WKW-SOURCE-001:** Ignore whitespace, presentation header/formatting, and mutable timestamp-only edits in WKW source identity while retaining semantic and speaker attribution. Tests in `tests/wkw-regression.test.cjs`; PR CI #50774463033 and post-merge CI #50774551683 passed; squash merge `41e56ec56e9bb7a8cf6fbab9b7939d34072a02d8`.
+
+
+- [ ] **FACT-KEY-001:** Add a canonical fact-key alias map shared by extraction, hydration, pinned-canon comparison, and reconciliation, preserving original display labels and distinct relation semantics.
