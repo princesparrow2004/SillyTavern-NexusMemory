@@ -5044,9 +5044,13 @@ function reconcileWkwSourceRefs(refs, currentByKey) {
     };
 }
 
-async function reconcileWkwOnMessageChange() {
+async function reconcileWkwOnMessageChange(trigger = 'message-change') {
     const mem = getWkwChatData();
     const activeChat = getActiveChat();
+    let invalidatedEntries = 0;
+    let staleReferences = 0;
+    let updatedReferences = 0;
+    let manualPreserved = 0;
     const currentByKey = new Map();
     for (let idx = 0; idx < activeChat.length; idx++) {
         const ref = buildWkwSourceRef(activeChat[idx], idx, activeChat);
@@ -5057,18 +5061,22 @@ async function reconcileWkwOnMessageChange() {
     const nextItems = [];
     for (const item of mem.items) {
         // Preserve manual entries: their knowledge distribution is explicitly user-owned.
-        if (item.manualEdited) { nextItems.push(item); continue; }
+        if (item.manualEdited) { manualPreserved++; nextItems.push(item); continue; }
         const hydrated = hydrateWkwHistorySourceRefs(item, activeChat, currentByKey);
         if (hydrated.invalidated) {
+            invalidatedEntries++;
+            staleReferences += Math.max(1, (item.evidence?.sourceMsgRefs || []).length);
             changed = true;
             earliestStaleIdx = Math.min(earliestStaleIdx, hydrated.rewindTo);
             continue;
         }
-        if (hydrated.changed) changed = true;
+        if (hydrated.changed) { changed = true; updatedReferences++; }
         const refs = hydrated.sourceMsgRefs;
         if (!refs.length) { nextItems.push(item); continue; }
         const reconciled = reconcileWkwSourceRefs(refs, currentByKey);
         if (reconciled.invalidated) {
+            invalidatedEntries++;
+            staleReferences += reconciled.stale.length;
             // A surviving fact-origin reference does not make a deleted/edited
             // disclosure valid. Remove the whole automatic entry so its ledger
             // cannot retain knowledge acquired from stale evidence.
@@ -5099,10 +5107,24 @@ async function reconcileWkwOnMessageChange() {
         refreshWkwEntryList();
         setWkwStatus('WKW reconciled with the current chat. Automatic entries with changed or unverifiable source evidence were removed. Run Scan Now or wait for the next enabled auto-scan to rebuild them.', false);
     } else setWkwStatus('Chat changed; no source-backed WKW entries required removal.', false);
+    const debug = getWkwDebugState();
+    debug.lastEdit = {
+        trigger: String(trigger || 'message-change'),
+        at: Date.now(),
+        removedEntries: invalidatedEntries,
+        staleReferences,
+        updatedReferences,
+        manualPreserved,
+        rewindTo: Number.isFinite(earliestStaleIdx) ? earliestStaleIdx : null,
+        summary: invalidatedEntries
+            ? `${invalidatedEntries} automatic entr(y/ies) invalidated; ${staleReferences} stale source reference(s); cursor rewound to ${Number.isFinite(earliestStaleIdx) ? 'before message #' + (earliestStaleIdx + 1) : 'start'}.`
+            : (updatedReferences ? 'Source references were refreshed without removing facts.' : 'No source-backed WKW facts were invalidated by this edit.'),
+    };
+    refreshWkwDebugPanel();
     injectWkwPrompt();
 }
 async function reconcileWkwOnSwipe() {
-    await reconcileWkwOnMessageChange();
+    await reconcileWkwOnMessageChange('message-swiped');
 }
 
 function renderWkwEntryList() {
@@ -11213,7 +11235,7 @@ function registerWkwEvents() {
     if (evTypes.MESSAGE_DELETED) {
         wkwHandlers.push([evTypes.MESSAGE_DELETED, async () => {
             invalidateWkwScanForChatMutation();
-            try { await reconcileWkwOnMessageChange(); } catch (err) { try { clearWkwInjectedPrompt(); } catch { /* fail closed */ } setWkwStatus(`Delete reconciliation error: ${err?.message || err}`, true); }
+            try { await reconcileWkwOnMessageChange('message-deleted'); } catch (err) { try { clearWkwInjectedPrompt(); } catch { /* fail closed */ } setWkwStatus(`Delete reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
     if (evTypes.MESSAGE_SWIPED) {
@@ -11225,13 +11247,13 @@ function registerWkwEvents() {
     if (evTypes.MESSAGE_SWIPE_DELETED) {
         wkwHandlers.push([evTypes.MESSAGE_SWIPE_DELETED, async () => {
             invalidateWkwScanForChatMutation();
-            try { await reconcileWkwOnMessageChange(); } catch (err) { try { clearWkwInjectedPrompt(); } catch { /* fail closed */ } setWkwStatus(`Swipe-delete reconciliation error: ${err?.message || err}`, true); }
+            try { await reconcileWkwOnMessageChange('message-swipe-deleted'); } catch (err) { try { clearWkwInjectedPrompt(); } catch { /* fail closed */ } setWkwStatus(`Swipe-delete reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
     if (evTypes.MESSAGE_UPDATED) {
         wkwHandlers.push([evTypes.MESSAGE_UPDATED, async () => {
             invalidateWkwScanForChatMutation();
-            try { await reconcileWkwOnMessageChange(); } catch (err) { try { clearWkwInjectedPrompt(); } catch { /* fail closed */ } setWkwStatus(`Update reconciliation error: ${err?.message || err}`, true); }
+            try { await reconcileWkwOnMessageChange('message-updated'); } catch (err) { try { clearWkwInjectedPrompt(); } catch { /* fail closed */ } setWkwStatus(`Update reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
     if (evTypes.CHAT_CHANGED) {
@@ -11243,6 +11265,7 @@ function registerWkwEvents() {
             wkwRuntime.pendingScan = false;
             if (wkwRuntime.scanTimer) { clearTimeout(wkwRuntime.scanTimer); wkwRuntime.scanTimer = null; }
             wkwRuntime.activeAbortController = null;
+            resetWkwDebugState();
             clearWkwInjectedPrompt();
             setWkwStatus('Idle');
             // The primary CHAT_CHANGED handler hydrates this chat's IndexedDB row,
