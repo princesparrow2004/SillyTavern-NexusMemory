@@ -156,7 +156,7 @@ for (const tier of ['wiki', 'secrets']) {
       content: 'Category: Type A',
       meta: { facts: [
         { key: 'Category', value: 'Type A' },
-        { key: 'hall', value: 'Type A.' },
+        { key: 'category', value: 'Type A.' },
       ] },
     };
     const mem = { tiers: { [tier]: [existing] } };
