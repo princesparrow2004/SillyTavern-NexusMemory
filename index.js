@@ -2641,22 +2641,31 @@ function seedInitialCanonFromActiveCard(mem = null) {
     return changed;
 }
 
+function dedupeFactPairs(pairs) {
+    const seen = new Set();
+    return (Array.isArray(pairs) ? pairs : []).filter(pair => {
+        if (!isPlainObj(pair) || typeof pair.key !== 'string' || typeof pair.value !== 'string') return true;
+        const key = normalizeFactKey(pair.key);
+        const value = normalizeFactValue(pair.value);
+        if (!key || !value) return true;
+        const identity = `${key}::${value}`;
+        if (seen.has(identity)) return false;
+        seen.add(identity);
+        return true;
+    });
+}
+
 function extractFactPairs(text) {
     const out = [];
-    const seen = new Set();
     const re = /(?:^|[\n|;•])\s*([\p{L}][\p{L}\p{N} _/()'.-]{0,48}?)\s*[:=]\s*([^|\n;•]+)/gu;
     let m;
     const raw = String(text || '');
     while ((m = re.exec(raw)) !== null) {
         const key = m[1].trim();
         const value = m[2].trim();
-        if (!key || !value) continue;
-        const dedup = `${key.toLowerCase()}::${value.toLowerCase()}`;
-        if (seen.has(dedup)) continue;
-        seen.add(dedup);
-        out.push({ key, value });
+        if (key && value) out.push({ key, value });
     }
-    return out;
+    return dedupeFactPairs(out);
 }
 
 // Safely hydrate reconciliation facts from legacy entries without rewriting their
@@ -2673,15 +2682,7 @@ function hydrateLegacyFactMetadata(tier, entry) {
     });
     if (!parsed.length) return entry;
     if (!Array.isArray(entry.facts)) entry.facts = [];
-    const seen = new Set(entry.facts
-        .filter(fact => isPlainObj(fact) && typeof fact.key === 'string' && typeof fact.value === 'string')
-        .map(fact => `${normalizeFactKey(fact.key)}::${normalizeFactValue(fact.value)}`));
-    for (const fact of parsed) {
-        const key = `${normalizeFactKey(fact.key)}::${normalizeFactValue(fact.value)}`;
-        if (!key || seen.has(key)) continue;
-        seen.add(key);
-        entry.facts.push({ key: fact.key, value: fact.value });
-    }
+    entry.facts = dedupeFactPairs([...entry.facts, ...parsed]);
     return entry;
 }
 
@@ -2724,10 +2725,10 @@ function factValuesConflict(a, b) {
 // same fact key. Different keys are complementary details, not contradictions.
 // Unstructured prose is deliberately treated as insufficient evidence of a conflict.
 function reconcileFactPairsConflict(existingText, candidateText, existingFacts = [], candidateFacts = []) {
-    const normalizePairs = facts => (Array.isArray(facts) ? facts : [])
+    const normalizePairs = facts => dedupeFactPairs((Array.isArray(facts) ? facts : [])
         .filter(fact => isPlainObj(fact) && typeof fact.key === 'string' && typeof fact.value === 'string')
         .map(fact => ({ key: fact.key.trim(), value: fact.value.trim() }))
-        .filter(fact => fact.key && fact.value);
+        .filter(fact => fact.key && fact.value));
     const existingPairs = [...extractFactPairs(existingText), ...normalizePairs(existingFacts)];
     const candidatePairs = [...extractFactPairs(candidateText), ...normalizePairs(candidateFacts)];
     if (!existingPairs.length || !candidatePairs.length) return false;
