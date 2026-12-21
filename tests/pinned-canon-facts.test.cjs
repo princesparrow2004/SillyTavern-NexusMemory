@@ -38,7 +38,7 @@ const code = [
   constants,
   ...FUNCTIONS.map(grabFunction),
   '({ validateAgainstPinnedCanon, applyReconcileOperation })',
-].join('\\n');
+].join('\n');
 
 let settings = { canonFactGuard: true, preserveManualEdits: true, autoUpdatePinnedCanon: true };
 const sandbox = {
