@@ -2686,8 +2686,29 @@ function hydrateLegacyFactMetadata(tier, entry) {
     return entry;
 }
 
+// Generic relation aliases only. Keep ambiguous concepts separate and preserve
+// the original key text in stored/displayed facts.
+const FACT_KEY_ALIASES = {
+    home: 'residence',
+    dwelling: 'residence',
+    placeofresidence: 'residence',
+    job: 'occupation',
+    profession: 'occupation',
+    birthdate: 'dateofbirth',
+    placeofbirth: 'birthplace',
+    haircolour: 'haircolor',
+    eyecolour: 'eyecolor',
+    givenname: 'firstname',
+    firstgivenname: 'firstname',
+    surname: 'lastname',
+    familyname: 'lastname',
+};
+
 function normalizeFactKey(key) {
-    return String(key || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    const normalized = String(key || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    return Object.prototype.hasOwnProperty.call(FACT_KEY_ALIASES, normalized)
+        ? FACT_KEY_ALIASES[normalized]
+        : normalized;
 }
 
 function normalizeFactValue(value) {
