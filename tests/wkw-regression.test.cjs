@@ -67,14 +67,45 @@ test('WKW manual Present now overrides automatic presence only when enabled and 
   assert.deepEqual(runWkwPresence(messages, roster, { useManualOverride: false, manualPresentNow: ['Bob'] }), ['Alice']);
 });
 
-test('WKW manual Present now is stored in per-chat WKW data and exposed in settings', () => {
+test('WKW manual Present now persists separately in each chat and is exposed in settings', async () => {
   const defaultData = loadFunction('getDefaultWkwChatData', 'normalizeWkwSourceText', { Array, String })();
   assert.deepEqual(Array.from(defaultData.manualPresentNow), []);
+
+  let activeMetadata = {
+    nexus_memory_wkw: { lastProcessedMsgIdx: -1, lastProcessedMsgHash: 'empty', items: [], manualPresentNow: [' Alice ', 'Bob', 'Alice'] },
+  };
+  const getData = loadFunction('getWkwChatData', 'buildWkwExtractionPrompt', {
+    WKW_MODULE_NAME: 'nexus_memory_wkw',
+    getActiveChatMetadata: () => activeMetadata,
+    getKnownChatCharacters: () => [],
+    getDefaultWkwChatData: () => ({ lastProcessedMsgIdx: -1, lastProcessedMsgHash: 'empty', items: [], manualPresentNow: [] }),
+    isPlainObj: value => Boolean(value && typeof value === 'object' && !Array.isArray(value)),
+    dedupeNames: values => Array.from(new Set((values || []).map(value => String(value || '').trim()).filter(Boolean))),
+    String, Array, Object, Set, Boolean,
+  });
+  const chatA = getData();
+  assert.deepEqual(Array.from(chatA.manualPresentNow), ['Alice', 'Bob']);
+
+  activeMetadata = {
+    nexus_memory_wkw: { lastProcessedMsgIdx: -1, lastProcessedMsgHash: 'empty', items: [], manualPresentNow: ['Carol'] },
+  };
+  assert.deepEqual(Array.from(getData().manualPresentNow), ['Carol']);
+
+  let persisted = null;
+  const saveData = loadFunction('saveWkwChatData', 'buildWkwExtractionPrompt', {
+    scopedStorageReady: Promise.resolve(),
+    getWkwChatData: () => chatA,
+    persistScopedMemoryPatch: async patch => { persisted = patch; },
+    Promise,
+  });
+  await saveData();
+  assert.deepEqual(JSON.parse(JSON.stringify(persisted)), { wkw: { ...chatA, manualPresentNow: ['Alice', 'Bob'] } });
+
   const html = fs.readFileSync(require('node:path').join(__dirname, '..', 'settings.html'), 'utf8');
   assert.match(html, /id="wkw-present-now-input"/);
   assert.match(html, /id="wkw-btn-save-present-now"/);
   assert.match(html, /id="wkw-btn-clear-present-now"/);
-  assert.match(source, /manualPresentNow/);
+  assert.ok(source.includes('getWkwPresentChars(s.lookbackWindow, null, true)'));
   assert.ok(source.includes('persistScopedMemoryPatch({ wkw: data })'));
 });
 
