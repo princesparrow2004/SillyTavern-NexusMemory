@@ -376,6 +376,15 @@
                         <label class="nm-toggle-item"><input type="checkbox" data-wkw-setting="filterByPresentChars"><span>Filter by Present Chars</span></label>
                         <label class="nm-toggle-item"><input type="checkbox" data-wkw-setting="hideUnknownFacts"><span>Hide Unknown Facts</span></label>
                     </div>
+                    <div class="nm-subhead">Present now — manual override</div>
+                    <div class="nm-hint">Optional, saved separately for this chat. When non-empty, this list replaces automatic scene-presence detection for WKW prompt injection. Leave it empty or use the button to restore automatic detection.</div>
+                    <label class="nm-field"><span>Characters present now (comma-separated)</span>
+                        <textarea id="wkw-present-now-input" class="text_pole" rows="2" placeholder="Alice, Bob, Carol"></textarea>
+                    </label>
+                    <div class="nm-row-between">
+                        <button type="button" id="wkw-btn-save-present-now" class="menu_button nm-btn-primary">Save Present now</button>
+                        <button type="button" id="wkw-btn-clear-present-now" class="menu_button">Use automatic presence</button>
+                    </div>
                     <div class="nm-grid-3">
                         <label class="nm-field"><span>Max Output Tokens</span><input type="number" min="64" max="65536" class="text_pole" data-wkw-setting="maxOutputTokens"></label>
                         <label class="nm-field"><span>Batch Size</span><input type="number" min="1" max="100" class="text_pole" data-wkw-setting="batchSize"></label>

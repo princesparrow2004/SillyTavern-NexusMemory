@@ -275,23 +275,42 @@ Automated work for the scoped WKW, extraction-quality, and injection paths is co
 
 ## 37. FACT-KEY-001 — Canonical fact-key aliases
 
-- **Status:** Investigation started; implementation and regression tests pending.
-- **Goal:** Normalize known aliases for the same relation to one canonical fact key without conflating different relations or changing original display text.
-- **Scope:** Structured fact extraction, legacy hydration, pinned-canon comparisons, and reconciliation should share one canonical key resolver.
-- **Ambiguous decision:** Alias mappings must be generic relation synonyms (for example, residence/home only if their semantics are truly equivalent); do not add story-specific names or infer aliases from overlapping words. Keep original key text for display and use the canonical key only for identity/comparison.
-
-
----
+- **Status:** Fixed, PR CI-verified, merged, and post-merge CI-verified.
+- **Change:** Added a conservative generic alias map shared by extraction, legacy hydration, pinned-canon comparison, and reconciliation. Original display labels remain unchanged; only relation identity uses the canonical key.
+- **Tests:** Canonical aliases, normalized duplicates, complementary keys, and distinct relation semantics in `tests/memory-core.test.cjs` and `tests/pinned-canon-facts.test.cjs`.
+- **PR:** #52.
+- **PR CI:** Run #50774962046 passed.
+- **Post-merge CI:** Run #50775081854 passed.
+- **Merge commit:** `9084d0af3b77175492048c56ed5ae5c1a2f815db`.
 
 ## 38. WKW-DEBUG-001 — Visible injection and extraction diagnostics
 
-- **Status:** Implementation and regression tests added; PR CI pending.
-- **Goal:** Add a visible WKW settings panel showing the exact text injected on the last turn, accepted/rejected extraction counts with reasons, and the effect of the latest chat edit/reconciliation.
-- **Change:** Added a WKW Diagnostics section with the exact last injected prompt, injection state/reason, extraction mode/status and accepted/rejected/created/updated/duplicate/failed-batch counts, rejection reason counts, and the latest message-edit reconciliation summary. Both incremental and full-chat scans report diagnostics; full-chat extraction now also rejects facts without verifiable source references.
-- **Edit reporting:** Message updates, deletions, swipes, and swipe-deletes record how many automatic entries were invalidated, stale references, reference refreshes, preserved manual entries, and the rewind point. Reconciliation errors record that the prompt was cleared.
-- **Privacy/runtime behavior:** Diagnostics are held only in runtime state, not persisted to chat memory. State is scoped to the active chat and reset on chat switches; a late scan from a previous chat cannot populate the new chat's panel. UI rendering uses `textContent` for prompt/reason text and does not affect prompt injection when the panel is closed.
-- **Regression tests:** `WKW debug extraction counters aggregate accepted, rejected and reason counts`; `WKW diagnostics reset when the active chat scope changes`; `WKW scan completion from an old chat cannot populate the new chat diagnostics`; `WKW diagnostics capture the exact text passed to prompt injection`; `WKW diagnostics render prompt and rejection reasons as text, not HTML`; `WKW debug panel is present in settings and has bounded prompt display styling`; `WKW message edits record reconciliation effects and chat switches reset diagnostics`; `both WKW extraction paths count rejected items and knowledge events`; `full-chat WKW scan rejects facts without verifiable source evidence`.
-- **Implementation commits:** `c63071f6b5681c27b71d8dcdac5c2b5ced324cc7`, `54f944d6170f816d5e4c9d2c32538d27fb3017ae`, `39695c760f5ee6c5978b8fc40d71c8e7e19e10dc`, `3375f568f5461447cdbba859c33b9711b8b4f273`, `de561cdbf04f9c9d769d3f61648dc8c74440bc84`, `873fae757f651a0c48570acb235ff6749bbf4108`, `f30041b7c5dce3ceed1932d92020d9ddd89fd737`, `f8abdcf5fd02e716fd99ca2869074e3dae687c1b`.
-- **UI commits:** `e1e3fd406df9a724617c75bedde24083e802fffc`, `dc3af757906003d620f20de6198f2429f319ee19`, `63014845b4d0482ae137c68c0c76f8180e6e8561`.
-- **Regression-test commits:** `8aa47793d760caa044668499f17bdbf593ac7826`, `8af9448afbbea4f54053c2d2383e4a94e40b6713`.
-- **Ambiguous decision:** The panel shows the most recent WKW prompt actually applied (or a clear reason when nothing is injected), not a reconstructed approximation. It shows rejected event reasons separately from rejected fact-item reasons. Diagnostics remain ephemeral and active-chat-only; no debug transcript or prompt data is written to IndexedDB/chat metadata.
+- **Status:** Fixed, PR CI-verified, merged, and post-merge CI-verified.
+- **Change:** Added the chat-scoped diagnostics panel showing exact injected prompt text, injection state/reason, extraction counters and rejection reasons, and message-edit reconciliation effects. Diagnostics remain ephemeral and are reset on chat changes.
+- **Tests:** Diagnostics scope, exact injection capture, safe text rendering, edit reconciliation, scan accounting, and settings UI checks in `tests/wkw-debug.test.cjs` and `tests/wkw-regression.test.cjs`.
+- **PR:** #53.
+- **PR CI:** Run #50777029615 passed.
+- **Post-merge CI:** Run #50777130480 passed.
+- **Merge commit:** `c89261d9f7a3e556fcadce3e2877e10a04dbcb47`.
+
+## 39. WKW-PRESENCE-002 — Reject hypothetical, reported, possessive, and object-only mentions
+
+- **Status:** Implementation and regression tests prepared on `work/wkw-presence-manual-and-governance`; PR/CI results pending.
+- **Expected:** Presence inference must not treat hypothetical modal statements, reported subordinate propositions, possessive references, or task-object mentions as evidence that a character is physically present. Direct scene participants and addressed interlocutors remain eligible.
+- **Regression scene:** `Alice thought what Bob would do about this. And told Carol. 'Don't worry, Bob won't get scared.'` Expected present set: Alice and Carol; Bob excluded.
+- **Additional coverage:** `told Y that X`, `asked Y to fetch X`, possessive references, and would/won't/might/could/will modal cues. Existing departure, re-entry, speaker, and ordinary scene-mention tests remain in place.
+- **Generic fixtures:** New tests use Alice/Bob/Carol/Dave/Eve/Frank; fact conflict and negation fixtures use neutral subjects and values.
+
+## 40. WKW-PRESENCE-003 — Per-chat manual Present now override
+
+- **Status:** Implementation and regression tests prepared on `work/wkw-presence-manual-and-governance`; PR/CI results pending.
+- **Expected:** A non-empty manual Present now list overrides automatic presence only for prompt injection. An empty list restores automatic detection. The list is stored in the active chat's WKW metadata and persisted through the existing scoped-memory path.
+- **Regression coverage:** Manual override selection, empty-list fallback, extraction remaining on automatic detection, per-chat WKW storage, and settings controls.
+
+## 41. Repository branch policy
+
+- **Status:** Prepared on `work/wkw-presence-manual-and-governance`; PR/CI results pending.
+- `main` remains the tested installable default branch.
+- All development work branches from `dev` and merges into `dev` only after green PR CI and green post-merge CI.
+- `dev` is not merged into `main` unless the user explicitly says `release`.
+- The `stable` branch is retired; installation instructions use the plain repository URL.

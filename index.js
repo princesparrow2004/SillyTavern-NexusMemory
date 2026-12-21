@@ -3248,6 +3248,7 @@ function getDefaultWkwChatData() {
         lastProcessedMsgIdx: -1,
         lastProcessedMsgHash: 'empty',
         items: [],
+        manualPresentNow: [],
     };
 }
 
@@ -3537,6 +3538,8 @@ function getWkwChatData() {
         if (typeof cur.lastProcessedMsgIdx !== 'number') cur.lastProcessedMsgIdx = -1;
         if (typeof cur.lastProcessedMsgHash !== 'string') cur.lastProcessedMsgHash = 'empty';
         if (!Array.isArray(cur.items)) cur.items = [];
+        if (!Array.isArray(cur.manualPresentNow)) cur.manualPresentNow = [];
+        else cur.manualPresentNow = dedupeNames(cur.manualPresentNow.map(name => String(name || '').trim()).filter(Boolean));
         cur.items = cur.items.filter(e => isPlainObj(e) && String(e.fact || '').trim()).map(e => {
             const reconciledLedger = reconcileWkwLedgerWithRoster(e, characterRoster);
             const knowledgeLedger = reconciledLedger.knowledgeLedger;
@@ -3652,7 +3655,7 @@ function estimateWkwTokens(text) {
     return Math.ceil(String(text || '').length / 3.5);
 }
 
-function getWkwPresentChars(lookbackWindow, upToIdx = null) {
+function getWkwPresentChars(lookbackWindow, upToIdx = null, applyManualOverride = false) {
     const ctx = getActiveContext();
     const msgs = getActiveChat();
     const lookback = toSafeInt(lookbackWindow, 8, 1, 10000);
@@ -3661,12 +3664,18 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null) {
     const allChars = getKnownChatCharacters(ctx);
     const presence = {};
     const departed = {};
-    const departurePattern = /\b(?:(?:left|leaves|leave)(?:\s+(?:(?:the|this|that)\s+)?(?:room|scene|building|hall|area|place|house|chamber|grounds|campus|meeting|party|table))?(?=$|[,.!?;])|departed|departs|depart|exited|exits|exit|is leaving|are leaving|was leaving|were leaving|walked out|walks out|went out|headed out|headed away|went home|moved away)\b/i;
-    const absencePattern = /\b(?:(?:is|was|are|were|remains?|stays?)\s+(?:(?:not|no longer)\s+)?(?:here|present|in the room|in this room|in the scene|around|nearby|available)|(?:isn't|wasn't|aren't|weren't)\s+(?:here|present|around|nearby)|absent|away|elsewhere|across town|out of town|nowhere to be seen|not in the room|not in this scene|off-screen)\b/i;
-    const arrivalPattern = /\b(?:enter(?:s|ed|ing)?|arriv(?:e|es|ed|ing)|return(?:s|ed|ing)?|came back|come back|rejoin(?:s|ed|ing)?|join(?:s|ed|ing)?|walk(?:s|ed|ing)? in|step(?:s|ped|ping)? in)\b/i;
+    const departureAfterMention = /^\s*(?:(?:(?:has|had|have|is|was|were|are)\s+)?(?:left|leaves|leave)(?:\s+(?:(?:the|this|that)\s+)?(?:room|scene|building|hall|area|place|house|chamber|grounds|campus|meeting|party|table))?(?=$|[,.!?;])|(?:departed|departs|depart|exited|exits|exit|is leaving|are leaving|was leaving|were leaving|walked out|walks out|went out|headed out|headed away|went home|moved away)\b)/i
+    const absencePattern = /^\s*(?:(?:(?:is|was|are|were|remains?|stays?)\s+(?:(?:not|no longer)\s+)(?:here|present|in the room|in this room|in the scene|around|nearby|available))|(?:(?:isn't|wasn't|aren't|weren't)\s+(?:here|present|around|nearby|in the room|in this room|in the scene))|(?:(?:is|was|are|were|remains?|stays?)\s+(?:absent|away|elsewhere|across town|out of town|nowhere to be seen|off-screen))|(?:absent|away|elsewhere|across town|out of town|nowhere to be seen|off-screen))\b/i
+    const arrivalAfterMention = /^\s*(?:enter(?:s|ed|ing)?|arriv(?:e|es|ed|ing)|return(?:s|ed|ing)?|came back|come back|rejoin(?:s|ed|ing)?|join(?:s|ed|ing)?|walk(?:s|ed|ing)? in|step(?:s|ped|ping)? in)\b/i
     const selfDeparturePattern = /\b(?:i\s+(?:(?:left|leave)(?:\s+(?:(?:the|this|that)\s+)?(?:room|scene|building|hall|area|place|house|chamber|grounds|campus|meeting|party|table))?(?=$|[,.!?;])|departed|depart|exited|exit|went out|went home|headed out)|i(?:'m| am)\s+(?:leaving|departing|heading out|going home|out of here))\b/i;
     const selfAbsencePattern = /\b(?:i(?:'m| am)\s+(?:not here|away|elsewhere|at home|out of town)|i\s+(?:am not|was not)\s+(?:here|present|around))\b/i;
     const nonPresencePrefix = /\b(?:remember(?:s|ed|ing)?|recall(?:s|ed|ing)?|imagin(?:e|es|ed|ing)|dream(?:s|ed|ing)|thought about|thinking about|talk(?:s|ed|ing) about|mention(?:s|ed|ing)|if|wish(?:es|ed)?|suppose(?:d)?|pretend(?:s|ed|ing))\b[^.!?;:]*$/i;
+    // A name is not scene-presence evidence when it is hypothetical, reported,
+    // possessive, or merely the object of a task.
+    const modalAfterMention = /^\s+(?:would(?:n't| not)?|won't|will(?: not)?|might(?: not)?|could(?:n't| not)?|may(?: not)?|can(?:not|'t)?|should(?:n't| not)?|must)\b/i;
+    const possessiveAfterMention = /^\s*['’]s\b/i;
+    const reportedClausePrefix = /\b(?:that|whether|if)\s*$/i;
+    const objectOnlyPrefix = /\b(?:fetch|bring|get|find|carry|deliver|retrieve|collect|pick up|send for|summon|call for|look for)\s*$/i;
 
     for (let i = start; i <= maxIdx; i++) {
         const m = msgs[i];
@@ -3720,16 +3729,18 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null) {
                     const after = lower.slice(mentionStart, clauseEnd);
                     const key = canonicalName;
 
-                    // Recalled, hypothetical, or explicitly absent references are not
-                    // treated as evidence that the character is physically in the scene.
+                    // Recalled, hypothetical, reported, possessive, or object-only
+                    // references are not evidence that the character is physically present.
                     if (nonPresencePrefix.test(before)) continue;
-                    if (departurePattern.test(after) || absencePattern.test(after)) {
+                    if (modalAfterMention.test(after) || possessiveAfterMention.test(after)
+                        || reportedClausePrefix.test(before) || objectOnlyPrefix.test(before)) continue;
+                    if (departureAfterMention.test(after) || absencePattern.test(after)) {
                         delete presence[key];
                         departed[key] = i;
                         continue;
                     }
                     if (departed[key] !== undefined) {
-                        if (arrivalPattern.test(after)) {
+                        if (arrivalAfterMention.test(after)) {
                             presence[key] = i;
                             delete departed[key];
                         }
@@ -3742,7 +3753,17 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null) {
             }
         }
     }
-    const presentChars = allChars.filter(character => presence[normalizeName(character)] !== undefined);
+    let presentChars = allChars.filter(character => presence[normalizeName(character)] !== undefined);
+    if (applyManualOverride) {
+        const manualNames = getWkwChatData().manualPresentNow;
+        if (Array.isArray(manualNames) && manualNames.length) {
+            const manualKeys = new Set(manualNames
+                .map(name => resolveWkwRosterName(name, allChars))
+                .filter(Boolean)
+                .map(normalizeName));
+            presentChars = allChars.filter(character => manualKeys.has(normalizeName(character)));
+        }
+    }
     return { presentChars, allChars, maxIdx };
 }
 function canonicalizeWkwCharacterNames(names) {
@@ -4912,7 +4933,7 @@ function injectWkwPrompt() {
         return;
     }
     const mem = getWkwChatData();
-    const { presentChars, allChars } = getWkwPresentChars(s.lookbackWindow);
+    const { presentChars, allChars } = getWkwPresentChars(s.lookbackWindow, null, true);
     const depth = toSafeInt(s.injectionDepth, 2, 0, 99);
     const role = 0;
     const itemsSig = buildWkwPromptItemsSignature(mem.items);
@@ -5186,7 +5207,30 @@ function renderWkwEntryList() {
 
 function refreshWkwEntryList() {
     renderWkwEntryList();
+    syncWkwManualPresenceToUI();
     refreshWkwDebugPanel();
+}
+
+async function saveWkwManualPresence(clear = false) {
+    const input = document.getElementById('wkw-present-now-input');
+    const requested = clear ? [] : dedupeNames(String(input?.value || '').split(/[,;\n]/));
+    const roster = getKnownChatCharacters(getActiveContext());
+    const resolved = requested.map(name => resolveWkwRosterName(name, roster));
+    const missing = requested.filter((name, index) => !resolved[index]);
+    if (missing.length) {
+        setWkwStatus('Unknown character name(s): ' + missing.join(', '), true);
+        return false;
+    }
+    const mem = getWkwChatData();
+    mem.manualPresentNow = dedupeNames(resolved.filter(Boolean));
+    await saveWkwChatData();
+    invalidateWkwPromptCache();
+    injectWkwPrompt();
+    syncWkwManualPresenceToUI();
+    setWkwStatus(mem.manualPresentNow.length
+        ? 'Manual Present now list saved for this chat.'
+        : 'Automatic presence detection restored for this chat.', false);
+    return true;
 }
 
 function scrollEditorIntoView(element) {
@@ -10809,6 +10853,12 @@ function bindSettingsUIEvents() {
                 case 'wkw-btn-scan-all':
                     await runWkwFullChatScan({ manual: true });
                     break;
+                case 'wkw-btn-save-present-now':
+                    await saveWkwManualPresence(false);
+                    break;
+                case 'wkw-btn-clear-present-now':
+                    await saveWkwManualPresence(true);
+                    break;
                 case 'wkw-btn-export-json':
                     exportWkwJson();
                     break;
@@ -10869,6 +10919,13 @@ function bindSettingsUIEvents() {
     }
 }
 
+function syncWkwManualPresenceToUI() {
+    const input = document.getElementById('wkw-present-now-input');
+    if (!input) return;
+    const mem = getWkwChatData();
+    input.value = Array.isArray(mem.manualPresentNow) ? mem.manualPresentNow.join(', ') : '';
+}
+
 function syncWkwSettingsToUI() {
     const s = getWkwSettings();
     const root = document.getElementById('wkw-settings');
@@ -10882,6 +10939,7 @@ function syncWkwSettingsToUI() {
             el.value = val ?? '';
         }
     }
+    syncWkwManualPresenceToUI();
 }
 
 function ensureExportButtonsUI() {

@@ -184,16 +184,16 @@ test('normalizeFactKey maps only conservative generic relation aliases', () => {
 
 test('fact-pair de-duplication and reconciliation use canonical key aliases', () => {
   const facts = core.dedupeFactPairs([
-    { key: 'Home', value: 'North Tower' },
-    { key: 'Residence', value: 'North Tower' },
+    { key: 'Home', value: 'Value A' },
+    { key: 'Residence', value: 'Value A' },
   ]);
   assert.deepEqual(Array.from(facts, fact => ({ ...fact })), [
-    { key: 'Home', value: 'North Tower' },
+    { key: 'Home', value: 'Value A' },
   ]);
   assert.equal(core.reconcileFactPairsConflict(
     '', '',
-    [{ key: 'Home', value: 'North Tower' }],
-    [{ key: 'Residence', value: 'South Tower' }],
+    [{ key: 'Home', value: 'Value A' }],
+    [{ key: 'Residence', value: 'Value B' }],
   ), true);
 });
 
@@ -208,15 +208,15 @@ test('normalizeFactValue strips trailing punctuation even when followed by white
 });
 
 test('factValuesConflict: equal or contained values do not conflict, different values do', () => {
-  assert.equal(core.factValuesConflict('46 crowns', '46 crowns'), false);
-  assert.equal(core.factValuesConflict('Lunar', 'Lunar Hall'), false);
-  assert.equal(core.factValuesConflict('40 crowns', '46 crowns'), true);
+  assert.equal(core.factValuesConflict('46 units', '46 units'), false);
+  assert.equal(core.factValuesConflict('Alpha', 'Alpha Group'), false);
+  assert.equal(core.factValuesConflict('40 units', '46 units'), true);
   assert.equal(core.factValuesConflict('', 'anything'), false);
-  assert.equal(core.factValuesConflict('never lunar', 'not lunar'), true);
+  assert.equal(core.factValuesConflict('never active', 'not active'), true);
 });
 
 test('factValuesConflict flags a negated claim against the positive claim', () => {
-  assert.equal(core.factValuesConflict('not wounded', 'wounded'), true);
+  assert.equal(core.factValuesConflict('not active', 'active'), true);
 });
 
 // ---------------------------------------------------------------------------------------
@@ -370,8 +370,8 @@ test('an identical restatement is deduplicated, not duplicated', () => {
 });
 
 test('a contradiction on the same explicit fact key supersedes only with high confidence', () => {
-  const existing = { title: 'Julian', content: 'Hall: Eclipse' };
-  const candidate = { title: 'Julian', content: 'Hall: Lunar' };
+  const existing = { title: 'Subject', content: 'Category: Type Alpha' };
+  const candidate = { title: 'Subject', content: 'Category: Type Beta' };
   assert.equal(core.classifyReconcileOperation('wiki', existing, candidate, CONF.HIGH, {}).op, OPS.SUPERSEDE);
   const weak = core.classifyReconcileOperation('wiki', existing, candidate, CONF.MEDIUM, {});
   assert.equal(weak.op, OPS.CREATE);
@@ -402,33 +402,33 @@ test('entryMatchKey and getEntryText read the right field per tier', () => {
 
 
 test('structured fact metadata detects contradictions in natural-language entries', () => {
-  const existing = [{ key: 'affiliation', value: 'Eclipse Academy' }];
-  const candidate = [{ key: 'affiliation', value: 'Lunar Academy' }];
+  const existing = [{ key: 'assignment', value: 'Unit Alpha' }];
+  const candidate = [{ key: 'assignment', value: 'Unit Beta' }];
   assert.equal(core.reconcileFactPairsConflict(
-    'Julian studies at Eclipse Academy.',
-    'Julian transferred to Lunar Academy.',
+    'The subject is assigned to Unit Alpha.',
+    'The subject is assigned to Unit Beta.',
     existing,
     candidate,
   ), true);
   const decision = core.classifyReconcileOperation('wiki',
-    { title: 'Julian', content: 'Julian studies at Eclipse Academy.', facts: existing },
-    { title: 'Julian', content: 'Julian transferred to Lunar Academy.', meta: { facts: candidate } },
+    { title: 'Subject', content: 'The subject is assigned to Unit Alpha.', facts: existing },
+    { title: 'Subject', content: 'The subject is assigned to Unit Beta.', meta: { facts: candidate } },
     CONF.HIGH, {});
   assert.equal(decision.op, OPS.SUPERSEDE);
 });
 
 test('structured facts with different relation keys remain complementary', () => {
   assert.equal(core.reconcileFactPairsConflict(
-    'Julian studies at Eclipse Academy.',
-    'Julian has a sister named Hana.',
-    [{ key: 'affiliation', value: 'Eclipse Academy' }],
-    [{ key: 'family', value: 'Hana' }],
+    'The subject is assigned to Unit Alpha.',
+    'The subject has a dependent named Person B.',
+    [{ key: 'assignment', value: 'Unit Alpha' }],
+    [{ key: 'dependent', value: 'Person B' }],
   ), false);
 });
 
 test('different explicit fact keys on the same entry are complementary and merge', () => {
-  const existing = { title: 'Julian', content: 'Hall: Eclipse' };
-  const candidate = { title: 'Julian', content: 'Patron: Moon' };
+  const existing = { title: 'Subject', content: 'Category: Type Alpha' };
+  const candidate = { title: 'Subject', content: 'Group: Type Beta' };
   assert.equal(core.reconcileFactPairsConflict(existing.content, candidate.content), false);
   assert.equal(core.classifyReconcileOperation('wiki', existing, candidate, CONF.MEDIUM, {}).op, OPS.MERGE);
 });
@@ -493,7 +493,7 @@ test('legacy fact hydration de-duplicates canonical aliases and preserves the fi
 });
 
 test('same fact key with equivalent values is not a conflict', () => {
-  assert.equal(core.reconcileFactPairsConflict('Hall: Lunar', 'Hall: Lunar Hall'), false);
+  assert.equal(core.reconcileFactPairsConflict('Category: Type Alpha', 'Category: Type Alpha Group'), false);
 });
 
 test('fact reconciliation ignores duplicate structured key/value pairs after normalization', () => {
@@ -513,7 +513,7 @@ test('unstructured prose alone is not enough to supersede an existing entry', ()
 });
 
 test('different explicit fact keys do not become a conflict merely because values differ', () => {
-  assert.equal(core.reconcileFactPairsConflict('Hall: Eclipse', 'Residence: Lunar Tower'), false);
+  assert.equal(core.reconcileFactPairsConflict('Category: Type Alpha', 'Group: Type Beta'), false);
 });
 
 test('restricted Wiki lorebook entries are disabled reversibly without losing user data', () => {

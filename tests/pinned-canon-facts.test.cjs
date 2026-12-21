@@ -82,42 +82,42 @@ function canonMemory(content) {
 
 test('pinned-canon validation checks structured candidate facts against pinned facts', () => {
   const result = core.validateAgainstPinnedCanon({
-    tier: 'secrets', title: 'Julian', content: '',
-    meta: { character: 'Julian', facts: [{ key: 'Hall', value: 'Eclipse' }] },
-  }, canonMemory('Hall: Lunar'));
+    tier: 'secrets', title: 'Subject', content: '',
+    meta: { character: 'Subject', facts: [{ key: 'Category', value: 'Type A' }] },
+  }, canonMemory('Category: Type B'));
   assert.equal(result.ok, false);
-  assert.ok(result.conflicts.some(conflict => conflict.key === 'Hall'
-    && conflict.candidateValue === 'Eclipse' && conflict.canonValue === 'Lunar'));
+  assert.ok(result.conflicts.some(conflict => conflict.key === 'Category'
+    && conflict.candidateValue === 'Type A' && conflict.canonValue === 'Type B'));
 });
 
 test('pinned-canon validation compares canonical aliases for the same relation', () => {
   const result = core.validateAgainstPinnedCanon({
-    tier: 'secrets', title: 'Julian', content: '',
-    meta: { character: 'Julian', facts: [{ key: 'Home', value: 'South Tower' }] },
-  }, canonMemory('Residence: North Tower'));
+    tier: 'secrets', title: 'Subject', content: '',
+    meta: { character: 'Subject', facts: [{ key: 'Home', value: 'Value C' }] },
+  }, canonMemory('Residence: Value B'));
   assert.equal(result.ok, false);
   assert.ok(result.conflicts.some(conflict => conflict.key === 'Home'));
 });
 
 test('pinned-canon validation accepts normalized equivalent facts and complementary keys', () => {
   const equivalent = core.validateAgainstPinnedCanon({
-    tier: 'secrets', title: 'Julian', content: '',
-    meta: { character: 'Julian', facts: [{ key: 'Hall / Year', value: '“Lunar   Hall”.' }] },
-  }, canonMemory('Hall-Year: Lunar Hall'));
+    tier: 'secrets', title: 'Subject', content: '',
+    meta: { character: 'Subject', facts: [{ key: 'Category / Year', value: '“Type B   Category”.' }] },
+  }, canonMemory('Category-Year: Type B Category'));
   assert.equal(equivalent.ok, true);
 
   const complementary = core.validateAgainstPinnedCanon({
-    tier: 'states', title: 'Julian', content: '',
-    meta: { character: 'Julian', facts: [{ key: 'Residence', value: 'North Tower' }] },
-  }, canonMemory('Hall: Lunar'));
+    tier: 'states', title: 'Subject', content: '',
+    meta: { character: 'Subject', facts: [{ key: 'Residence', value: 'Value B' }] },
+  }, canonMemory('Category: Type B'));
   assert.equal(complementary.ok, true);
 });
 
 test('pinned-canon validation can be explicitly disabled', () => {
   settings = { ...settings, canonFactGuard: false };
   const result = core.validateAgainstPinnedCanon({
-    tier: 'secrets', title: 'Julian', content: 'Hall: Eclipse',
-  }, canonMemory('Hall: Lunar'));
+    tier: 'secrets', title: 'Subject', content: 'Category: Type A',
+  }, canonMemory('Category: Type B'));
   assert.equal(result.ok, true);
   assert.equal(result.disabled, true);
   settings = { ...settings, canonFactGuard: true };
@@ -126,14 +126,14 @@ test('pinned-canon validation can be explicitly disabled', () => {
 for (const tier of ['wiki', 'secrets']) {
   test(`reconcile merge preserves and de-duplicates structured facts for ${tier}`, () => {
     const existing = tier === 'wiki'
-      ? { id: 'existing', name: 'Julian', content: 'Hall: Lunar', facts: [{ key: 'Hall', value: 'Lunar' }] }
-      : { id: 'existing', title: 'Julian secret', secret: 'Hall: Lunar', facts: [{ key: 'Hall', value: 'Lunar' }] };
+      ? { id: 'existing', name: 'Subject', content: 'Category: Type B', facts: [{ key: 'Category', value: 'Type B' }] }
+      : { id: 'existing', title: 'Subject secret', secret: 'Category: Type B', facts: [{ key: 'Category', value: 'Type B' }] };
     const candidate = {
-      id: 'candidate', title: tier === 'wiki' ? 'Julian' : 'Julian secret',
-      content: 'Residence: North Tower',
+      id: 'candidate', title: tier === 'wiki' ? 'Subject' : 'Subject secret',
+      content: 'Residence: Value B',
       meta: { facts: [
-        { key: 'Residence', value: 'North Tower' },
-        { key: 'residence', value: 'North Tower.' },
+        { key: 'Residence', value: 'Value B' },
+        { key: 'residence', value: 'Value B.' },
       ] },
     };
     const mem = { tiers: { [tier]: [existing] } };
@@ -142,21 +142,21 @@ for (const tier of ['wiki', 'secrets']) {
       existing, candidate, 12, {});
     assert.equal(result.operation, 'merge');
     assert.deepEqual(Array.from(mem.tiers[tier][0].facts, fact => ({ ...fact })), [
-      { key: 'Hall', value: 'Lunar' },
-      { key: 'Residence', value: 'North Tower' },
+      { key: 'Category', value: 'Type B' },
+      { key: 'Residence', value: 'Value B' },
     ]);
   });
 
   test(`reconcile supersede carries incoming structured facts for ${tier}`, () => {
     const existing = tier === 'wiki'
-      ? { id: 'existing', name: 'Julian', content: 'Hall: Lunar', facts: [{ key: 'Hall', value: 'Lunar' }] }
-      : { id: 'existing', title: 'Julian secret', secret: 'Hall: Lunar', facts: [{ key: 'Hall', value: 'Lunar' }] };
+      ? { id: 'existing', name: 'Subject', content: 'Category: Type B', facts: [{ key: 'Category', value: 'Type B' }] }
+      : { id: 'existing', title: 'Subject secret', secret: 'Category: Type B', facts: [{ key: 'Category', value: 'Type B' }] };
     const candidate = {
-      id: 'replacement', title: tier === 'wiki' ? 'Julian' : 'Julian secret',
-      content: 'Hall: Eclipse',
+      id: 'replacement', title: tier === 'wiki' ? 'Subject' : 'Subject secret',
+      content: 'Category: Type A',
       meta: { facts: [
-        { key: 'Hall', value: 'Eclipse' },
-        { key: 'hall', value: 'Eclipse.' },
+        { key: 'Category', value: 'Type A' },
+        { key: 'category', value: 'Type A.' },
       ] },
     };
     const mem = { tiers: { [tier]: [existing] } };
@@ -168,7 +168,7 @@ for (const tier of ['wiki', 'secrets']) {
     const replacement = mem.tiers[tier].find(entry => entry.id === 'replacement');
     assert.ok(replacement);
     assert.deepEqual(Array.from(replacement.facts, fact => ({ ...fact })), [
-      { key: 'Hall', value: 'Eclipse' },
+      { key: 'Category', value: 'Type A' },
     ]);
   });
 }

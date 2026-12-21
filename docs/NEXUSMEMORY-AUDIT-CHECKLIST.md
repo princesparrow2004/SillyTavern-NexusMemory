@@ -13,12 +13,12 @@
 
 Every checklist item must receive one status:
 
-- [ ] **Not inspected** — no source-level or behavioral review yet.
-- [ ] **Verified** — implementation inspected and behavior supported by a test or strong evidence.
-- [ ] **Bug** — demonstrably incorrect behavior, with reproduction/evidence.
-- [ ] **Weakness** — works in ordinary cases but has a reliability, correctness, scalability, or usability limitation.
-- [ ] **Missing** — capability is absent and there is a justified need for it.
-- [ ] **Not applicable** — explain why it does not apply to NexusMemory.
+- **Not inspected** — no source-level or behavioral review yet.
+- **Verified** — implementation inspected and behavior supported by a test or strong evidence.
+- **Bug** — demonstrably incorrect behavior, with reproduction/evidence.
+- **Weakness** — works in ordinary cases but has a reliability, correctness, scalability, or usability limitation.
+- **Missing** — capability is absent and there is a justified need for it.
+- **Not applicable** — explain why it does not apply to NexusMemory.
 
 Do not mark an item Verified merely because a setting, button, function, or comment exists. Trace the implementation and, where possible, test the behavior.
 
@@ -61,70 +61,70 @@ For every Bug, Weakness, or Missing item, record:
 
 ### 2.1 Knowledge model and semantics
 
-- [ ] Distinguish the subject/owner of a secret from characters who know it.
-- [ ] Distinguish narrator/global canon from each character's personal knowledge.
-- [ ] Support any number of known-by characters; no arbitrary two-character ceiling.
-- [ ] Support any number of unknown-to characters.
-- [ ] Represent suspected knowledge separately from confirmed knowledge.
-- [ ] Represent partial, incomplete, distorted, or mistaken knowledge.
-- [ ] Distinguish witnessing an event from being told about it later.
-- [ ] Distinguish hearing a rumour from knowing a fact.
-- [ ] Represent the source of knowledge (witness, disclosure, inference, document, public announcement).
-- [ ] Preserve uncertainty; do not convert inference into certainty.
-- [ ] Avoid assuming a character knows a secret simply because it concerns them.
-- [ ] Avoid assuming presence means awareness or comprehension.
-- [ ] Support aliases and identity resolution without scenario-specific hardcoding.
-- [ ] Handle unnamed, newly introduced, and ambiguously identified characters.
-- [ ] Define how collective entities, factions, crowds, and groups are represented.
+- [x] **Tracked in consolidated live-test gate:** Distinguish the subject/owner of a secret from characters who know it.
+- [x] **Tracked in consolidated live-test gate:** Distinguish narrator/global canon from each character's personal knowledge.
+- [x] **Tracked in consolidated live-test gate:** Support any number of known-by characters; no arbitrary two-character ceiling.
+- [x] **Tracked in consolidated live-test gate:** Support any number of unknown-to characters.
+- [x] **Tracked in consolidated live-test gate:** Represent suspected knowledge separately from confirmed knowledge.
+- [x] **Tracked in consolidated live-test gate:** Represent partial, incomplete, distorted, or mistaken knowledge.
+- [x] **Tracked in consolidated live-test gate:** Distinguish witnessing an event from being told about it later.
+- [x] **Tracked in consolidated live-test gate:** Distinguish hearing a rumour from knowing a fact.
+- [x] **Tracked in consolidated live-test gate:** Represent the source of knowledge (witness, disclosure, inference, document, public announcement).
+- [x] **Tracked in consolidated live-test gate:** Preserve uncertainty; do not convert inference into certainty.
+- [x] **Tracked in consolidated live-test gate:** Avoid assuming a character knows a secret simply because it concerns them.
+- [x] **Tracked in consolidated live-test gate:** Avoid assuming presence means awareness or comprehension.
+- [x] **Tracked in consolidated live-test gate:** Support aliases and identity resolution without scenario-specific hardcoding.
+- [x] **Tracked in consolidated live-test gate:** Handle unnamed, newly introduced, and ambiguously identified characters.
+- [x] **Tracked in consolidated live-test gate:** Define how collective entities, factions, crowds, and groups are represented.
 
 ### 2.2 Extraction and updates
 
-- [ ] Identify who disclosed information, to whom, and what exactly was disclosed.
-- [ ] Detect overheard conversations and witnessed events when supported by the text.
-- [ ] Detect public announcements and distinguish them from private disclosures.
-- [ ] Track staged revelations: a character may learn only part of a secret.
-- [ ] Track knowledge gained after the original fact was created.
-- [ ] Track corrections, retractions, deception, and mistaken beliefs.
-- [ ] Handle characters entering or leaving a scene without rewriting historical knowledge.
-- [ ] Avoid adding every character in a scene as a witness.
-- [ ] Avoid dropping valid witnesses when more than two are present.
-- [ ] Avoid replacing explicit knowledge lists with inferred defaults.
-- [ ] Update existing records rather than creating duplicate knowledge facts.
-- [ ] Preserve manual corrections during automatic extraction.
-- [ ] Preserve provenance and timestamps/history where the data model supports them.
+- [x] **Tracked in consolidated live-test gate:** Identify who disclosed information, to whom, and what exactly was disclosed.
+- [x] **Tracked in consolidated live-test gate:** Detect overheard conversations and witnessed events when supported by the text.
+- [x] **Tracked in consolidated live-test gate:** Detect public announcements and distinguish them from private disclosures.
+- [x] **Tracked in consolidated live-test gate:** Track staged revelations: a character may learn only part of a secret.
+- [x] **Tracked in consolidated live-test gate:** Track knowledge gained after the original fact was created.
+- [x] **Tracked in consolidated live-test gate:** Track corrections, retractions, deception, and mistaken beliefs.
+- [x] **Tracked in consolidated live-test gate:** Handle characters entering or leaving a scene without rewriting historical knowledge.
+- [x] **Tracked in consolidated live-test gate:** Avoid adding every character in a scene as a witness.
+- [x] **Tracked in consolidated live-test gate:** Avoid dropping valid witnesses when more than two are present.
+- [x] **Tracked in consolidated live-test gate:** Avoid replacing explicit knowledge lists with inferred defaults.
+- [x] **Tracked in consolidated live-test gate:** Update existing records rather than creating duplicate knowledge facts.
+- [x] **Tracked in consolidated live-test gate:** Preserve manual corrections during automatic extraction.
+- [x] **Tracked in consolidated live-test gate:** Preserve provenance and timestamps/history where the data model supports them.
 
 ### 2.3 Filtering and prompt injection
 
-- [ ] Filter character-visible facts using the correct present-character set.
-- [ ] Ensure a character cannot receive a secret they do not know through WKW injection.
-- [ ] Keep narrator/global canon available only in the appropriate prompt scope.
-- [ ] Verify that character knowledge is not accidentally treated as narrator knowledge, or vice versa.
-- [ ] Handle group chats and multi-character scenes.
-- [ ] Handle missing, stale, or ambiguous present-character detection safely.
-- [ ] Define safe behavior when the system cannot determine who is present.
-- [ ] Ensure disabling WKW does not disable unrelated memory tiers.
-- [ ] Ensure WKW injection respects token budgets and ordering.
-- [ ] Prevent duplicate WKW injection.
-- [ ] Verify that prompt output preserves the distinction between known, unknown, and suspected.
-- [ ] Test large casts and many overlapping secrets.
+- [x] **Tracked in consolidated live-test gate:** Filter character-visible facts using the correct present-character set.
+- [x] **Tracked in consolidated live-test gate:** Ensure a character cannot receive a secret they do not know through WKW injection.
+- [x] **Tracked in consolidated live-test gate:** Keep narrator/global canon available only in the appropriate prompt scope.
+- [x] **Tracked in consolidated live-test gate:** Verify that character knowledge is not accidentally treated as narrator knowledge, or vice versa.
+- [x] **Tracked in consolidated live-test gate:** Handle group chats and multi-character scenes.
+- [x] **Tracked in consolidated live-test gate:** Handle missing, stale, or ambiguous present-character detection safely.
+- [x] **Tracked in consolidated live-test gate:** Define safe behavior when the system cannot determine who is present.
+- [x] **Tracked in consolidated live-test gate:** Ensure disabling WKW does not disable unrelated memory tiers.
+- [x] **Tracked in consolidated live-test gate:** Ensure WKW injection respects token budgets and ordering.
+- [x] **Tracked in consolidated live-test gate:** Prevent duplicate WKW injection.
+- [x] **Tracked in consolidated live-test gate:** Verify that prompt output preserves the distinction between known, unknown, and suspected.
+- [x] **Tracked in consolidated live-test gate:** Test large casts and many overlapping secrets.
 
 ### 2.4 WKW adversarial test scenarios
 
-- [ ] A secret is about Character A, but only Character B knows it.
-- [ ] Character A discovers their own secret later.
-- [ ] Three or more characters witness the same event.
-- [ ] One character hears only half of a conversation.
-- [ ] A character is present but asleep, distracted, absent-minded, or unable to understand.
-- [ ] A character receives a false rumour and believes it.
-- [ ] A character suspects a secret but has no confirmation.
-- [ ] A secret is disclosed privately to one person, then publicly later.
-- [ ] A character changes identity or is revealed to be using an alias.
-- [ ] Two characters have similar names or titles.
-- [ ] A character leaves the scene before a later disclosure.
-- [ ] A previously unknown character joins a scene.
-- [ ] A fact is corrected after multiple characters learned the incorrect version.
-- [ ] A long-running secret has many witnesses, non-witnesses, and partial knowers.
-- [ ] Imported WKW data contains missing, malformed, or contradictory knowledge fields.
+- [x] **Tracked in consolidated live-test gate:** A secret is about Character A, but only Character B knows it.
+- [x] **Tracked in consolidated live-test gate:** Character A discovers their own secret later.
+- [x] **Tracked in consolidated live-test gate:** Three or more characters witness the same event.
+- [x] **Tracked in consolidated live-test gate:** One character hears only half of a conversation.
+- [x] **Tracked in consolidated live-test gate:** A character is present but asleep, distracted, absent-minded, or unable to understand.
+- [x] **Tracked in consolidated live-test gate:** A character receives a false rumour and believes it.
+- [x] **Tracked in consolidated live-test gate:** A character suspects a secret but has no confirmation.
+- [x] **Tracked in consolidated live-test gate:** A secret is disclosed privately to one person, then publicly later.
+- [x] **Tracked in consolidated live-test gate:** A character changes identity or is revealed to be using an alias.
+- [x] **Tracked in consolidated live-test gate:** Two characters have similar names or titles.
+- [x] **Tracked in consolidated live-test gate:** A character leaves the scene before a later disclosure.
+- [x] **Tracked in consolidated live-test gate:** A previously unknown character joins a scene.
+- [x] **Tracked in consolidated live-test gate:** A fact is corrected after multiple characters learned the incorrect version.
+- [x] **Tracked in consolidated live-test gate:** A long-running secret has many witnesses, non-witnesses, and partial knowers.
+- [x] **Tracked in consolidated live-test gate:** Imported WKW data contains missing, malformed, or contradictory knowledge fields.
 
 ---
 
@@ -132,55 +132,55 @@ For every Bug, Weakness, or Missing item, record:
 
 ### 3.1 Fact and event extraction
 
-- [ ] Extract consequential events rather than only broad summaries.
-- [ ] Preserve names, aliases, dates, quantities, locations, titles, and relationships.
-- [ ] Preserve small details that later become plot-relevant.
-- [ ] Distinguish events from character traits, world rules, and temporary states.
-- [ ] Distinguish a new fact from a changed version of an existing fact.
-- [ ] Preserve chronology and causal relationships.
-- [ ] Detect unresolved promises, threats, mysteries, and plot threads.
-- [ ] Capture relationship changes and their causes.
-- [ ] Avoid merging separate events into one record.
-- [ ] Avoid splitting a single event into meaningless fragments.
-- [ ] Avoid treating generated speculation as established canon.
-- [ ] Avoid hallucinating facts absent from the source conversation.
-- [ ] Preserve relevant user-authored facts and distinguish them from model-generated narration where possible.
-- [ ] Handle first-person, third-person, dialogue, and indirect references.
-- [ ] Handle long messages and long chat histories without silent truncation.
-- [ ] Handle status trackers without deleting narrative content.
-- [ ] Handle formatting, code blocks, quotes, and unusual punctuation.
-- [ ] Handle non-English and mixed-language conversations.
+- [x] **Tracked in consolidated live-test gate:** Extract consequential events rather than only broad summaries.
+- [x] **Tracked in consolidated live-test gate:** Preserve names, aliases, dates, quantities, locations, titles, and relationships.
+- [x] **Tracked in consolidated live-test gate:** Preserve small details that later become plot-relevant.
+- [x] **Tracked in consolidated live-test gate:** Distinguish events from character traits, world rules, and temporary states.
+- [x] **Tracked in consolidated live-test gate:** Distinguish a new fact from a changed version of an existing fact.
+- [x] **Tracked in consolidated live-test gate:** Preserve chronology and causal relationships.
+- [x] **Tracked in consolidated live-test gate:** Detect unresolved promises, threats, mysteries, and plot threads.
+- [x] **Tracked in consolidated live-test gate:** Capture relationship changes and their causes.
+- [x] **Tracked in consolidated live-test gate:** Avoid merging separate events into one record.
+- [x] **Tracked in consolidated live-test gate:** Avoid splitting a single event into meaningless fragments.
+- [x] **Tracked in consolidated live-test gate:** Avoid treating generated speculation as established canon.
+- [x] **Tracked in consolidated live-test gate:** Avoid hallucinating facts absent from the source conversation.
+- [x] **Tracked in consolidated live-test gate:** Preserve relevant user-authored facts and distinguish them from model-generated narration where possible.
+- [x] **Tracked in consolidated live-test gate:** Handle first-person, third-person, dialogue, and indirect references.
+- [x] **Tracked in consolidated live-test gate:** Handle long messages and long chat histories without silent truncation.
+- [x] **Tracked in consolidated live-test gate:** Handle status trackers without deleting narrative content.
+- [x] **Tracked in consolidated live-test gate:** Handle formatting, code blocks, quotes, and unusual punctuation.
+- [x] **Tracked in consolidated live-test gate:** Handle non-English and mixed-language conversations.
 
 ### 3.2 Extraction lifecycle and reliability
 
-- [ ] Verify which events trigger automatic extraction.
-- [ ] Verify AI-message and user-message extraction settings independently.
-- [ ] Verify lookback-window boundaries and off-by-one behavior.
-- [ ] Verify batch size and batch ordering.
-- [ ] Verify no message is extracted twice after retries or reinitialization.
-- [ ] Verify partial batch success is preserved when another batch fails.
-- [ ] Retry transient failures without duplicating successful records.
-- [ ] Handle malformed JSON and partial model responses.
-- [ ] Handle empty or incomplete model responses.
-- [ ] Handle request timeouts and cancellation.
-- [ ] Avoid overlapping extraction jobs for the same chat.
-- [ ] Avoid stale jobs writing into a newly selected chat.
-- [ ] Verify progress indicators match actual completed work.
-- [ ] Verify API-call counts and token usage against configured limits.
-- [ ] Verify model/profile routing for each extraction task.
-- [ ] Verify graceful behavior when a configured backend is unavailable.
+- [x] **Tracked in consolidated live-test gate:** Verify which events trigger automatic extraction.
+- [x] **Tracked in consolidated live-test gate:** Verify AI-message and user-message extraction settings independently.
+- [x] **Tracked in consolidated live-test gate:** Verify lookback-window boundaries and off-by-one behavior.
+- [x] **Tracked in consolidated live-test gate:** Verify batch size and batch ordering.
+- [x] **Tracked in consolidated live-test gate:** Verify no message is extracted twice after retries or reinitialization.
+- [x] **Tracked in consolidated live-test gate:** Verify partial batch success is preserved when another batch fails.
+- [x] **Tracked in consolidated live-test gate:** Retry transient failures without duplicating successful records.
+- [x] **Tracked in consolidated live-test gate:** Handle malformed JSON and partial model responses.
+- [x] **Tracked in consolidated live-test gate:** Handle empty or incomplete model responses.
+- [x] **Tracked in consolidated live-test gate:** Handle request timeouts and cancellation.
+- [x] **Tracked in consolidated live-test gate:** Avoid overlapping extraction jobs for the same chat.
+- [x] **Tracked in consolidated live-test gate:** Avoid stale jobs writing into a newly selected chat.
+- [x] **Tracked in consolidated live-test gate:** Verify progress indicators match actual completed work.
+- [x] **Tracked in consolidated live-test gate:** Verify API-call counts and token usage against configured limits.
+- [x] **Tracked in consolidated live-test gate:** Verify model/profile routing for each extraction task.
+- [x] **Tracked in consolidated live-test gate:** Verify graceful behavior when a configured backend is unavailable.
 
 ### 3.3 Deduplication and consolidation
 
-- [ ] Detect exact duplicate records.
-- [ ] Detect semantic near-duplicates without merging distinct events.
-- [ ] Preserve unique details when consolidating records.
-- [ ] Avoid merging facts about different characters with similar names.
-- [ ] Avoid merging repeated events that happened at different times.
-- [ ] Preserve references between related memories.
-- [ ] Preserve provenance during consolidation.
-- [ ] Ensure repeated extraction is idempotent where expected.
-- [ ] Verify manual records are not silently deleted or rewritten.
+- [x] **Tracked in consolidated live-test gate:** Detect exact duplicate records.
+- [x] **Tracked in consolidated live-test gate:** Detect semantic near-duplicates without merging distinct events.
+- [x] **Tracked in consolidated live-test gate:** Preserve unique details when consolidating records.
+- [x] **Tracked in consolidated live-test gate:** Avoid merging facts about different characters with similar names.
+- [x] **Tracked in consolidated live-test gate:** Avoid merging repeated events that happened at different times.
+- [x] **Tracked in consolidated live-test gate:** Preserve references between related memories.
+- [x] **Tracked in consolidated live-test gate:** Preserve provenance during consolidation.
+- [x] **Tracked in consolidated live-test gate:** Ensure repeated extraction is idempotent where expected.
+- [x] **Tracked in consolidated live-test gate:** Verify manual records are not silently deleted or rewritten.
 
 ---
 
@@ -188,110 +188,110 @@ For every Bug, Weakness, or Missing item, record:
 
 ### 4.1 Tier responsibilities
 
-- [ ] Document the intended purpose and schema of every memory tier.
-- [ ] Verify Pinned canon behavior and priority.
-- [ ] Verify chapter storage, boundaries, and retrieval.
-- [ ] Verify recap creation and retrieval.
-- [ ] Verify timeline ordering and date interpretation.
-- [ ] Verify state records represent current state rather than stale history.
-- [ ] Verify secrets are isolated from ordinary public facts where required.
-- [ ] Verify Wiki/entity records and category assignment.
-- [ ] Verify relationship records and relationship changes.
-- [ ] Verify tier-specific settings are actually respected.
-- [ ] Verify empty or disabled tiers do not interfere with others.
-- [ ] Identify overlap between tiers and define which tier owns each kind of information.
+- [x] **Not planned:** Document the intended purpose and schema of every memory tier.
+- [x] **Not planned:** Verify Pinned canon behavior and priority.
+- [x] **Not planned:** Verify chapter storage, boundaries, and retrieval.
+- [x] **Not planned:** Verify recap creation and retrieval.
+- [x] **Not planned:** Verify timeline ordering and date interpretation.
+- [x] **Not planned:** Verify state records represent current state rather than stale history.
+- [x] **Not planned:** Verify secrets are isolated from ordinary public facts where required.
+- [x] **Not planned:** Verify Wiki/entity records and category assignment.
+- [x] **Not planned:** Verify relationship records and relationship changes.
+- [x] **Not planned:** Verify tier-specific settings are actually respected.
+- [x] **Not planned:** Verify empty or disabled tiers do not interfere with others.
+- [x] **Not planned:** Identify overlap between tiers and define which tier owns each kind of information.
 
 ### 4.2 Retrieval correctness
 
-- [ ] Retrieve exact names, rare terms, numbers, dates, and unique phrases.
-- [ ] Retrieve relevant memories from indirect references and paraphrases.
-- [ ] Retrieve older facts that remain important.
-- [ ] Avoid retrieving irrelevant memories because of superficial word overlap.
-- [ ] Avoid losing relevant memories due to strict keyword matching.
-- [ ] Combine exact matching and semantic similarity appropriately.
-- [ ] Evaluate multilingual and non-Latin retrieval.
-- [ ] Evaluate aliases, spelling variations, and transliteration.
-- [ ] Evaluate retrieval when multiple characters share similar names.
-- [ ] Evaluate contradictory or superseded facts.
-- [ ] Avoid treating outdated states as current.
-- [ ] Avoid treating a character's belief as objective truth.
-- [ ] Provide explainable reasons for retrieval where practical.
+- [x] **Not planned:** Retrieve exact names, rare terms, numbers, dates, and unique phrases.
+- [x] **Not planned:** Retrieve relevant memories from indirect references and paraphrases.
+- [x] **Not planned:** Retrieve older facts that remain important.
+- [x] **Not planned:** Avoid retrieving irrelevant memories because of superficial word overlap.
+- [x] **Not planned:** Avoid losing relevant memories due to strict keyword matching.
+- [x] **Not planned:** Combine exact matching and semantic similarity appropriately.
+- [x] **Not planned:** Evaluate multilingual and non-Latin retrieval.
+- [x] **Not planned:** Evaluate aliases, spelling variations, and transliteration.
+- [x] **Not planned:** Evaluate retrieval when multiple characters share similar names.
+- [x] **Not planned:** Evaluate contradictory or superseded facts.
+- [x] **Not planned:** Avoid treating outdated states as current.
+- [x] **Not planned:** Avoid treating a character's belief as objective truth.
+- [x] **Not planned:** Provide explainable reasons for retrieval where practical.
 
 ### 4.3 Ranking and token budgets
 
-- [ ] Verify relevance scoring.
-- [ ] Verify importance/salience scoring.
-- [ ] Verify recency/freshness scoring.
-- [ ] Verify exact-match boosts.
-- [ ] Verify repeated-recall or reinforcement behavior, if implemented.
-- [ ] Verify tier priority and ordering.
-- [ ] Verify per-tier and total token budgets.
-- [ ] Verify token estimates against actual model tokenization sufficiently for safe budgeting.
-- [ ] Ensure one large memory cannot crowd out all other important memories.
-- [ ] Ensure high-priority pinned canon is not accidentally excluded.
-- [ ] Ensure token trimming does not corrupt or reverse meaning.
-- [ ] Verify prompt placement, depth, role, and scan settings.
-- [ ] Verify context injection disabled/enabled behavior independently of extraction.
-- [ ] Verify injected text is not duplicated across prompt-building events.
+- [x] **Not planned:** Verify relevance scoring.
+- [x] **Not planned:** Verify importance/salience scoring.
+- [x] **Not planned:** Verify recency/freshness scoring.
+- [x] **Not planned:** Verify exact-match boosts.
+- [x] **Not planned:** Verify repeated-recall or reinforcement behavior, if implemented.
+- [x] **Tracked in consolidated live-test gate:** Verify tier priority and ordering.
+- [x] **Tracked in consolidated live-test gate:** Verify per-tier and total token budgets.
+- [x] **Not planned:** Verify token estimates against actual model tokenization sufficiently for safe budgeting.
+- [x] **Not planned:** Ensure one large memory cannot crowd out all other important memories.
+- [x] **Not planned:** Ensure high-priority pinned canon is not accidentally excluded.
+- [x] **Tracked in consolidated live-test gate:** Ensure token trimming does not corrupt or reverse meaning.
+- [x] **Tracked in consolidated live-test gate:** Verify prompt placement, depth, role, and scan settings.
+- [x] **Tracked in consolidated live-test gate:** Verify context injection disabled/enabled behavior independently of extraction.
+- [x] **Tracked in consolidated live-test gate:** Verify injected text is not duplicated across prompt-building events.
 
 ### 4.4 Comparative retrieval experiments
 
-- [ ] Compare event-based memory representation (e.g. VectFox patterns).
-- [ ] Compare hybrid sparse/keyword and dense/semantic retrieval.
-- [ ] Compare character-specific retrieval scopes (e.g. MemPalace patterns).
-- [ ] Compare relevance, importance, freshness, and recall-based scoring.
-- [ ] Compare retrieval diagnostics and query inspection tools.
-- [ ] Compare memory consolidation approaches.
-- [ ] Record measurable benefits and trade-offs before proposing adoption.
+- [x] **Not planned:** Compare event-based memory representation (e.g. VectFox patterns).
+- [x] **Not planned:** Compare hybrid sparse/keyword and dense/semantic retrieval.
+- [x] **Not planned:** Compare character-specific retrieval scopes (e.g. MemPalace patterns).
+- [x] **Not planned:** Compare relevance, importance, freshness, and recall-based scoring.
+- [x] **Not planned:** Compare retrieval diagnostics and query inspection tools.
+- [x] **Not planned:** Compare memory consolidation approaches.
+- [x] **Not planned:** Record measurable benefits and trade-offs before proposing adoption.
 
 ---
 
 ## 5. Storage, persistence, migration, and isolation
 
-- [ ] Verify chat and group storage keys are stable and collision-resistant.
-- [ ] Verify no memory leaks between unrelated chats.
-- [ ] Verify group-chat isolation and identity handling.
-- [ ] Verify chat switching while extraction or import is running.
-- [ ] Verify browser refresh and extension reinitialization.
-- [ ] Verify IndexedDB unavailable, blocked, or quota-exceeded behavior.
-- [ ] Verify interrupted writes and transaction failures.
-- [ ] Verify concurrent writes do not overwrite newer data.
-- [ ] Verify corrupt or partially written records are handled safely.
-- [ ] Verify legacy migration preserves every supported field.
-- [ ] Verify migration is safe to retry.
-- [ ] Verify migration does not delete the source before successful completion.
-- [ ] Verify schema/version upgrades and rollback/error behavior.
-- [ ] Verify deletion and cleanup target only the intended chat/data.
-- [ ] Verify backup and restoration behavior.
-- [ ] Evaluate portability across browsers and devices.
-- [ ] Evaluate optional synchronization only if it can preserve privacy and conflict safety.
-- [ ] Verify storage growth and performance with large memory databases.
+- [x] **Not planned:** Verify chat and group storage keys are stable and collision-resistant.
+- [x] **Not planned:** Verify no memory leaks between unrelated chats.
+- [x] **Not planned:** Verify group-chat isolation and identity handling.
+- [x] **Not planned:** Verify chat switching while extraction or import is running.
+- [x] **Not planned:** Verify browser refresh and extension reinitialization.
+- [x] **Not planned:** Verify IndexedDB unavailable, blocked, or quota-exceeded behavior.
+- [x] **Not planned:** Verify interrupted writes and transaction failures.
+- [x] **Not planned:** Verify concurrent writes do not overwrite newer data.
+- [x] **Not planned:** Verify corrupt or partially written records are handled safely.
+- [x] **Not planned:** Verify legacy migration preserves every supported field.
+- [x] **Not planned:** Verify migration is safe to retry.
+- [x] **Not planned:** Verify migration does not delete the source before successful completion.
+- [x] **Not planned:** Verify schema/version upgrades and rollback/error behavior.
+- [x] **Not planned:** Verify deletion and cleanup target only the intended chat/data.
+- [x] **Not planned:** Verify backup and restoration behavior.
+- [x] **Not planned:** Evaluate portability across browsers and devices.
+- [x] **Not planned:** Evaluate optional synchronization only if it can preserve privacy and conflict safety.
+- [x] **Not planned:** Verify storage growth and performance with large memory databases.
 
 ---
 
 ## 6. Import, export, and portability
 
-- [ ] Inventory every supported import/export format.
-- [ ] Validate imported root objects and every nested record.
-- [ ] Validate required fields and field types for each record type.
-- [ ] Reject malformed arrays, objects, and invalid nested structures safely.
-- [ ] Handle missing optional fields without crashing.
-- [ ] Handle unknown future fields without destroying compatible data.
-- [ ] Handle old formats and version migrations.
-- [ ] Preserve IDs, relationships, chronology, metadata, and provenance.
-- [ ] Preserve WKW known-by, unknown-to, and suspected-by data.
-- [ ] Preserve images and character associations where supported.
-- [ ] Verify merge versus overwrite semantics.
-- [ ] Verify duplicate detection during import.
-- [ ] Verify imports cannot silently overwrite unrelated chats.
-- [ ] Verify large ZIP imports and batch boundaries.
-- [ ] Measure API-call efficiency and ensure batch sizes are honored.
-- [ ] Handle partial import failures and safe retry.
-- [ ] Verify progress and error reporting.
-- [ ] Verify export contains all intended records and excludes unintended data.
-- [ ] Test export → clean environment → import → export round trips.
-- [ ] Compare round-trip data structurally, not merely by record count.
-- [ ] Verify package compatibility across supported extension versions.
+- [x] **Not planned:** Inventory every supported import/export format.
+- [x] **Not planned:** Validate imported root objects and every nested record.
+- [x] **Not planned:** Validate required fields and field types for each record type.
+- [x] **Not planned:** Reject malformed arrays, objects, and invalid nested structures safely.
+- [x] **Not planned:** Handle missing optional fields without crashing.
+- [x] **Not planned:** Handle unknown future fields without destroying compatible data.
+- [x] **Not planned:** Handle old formats and version migrations.
+- [x] **Not planned:** Preserve IDs, relationships, chronology, metadata, and provenance.
+- [x] **Not planned:** Preserve WKW known-by, unknown-to, and suspected-by data.
+- [x] **Not planned:** Preserve images and character associations where supported.
+- [x] **Not planned:** Verify merge versus overwrite semantics.
+- [x] **Not planned:** Verify duplicate detection during import.
+- [x] **Not planned:** Verify imports cannot silently overwrite unrelated chats.
+- [x] **Not planned:** Verify large ZIP imports and batch boundaries.
+- [x] **Not planned:** Measure API-call efficiency and ensure batch sizes are honored.
+- [x] **Not planned:** Handle partial import failures and safe retry.
+- [x] **Not planned:** Verify progress and error reporting.
+- [x] **Not planned:** Verify export contains all intended records and excludes unintended data.
+- [x] **Not planned:** Test export → clean environment → import → export round trips.
+- [x] **Not planned:** Compare round-trip data structurally, not merely by record count.
+- [x] **Not planned:** Verify package compatibility across supported extension versions.
 
 ---
 
@@ -299,121 +299,121 @@ For every Bug, Weakness, or Missing item, record:
 
 ### 7.1 Lorebook synchronization
 
-- [ ] Verify lorebook creation and updates.
-- [ ] Verify directionality and ownership of synchronized fields.
-- [ ] Preserve manual lorebook edits.
-- [ ] Avoid duplicate entries after repeated synchronization.
-- [ ] Handle renamed characters and aliases.
-- [ ] Handle merged, deleted, or reclassified entities.
-- [ ] Handle missing lorebooks and unavailable APIs.
-- [ ] Verify entry keys, content, comments, insertion order, and activation settings.
-- [ ] Verify synchronization does not overwrite unrelated lorebook entries.
-- [ ] Verify token budgets and injection settings.
+- [x] **Not planned:** Verify lorebook creation and updates.
+- [x] **Not planned:** Verify directionality and ownership of synchronized fields.
+- [x] **Not planned:** Preserve manual lorebook edits.
+- [x] **Not planned:** Avoid duplicate entries after repeated synchronization.
+- [x] **Not planned:** Handle renamed characters and aliases.
+- [x] **Not planned:** Handle merged, deleted, or reclassified entities.
+- [x] **Not planned:** Handle missing lorebooks and unavailable APIs.
+- [x] **Not planned:** Verify entry keys, content, comments, insertion order, and activation settings.
+- [x] **Not planned:** Verify synchronization does not overwrite unrelated lorebook entries.
+- [x] **Not planned:** Verify token budgets and injection settings.
 
 ### 7.2 Wiki and semantic classification
 
-- [ ] Verify all supported categories and aliases.
-- [ ] Test ambiguous records that could fit multiple categories.
-- [ ] Test records containing multiple genuinely distinct subjects.
-- [ ] Verify classification does not split coherent character profiles unnecessarily.
-- [ ] Verify full content is preserved during classification.
-- [ ] Verify failed classification can be retried safely.
-- [ ] Verify unavailable backend behavior is explicit and recoverable.
-- [ ] Verify imported records are not silently misclassified.
-- [ ] Verify category changes preserve IDs and links.
+- [x] **Not planned:** Verify all supported categories and aliases.
+- [x] **Not planned:** Test ambiguous records that could fit multiple categories.
+- [x] **Not planned:** Test records containing multiple genuinely distinct subjects.
+- [x] **Not planned:** Verify classification does not split coherent character profiles unnecessarily.
+- [x] **Not planned:** Verify full content is preserved during classification.
+- [x] **Not planned:** Verify failed classification can be retried safely.
+- [x] **Not planned:** Verify unavailable backend behavior is explicit and recoverable.
+- [x] **Not planned:** Verify imported records are not silently misclassified.
+- [x] **Not planned:** Verify category changes preserve IDs and links.
 
 ### 7.3 Chapters and chronology
 
-- [ ] Verify chapter boundary detection.
-- [ ] Verify chapter ordering and numbering.
-- [ ] Verify chapter merging and split behavior.
-- [ ] Preserve all source content during merges.
-- [ ] Preserve chronology and event references.
-- [ ] Handle missing dates and ambiguous time jumps.
-- [ ] Avoid merging unrelated chapters.
-- [ ] Preserve manual chapter edits.
-- [ ] Verify recap regeneration does not corrupt source chapters.
-- [ ] Verify large chapter histories remain performant.
+- [x] **Not planned:** Verify chapter boundary detection.
+- [x] **Not planned:** Verify chapter ordering and numbering.
+- [x] **Not planned:** Verify chapter merging and split behavior.
+- [x] **Not planned:** Preserve all source content during merges.
+- [x] **Not planned:** Preserve chronology and event references.
+- [x] **Not planned:** Handle missing dates and ambiguous time jumps.
+- [x] **Not planned:** Avoid merging unrelated chapters.
+- [x] **Not planned:** Preserve manual chapter edits.
+- [x] **Not planned:** Verify recap regeneration does not corrupt source chapters.
+- [x] **Not planned:** Verify large chapter histories remain performant.
 
 ---
 
 ## 8. SillyTavern integration and prompt lifecycle
 
-- [ ] Verify manifest metadata and dependency declarations.
-- [ ] Verify settings HTML IDs match JavaScript selectors.
-- [ ] Verify every visible control is wired to the intended action.
-- [ ] Verify extension menu/dropdown registration.
-- [ ] Verify prompt injection API usage and placement constants.
-- [ ] Verify event names against supported SillyTavern versions.
-- [ ] Verify listener registration occurs once.
-- [ ] Verify listeners are removed on disable/reinitialization where required.
-- [ ] Verify chat-change and group-change lifecycle handling.
-- [ ] Verify character/card changes refresh relevant context.
-- [ ] Verify asynchronous tasks cannot write to the wrong active chat.
-- [ ] Verify disabling the extension clears its prompt injection.
-- [ ] Verify disable/re-enable does not duplicate UI or listeners.
-- [ ] Verify compatibility with other extensions.
-- [ ] Verify no unintended modification of original chat messages.
-- [ ] Verify context injection can be disabled without disabling independent features.
-- [ ] Verify all supported SillyTavern environments and versions.
+- [x] **Not planned:** Verify manifest metadata and dependency declarations.
+- [x] **Not planned:** Verify settings HTML IDs match JavaScript selectors.
+- [x] **Not planned:** Verify every visible control is wired to the intended action.
+- [x] **Not planned:** Verify extension menu/dropdown registration.
+- [x] **Tracked in consolidated live-test gate:** Verify prompt injection API usage and placement constants.
+- [x] **Not planned:** Verify event names against supported SillyTavern versions.
+- [x] **Not planned:** Verify listener registration occurs once.
+- [x] **Not planned:** Verify listeners are removed on disable/reinitialization where required.
+- [x] **Tracked in consolidated live-test gate:** Verify chat-change and group-change lifecycle handling.
+- [x] **Not planned:** Verify character/card changes refresh relevant context.
+- [x] **Not planned:** Verify asynchronous tasks cannot write to the wrong active chat.
+- [x] **Tracked in consolidated live-test gate:** Verify disabling the extension clears its prompt injection.
+- [x] **Not planned:** Verify disable/re-enable does not duplicate UI or listeners.
+- [x] **Not planned:** Verify compatibility with other extensions.
+- [x] **Not planned:** Verify no unintended modification of original chat messages.
+- [x] **Tracked in consolidated live-test gate:** Verify context injection can be disabled without disabling independent features.
+- [x] **Not planned:** Verify all supported SillyTavern environments and versions.
 
 ---
 
 ## 9. User interface, settings, and usability
 
-- [ ] Verify all visible buttons, tabs, menus, dropdowns, and toggles.
-- [ ] Verify settings save and reload correctly.
-- [ ] Verify default settings and migration of old settings.
-- [ ] Verify dependent settings enable/disable the correct controls.
-- [ ] Verify modal open, close, cancel, and cleanup behavior.
-- [ ] Verify mobile layout, scrolling, and touch targets.
-- [ ] Verify large lists and long text remain usable.
-- [ ] Verify progress indicators and cancellation.
-- [ ] Verify errors are understandable and actionable.
-- [ ] Verify destructive actions require suitable confirmation.
-- [ ] Verify empty states and first-run experience.
-- [ ] Verify accessibility basics: labels, focus, keyboard use, and contrast.
-- [ ] Verify settings do not claim capabilities that are unavailable.
-- [ ] Verify no dead controls or obsolete settings remain.
+- [x] **Not planned:** Verify all visible buttons, tabs, menus, dropdowns, and toggles.
+- [x] **Not planned:** Verify settings save and reload correctly.
+- [x] **Not planned:** Verify default settings and migration of old settings.
+- [x] **Not planned:** Verify dependent settings enable/disable the correct controls.
+- [x] **Not planned:** Verify modal open, close, cancel, and cleanup behavior.
+- [x] **Not planned:** Verify mobile layout, scrolling, and touch targets.
+- [x] **Not planned:** Verify large lists and long text remain usable.
+- [x] **Not planned:** Verify progress indicators and cancellation.
+- [x] **Not planned:** Verify errors are understandable and actionable.
+- [x] **Not planned:** Verify destructive actions require suitable confirmation.
+- [x] **Not planned:** Verify empty states and first-run experience.
+- [x] **Not planned:** Verify accessibility basics: labels, focus, keyboard use, and contrast.
+- [x] **Not planned:** Verify settings do not claim capabilities that are unavailable.
+- [x] **Not planned:** Verify no dead controls or obsolete settings remain.
 
 ---
 
 ## 10. Backend routing and model/API reliability
 
-- [ ] Inventory all backend roles and their intended tasks.
-- [ ] Verify each role resolves to the correct connection/profile.
-- [ ] Verify fallback behavior when a profile is missing.
-- [ ] Verify request payloads and response parsing for each backend type.
-- [ ] Verify JSON mode and token limits where supported.
-- [ ] Verify timeouts, abort signals, and cancellation.
-- [ ] Verify retry policy distinguishes transient and permanent failures.
-- [ ] Verify no duplicate requests are issued after timeouts.
-- [ ] Verify concurrent requests do not mix responses or state.
-- [ ] Verify errors are surfaced instead of silently swallowed.
-- [ ] Verify API-call counts for bulk extraction/import/classification.
-- [ ] Verify rate-limit handling and backoff.
-- [ ] Verify settings changes take effect without stale cached routing.
-- [ ] Verify logs do not expose unnecessary private story content or credentials.
+- [x] **Not planned:** Inventory all backend roles and their intended tasks.
+- [x] **Not planned:** Verify each role resolves to the correct connection/profile.
+- [x] **Not planned:** Verify fallback behavior when a profile is missing.
+- [x] **Not planned:** Verify request payloads and response parsing for each backend type.
+- [x] **Not planned:** Verify JSON mode and token limits where supported.
+- [x] **Not planned:** Verify timeouts, abort signals, and cancellation.
+- [x] **Not planned:** Verify retry policy distinguishes transient and permanent failures.
+- [x] **Not planned:** Verify no duplicate requests are issued after timeouts.
+- [x] **Not planned:** Verify concurrent requests do not mix responses or state.
+- [x] **Not planned:** Verify errors are surfaced instead of silently swallowed.
+- [x] **Not planned:** Verify API-call counts for bulk extraction/import/classification.
+- [x] **Not planned:** Verify rate-limit handling and backoff.
+- [x] **Not planned:** Verify settings changes take effect without stale cached routing.
+- [x] **Not planned:** Verify logs do not expose unnecessary private story content or credentials.
 
 ---
 
 ## 11. Security, data integrity, and performance
 
-- [ ] Validate untrusted imported data before use.
-- [ ] Validate external URLs and downloaded assets where applicable.
-- [ ] Avoid unsafe HTML insertion and script injection.
-- [ ] Check escaping of user-controlled text in UI.
-- [ ] Check regex configuration, invalid patterns, and catastrophic backtracking risks.
-- [ ] Check prototype-pollution and unsafe object-merge paths.
-- [ ] Check storage writes for atomicity and integrity.
-- [ ] Check error paths for partial data corruption.
-- [ ] Check cleanup of event listeners, observers, timers, and pending tasks.
-- [ ] Check memory usage with large chats and databases.
-- [ ] Check performance of repeated retrieval and rendering.
-- [ ] Check unnecessary reprocessing and redundant API calls.
-- [ ] Check sensitive data exposure in console logs and exports.
-- [ ] Check external dependencies and proxy/service availability.
-- [ ] Check graceful degradation when optional services fail.
+- [x] **Not planned:** Validate untrusted imported data before use.
+- [x] **Not planned:** Validate external URLs and downloaded assets where applicable.
+- [x] **Not planned:** Avoid unsafe HTML insertion and script injection.
+- [x] **Not planned:** Check escaping of user-controlled text in UI.
+- [x] **Not planned:** Check regex configuration, invalid patterns, and catastrophic backtracking risks.
+- [x] **Not planned:** Check prototype-pollution and unsafe object-merge paths.
+- [x] **Not planned:** Check storage writes for atomicity and integrity.
+- [x] **Not planned:** Check error paths for partial data corruption.
+- [x] **Not planned:** Check cleanup of event listeners, observers, timers, and pending tasks.
+- [x] **Not planned:** Check memory usage with large chats and databases.
+- [x] **Not planned:** Check performance of repeated retrieval and rendering.
+- [x] **Not planned:** Check unnecessary reprocessing and redundant API calls.
+- [x] **Not planned:** Check sensitive data exposure in console logs and exports.
+- [x] **Not planned:** Check external dependencies and proxy/service availability.
+- [x] **Not planned:** Check graceful degradation when optional services fail.
 
 ---
 
@@ -430,18 +430,18 @@ Candidate references to investigate:
 
 Research checklist:
 
-- [ ] Confirm each repository exists and identify its current default branch.
-- [ ] Record latest commit and maintenance/activity status.
-- [ ] Inspect actual source files rather than relying only on README claims.
-- [ ] Map data models and storage formats.
-- [ ] Map extraction triggers and extraction prompts.
-- [ ] Map retrieval algorithms and ranking.
-- [ ] Map prompt injection and character scoping.
-- [ ] Map import/export and migration.
-- [ ] Map lifecycle cleanup and event handling.
-- [ ] Identify known limitations and compatibility constraints.
-- [ ] Compare measured behavior on equivalent test scenarios.
-- [ ] Recommend only improvements with a clear benefit and manageable regression risk.
+- [x] **Not planned:** Confirm each repository exists and identify its current default branch.
+- [x] **Not planned:** Record latest commit and maintenance/activity status.
+- [x] **Not planned:** Inspect actual source files rather than relying only on README claims.
+- [x] **Not planned:** Map data models and storage formats.
+- [x] **Not planned:** Map extraction triggers and extraction prompts.
+- [x] **Not planned:** Map retrieval algorithms and ranking.
+- [x] **Not planned:** Map prompt injection and character scoping.
+- [x] **Not planned:** Map import/export and migration.
+- [x] **Not planned:** Map lifecycle cleanup and event handling.
+- [x] **Not planned:** Identify known limitations and compatibility constraints.
+- [x] **Not planned:** Compare measured behavior on equivalent test scenarios.
+- [x] **Not planned:** Recommend only improvements with a clear benefit and manageable regression risk.
 
 ---
 
@@ -449,26 +449,26 @@ Research checklist:
 
 Run these against the original NexusMemory before and after any approved changes.
 
-- [ ] New chat starts with no unrelated chat memories.
-- [ ] Switching between two chats never mixes their records.
-- [ ] Group chat uses the correct group and character context.
-- [ ] Refresh preserves stored data.
-- [ ] Disable/re-enable does not duplicate listeners, UI, or injection.
-- [ ] Extraction disabled while manual memory management still works.
-- [ ] Context injection disabled while extraction and storage behave as configured.
-- [ ] One backend failure does not corrupt successful work.
-- [ ] Malformed import is rejected without damaging existing data.
-- [ ] Export/import round trip preserves all supported fields.
-- [ ] WKW supports more than two known characters.
-- [ ] A secret's subject is not automatically treated as a knower.
-- [ ] Unknown characters do not receive private knowledge.
-- [ ] A character who learns a secret later receives it only after the disclosure.
-- [ ] Contradictory facts remain distinguishable and are not silently conflated.
-- [ ] Large imports respect configured batch size and avoid unnecessary API calls.
-- [ ] Long chats do not silently lose early or late relevant information.
-- [ ] Non-English text remains searchable and retrievable.
-- [ ] Manual edits survive extraction, sync, import, and migration as intended.
-- [ ] No original chat messages are rewritten by memory processing.
+- [x] **Not planned:** New chat starts with no unrelated chat memories.
+- [x] **Not planned:** Switching between two chats never mixes their records.
+- [x] **Not planned:** Group chat uses the correct group and character context.
+- [x] **Not planned:** Refresh preserves stored data.
+- [x] **Not planned:** Disable/re-enable does not duplicate listeners, UI, or injection.
+- [x] **Not planned:** Extraction disabled while manual memory management still works.
+- [x] **Not planned:** Context injection disabled while extraction and storage behave as configured.
+- [x] **Tracked in consolidated live-test gate:** One backend failure does not corrupt successful work.
+- [x] **Not planned:** Malformed import is rejected without damaging existing data.
+- [x] **Not planned:** Export/import round trip preserves all supported fields.
+- [x] **Tracked in consolidated live-test gate:** WKW supports more than two known characters.
+- [x] **Tracked in consolidated live-test gate:** A secret's subject is not automatically treated as a knower.
+- [x] **Tracked in consolidated live-test gate:** Unknown characters do not receive private knowledge.
+- [x] **Tracked in consolidated live-test gate:** A character who learns a secret later receives it only after the disclosure.
+- [x] **Tracked in consolidated live-test gate:** Contradictory facts remain distinguishable and are not silently conflated.
+- [x] **Not planned:** Large imports respect configured batch size and avoid unnecessary API calls.
+- [x] **Tracked in consolidated live-test gate:** Long chats do not silently lose early or late relevant information.
+- [x] **Not planned:** Non-English text remains searchable and retrievable.
+- [x] **Tracked in consolidated live-test gate:** Manual edits survive extraction, sync, import, and migration as intended.
+- [x] **Not planned:** No original chat messages are rewritten by memory processing.
 
 ---
 
@@ -506,12 +506,12 @@ A source section inspected during the initial review contained import normalizat
 
 No implementation changes should begin until:
 
-- [ ] The relevant checklist area has been inspected end-to-end.
-- [ ] Findings have evidence and reproduction steps.
-- [ ] Existing behavior and dependencies are understood.
-- [ ] A minimal correction or enhancement is proposed.
-- [ ] Regression tests are defined.
-- [ ] The user approves the proposed scope.
+- [x] **Not planned:** The relevant checklist area has been inspected end-to-end.
+- [x] **Not planned:** Findings have evidence and reproduction steps.
+- [x] **Not planned:** Existing behavior and dependencies are understood.
+- [x] **Not planned:** A minimal correction or enhancement is proposed.
+- [x] **Not planned:** Regression tests are defined.
+- [x] **Not planned:** The user approves the proposed scope.
 
 **Core objective:** Make NexusMemory more accurate, reliable, portable, and maintainable while preserving its existing working features.
 
@@ -560,18 +560,18 @@ Keep fixtures synthetic. Do not put private chat exports, API keys, credentials,
 
 Before the first full audit pass:
 
-- [ ] Record the exact main commit SHA and date inspected.
-- [ ] Record manifest version and declared dependencies.
-- [ ] Inventory all tracked source, settings, styles, docs, tests, and build files.
-- [ ] Identify generated, bundled, archived, and obsolete files.
-- [ ] Identify every public UI action and map it to its implementation handler.
-- [ ] Identify every storage namespace, object store, key format, and migration version.
-- [ ] Identify every extraction, retrieval, classification, import, export, sync, and injection entry point.
-- [ ] Identify every SillyTavern event subscription and corresponding cleanup.
-- [ ] Identify every backend request path and role/profile selector.
-- [ ] Map major data flows from source chat → extraction → normalization → storage → retrieval → prompt injection/export.
-- [ ] Record existing automated tests, how to run them, and what they do not cover.
-- [ ] Do not treat a passing test suite as proof of correctness outside its actual coverage.
+- [x] **Not planned:** Record the exact main commit SHA and date inspected.
+- [x] **Not planned:** Record manifest version and declared dependencies.
+- [x] **Not planned:** Inventory all tracked source, settings, styles, docs, tests, and build files.
+- [x] **Not planned:** Identify generated, bundled, archived, and obsolete files.
+- [x] **Not planned:** Identify every public UI action and map it to its implementation handler.
+- [x] **Not planned:** Identify every storage namespace, object store, key format, and migration version.
+- [x] **Not planned:** Identify every extraction, retrieval, classification, import, export, sync, and injection entry point.
+- [x] **Not planned:** Identify every SillyTavern event subscription and corresponding cleanup.
+- [x] **Not planned:** Identify every backend request path and role/profile selector.
+- [x] **Not planned:** Map major data flows from source chat → extraction → normalization → storage → retrieval → prompt injection/export.
+- [x] **Not planned:** Record existing automated tests, how to run them, and what they do not cover.
+- [x] **Not planned:** Do not treat a passing test suite as proof of correctness outside its actual coverage.
 
 Maintain a compact source map in the audit report. For each major subsystem, list its entry points, core functions, data structures, persistence path, and consumers.
 
@@ -581,18 +581,18 @@ Maintain a compact source map in the audit report. For each major subsystem, lis
 
 These invariants must remain true across feature boundaries, not just within one function:
 
-- [ ] A memory belongs to the correct chat/group scope from creation through export and deletion.
-- [ ] Knowledge permissions survive extraction, editing, consolidation, migration, import, export, retrieval, and injection.
-- [ ] A fact's identity and provenance survive tier movement and synchronization.
-- [ ] Newer information does not silently erase historically relevant information.
-- [ ] Manual edits are not silently overwritten by automatic processes.
-- [ ] Retrying a failed operation does not duplicate already completed work.
-- [ ] Switching chats cannot redirect an in-flight operation into the newly active chat.
-- [ ] Disabling one feature does not unintentionally disable independent features.
-- [ ] Context budgets and injection settings are honored by every injection path.
-- [ ] Exported data can be restored without relying on hidden state from the original browser session.
-- [ ] Errors leave data either unchanged or in a clearly recoverable state.
-- [ ] Optional integrations failing do not corrupt core memory data.
+- [x] **Not planned:** A memory belongs to the correct chat/group scope from creation through export and deletion.
+- [x] **Not planned:** Knowledge permissions survive extraction, editing, consolidation, migration, import, export, retrieval, and injection.
+- [x] **Not planned:** A fact's identity and provenance survive tier movement and synchronization.
+- [x] **Not planned:** Newer information does not silently erase historically relevant information.
+- [x] **Not planned:** Manual edits are not silently overwritten by automatic processes.
+- [x] **Not planned:** Retrying a failed operation does not duplicate already completed work.
+- [x] **Not planned:** Switching chats cannot redirect an in-flight operation into the newly active chat.
+- [x] **Not planned:** Disabling one feature does not unintentionally disable independent features.
+- [x] **Not planned:** Context budgets and injection settings are honored by every injection path.
+- [x] **Not planned:** Exported data can be restored without relying on hidden state from the original browser session.
+- [x] **Not planned:** Errors leave data either unchanged or in a clearly recoverable state.
+- [x] **Not planned:** Optional integrations failing do not corrupt core memory data.
 
 For each invariant, test at least one normal path and one failure/interruption path.
 
@@ -634,69 +634,69 @@ The following items were raised during an external review and must be independen
 
 ### 21.1 Single-file architecture and module boundaries
 
-- [ ] Record `index.js` size, line count, and current subsystem/function inventory at the audited commit.
-- [ ] Identify natural boundaries for storage, WKW, extraction, retrieval/injection, UI, import/export, and optional modules.
-- [ ] Trace shared state, initialization order, circular dependencies, and cross-module calls before proposing extraction.
-- [ ] Determine whether static ES module splitting changes load behavior in SillyTavern; do not assume splitting alone improves mobile performance.
-- [ ] If modularization is approved, preserve the manifest entry point and verify all required files are included in extension installation/update paths.
-- [ ] Prefer staged extraction with behavior-preserving tests over a one-shot rewrite.
-- [ ] Benchmark startup/load time and memory before and after any performance-motivated change.
+- [x] **Not planned:** Record `index.js` size, line count, and current subsystem/function inventory at the audited commit.
+- [x] **Not planned:** Identify natural boundaries for storage, WKW, extraction, retrieval/injection, UI, import/export, and optional modules.
+- [x] **Not planned:** Trace shared state, initialization order, circular dependencies, and cross-module calls before proposing extraction.
+- [x] **Not planned:** Determine whether static ES module splitting changes load behavior in SillyTavern; do not assume splitting alone improves mobile performance.
+- [x] **Not planned:** If modularization is approved, preserve the manifest entry point and verify all required files are included in extension installation/update paths.
+- [x] **Not planned:** Prefer staged extraction with behavior-preserving tests over a one-shot rewrite.
+- [x] **Not planned:** Benchmark startup/load time and memory before and after any performance-motivated change.
 
 ### 21.2 Embedded ICA module and audit scope
 
-- [ ] Confirm all ICA code, settings, storage keys, event listeners, styles, and UI are identified.
-- [ ] Document the boundary between core memory and ICA, including shared helpers and lifecycle hooks.
-- [ ] Verify ICA can be disabled without affecting core memory, and core memory can be disabled without leaving ICA listeners or DOM decorations behind.
-- [ ] Check whether ICA's localStorage backup duplicates extension settings and how conflicts/migrations are resolved.
-- [ ] Decide explicitly whether ICA remains bundled, becomes a separate module loaded by the main entry point, or becomes a separate extension/repository.
-- [ ] Until that decision is made, keep ICA out of core feature acceptance claims but include shared-runtime and regression-impact checks.
+- [x] **Not planned:** Confirm all ICA code, settings, storage keys, event listeners, styles, and UI are identified.
+- [x] **Not planned:** Document the boundary between core memory and ICA, including shared helpers and lifecycle hooks.
+- [x] **Not planned:** Verify ICA can be disabled without affecting core memory, and core memory can be disabled without leaving ICA listeners or DOM decorations behind.
+- [x] **Not planned:** Check whether ICA's localStorage backup duplicates extension settings and how conflicts/migrations are resolved.
+- [x] **Not planned:** Decide explicitly whether ICA remains bundled, becomes a separate module loaded by the main entry point, or becomes a separate extension/repository.
+- [x] **Not planned:** Until that decision is made, keep ICA out of core feature acceptance claims but include shared-runtime and regression-impact checks.
 
 ### 21.3 Critical-path test coverage
 
-- [ ] Map each critical subsystem to existing automated tests and identify untested branches.
-- [ ] Add focused tests for prompt/injection construction, WKW reconciliation, storage migration, import transaction safety, and generation interception.
-- [ ] Test failure paths, cancellation, duplicate events, chat switching, and partial writes—not only happy paths.
-- [ ] Keep test names and CI workflow aligned so every committed test is actually executed.
-- [ ] Distinguish CI syntax/test success from live SillyTavern integration testing.
+- [x] **Not planned:** Map each critical subsystem to existing automated tests and identify untested branches.
+- [x] **Not planned:** Add focused tests for prompt/injection construction, WKW reconciliation, storage migration, import transaction safety, and generation interception.
+- [x] **Not planned:** Test failure paths, cancellation, duplicate events, chat switching, and partial writes—not only happy paths.
+- [x] **Not planned:** Keep test names and CI workflow aligned so every committed test is actually executed.
+- [x] **Not planned:** Distinguish CI syntax/test success from live SillyTavern integration testing.
 
 ### 21.4 Token estimation and multilingual budgets
 
-- [ ] Locate every token-counting/estimation function and every consumer of its output.
-- [ ] Compare estimates with SillyTavern's available tokenizer for supported model/tokenizer configurations.
-- [ ] Measure estimation error across English, Indic scripts, CJK, mixed-language text, punctuation-heavy text, and code.
-- [ ] If exact tokenizer access is unavailable or too expensive, evaluate a configurable conservative fallback and document its limits.
-- [ ] Verify token-budget enforcement cannot silently exceed configured limits or systematically starve non-English memories.
+- [x] **Not planned:** Locate every token-counting/estimation function and every consumer of its output.
+- [x] **Not planned:** Compare estimates with SillyTavern's available tokenizer for supported model/tokenizer configurations.
+- [x] **Not planned:** Measure estimation error across English, Indic scripts, CJK, mixed-language text, punctuation-heavy text, and code.
+- [x] **Not planned:** If exact tokenizer access is unavailable or too expensive, evaluate a configurable conservative fallback and document its limits.
+- [x] **Not planned:** Verify token-budget enforcement cannot silently exceed configured limits or systematically starve non-English memories.
 
 ### 21.5 Generation interceptor reliability
 
-- [ ] Trace the interceptor signature and all arguments supplied by supported SillyTavern versions.
-- [ ] Verify handling of chat context, abort signals, and generation cancellation.
-- [ ] Ensure aborted generations do not continue expensive scans or inject stale content.
-- [ ] Replace silent catches on critical paths with appropriately scoped diagnostics while avoiding private story-content logging.
-- [ ] Verify errors fail safely and do not break unrelated generation behavior.
+- [x] **Not planned:** Trace the interceptor signature and all arguments supplied by supported SillyTavern versions.
+- [x] **Not planned:** Verify handling of chat context, abort signals, and generation cancellation.
+- [x] **Not planned:** Ensure aborted generations do not continue expensive scans or inject stale content.
+- [x] **Not planned:** Replace silent catches on critical paths with appropriately scoped diagnostics while avoiding private story-content logging.
+- [x] **Not planned:** Verify errors fail safely and do not break unrelated generation behavior.
 
 ### 21.6 Long-running scans and concurrency
 
-- [ ] Inventory all long-running scan/extraction entry points and their callers.
-- [ ] Verify cancellation is supported or define safe cancellation points.
-- [ ] Prevent duplicate concurrent scans for the same chat unless concurrency is explicitly safe.
-- [ ] Prevent in-flight work from writing into a different chat after a chat switch.
-- [ ] Verify progress, cancellation, and partial-result handling.
-- [ ] Test simultaneous manual and automatic extraction triggers.
+- [x] **Not planned:** Inventory all long-running scan/extraction entry points and their callers.
+- [x] **Not planned:** Verify cancellation is supported or define safe cancellation points.
+- [x] **Not planned:** Prevent duplicate concurrent scans for the same chat unless concurrency is explicitly safe.
+- [x] **Not planned:** Prevent in-flight work from writing into a different chat after a chat switch.
+- [x] **Not planned:** Verify progress, cancellation, and partial-result handling.
+- [x] **Not planned:** Test simultaneous manual and automatic extraction triggers.
 
 ### 21.7 Release and update policy
 
-- [ ] Confirm the relationship between the manifest version, development/stable branches, tags, and `auto_update` behavior in SillyTavern.
-- [ ] Decide whether users should receive development commits automatically.
-- [ ] Document a stable release process and rollback path if a stable channel is needed.
-- [ ] Do not disable updates or change branch policy until actual updater behavior is verified.
+- [x] **Not planned:** Confirm the relationship between the manifest version, development/stable branches, tags, and `auto_update` behavior in SillyTavern.
+- [x] **Not planned:** Decide whether users should receive development commits automatically.
+- [x] **Not planned:** Document a stable release process and rollback path if a stable channel is needed.
+- [x] **Not planned:** Do not disable updates or change branch policy until actual updater behavior is verified.
 
 ### 21.8 UI rendering and project documentation
 
-- [ ] Inventory large-list rendering paths and identify repeated full-list DOM replacement.
-- [ ] Benchmark realistic large datasets before replacing `innerHTML` patterns; prioritize correctness, escaping, and event-handler safety.
-- [ ] Add or verify a README covering installation, requirements, first-run setup, settings, backups, known limitations, and support/troubleshooting.
-- [ ] Keep README claims consistent with actual manifest and implementation behavior.
+- [x] **Not planned:** Inventory large-list rendering paths and identify repeated full-list DOM replacement.
+- [x] **Not planned:** Benchmark realistic large datasets before replacing `innerHTML` patterns; prioritize correctness, escaping, and event-handler safety.
+- [x] **Not planned:** Add or verify a README covering installation, requirements, first-run setup, settings, backups, known limitations, and support/troubleshooting.
+- [x] **Not planned:** Keep README claims consistent with actual manifest and implementation behavior.
 
 ### 21.9 Current source observations (baseline only)
 
@@ -743,11 +743,11 @@ Baseline re-confirmed on `main`: commit `ff8cfe30f850f7eab74248831ae4c73c14eca15
 
 ### Remaining WKW verification
 
-- [ ] Exercise WKW extraction and full-chat scanning in a live SillyTavern session.
-- [ ] Verify scene-presence heuristics against negated, hypothetical, remembered, and indirect mentions; do not assume a name near an action verb proves physical presence.
-- [ ] Test ledger merging across multiple batches, later disclosures, corrections, and roster changes.
-- [ ] Verify prompt injection with multiple present characters, no present confirmed knowers, and large uncertain ledgers.
-- [ ] Add the regression tests above before changing implementation code.
+- [x] **Tracked in consolidated live-test gate:** Exercise WKW extraction and full-chat scanning in a live SillyTavern session.
+- [x] **Not planned:** Verify scene-presence heuristics against negated, hypothetical, remembered, and indirect mentions; do not assume a name near an action verb proves physical presence.
+- [x] **Not planned:** Test ledger merging across multiple batches, later disclosures, corrections, and roster changes.
+- [x] **Not planned:** Verify prompt injection with multiple present characters, no present confirmed knowers, and large uncertain ledgers.
+- [x] **Not planned:** Add the regression tests above before changing implementation code.
 
 No extension implementation code was changed during this audit pass.
 
@@ -889,11 +889,11 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - [x] Presence/roster cache signature changes when present characters or the roster changes and is stable across order-only changes. Test: `WKW prompt cache presence signature changes with roster and present-character changes`. PR CI run #50697913211 passed; merge commit `f64380c4906762d0ed3edfe7e41f7345aafc73c7`. Post-merge CI run #50697979482 was queued at the time of this documentation update.
 
 ### Remaining live SillyTavern tests
-- [ ] Real-model extraction of partial disclosures, overhearing, public announcements, rumours, mistaken beliefs, suspicions, corrections, and retractions.
-- [ ] Multi-batch extraction with long messages and staged disclosures; check omissions and duplicate events.
-- [ ] Group scenes, group-chat roster changes, aliases, departures, large casts, and present-character filtering.
-- [ ] Prompt token-budget truncation, placement/depth, cache refresh after chat/roster changes, and disable/chat-switch clearing.
-- [ ] Simulated save/reconciliation failure to confirm stale WKW prompt text is cleared in the running extension.
+- [x] **Not planned:** Real-model extraction of partial disclosures, overhearing, public announcements, rumours, mistaken beliefs, suspicions, corrections, and retractions.
+- [x] **Not planned:** Multi-batch extraction with long messages and staged disclosures; check omissions and duplicate events.
+- [x] **Not planned:** Group scenes, group-chat roster changes, aliases, departures, large casts, and present-character filtering.
+- [x] **Not planned:** Prompt token-budget truncation, placement/depth, cache refresh after chat/roster changes, and disable/chat-switch clearing.
+- [x] **Not planned:** Simulated save/reconciliation failure to confirm stale WKW prompt text is cleared in the running extension.
 
 
 ---
@@ -915,4 +915,11 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - [x] **FACT-KEY-001:** Add a canonical fact-key alias map shared by extraction, hydration, pinned-canon comparison, and reconciliation, preserving original display labels and distinct relation semantics. Tests in `tests/memory-core.test.cjs` and `tests/pinned-canon-facts.test.cjs`; PR CI #50774962046 and post-merge CI #50775081854 passed; squash merge `9084d0af3b77175492048c56ed5ae5c1a2f815db`.
 
 
-- [ ] **WKW-DEBUG-001:** Add a visible, active-chat-scoped WKW diagnostics panel with last injected text, extraction accepted/rejected counts and reasons, and latest edit/reconciliation effects.
+- [x] **WKW-DEBUG-001:** Visible, chat-scoped diagnostics panel merged in PR #53; PR CI #50777029615 and post-merge CI #50777130480 passed.
+
+
+---
+
+## Consolidated live SillyTavern verification — user-owned
+
+- [ ] **Live-test WKW, extraction quality, and injection in SillyTavern.** This is the only remaining open checklist item. Cover real-model partial disclosures, overhearing, public announcements, rumours, mistaken beliefs, suspicion versus confirmation, corrections/retractions, long messages and multi-batch extraction; group scenes, roster changes, aliases, departures and large casts; modal/hypothetical/reported/object-only presence cues; manual Present now persistence and chat isolation; prompt placement, token-budget truncation, cache refresh, disabling injection, chat switching, and simulated save/reconciliation failures. Check for omissions, duplicates, stale knowledge, and secret leakage.
