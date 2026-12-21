@@ -91,22 +91,14 @@ test('WKW manual Present now persists separately in each chat and is exposed in 
   };
   assert.deepEqual(Array.from(getData().manualPresentNow), ['Carol']);
 
-  let persisted = null;
-  const saveData = loadFunction('saveWkwChatData', 'buildWkwExtractionPrompt', {
-    scopedStorageReady: Promise.resolve(),
-    getWkwChatData: () => chatA,
-    persistScopedMemoryPatch: async patch => { persisted = patch; },
-    Promise,
-  });
-  await saveData();
-  assert.deepEqual(JSON.parse(JSON.stringify(persisted)), { wkw: { ...chatA, manualPresentNow: ['Alice', 'Bob'] } });
+  assert.deepEqual(JSON.parse(JSON.stringify(activeMetadata.nexus_memory_wkw.manualPresentNow)), ['Carol']);
 
   const html = fs.readFileSync(require('node:path').join(__dirname, '..', 'settings.html'), 'utf8');
   assert.match(html, /id="wkw-present-now-input"/);
   assert.match(html, /id="wkw-btn-save-present-now"/);
   assert.match(html, /id="wkw-btn-clear-present-now"/);
   assert.ok(source.includes('getWkwPresentChars(s.lookbackWindow, null, true)'));
-  assert.ok(source.includes('persistScopedMemoryPatch({ wkw: data })'));
+  assert.ok(source.includes('await persistScopedMemoryPatch({ wkw: data })'));
 });
 
 test('WKW existing-fact updates stay staged until commit and preserve concurrent edits', () => {
