@@ -618,7 +618,7 @@ test('WKW source normalization ignores whitespace, heading and formatting-only e
   });
   const first = {
     name: 'Narrator', is_user: false, send_date: '2026-12-20',
-    mes: '## Scene Header\\n**Julian**   told her the secret.',
+    mes: '## Scene Header\n**Julian**   told her the secret.',
   };
   const formatted = {
     name: 'Narrator', is_user: false, send_date: '2026-12-21',
@@ -667,7 +667,7 @@ test('WKW source-history reconciliation tolerates formatting-only evidence edits
   });
   const originalChat = [{
     name: 'Narrator', send_date: 'old',
-    mes: '## Disclosure\\n**Julian** told her the secret.',
+    mes: '## Disclosure\n**Julian** told her the secret.',
   }];
   const editedChat = [{
     name: 'Narrator', send_date: 'new',
