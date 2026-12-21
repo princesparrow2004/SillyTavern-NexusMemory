@@ -428,6 +428,20 @@ test('WKW recent scene mentions count as presence without requiring an action ve
   assert.deepEqual(Array.from(getPresent(8).presentChars), roster);
 });
 
+test('WKW presence does not treat an unrelated use of “left” as a departure', () => {
+  const getPresent = loadFunction('getWkwPresentChars', 'canonicalizeWkwCharacterNames', {
+    getActiveContext: () => ({}),
+    getActiveChat: () => [{ name: 'Narrator', mes: 'Julian Cross left his coat by the door.' }],
+    getKnownChatCharacters: () => ['Julian Cross'],
+    toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    resolveWkwRosterName: (value, names) => names.find(name => name.toLowerCase() === String(value || '').toLowerCase()) || null,
+    escapeRegex: value => String(value),
+    String, Math, RegExp, Set,
+  });
+  assert.deepEqual(Array.from(getPresent(8).presentChars), ['Julian Cross']);
+});
+
 test('WKW presence excludes remembered and hypothetical mentions', () => {
   const roster = ['Julian Cross'];
   const messages = [{
