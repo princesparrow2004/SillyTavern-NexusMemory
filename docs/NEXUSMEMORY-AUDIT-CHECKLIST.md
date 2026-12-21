@@ -924,6 +924,8 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - [x] **WKW-PRES-003:** Add per-chat manual Present now override for injection only, empty-list automatic fallback, scoped persistence, settings controls, and cache refresh. PR #54; PR CI #50780192682 and post-merge CI #50780302526 passed; merge `fa12fc70661da275e3deb59a5f592a435d8f4f11`.
 - [x] **Branch policy:** Create `dev`, retain `main` as tested installable default, trigger CI for `dev`, reserve dev-to-main merges for an explicit `release` instruction, and use the plain repository install URL. The `stable` GitHub ref remains because branch deletion is not available through the connected GitHub operations.
 
+
+- [x] **TEST-NEUTRAL-001:** Neutralize remaining reconciliation contradiction, temporary-condition, pinned-canon, unstructured-prose, and duplicate-fact fixtures. PR #56; PR CI #50780912663 and post-merge CI #50781052320 passed; merge `e87e72e6d091f85f03722fc83f4a5019be53f837`.
 ---
 
 ## Consolidated live SillyTavern verification — user-owned

@@ -325,3 +325,14 @@ Automated work for the scoped WKW, extraction-quality, and injection paths is co
 - `dev` must not be merged into `main` unless the user explicitly says `release`.
 - Installation instructions use the plain repository URL without a branch suffix.
 - The `stable` branch is no longer part of the release workflow, but its GitHub ref still exists; it has not been falsely recorded as deleted.
+
+
+## 42. TEST-NEUTRAL-001 — Generic reconciliation conflict and negation fixtures
+
+- **Status:** Fixed, PR CI-verified, merged into `dev`, and post-merge CI-verified.
+- **Change:** Replaced remaining story-specific names, academy/location labels, and setting-specific terms in reconciliation contradiction, temporary-condition, pinned-canon, unstructured-prose, and duplicate-fact tests with neutral subjects and values. Test intent and expected outcomes are unchanged.
+- **Files:** `tests/memory-core.test.cjs`; the pinned-canon conflict fixtures in `tests/pinned-canon-facts.test.cjs` were already neutralized in PR #54.
+- **PR:** #56.
+- **PR CI:** Run #50780912663 passed the full test suite and JavaScript syntax check.
+- **Squash merge:** `e87e72e6d091f85f03722fc83f4a5019be53f837` into `dev`.
+- **Post-merge CI:** Run #50781052320 passed.
