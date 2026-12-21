@@ -403,6 +403,119 @@ test('WKW scene presence ignores unrelated nearby actions and clears explicit de
 });
 
 
+test('WKW recent scene mentions count as presence without requiring an action verb', () => {
+  const roster = ['Seraphine Rothwell', 'Julian Cross'];
+  const messages = [{
+    name: 'Narrator',
+    mes: 'Seraphine Rothwell turned toward Julian Cross and asked him a question.',
+  }];
+  const getPresent = loadFunction('getWkwPresentChars', 'canonicalizeWkwCharacterNames', {
+    getActiveContext: () => ({}),
+    getActiveChat: () => messages,
+    getKnownChatCharacters: () => roster,
+    toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    resolveWkwRosterName: (value, names) => {
+      const key = String(value || '').trim().toLowerCase();
+      const exact = names.find(name => name.toLowerCase() === key);
+      if (exact) return exact;
+      const partial = names.filter(name => name.toLowerCase().startsWith(key + ' '));
+      return partial.length === 1 ? partial[0] : null;
+    },
+    escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\test('WKW presence resolves unique first-name aliases but rejects ambiguous ones', () => {'),
+    String, Math, RegExp, Set,
+  });
+  assert.deepEqual(Array.from(getPresent(8).presentChars), roster);
+});
+
+test('WKW presence excludes remembered and hypothetical mentions', () => {
+  const roster = ['Julian Cross'];
+  const messages = [{
+    name: 'Narrator',
+    mes: 'Seraphine remembered Julian Cross from school. If Julian were here, she would ask him.',
+  }];
+  const getPresent = loadFunction('getWkwPresentChars', 'canonicalizeWkwCharacterNames', {
+    getActiveContext: () => ({}),
+    getActiveChat: () => messages,
+    getKnownChatCharacters: () => roster,
+    toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    resolveWkwRosterName: (value, names) => names.find(name => name.toLowerCase() === String(value || '').toLowerCase()) || null,
+    escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\test('WKW presence resolves unique first-name aliases but rejects ambiguous ones', () => {'),
+    String, Math, RegExp, Set,
+  });
+  assert.deepEqual(Array.from(getPresent(8).presentChars), []);
+});
+
+test('WKW departure remains effective through later references until explicit re-entry', () => {
+  const roster = ['Julian Cross'];
+  const run = messages => {
+    const getPresent = loadFunction('getWkwPresentChars', 'canonicalizeWkwCharacterNames', {
+      getActiveContext: () => ({}),
+      getActiveChat: () => messages,
+      getKnownChatCharacters: () => roster,
+      toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
+      normalizeName: value => String(value || '').trim().toLowerCase(),
+      resolveWkwRosterName: (value, names) => names.find(name => name.toLowerCase() === String(value || '').toLowerCase()) || null,
+      escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\test('WKW presence resolves unique first-name aliases but rejects ambiguous ones', () => {'),
+      String, Math, RegExp, Set,
+    });
+    return Array.from(getPresent(8).presentChars);
+  };
+  assert.deepEqual(run([
+    { name: 'Narrator', mes: 'Julian Cross left the room.' },
+    { name: 'Narrator', mes: 'Seraphine wondered where Julian Cross went.' },
+  ]), []);
+  assert.deepEqual(run([
+    { name: 'Narrator', mes: 'Julian Cross left the room.' },
+    { name: 'Narrator', mes: 'Julian Cross returned to the room.' },
+  ]), roster);
+});
+
+test('WKW speaker self-departure removes that speaker from scene presence', () => {
+  const getPresent = loadFunction('getWkwPresentChars', 'canonicalizeWkwCharacterNames', {
+    getActiveContext: () => ({}),
+    getActiveChat: () => [{ name: 'Julian Cross', mes: 'I left the room.' }],
+    getKnownChatCharacters: () => ['Julian Cross'],
+    toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    resolveWkwRosterName: (value, names) => names.find(name => name.toLowerCase() === String(value || '').toLowerCase()) || null,
+    escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\test('WKW presence resolves unique first-name aliases but rejects ambiguous ones', () => {'),
+    String, Math, RegExp, Set,
+  });
+  assert.deepEqual(Array.from(getPresent(8).presentChars), []);
+});
+
+test('WKW injection still hides a confirmed knower after explicit departure', () => {
+  const roster = ['Julian Cross'];
+  const getPresent = loadFunction('getWkwPresentChars', 'canonicalizeWkwCharacterNames', {
+    getActiveContext: () => ({}),
+    getActiveChat: () => [{ name: 'Narrator', mes: 'Julian Cross left the room.' }],
+    getKnownChatCharacters: () => roster,
+    toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    resolveWkwRosterName: (value, names) => names.find(name => name.toLowerCase() === String(value || '').toLowerCase()) || null,
+    escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\test('WKW presence resolves unique first-name aliases but rejects ambiguous ones', () => {'),
+    String, Math, RegExp, Set,
+  });
+  const present = getPresent(8).presentChars;
+  const build = loadFunction('buildWkwInjectionText', 'normalizeWkwItem', {
+    isPlainObj: value => Boolean(value) && typeof value === 'object' && !Array.isArray(value),
+    normalizeName: value => String(value || '').trim().toLowerCase(),
+    toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
+    estimateWkwTokens: value => Math.ceil(String(value || '').length / 3.5),
+    EPISTEMIC_PREFIX: '[epistemic boundary]',
+    Array, Set, String, Math,
+  });
+  const prompt = build([{
+    fact: 'The vault contains the hidden archive.',
+    knowledgeLedger: [{ character: 'Julian Cross', state: 'known' }],
+  }], present, roster, {
+    filterByPresentChars: true, hideUnknownFacts: true, maxTokenBudget: 0,
+  });
+  assert.equal(prompt.includes('The vault contains the hidden archive.'), false);
+});
+
 test('WKW presence resolves unique first-name aliases but rejects ambiguous ones', () => {
   const resolveWkwRosterName = (value, roster) => {
     const key = String(value || '').trim().toLowerCase();
