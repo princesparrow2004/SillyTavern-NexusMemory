@@ -1430,3 +1430,42 @@ button.menu_button, input.text_pole, select.text_pole, textarea.text_pole {
 .nm-next-ica-saved-character label { display: flex; align-items: center; gap: .45rem; }
 .nm-next-ica-saved-empty { opacity: .8; }
 @media (max-width: 600px) { .nm-next-ica-saved-variant { grid-template-columns: 52px minmax(0,1fr) auto; } .nm-next-ica-saved-variant .nm-next-ica-preview-image { width: 52px; height: 52px; } }
+
+
+/* WKW diagnostics panel */
+.nm-debug-panel {
+    margin-top: 10px;
+    padding: 8px;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255,255,255,0.14));
+    border-radius: 6px;
+    background: rgba(0,0,0,0.10);
+}
+.nm-debug-panel > summary,
+.nm-debug-inner > summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+.nm-debug-section {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--SmartThemeBorderColor, rgba(255,255,255,0.10));
+}
+.nm-debug-pre {
+    max-height: 280px;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    margin: 6px 0 0;
+    padding: 8px;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255,255,255,0.12));
+    border-radius: 5px;
+    background: rgba(0,0,0,0.18);
+    font-size: 0.85em;
+    line-height: 1.4;
+}
+.nm-debug-reasons {
+    max-height: 120px;
+}
+.nm-debug-inner {
+    margin-top: 6px;
+}

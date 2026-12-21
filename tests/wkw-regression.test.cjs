@@ -865,7 +865,7 @@ test('WKW reconciliation persists source-ref backfills and re-indexed history', 
   const start = source.indexOf('async function reconcileWkwOnMessageChange');
   const end = source.indexOf('\nasync function reconcileWkwOnSwipe', start);
   const block = source.slice(start, end);
-  assert.match(block, /if \(hydrated\.changed\) changed = true/);
+  assert.match(block, /if \(hydrated\.changed\)\s*\{\s*changed = true;/);
 });
 
 
@@ -880,7 +880,10 @@ test('WKW mutation reconciliation clears injected knowledge when reconciliation 
   const handlersEnd = source.indexOf('for (const [evName, fn] of wkwHandlers)', handlersStart);
   assert.ok(handlersStart >= 0 && handlersEnd > handlersStart);
   const handlers = source.slice(handlersStart, handlersEnd);
-  assert.equal((handlers.match(/catch \(err\) \{ try \{ clearWkwInjectedPrompt\(\);/g) || []).length, 4);
+  assert.equal((handlers.match(/recordWkwDebugEditFailure\(/g) || []).length, 4);
+  for (const trigger of ['message-deleted', 'message-swiped', 'message-swipe-deleted', 'message-updated']) {
+    assert.ok(handlers.includes(`recordWkwDebugEditFailure('${trigger}'`), 'debug records ' + trigger + ' failures');
+  }
 });
 
 
@@ -894,7 +897,7 @@ test('WKW extraction rejects facts without verifiable source references', () => 
   assert.equal(hasEvidence({ sourceMsgRefs: [{ key: 'message-key', sourceMsgIdx: 2 }] }), true);
 
   const runStart = source.indexOf('async function runWkwExtraction');
-  const guardAt = source.indexOf('if (!hasWkwSourceEvidence(normalizedKnowledge)) continue;', runStart);
+  const guardAt = source.indexOf('if (!hasWkwSourceEvidence(normalizedKnowledge)) {', runStart);
   const matchAt = source.indexOf('const existingMatch =', runStart);
   assert.ok(runStart >= 0 && guardAt > runStart && matchAt > guardAt);
 });

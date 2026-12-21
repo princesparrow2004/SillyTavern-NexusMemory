@@ -1598,6 +1598,8 @@ const wkwRuntime = {
     lorebookPeople: [],
     lorebookScopeSig: '',
     entryEditor: { id: null, fact: '', knownBy: '', suspectedBy: '', unknownTo: '' },
+    debug: null,
+    debugChatVersion: 0,
 };
 
 let wkwPromptCache = { text: '', itemsSig: '', presentSig: '', settingsSig: '', depth: 0, role: 0 };
@@ -1605,6 +1607,154 @@ let wkwPromptCache = { text: '', itemsSig: '', presentSig: '', settingsSig: '', 
 function invalidateWkwPromptCache() {
     wkwPromptCache = { text: '', itemsSig: '', presentSig: '', settingsSig: '', depth: 0, role: 0 };
 }
+function getWkwDebugScopeKey() {
+    try {
+        const key = getScopedStoryKey();
+        if (key) return String(key) + '|debug-session:' + String(wkwRuntime.debugChatVersion || 0);
+    } catch { /* fall back to a transcript fingerprint when chat metadata is incomplete */ }
+    const chat = getActiveChat();
+    const meta = getActiveChatMetadata();
+    const ctx = getActiveContext();
+    const metaId = meta?.chat_id || meta?.chatId || meta?.file_name || meta?.fileName || meta?.id
+        || ctx?.chatId || ctx?.chatName || '';
+    if (metaId) return 'fallback:' + String(metaId);
+    const first = chat[0] || {};
+    const last = chat[chat.length - 1] || {};
+    return 'fallback:' + hashString(JSON.stringify([
+        chat.length, first.send_date || '', first.name || '', hashString(first.mes || ''),
+        last.send_date || '', last.name || '', hashString(last.mes || ''),
+    ])) + '|debug-session:' + String(wkwRuntime.debugChatVersion || 0);
+}
+
+function createWkwDebugState(scopeKey) {
+    return {
+        scopeKey: String(scopeKey || ''),
+        lastInjectedText: '',
+        lastInjectedAt: 0,
+        injectionEnabled: false,
+        injectionReason: 'No WKW injection recorded for this chat yet.',
+        lastExtraction: null,
+        lastEdit: null,
+    };
+}
+
+function getWkwDebugState() {
+    const scopeKey = getWkwDebugScopeKey();
+    if (!wkwRuntime.debug || wkwRuntime.debug.scopeKey !== scopeKey) {
+        wkwRuntime.debug = createWkwDebugState(scopeKey);
+    }
+    return wkwRuntime.debug;
+}
+
+function resetWkwDebugState() {
+    wkwRuntime.debug = createWkwDebugState(getWkwDebugScopeKey());
+    refreshWkwDebugPanel();
+}
+
+function beginWkwDebugScan(mode) {
+    const state = getWkwDebugState();
+    const scan = {
+        scopeKey: state.scopeKey,
+        mode: String(mode || 'WKW scan'),
+        startedAt: Date.now(),
+        finishedAt: 0,
+        status: 'running',
+        accepted: 0,
+        created: 0,
+        updated: 0,
+        duplicates: 0,
+        rejected: 0,
+        failedBatches: 0,
+        rejectionReasons: {},
+    };
+    state.lastExtraction = scan;
+    refreshWkwDebugPanel();
+    return scan;
+}
+
+function recordWkwDebugRejection(scan, reason, count = 1) {
+    if (!scan || !reason) return;
+    const key = String(reason).slice(0, 120);
+    const amount = Math.max(1, Math.min(100000, Number(count) || 1));
+    scan.rejected += amount;
+    scan.rejectionReasons[key] = (scan.rejectionReasons[key] || 0) + amount;
+}
+
+function recordWkwDebugAcceptance(scan, kind = 'created') {
+    if (!scan) return;
+    scan.accepted++;
+    if (kind === 'updated') scan.updated++;
+    else scan.created++;
+}
+
+function finishWkwDebugScan(scan, status = null) {
+    if (!scan) return;
+    scan.finishedAt = Date.now();
+    if (status) scan.status = status;
+    else if (scan.status === 'running') scan.status = 'finished';
+    const state = getWkwDebugState();
+    // A scan that finishes after a chat switch must never populate the new chat's panel.
+    if (scan.scopeKey !== state.scopeKey) return;
+    state.lastExtraction = {
+        ...scan,
+        rejectionReasons: { ...(scan.rejectionReasons || {}) },
+    };
+    refreshWkwDebugPanel();
+}
+
+function recordWkwDebugEditFailure(trigger, error) {
+    const state = getWkwDebugState();
+    state.lastEdit = {
+        trigger: String(trigger || 'message-change'),
+        at: Date.now(),
+        summary: 'Reconciliation failed; WKW prompt was cleared. ' + String(error?.message || error || 'Unknown error'),
+    };
+    refreshWkwDebugPanel();
+}
+
+function refreshWkwDebugPanel() {
+    if (typeof document === 'undefined') return;
+    const state = getWkwDebugState();
+    const injectionMeta = document.getElementById('wkw-debug-injection-meta');
+    const injectedText = document.getElementById('wkw-debug-injected-text');
+    const scanSummary = document.getElementById('wkw-debug-scan-summary');
+    const scanReasons = document.getElementById('wkw-debug-scan-reasons');
+    const editSummary = document.getElementById('wkw-debug-edit-summary');
+
+    if (injectionMeta) {
+        const when = state.lastInjectedAt ? new Date(state.lastInjectedAt).toLocaleString() : 'not recorded';
+        injectionMeta.textContent = state.injectionReason + (state.lastInjectedAt ? ' • ' + when : '');
+    }
+    if (injectedText) {
+        injectedText.textContent = state.lastInjectedText || '(No WKW prompt text is currently recorded for this chat.)';
+    }
+    if (scanSummary) {
+        const scan = state.lastExtraction;
+        scanSummary.textContent = scan
+            ? [
+                scan.mode, scan.status,
+                'accepted ' + scan.accepted,
+                'rejected ' + scan.rejected,
+                'created ' + scan.created,
+                'updated ' + scan.updated,
+                'duplicates ' + scan.duplicates,
+                'failed batches ' + scan.failedBatches,
+            ].join(' • ')
+            : 'No WKW extraction has been recorded for this chat.';
+    }
+    if (scanReasons) {
+        const reasons = Object.entries(state.lastExtraction?.rejectionReasons || {})
+            .map(([reason, count]) => count + ' × ' + reason);
+        scanReasons.textContent = reasons.length ? reasons.join('\n') : 'No rejected items or knowledge events recorded.';
+    }
+    if (editSummary) {
+        const edit = state.lastEdit;
+        editSummary.textContent = edit
+            ? [edit.trigger, edit.summary, edit.at ? new Date(edit.at).toLocaleString() : ''].filter(Boolean).join(' • ')
+            : 'No message edit or source reconciliation recorded for this chat.';
+    }
+}
+
 
 const TIER_COLORS = {
     chapters: '#38bdf8',
@@ -3851,6 +4001,7 @@ async function runWkwExtraction({ manual = false } = {}) {
 
     const epoch = wkwRuntime.chatEpoch;
     const runId = ++wkwRuntime.scanRunId;
+    const debugScan = beginWkwDebugScan(manual ? 'Manual incremental scan' : 'Automatic incremental scan');
     wkwRuntime.busy = true;
     setWkwStatus('Scanning...');
 
@@ -3858,6 +4009,7 @@ async function runWkwExtraction({ manual = false } = {}) {
         await refreshWkwLorebookPeople();
         const activeChat = getActiveChat();
         if (!activeChat.length) {
+            debugScan.status = 'empty chat';
             setWkwStatus('Idle');
             return { ok: true, processed: 0 };
         }
@@ -3869,6 +4021,7 @@ async function runWkwExtraction({ manual = false } = {}) {
         const stagedExistingItems = deepClone(originalExistingItems);
         const maxProcessable = activeChat.length - 1;
         if (maxProcessable <= mem.lastProcessedMsgIdx) {
+            debugScan.status = 'up to date';
             setWkwStatus('Idle');
             return { ok: true, processed: 0 };
         }
@@ -3885,6 +4038,7 @@ async function runWkwExtraction({ manual = false } = {}) {
         }
 
         if (!candidates.length) {
+            debugScan.status = 'no extractable messages';
             const meta = getActiveChatMetadata();
             const nextHash = computeWkwTailHash(maxProcessable);
             setByPath(meta, 'whoKnowsWhat', {
@@ -3914,6 +4068,7 @@ async function runWkwExtraction({ manual = false } = {}) {
 
         for (let bIdx = 0; bIdx < batches.length; bIdx++) {
             if (epoch !== wkwRuntime.chatEpoch || wkwRuntime.activeAbortController?.signal?.aborted) {
+                debugScan.status = 'cancelled';
                 setWkwStatus('Idle');
                 return { ok: false, reason: 'chat-changed' };
             }
@@ -3940,6 +4095,8 @@ async function runWkwExtraction({ manual = false } = {}) {
 
             const currentHash = computeWkwTailHash(mem.lastProcessedMsgIdx);
             if (mem.lastProcessedMsgHash !== 'empty' && mem.lastProcessedMsgHash !== currentHash && mem.lastProcessedMsgIdx >= 0) {
+                debugScan.status = 'aborted: transcript changed';
+                recordWkwDebugRejection(debugScan, 'transcript_tail_changed');
                 setWkwStatus('Idle');
                 return { ok: false, reason: 'tail-changed' };
             }
@@ -3955,6 +4112,8 @@ async function runWkwExtraction({ manual = false } = {}) {
                     toSafeInt(s.maxOutputTokens, 1600, 64, 65536),
                 );
             } catch (err) {
+                debugScan.status = 'error';
+                recordWkwDebugRejection(debugScan, 'api_error');
                 setWkwStatus(`Extraction failed: ${err?.message || err}`, true);
                 return { ok: false, reason: 'api-error', error: err?.message || err };
             }
@@ -3978,25 +4137,35 @@ async function runWkwExtraction({ manual = false } = {}) {
                     parsed = JSON.parse(cleaned);
                 }
             } catch (err) {
+                debugScan.status = 'error';
+                recordWkwDebugRejection(debugScan, 'malformed_json');
                 setWkwStatus('Malformed JSON from extraction; aborting scan (no changes committed).', true);
                 return { ok: false, reason: 'malformed-json', error: err?.message || err };
             }
 
             if (!isPlainObj(parsed) || !Array.isArray(parsed.items)) {
+                debugScan.status = 'error';
+                recordWkwDebugRejection(debugScan, 'unusable_extraction_output');
                 setWkwStatus('Unusable extraction output; aborting scan (no changes committed).', true);
                 return { ok: false, reason: 'unusable-output' };
             }
 
             const newItems = [];
             for (const it of parsed.items) {
-                if (!isPlainObj(it)) continue;
+                if (!isPlainObj(it)) { recordWkwDebugRejection(debugScan, 'invalid_item_shape'); continue; }
                 const fact = String(it.fact || '').trim();
-                if (!fact) continue;
+                if (!fact) { recordWkwDebugRejection(debugScan, 'missing_fact_text'); continue; }
                 const normalizedKnowledge = normalizeWkwKnowledgeForRoster(it, evidenceWindow, activeChat, allChars);
                 const { knownBy, suspectedBy, unknownTo, uncertain, knowledgeLedger } = normalizedKnowledge;
+                for (const rejected of normalizedKnowledge.rejectedKnowledgeEvents || []) {
+                    recordWkwDebugRejection(debugScan, 'knowledge_event:' + (rejected?.reason || 'invalid'));
+                }
                 // Automatic facts without any verifiable transcript source cannot
                 // be reconciled safely after later message edits/deletions.
-                if (!hasWkwSourceEvidence(normalizedKnowledge)) continue;
+                if (!hasWkwSourceEvidence(normalizedKnowledge)) {
+                    recordWkwDebugRejection(debugScan, 'missing_source_evidence');
+                    continue;
+                }
 
                 const existingMatch = [...stagedItems, ...stagedExistingItems].find(existing => {
                     if (!isPlainObj(existing) || Boolean(existing.manualEdited)) return false;
@@ -4004,6 +4173,7 @@ async function runWkwExtraction({ manual = false } = {}) {
                 });
 
                 if (existingMatch) {
+                    recordWkwDebugAcceptance(debugScan, 'updated');
                     // A character (re)learning an already-tracked fact updates the
                     // existing entry's knowledge distribution instead of creating a duplicate.
                     const ev = {
@@ -4027,6 +4197,7 @@ async function runWkwExtraction({ manual = false } = {}) {
                     continue;
                 }
 
+                recordWkwDebugAcceptance(debugScan, 'created');
                 newItems.push({
                     id: uid('wkw_item'),
                     fact,
@@ -4075,6 +4246,7 @@ async function runWkwExtraction({ manual = false } = {}) {
                 return String(item.wkwFactKey || normalizeWkwFactKey(item.fact)) === String(existing.wkwFactKey || normalizeWkwFactKey(existing.fact));
             });
             if (isDup) {
+                debugScan.duplicates++;
                 const match = nextItems.find(existing => !Boolean(existing.manualEdited) && String(item.wkwFactKey || normalizeWkwFactKey(item.fact)) === String(existing.wkwFactKey || normalizeWkwFactKey(existing.fact)));
                 const oldRefs = Array.isArray(match?.evidence?.sourceMsgRefs) ? match.evidence.sourceMsgRefs : [];
                 const newRefs = Array.isArray(item.evidence?.sourceMsgRefs) ? item.evidence.sourceMsgRefs : [];
@@ -4104,14 +4276,21 @@ async function runWkwExtraction({ manual = false } = {}) {
         live.lastProcessedMsgHash = nextHash;
         live.items = nextItems;
 
+        debugScan.status = 'completed';
+        debugScan.committed = committed;
+        debugScan.updatedExisting = stagedUpdates.updated;
         setWkwStatus(`Scan complete (${committed} new fact(s)).`);
         refreshWkwEntryList();
         injectWkwPrompt();
         return { ok: true, processed: committed };
     } catch (err) {
+        debugScan.status = 'error';
+        recordWkwDebugRejection(debugScan, 'scan_error');
         setWkwStatus(`Scan error: ${err?.message || err}`, true);
         return { ok: false, reason: 'exception', error: err?.message || err };
     } finally {
+        if (debugScan.status === 'running') debugScan.status = 'interrupted';
+        finishWkwDebugScan(debugScan);
         if (wkwRuntime.scanRunId === runId) {
             wkwRuntime.busy = false;
             wkwRuntime.activeAbortController = null;
@@ -4202,6 +4381,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
 
     const epoch = wkwRuntime.chatEpoch;
     const runId = ++wkwRuntime.scanRunId;
+    const debugScan = beginWkwDebugScan(manual ? 'Manual full-chat scan' : 'Automatic full-chat scan');
     wkwRuntime.busy = true;
     wkwRuntime.pendingScan = false;
 
@@ -4238,6 +4418,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
         await refreshWkwLorebookPeople();
         const activeChat = getActiveChat();
         if (!activeChat.length) {
+            debugScan.status = 'empty chat';
             setWkwStatus('Idle');
             return { ok: true, processed: 0 };
         }
@@ -4259,6 +4440,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
         }
 
         if (!candidates.length) {
+            debugScan.status = 'no extractable messages';
             setWkwStatus('Idle - no extractable messages found.');
             return { ok: true, processed: 0 };
         }
@@ -4285,6 +4467,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
         for (let bIdx = 0; bIdx < batches.length; bIdx++) {
             // Stale-request guard: abort if chat changed or scan was cancelled.
             if (epoch !== wkwRuntime.chatEpoch || wkwRuntime.activeAbortController?.signal?.aborted) {
+                debugScan.status = 'cancelled';
                 setWkwStatus('Idle - scan cancelled (chat changed).');
                 return { ok: false, reason: 'chat-changed', completedBatches, failedBatches };
             }
@@ -4295,6 +4478,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                 setWkwStatus('Paused (app backgrounded) — will resume when visible.');
                 const canResume = await waitForWkwScanVisibility(epoch, runId);
                 if (!canResume) {
+                    debugScan.status = 'cancelled';
                     setWkwStatus('Idle - scan cancelled while app was backgrounded.');
                     return { ok: false, reason: 'chat-changed', completedBatches, failedBatches };
                 }
@@ -4372,6 +4556,8 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                     // unreachable endpoint through hundreds of batches.
                     consecutiveNetworkFailures++;
                     if (consecutiveNetworkFailures >= MAX_CONSECUTIVE_NETWORK_FAILURES) {
+                        debugScan.status = 'network error';
+                        recordWkwDebugRejection(debugScan, 'consecutive_network_failures');
                         setWkwStatus(`Scan stopped: ${consecutiveNetworkFailures} consecutive network failures at batch ${bIdx + 1} (${err?.message || err})`, true);
                         return {
                             ok: false,
@@ -4398,6 +4584,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                 consecutiveNetworkFailures = 0;
 
                 if (epoch !== wkwRuntime.chatEpoch || wkwRuntime.scanRunId !== runId) {
+                    debugScan.status = 'cancelled';
                     setWkwStatus('Idle - scan superseded.');
                     return { ok: false, reason: 'chat-changed', completedBatches, failedBatches };
                 }
@@ -4444,14 +4631,22 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                 // --------------------------- Merge batch results ---------------------------
                 let batchAdded = 0;
                 for (const it of parsed.items) {
-                    if (!isPlainObj(it)) continue;
+                    if (!isPlainObj(it)) { recordWkwDebugRejection(debugScan, 'invalid_item_shape'); continue; }
                     const fact = String(it.fact || '').trim();
-                    if (!fact) continue;
+                    if (!fact) { recordWkwDebugRejection(debugScan, 'missing_fact_text'); continue; }
                     const normalizedKnowledge = normalizeWkwKnowledgeForRoster(it, evidenceWindow, activeChat, allChars);
                     const { knownBy, unknownTo, uncertain, knowledgeLedger } = normalizedKnowledge;
+                    for (const rejected of normalizedKnowledge.rejectedKnowledgeEvents || []) {
+                        recordWkwDebugRejection(debugScan, 'knowledge_event:' + (rejected?.reason || 'invalid'));
+                    }
+                    if (!hasWkwSourceEvidence(normalizedKnowledge)) {
+                        recordWkwDebugRejection(debugScan, 'missing_source_evidence');
+                        continue;
+                    }
 
                     // Prevent duplicate facts (Jaccard >= 0.8) against staged + existing.
                     // Knowledge histories are merged by evidence time at commit.
+                    recordWkwDebugAcceptance(debugScan, 'created');
                     stagedItems.push({
                         id: uid('wkw_item'),
                         fact,
@@ -4472,6 +4667,8 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                 try {
                     const nextHash = computeWkwTailHash(curEnd);
                     const justCommitted = await commitWkwItemsIncrementally(stagedItems, mem, curEnd, nextHash);
+                    debugScan.committed = (debugScan.committed || 0) + justCommitted;
+                    debugScan.duplicates += Math.max(0, batchAdded - justCommitted);
                     mem.lastProcessedMsgIdx = curEnd;
                     mem.lastProcessedMsgHash = nextHash;
                     completedBatches++;
@@ -4489,6 +4686,8 @@ async function runWkwFullChatScan({ manual = false } = {}) {
 
             // --------------------------- Permanent batch failure ---------------------------
             if (!batchOk) {
+                debugScan.failedBatches++;
+                recordWkwDebugRejection(debugScan, 'batch_failed');
                 failedBatches.push({
                     batch: bIdx + 1,
                     startIdx: startMsg,
@@ -4528,6 +4727,12 @@ async function runWkwFullChatScan({ manual = false } = {}) {
             }
         }
         const finalMsg = summaryParts.join(' • ') + zeroFactHint;
+        debugScan.status = hasFailures ? 'partial' : 'completed';
+        debugScan.totalMessages = totalMsgs;
+        debugScan.completedBatches = completedBatches;
+        debugScan.totalBatches = totalBatches;
+        debugScan.retries = retryCount;
+        debugScan.failedBatches = failedBatches.length;
         setWkwStatus(hasFailures ? finalMsg + ' (partial)' : finalMsg, false);
         refreshWkwEntryList();
         injectWkwPrompt();
@@ -4542,9 +4747,13 @@ async function runWkwFullChatScan({ manual = false } = {}) {
             partial: hasFailures,
         };
     } catch (err) {
+        debugScan.status = 'error';
+        recordWkwDebugRejection(debugScan, 'scan_error');
         setWkwStatus(`Full-chat scan error: ${err?.message || err}`, true);
         return { ok: false, reason: 'exception', error: err?.message || err };
     } finally {
+        if (debugScan.status === 'running') debugScan.status = 'interrupted';
+        finishWkwDebugScan(debugScan);
         if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
             document.removeEventListener('visibilitychange', visibilityHandler);
         }
@@ -4661,6 +4870,12 @@ function clearWkwInjectedPrompt() {
     const placement = promptTypes.IN_CHAT ?? 1;
     fn('wkw_dynamic', '', placement, 0, false, 0);
     invalidateWkwPromptCache();
+    const debug = getWkwDebugState();
+    debug.lastInjectedText = '';
+    debug.injectionEnabled = false;
+    debug.injectionReason = 'WKW prompt cleared.';
+    debug.lastInjectedAt = Date.now();
+    refreshWkwDebugPanel();
 }
 
 function buildWkwPromptItemsSignature(items) {
@@ -4685,9 +4900,15 @@ function buildWkwPromptPresenceSignature(presentChars, allChars) {
 
 function injectWkwPrompt() {
     const s = getWkwSettings();
+    const debug = getWkwDebugState();
     if (!s.enablePromptInjection) {
         clearWkwInjectedPrompt();
         wkwPromptCache = { text: '', itemsSig: '', presentSig: '', settingsSig: '', depth: 0, role: 0 };
+        debug.lastInjectedText = '';
+        debug.injectionEnabled = false;
+        debug.injectionReason = 'Prompt injection is disabled in WKW settings.';
+        debug.lastInjectedAt = Date.now();
+        refreshWkwDebugPanel();
         return;
     }
     const mem = getWkwChatData();
@@ -4698,15 +4919,28 @@ function injectWkwPrompt() {
     const presentSig = buildWkwPromptPresenceSignature(presentChars, allChars);
     const settingsSig = hashString(`${s.enablePromptInjection}|${s.hideUnknownFacts}|${s.filterByPresentChars}|${s.maxTokenBudget}`);
     if (wkwPromptCache.text && wkwPromptCache.itemsSig === itemsSig && wkwPromptCache.presentSig === presentSig && wkwPromptCache.settingsSig === settingsSig && wkwPromptCache.depth === depth && wkwPromptCache.role === role) {
+        debug.lastInjectedText = wkwPromptCache.text;
+        debug.injectionEnabled = true;
+        debug.injectionReason = 'Exact cached WKW prompt remains injected.';
+        refreshWkwDebugPanel();
         return;
     }
     const text = buildWkwInjectionText(mem.items, presentChars, allChars, s);
     wkwPromptCache = { text, itemsSig, presentSig, settingsSig, depth, role };
     if (text) {
         applyWkwExtensionPrompt(text, depth, role);
+        debug.lastInjectedText = text;
+        debug.injectionEnabled = true;
+        debug.injectionReason = 'Exact WKW prompt text applied to the active chat.';
+        debug.lastInjectedAt = Date.now();
     } else {
         clearWkwInjectedPrompt();
+        debug.lastInjectedText = '';
+        debug.injectionEnabled = true;
+        debug.injectionReason = 'No facts passed the current visibility filters; nothing was injected.';
+        debug.lastInjectedAt = Date.now();
     }
+    refreshWkwDebugPanel();
 }
 
 function hydrateWkwHistorySourceRefs(item, activeChat, currentByKey) {
@@ -4835,9 +5069,13 @@ function reconcileWkwSourceRefs(refs, currentByKey) {
     };
 }
 
-async function reconcileWkwOnMessageChange() {
+async function reconcileWkwOnMessageChange(trigger = 'message-change') {
     const mem = getWkwChatData();
     const activeChat = getActiveChat();
+    let invalidatedEntries = 0;
+    let staleReferences = 0;
+    let updatedReferences = 0;
+    let manualPreserved = 0;
     const currentByKey = new Map();
     for (let idx = 0; idx < activeChat.length; idx++) {
         const ref = buildWkwSourceRef(activeChat[idx], idx, activeChat);
@@ -4848,18 +5086,22 @@ async function reconcileWkwOnMessageChange() {
     const nextItems = [];
     for (const item of mem.items) {
         // Preserve manual entries: their knowledge distribution is explicitly user-owned.
-        if (item.manualEdited) { nextItems.push(item); continue; }
+        if (item.manualEdited) { manualPreserved++; nextItems.push(item); continue; }
         const hydrated = hydrateWkwHistorySourceRefs(item, activeChat, currentByKey);
         if (hydrated.invalidated) {
+            invalidatedEntries++;
+            staleReferences += Math.max(1, (item.evidence?.sourceMsgRefs || []).length);
             changed = true;
             earliestStaleIdx = Math.min(earliestStaleIdx, hydrated.rewindTo);
             continue;
         }
-        if (hydrated.changed) changed = true;
+        if (hydrated.changed) { changed = true; updatedReferences++; }
         const refs = hydrated.sourceMsgRefs;
         if (!refs.length) { nextItems.push(item); continue; }
         const reconciled = reconcileWkwSourceRefs(refs, currentByKey);
         if (reconciled.invalidated) {
+            invalidatedEntries++;
+            staleReferences += reconciled.stale.length;
             // A surviving fact-origin reference does not make a deleted/edited
             // disclosure valid. Remove the whole automatic entry so its ledger
             // cannot retain knowledge acquired from stale evidence.
@@ -4890,10 +5132,24 @@ async function reconcileWkwOnMessageChange() {
         refreshWkwEntryList();
         setWkwStatus('WKW reconciled with the current chat. Automatic entries with changed or unverifiable source evidence were removed. Run Scan Now or wait for the next enabled auto-scan to rebuild them.', false);
     } else setWkwStatus('Chat changed; no source-backed WKW entries required removal.', false);
+    const debug = getWkwDebugState();
+    debug.lastEdit = {
+        trigger: String(trigger || 'message-change'),
+        at: Date.now(),
+        removedEntries: invalidatedEntries,
+        staleReferences,
+        updatedReferences,
+        manualPreserved,
+        rewindTo: Number.isFinite(earliestStaleIdx) ? earliestStaleIdx : null,
+        summary: invalidatedEntries
+            ? `${invalidatedEntries} automatic entr(y/ies) invalidated; ${staleReferences} stale source reference(s); cursor rewound to ${Number.isFinite(earliestStaleIdx) ? 'before message #' + (earliestStaleIdx + 1) : 'start'}.`
+            : (updatedReferences ? 'Source references were refreshed without removing facts.' : 'No source-backed WKW facts were invalidated by this edit.'),
+    };
+    refreshWkwDebugPanel();
     injectWkwPrompt();
 }
 async function reconcileWkwOnSwipe() {
-    await reconcileWkwOnMessageChange();
+    await reconcileWkwOnMessageChange('message-swiped');
 }
 
 function renderWkwEntryList() {
@@ -4930,6 +5186,7 @@ function renderWkwEntryList() {
 
 function refreshWkwEntryList() {
     renderWkwEntryList();
+    refreshWkwDebugPanel();
 }
 
 function scrollEditorIntoView(element) {
@@ -11004,25 +11261,25 @@ function registerWkwEvents() {
     if (evTypes.MESSAGE_DELETED) {
         wkwHandlers.push([evTypes.MESSAGE_DELETED, async () => {
             invalidateWkwScanForChatMutation();
-            try { await reconcileWkwOnMessageChange(); } catch (err) { try { clearWkwInjectedPrompt(); } catch { /* fail closed */ } setWkwStatus(`Delete reconciliation error: ${err?.message || err}`, true); }
+            try { await reconcileWkwOnMessageChange('message-deleted'); } catch (err) { recordWkwDebugEditFailure('message-deleted', err); try { clearWkwInjectedPrompt(); } catch { /* fail closed */ } setWkwStatus(`Delete reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
     if (evTypes.MESSAGE_SWIPED) {
         wkwHandlers.push([evTypes.MESSAGE_SWIPED, async () => {
             invalidateWkwScanForChatMutation();
-            try { await reconcileWkwOnSwipe(); } catch (err) { try { clearWkwInjectedPrompt(); } catch { /* fail closed */ } setWkwStatus(`Swipe reconciliation error: ${err?.message || err}`, true); }
+            try { await reconcileWkwOnSwipe(); } catch (err) { recordWkwDebugEditFailure('message-swiped', err); try { clearWkwInjectedPrompt(); } catch { /* fail closed */ } setWkwStatus(`Swipe reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
     if (evTypes.MESSAGE_SWIPE_DELETED) {
         wkwHandlers.push([evTypes.MESSAGE_SWIPE_DELETED, async () => {
             invalidateWkwScanForChatMutation();
-            try { await reconcileWkwOnMessageChange(); } catch (err) { try { clearWkwInjectedPrompt(); } catch { /* fail closed */ } setWkwStatus(`Swipe-delete reconciliation error: ${err?.message || err}`, true); }
+            try { await reconcileWkwOnMessageChange('message-swipe-deleted'); } catch (err) { recordWkwDebugEditFailure('message-swipe-deleted', err); try { clearWkwInjectedPrompt(); } catch { /* fail closed */ } setWkwStatus(`Swipe-delete reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
     if (evTypes.MESSAGE_UPDATED) {
         wkwHandlers.push([evTypes.MESSAGE_UPDATED, async () => {
             invalidateWkwScanForChatMutation();
-            try { await reconcileWkwOnMessageChange(); } catch (err) { try { clearWkwInjectedPrompt(); } catch { /* fail closed */ } setWkwStatus(`Update reconciliation error: ${err?.message || err}`, true); }
+            try { await reconcileWkwOnMessageChange('message-updated'); } catch (err) { recordWkwDebugEditFailure('message-updated', err); try { clearWkwInjectedPrompt(); } catch { /* fail closed */ } setWkwStatus(`Update reconciliation error: ${err?.message || err}`, true); }
         }]);
     }
     if (evTypes.CHAT_CHANGED) {
@@ -11034,6 +11291,8 @@ function registerWkwEvents() {
             wkwRuntime.pendingScan = false;
             if (wkwRuntime.scanTimer) { clearTimeout(wkwRuntime.scanTimer); wkwRuntime.scanTimer = null; }
             wkwRuntime.activeAbortController = null;
+            wkwRuntime.debugChatVersion = (wkwRuntime.debugChatVersion || 0) + 1;
+            resetWkwDebugState();
             clearWkwInjectedPrompt();
             setWkwStatus('Idle');
             // The primary CHAT_CHANGED handler hydrates this chat's IndexedDB row,
@@ -12586,6 +12845,7 @@ async function bootExtension() {
     refreshMountedSettingsUI();
     updateTokenBarUI();
     refreshWkwEntryList();
+    refreshWkwDebugPanel();
     showSuccessBanner('Nexus Memory v4.0.0 loaded.');
 }
 

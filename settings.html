@@ -393,6 +393,28 @@
                     <div id="wkw-entry-count" class="nm-hint">0 entries</div>
                     <div id="wkw-entry-list" class="nm-entry-list"></div>
 
+                    <details id="wkw-debug-panel" class="nm-debug-panel">
+                        <summary>WKW Diagnostics</summary>
+                        <div class="nm-debug-section">
+                            <strong>Last prompt injection</strong>
+                            <div id="wkw-debug-injection-meta" class="nm-hint">No WKW injection recorded for this chat yet.</div>
+                            <details class="nm-debug-inner">
+                                <summary>Show exact injected text</summary>
+                                <pre id="wkw-debug-injected-text" class="nm-debug-pre">(No WKW prompt text is currently recorded for this chat.)</pre>
+                            </details>
+                        </div>
+                        <div class="nm-debug-section">
+                            <strong>Last extraction</strong>
+                            <div id="wkw-debug-scan-summary" class="nm-hint">No WKW extraction has been recorded for this chat.</div>
+                            <pre id="wkw-debug-scan-reasons" class="nm-debug-pre nm-debug-reasons">No rejected items or knowledge events recorded.</pre>
+                        </div>
+                        <div class="nm-debug-section">
+                            <strong>Latest message edit / reconciliation</strong>
+                            <div id="wkw-debug-edit-summary" class="nm-hint">No message edit or source reconciliation recorded for this chat.</div>
+                        </div>
+                        <div class="nm-hint">Diagnostics are temporary, scoped to the active chat, and are not saved into chat memory.</div>
+                    </details>
+
                     <!-- WKW Entry Editor -->
                     <div id="wkw-entry-editor" class="nm-section" style="margin-top:8px;padding:8px;border:1px solid var(--SmartThemeBorderColor, rgba(255,255,255,0.14));border-radius:6px;background:rgba(0,0,0,0.12);display:none;">
                         <div class="nm-subhead" style="margin-top:0;margin-bottom:6px;">Entry Editor</div>
