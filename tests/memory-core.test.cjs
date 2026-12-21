@@ -149,7 +149,7 @@ test('extractFactPairs reads key/value pairs across separators and de-duplicates
 });
 
 test('extractFactPairs de-duplicates by normalized key and value, not raw spelling', () => {
-  const pairs = core.extractFactPairs('Hall / Year: “Lunar   Hall”.\\n hall-year = lunar hall; Hall/Year: Lunar Hall');
+  const pairs = core.extractFactPairs('Hall / Year: “Lunar   Hall”.\n hall-year = lunar hall; Hall/Year: Lunar Hall');
   assert.deepEqual(Array.from(pairs, p => [p.key, p.value]), [
     ['Hall / Year', '“Lunar   Hall”.'],
   ]);
