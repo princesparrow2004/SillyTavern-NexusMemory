@@ -3459,38 +3459,84 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null) {
     const start = Math.max(0, maxIdx - lookback + 1);
     const allChars = getKnownChatCharacters(ctx);
     const presence = {};
-    const physicalAction = /\b(?:walk(?:s|ed|ing)?|run(?:s|ning)?|stand(?:s|ing)?|sit(?:s|ting)?|enter(?:s|ed|ing)?|leave(?:s|ing)?|depart(?:s|ed|ing)?|exit(?:s|ed|ing)?|arrive(?:s|d)?|approach(?:es|ed|ing)?|attack(?:s|ed|ing)?|throw(?:s|n|ing)?|grab(?:s|bed|bing)?|touch(?:es|ed|ing)?|hold(?:s|ing)?|speak(?:s|ing)?|say(?:s|ing)?|shout(?:s|ing)?|look(?:s|ing)?|turn(?:s|ing)?|smile(?:s|d)?|frown(?:s|ed)?|nod(?:s|ding)?|fall(?:s|en|ing)?)\b/i;
-    const departureAction = /\b(?:leave|leaves|left|depart|departs|departed|departing|exit|exits|exited|exiting)\b/i;
+    const departed = {};
+    const departurePattern = /\\b(?:left|leaves|leave|departed|departs|depart|exited|exits|exit|is leaving|are leaving|was leaving|were leaving|walked out|walks out|went out|headed out|headed away|went home|moved away)\\b/i;
+    const absencePattern = /\\b(?:(?:is|was|are|were|remains?|stays?)\\s+(?:(?:not|no longer)\\s+)?(?:here|present|in the room|in this room|in the scene|around|nearby|available)|(?:isn't|wasn't|aren't|weren't)\\s+(?:here|present|around|nearby)|absent|away|elsewhere|across town|out of town|nowhere to be seen|not in the room|not in this scene|off-screen)\\b/i;
+    const arrivalPattern = /\\b(?:enter(?:s|ed|ing)?|arriv(?:e|es|ed|ing)|return(?:s|ed|ing)?|came back|come back|rejoin(?:s|ed|ing)?|join(?:s|ed|ing)?|walk(?:s|ed|ing)? in|step(?:s|ped|ping)? in)\\b/i;
+    const selfDeparturePattern = /\\b(?:i\\s+(?:left|leave|departed|depart|exited|exit|went out|went home|headed out)|i(?:'m| am)\\s+(?:leaving|departing|heading out|going home|out of here))\\b/i;
+    const selfAbsencePattern = /\\b(?:i(?:'m| am)\\s+(?:not here|away|elsewhere|at home|out of town)|i\\s+(?:am not|was not)\\s+(?:here|present|around))\\b/i;
+    const nonPresencePrefix = /\\b(?:remember(?:s|ed|ing)?|recall(?:s|ed|ing)?|imagin(?:e|es|ed|ing)|dream(?:s|ed|ing)|thought about|thinking about|talk(?:s|ed|ing) about|mention(?:s|ed|ing)|if|wish(?:es|ed)?|suppose(?:d)?|pretend(?:s|ed|ing))\\b[^.!?;:]*$/i;
+
     for (let i = start; i <= maxIdx; i++) {
         const m = msgs[i];
         if (!m) continue;
         const speaker = String(m.name || '').trim();
         const canonicalSpeaker = speaker ? resolveWkwRosterName(speaker, allChars) : null;
-        if (canonicalSpeaker) presence[normalizeName(canonicalSpeaker)] = i;
         const text = String(m.mes || '');
-        if (!text.trim()) continue;
         const lower = text.toLowerCase();
+
+        if (canonicalSpeaker) {
+            const speakerKey = normalizeName(canonicalSpeaker);
+            if (selfDeparturePattern.test(lower) || selfAbsencePattern.test(lower)) {
+                delete presence[speakerKey];
+                departed[speakerKey] = i;
+            } else {
+                // A character speaking is direct scene evidence, unless their own
+                // message explicitly says they have left or are elsewhere.
+                presence[speakerKey] = i;
+                delete departed[speakerKey];
+            }
+        }
+        if (!lower.trim()) continue;
+
         for (const character of allChars) {
             const canonicalName = normalizeName(character);
             if (!canonicalName) continue;
             const variants = new Set([canonicalName]);
-            const firstName = canonicalName.split(/\s+/)[0];
-            // A first-name mention/speaker is a safe alias only when it resolves
-            // to exactly one canonical character in this story roster.
+            const firstName = canonicalName.split(/\\s+/)[0];
+            // Resolve first-name mentions only when they identify one roster member.
             if (firstName && resolveWkwRosterName(firstName, allChars) === character) variants.add(firstName);
+
             for (const variant of variants) {
                 const mentionPattern = new RegExp('(^|[^a-z0-9_])' + escapeRegex(variant) + '(?=$|[^a-z0-9_])', 'gi');
                 for (const mention of lower.matchAll(mentionPattern)) {
-                    // Only treat a nearby action as presence evidence when it follows
-                    // the character's own mention in the same clause. A different
-                    // character's action elsewhere in the sentence is not evidence.
-                    const afterName = lower.slice(mention.index + mention[0].length).split(/[,.!?;:\n]/, 1)[0];
-                    const action = afterName.match(physicalAction);
-                    if (!action) continue;
-                    const wordsBeforeAction = afterName.slice(0, action.index).trim().split(/\s+/).filter(Boolean).length;
-                    if (wordsBeforeAction > 3) continue;
-                    if (departureAction.test(action[0])) delete presence[canonicalName];
-                    else presence[canonicalName] = i;
+                    const mentionStart = mention.index + mention[0].length;
+                    const clauseStart = Math.max(
+                        lower.lastIndexOf('.', mention.index),
+                        lower.lastIndexOf('!', mention.index),
+                        lower.lastIndexOf('?', mention.index),
+                        lower.lastIndexOf(';', mention.index),
+                        lower.lastIndexOf(':', mention.index),
+                        lower.lastIndexOf('\\n', mention.index),
+                    ) + 1;
+                    const clauseEndCandidates = [
+                        lower.indexOf('.', mentionStart), lower.indexOf('!', mentionStart),
+                        lower.indexOf('?', mentionStart), lower.indexOf(';', mentionStart),
+                        lower.indexOf(':', mentionStart), lower.indexOf('\\n', mentionStart),
+                    ].filter(index => index >= 0);
+                    const clauseEnd = clauseEndCandidates.length ? Math.min(...clauseEndCandidates) : lower.length;
+                    const before = lower.slice(clauseStart, mention.index);
+                    const after = lower.slice(mentionStart, clauseEnd);
+                    const key = canonicalName;
+
+                    // Recalled, hypothetical, or explicitly absent references are not
+                    // treated as evidence that the character is physically in the scene.
+                    if (nonPresencePrefix.test(before)) continue;
+                    if (departurePattern.test(after) || absencePattern.test(after)) {
+                        delete presence[key];
+                        departed[key] = i;
+                        continue;
+                    }
+                    if (departed[key] !== undefined) {
+                        if (arrivalPattern.test(after)) {
+                            presence[key] = i;
+                            delete departed[key];
+                        }
+                        continue;
+                    }
+                    // A named character in recent scene text is presence evidence even
+                    // when the narration does not attach a physical-action verb.
+                    presence[key] = i;
                 }
             }
         }
