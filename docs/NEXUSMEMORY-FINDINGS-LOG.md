@@ -209,7 +209,7 @@ Automated work for the scoped WKW, extraction-quality, and injection paths is co
 
 ## 33. FACT-MERGE-001 — Normalized key/value fact de-duplication
 
-- **Status:** Implementation and regression tests pass PR CI; merge and post-merge verification pending.
+- **Status:** Merged, PR CI-verified, and post-merge CI-verified.
 - **Finding:** Explicit fact extraction previously de-duplicated only by raw lowercased text. Formatting variants of the same relation/value could survive as duplicate facts, even though reconciliation uses normalized key/value identity.
 - **Change:** Added a shared de-duplication helper using `normalizeFactKey(key)::normalizeFactValue(value)`. Applied it to explicit fact extraction, legacy Wiki/Secrets hydration, and structured fact reconciliation. The first valid representation is retained; distinct values remain distinct; unrelated malformed metadata entries are preserved.
 - **Regression tests:** `extractFactPairs de-duplicates by normalized key and value, not raw spelling`; `structured fact de-duplication preserves distinct values and invalid metadata`; `fact reconciliation ignores duplicate structured key/value pairs after normalization`.
@@ -217,4 +217,19 @@ Automated work for the scoped WKW, extraction-quality, and injection paths is co
 - **Regression-test commits:** `77ed73ca081f6a3692c9af75e8ccff261b673177`, `881f28f02c3de08e840bbeb7bc0339c0d42853e1`.
 - **PR:** #48.
 - **PR CI:** Run #50772310342 passed all 108 tests and the JavaScript syntax check after correcting the test fixture's newline separator. The initial run #50772202278 correctly failed on that fixture issue; it was fixed before the passing run.
-- **Merge commit / post-merge CI:** Pending.
+- **Squash merge commit:** `6f451dddfba778a2974d1c48b4557381aaaceb8c`.
+- **Post-merge CI:** Run #50772510996 passed the full test suite and JavaScript syntax check.
+
+
+---
+
+## 34. CANON-FACT-001 — Pinned-canon validation and fact-carrying reconciliation
+
+- **Status:** Implementation and targeted tests added; PR CI pending.
+- **Finding:** The pinned-canon guard consumes structured candidate facts, while reconcile create/update/merge/supersede paths separately copy fact metadata. These boundaries needed direct tests to ensure structured contradictions are rejected and facts survive replacement/merge operations.
+- **Change:** Reconcile create/update/merge/supersede paths now apply normalized key/value de-duplication to structured facts for Wiki and Secrets. Existing facts are retained during merge; replacement facts are carried into the superseding entry.
+- **Regression tests:** `pinned-canon validation checks structured candidate facts against pinned facts`; `pinned-canon validation accepts normalized equivalent facts and complementary keys`; `pinned-canon validation can be explicitly disabled`; `reconcile merge preserves and de-duplicates structured facts for wiki`; `reconcile merge preserves and de-duplicates structured facts for secrets`; `reconcile supersede carries incoming structured facts for wiki`; `reconcile supersede carries incoming structured facts for secrets`.
+- **Implementation commit:** `868f50d4813cd631e5f9ca88664c0fbd78e792c2`.
+- **Regression-test commits:** `b26f0b4d26253dbce294b82ae6bb3ec7cdb0d7e2`, `ac18c1e18da0f196cc9fc1684d7e19863aa60522`.
+- **PR / CI / merge / post-merge CI:** Pending.
+- **Ambiguous decision:** Fact metadata is de-duplicated by normalized key and value, but distinct values for the same key are retained. This avoids silently discarding competing claims; conflict/supersede logic remains responsible for resolving them.
