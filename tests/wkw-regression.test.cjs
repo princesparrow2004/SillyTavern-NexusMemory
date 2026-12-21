@@ -422,7 +422,7 @@ test('WKW recent scene mentions count as presence without requiring an action ve
       const partial = names.filter(name => name.toLowerCase().startsWith(key + ' '));
       return partial.length === 1 ? partial[0] : null;
     },
-    escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\test('WKW presence resolves unique first-name aliases but rejects ambiguous ones', () => {'),
+    escapeRegex: value => String(value),
     String, Math, RegExp, Set,
   });
   assert.deepEqual(Array.from(getPresent(8).presentChars), roster);
@@ -441,7 +441,7 @@ test('WKW presence excludes remembered and hypothetical mentions', () => {
     toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
     normalizeName: value => String(value || '').trim().toLowerCase(),
     resolveWkwRosterName: (value, names) => names.find(name => name.toLowerCase() === String(value || '').toLowerCase()) || null,
-    escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\test('WKW presence resolves unique first-name aliases but rejects ambiguous ones', () => {'),
+    escapeRegex: value => String(value),
     String, Math, RegExp, Set,
   });
   assert.deepEqual(Array.from(getPresent(8).presentChars), []);
@@ -457,7 +457,7 @@ test('WKW departure remains effective through later references until explicit re
       toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
       normalizeName: value => String(value || '').trim().toLowerCase(),
       resolveWkwRosterName: (value, names) => names.find(name => name.toLowerCase() === String(value || '').toLowerCase()) || null,
-      escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\test('WKW presence resolves unique first-name aliases but rejects ambiguous ones', () => {'),
+    escapeRegex: value => String(value),
       String, Math, RegExp, Set,
     });
     return Array.from(getPresent(8).presentChars);
@@ -480,7 +480,7 @@ test('WKW speaker self-departure removes that speaker from scene presence', () =
     toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
     normalizeName: value => String(value || '').trim().toLowerCase(),
     resolveWkwRosterName: (value, names) => names.find(name => name.toLowerCase() === String(value || '').toLowerCase()) || null,
-    escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\test('WKW presence resolves unique first-name aliases but rejects ambiguous ones', () => {'),
+    escapeRegex: value => String(value),
     String, Math, RegExp, Set,
   });
   assert.deepEqual(Array.from(getPresent(8).presentChars), []);
@@ -495,7 +495,7 @@ test('WKW injection still hides a confirmed knower after explicit departure', ()
     toSafeInt: (value, fallback, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback)),
     normalizeName: value => String(value || '').trim().toLowerCase(),
     resolveWkwRosterName: (value, names) => names.find(name => name.toLowerCase() === String(value || '').toLowerCase()) || null,
-    escapeRegex: value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\test('WKW presence resolves unique first-name aliases but rejects ambiguous ones', () => {'),
+    escapeRegex: value => String(value),
     String, Math, RegExp, Set,
   });
   const present = getPresent(8).presentChars;
