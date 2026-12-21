@@ -334,13 +334,13 @@ test('manual-edit protection can be switched off', () => {
 });
 
 test('pinned canon resists weak evidence but accepts a confirmed state progression', () => {
-  const existing = { title: 'Julian hall', content: 'Julian is unsorted.', pinned: true };
-  const weak = { title: 'Julian hall', content: 'Julian is in Crescent.', evidence: { statementType: 'rumour' } };
+  const existing = { title: 'Subject category', content: 'Category: Type Alpha', pinned: true };
+  const weak = { title: 'Subject category', content: 'Category: Type Beta', evidence: { statementType: 'rumour' } };
   const kept = core.classifyReconcileOperation('pinned', existing, weak, CONF.LOW, {});
   assert.equal(kept.op, OPS.CREATE);
   assert.equal(kept.preserve, true);
 
-  const confirmed = { title: 'Julian hall', content: 'Julian is in Lunar.', evidence: { statementType: 'narration' } };
+  const confirmed = { title: 'Subject category', content: 'Category: Type Gamma', evidence: { statementType: 'narration' } };
   const updated = core.classifyReconcileOperation('pinned', existing, confirmed, CONF.HIGH, {});
   assert.equal(updated.op, OPS.UPDATE);
 
