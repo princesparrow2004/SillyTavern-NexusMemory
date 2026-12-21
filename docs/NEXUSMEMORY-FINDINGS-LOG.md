@@ -295,22 +295,33 @@ Automated work for the scoped WKW, extraction-quality, and injection paths is co
 
 ## 39. WKW-PRESENCE-002 — Reject hypothetical, reported, possessive, and object-only mentions
 
-- **Status:** Implementation and regression tests prepared on `work/wkw-presence-manual-and-governance`; PR/CI results pending.
-- **Expected:** Presence inference must not treat hypothetical modal statements, reported subordinate propositions, possessive references, or task-object mentions as evidence that a character is physically present. Direct scene participants and addressed interlocutors remain eligible.
+- **Status:** Fixed, PR CI-verified, merged into `dev`, and post-merge CI-verified.
+- **Expected:** Presence inference does not treat hypothetical modal statements, reported subordinate propositions, possessive references, or task-object mentions as evidence that a character is physically present. Direct scene participants and addressed interlocutors remain eligible.
+- **Change:** Added modal, reported-clause, possessive, and object-only guards. Departure and absence cues are now anchored to the named character's immediate predicate; positive statements such as "Alice is here" are not misclassified as absence, and a different character's later "left" statement cannot mark the earlier name as departed.
 - **Regression scene:** `Alice thought what Bob would do about this. And told Carol. 'Don't worry, Bob won't get scared.'` Expected present set: Alice and Carol; Bob excluded.
-- **Additional coverage:** `told Y that X`, `asked Y to fetch X`, possessive references, and would/won't/might/could/will modal cues. Existing departure, re-entry, speaker, and ordinary scene-mention tests remain in place.
-- **Generic fixtures:** New tests use Alice/Bob/Carol/Dave/Eve/Frank; fact conflict and negation fixtures use neutral subjects and values.
+- **Additional coverage:** `told Y that X`, `asked Y to fetch X`, possessive references, and would/won't/might/could/will modal cues. Existing departure, re-entry, speaker, and ordinary scene-mention tests pass.
+- **Generic fixtures:** New presence tests use Alice/Bob/Carol/Dave/Eve/Frank. Fact conflict and negation tests use neutral subjects and multi-token neutral values.
+- **PR:** #54.
+- **PR CI:** Run #50780192682 passed the full test suite and JavaScript syntax check.
+- **Squash merge:** `fa12fc70661da275e3deb59a5f592a435d8f4f11` into `dev`.
+- **Post-merge CI:** Run #50780302526 passed.
 
 ## 40. WKW-PRESENCE-003 — Per-chat manual Present now override
 
-- **Status:** Implementation and regression tests prepared on `work/wkw-presence-manual-and-governance`; PR/CI results pending.
+- **Status:** Fixed, PR CI-verified, merged into `dev`, and post-merge CI-verified.
 - **Expected:** A non-empty manual Present now list overrides automatic presence only for prompt injection. An empty list restores automatic detection. The list is stored in the active chat's WKW metadata and persisted through the existing scoped-memory path.
-- **Regression coverage:** Manual override selection, empty-list fallback, extraction remaining on automatic detection, per-chat WKW storage, and settings controls.
+- **Change:** Added a per-chat Present now textarea, save and automatic-reset controls, roster-name validation, chat-scoped WKW metadata storage, and prompt-cache invalidation/reinjection after saving. Extraction continues to use automatic presence.
+- **Regression coverage:** Manual override selection, empty-list fallback, injection-only application, per-chat metadata isolation, default empty state, scoped persistence path, and settings controls.
+- **PR:** #54.
+- **PR CI:** Run #50780192682 passed the full test suite and JavaScript syntax check.
+- **Squash merge:** `fa12fc70661da275e3deb59a5f592a435d8f4f11` into `dev`.
+- **Post-merge CI:** Run #50780302526 passed.
 
 ## 41. Repository branch policy
 
-- **Status:** Prepared on `work/wkw-presence-manual-and-governance`; PR/CI results pending.
-- `main` remains the tested installable default branch.
-- All development work branches from `dev` and merges into `dev` only after green PR CI and green post-merge CI.
-- `dev` is not merged into `main` unless the user explicitly says `release`.
-- The `stable` branch is retired; installation instructions use the plain repository URL.
+- **Status:** Development policy and documentation merged into `dev`; physical deletion of the `stable` ref remains uncompleted because the connected GitHub operations expose no branch/ref deletion action.
+- `main` remains the repository default and tested installable branch.
+- `dev` is the integration branch; work branches are created from `dev` and merged into `dev` only after green PR CI and green post-merge CI.
+- `dev` must not be merged into `main` unless the user explicitly says `release`.
+- Installation instructions use the plain repository URL without a branch suffix.
+- The `stable` branch is no longer part of the release workflow, but its GitHub ref still exists; it has not been falsely recorded as deleted.

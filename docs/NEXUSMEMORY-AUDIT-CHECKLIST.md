@@ -279,7 +279,7 @@ For every Bug, Weakness, or Missing item, record:
 - [x] **Not planned:** Handle unknown future fields without destroying compatible data.
 - [x] **Not planned:** Handle old formats and version migrations.
 - [x] **Not planned:** Preserve IDs, relationships, chronology, metadata, and provenance.
-- [x] **Not planned:** Preserve WKW known-by, unknown-to, and suspected-by data.
+- [x] **Tracked in consolidated live-test gate:** Preserve WKW known-by, unknown-to, and suspected-by data.
 - [x] **Not planned:** Preserve images and character associations where supported.
 - [x] **Not planned:** Verify merge versus overwrite semantics.
 - [x] **Not planned:** Verify duplicate detection during import.
@@ -308,7 +308,7 @@ For every Bug, Weakness, or Missing item, record:
 - [x] **Not planned:** Handle missing lorebooks and unavailable APIs.
 - [x] **Not planned:** Verify entry keys, content, comments, insertion order, and activation settings.
 - [x] **Not planned:** Verify synchronization does not overwrite unrelated lorebook entries.
-- [x] **Not planned:** Verify token budgets and injection settings.
+- [x] **Tracked in consolidated live-test gate:** Verify token budgets and injection settings.
 
 ### 7.2 Wiki and semantic classification
 
@@ -434,9 +434,9 @@ Research checklist:
 - [x] **Not planned:** Record latest commit and maintenance/activity status.
 - [x] **Not planned:** Inspect actual source files rather than relying only on README claims.
 - [x] **Not planned:** Map data models and storage formats.
-- [x] **Not planned:** Map extraction triggers and extraction prompts.
+- [x] **Tracked in consolidated live-test gate:** Map extraction triggers and extraction prompts.
 - [x] **Not planned:** Map retrieval algorithms and ranking.
-- [x] **Not planned:** Map prompt injection and character scoping.
+- [x] **Tracked in consolidated live-test gate:** Map prompt injection and character scoping.
 - [x] **Not planned:** Map import/export and migration.
 - [x] **Not planned:** Map lifecycle cleanup and event handling.
 - [x] **Not planned:** Identify known limitations and compatibility constraints.
@@ -454,8 +454,8 @@ Run these against the original NexusMemory before and after any approved changes
 - [x] **Not planned:** Group chat uses the correct group and character context.
 - [x] **Not planned:** Refresh preserves stored data.
 - [x] **Not planned:** Disable/re-enable does not duplicate listeners, UI, or injection.
-- [x] **Not planned:** Extraction disabled while manual memory management still works.
-- [x] **Not planned:** Context injection disabled while extraction and storage behave as configured.
+- [x] **Tracked in consolidated live-test gate:** Extraction disabled while manual memory management still works.
+- [x] **Tracked in consolidated live-test gate:** Context injection disabled while extraction and storage behave as configured.
 - [x] **Tracked in consolidated live-test gate:** One backend failure does not corrupt successful work.
 - [x] **Not planned:** Malformed import is rejected without damaging existing data.
 - [x] **Not planned:** Export/import round trip preserves all supported fields.
@@ -589,7 +589,7 @@ These invariants must remain true across feature boundaries, not just within one
 - [x] **Not planned:** Retrying a failed operation does not duplicate already completed work.
 - [x] **Not planned:** Switching chats cannot redirect an in-flight operation into the newly active chat.
 - [x] **Not planned:** Disabling one feature does not unintentionally disable independent features.
-- [x] **Not planned:** Context budgets and injection settings are honored by every injection path.
+- [x] **Tracked in consolidated live-test gate:** Context budgets and injection settings are honored by every injection path.
 - [x] **Not planned:** Exported data can be restored without relying on hidden state from the original browser session.
 - [x] **Not planned:** Errors leave data either unchanged or in a clearly recoverable state.
 - [x] **Not planned:** Optional integrations failing do not corrupt core memory data.
@@ -671,7 +671,7 @@ The following items were raised during an external review and must be independen
 
 - [x] **Not planned:** Trace the interceptor signature and all arguments supplied by supported SillyTavern versions.
 - [x] **Not planned:** Verify handling of chat context, abort signals, and generation cancellation.
-- [x] **Not planned:** Ensure aborted generations do not continue expensive scans or inject stale content.
+- [x] **Tracked in consolidated live-test gate:** Ensure aborted generations do not continue expensive scans or inject stale content.
 - [x] **Not planned:** Replace silent catches on critical paths with appropriately scoped diagnostics while avoiding private story-content logging.
 - [x] **Not planned:** Verify errors fail safely and do not break unrelated generation behavior.
 
@@ -682,7 +682,7 @@ The following items were raised during an external review and must be independen
 - [x] **Not planned:** Prevent duplicate concurrent scans for the same chat unless concurrency is explicitly safe.
 - [x] **Not planned:** Prevent in-flight work from writing into a different chat after a chat switch.
 - [x] **Not planned:** Verify progress, cancellation, and partial-result handling.
-- [x] **Not planned:** Test simultaneous manual and automatic extraction triggers.
+- [x] **Tracked in consolidated live-test gate:** Test simultaneous manual and automatic extraction triggers.
 
 ### 21.7 Release and update policy
 
@@ -746,7 +746,7 @@ Baseline re-confirmed on `main`: commit `ff8cfe30f850f7eab74248831ae4c73c14eca15
 - [x] **Tracked in consolidated live-test gate:** Exercise WKW extraction and full-chat scanning in a live SillyTavern session.
 - [x] **Not planned:** Verify scene-presence heuristics against negated, hypothetical, remembered, and indirect mentions; do not assume a name near an action verb proves physical presence.
 - [x] **Not planned:** Test ledger merging across multiple batches, later disclosures, corrections, and roster changes.
-- [x] **Not planned:** Verify prompt injection with multiple present characters, no present confirmed knowers, and large uncertain ledgers.
+- [x] **Tracked in consolidated live-test gate:** Verify prompt injection with multiple present characters, no present confirmed knowers, and large uncertain ledgers.
 - [x] **Not planned:** Add the regression tests above before changing implementation code.
 
 No extension implementation code was changed during this audit pass.
@@ -889,11 +889,11 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - [x] Presence/roster cache signature changes when present characters or the roster changes and is stable across order-only changes. Test: `WKW prompt cache presence signature changes with roster and present-character changes`. PR CI run #50697913211 passed; merge commit `f64380c4906762d0ed3edfe7e41f7345aafc73c7`. Post-merge CI run #50697979482 was queued at the time of this documentation update.
 
 ### Remaining live SillyTavern tests
-- [x] **Not planned:** Real-model extraction of partial disclosures, overhearing, public announcements, rumours, mistaken beliefs, suspicions, corrections, and retractions.
-- [x] **Not planned:** Multi-batch extraction with long messages and staged disclosures; check omissions and duplicate events.
+- [x] **Tracked in consolidated live-test gate:** Real-model extraction of partial disclosures, overhearing, public announcements, rumours, mistaken beliefs, suspicions, corrections, and retractions.
+- [x] **Tracked in consolidated live-test gate:** Multi-batch extraction with long messages and staged disclosures; check omissions and duplicate events.
 - [x] **Not planned:** Group scenes, group-chat roster changes, aliases, departures, large casts, and present-character filtering.
-- [x] **Not planned:** Prompt token-budget truncation, placement/depth, cache refresh after chat/roster changes, and disable/chat-switch clearing.
-- [x] **Not planned:** Simulated save/reconciliation failure to confirm stale WKW prompt text is cleared in the running extension.
+- [x] **Tracked in consolidated live-test gate:** Prompt token-budget truncation, placement/depth, cache refresh after chat/roster changes, and disable/chat-switch clearing.
+- [x] **Tracked in consolidated live-test gate:** Simulated save/reconciliation failure to confirm stale WKW prompt text is cleared in the running extension.
 
 
 ---
@@ -917,6 +917,12 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 
 - [x] **WKW-DEBUG-001:** Visible, chat-scoped diagnostics panel merged in PR #53; PR CI #50777029615 and post-merge CI #50777130480 passed.
 
+
+
+
+- [x] **WKW-PRES-002:** Exclude modal/hypothetical, reported, possessive, and object-only mentions; anchor departure/absence cues to the named character. PR #54; PR CI #50780192682 and post-merge CI #50780302526 passed; merge `fa12fc70661da275e3deb59a5f592a435d8f4f11`.
+- [x] **WKW-PRES-003:** Add per-chat manual Present now override for injection only, empty-list automatic fallback, scoped persistence, settings controls, and cache refresh. PR #54; PR CI #50780192682 and post-merge CI #50780302526 passed; merge `fa12fc70661da275e3deb59a5f592a435d8f4f11`.
+- [x] **Branch policy:** Create `dev`, retain `main` as tested installable default, trigger CI for `dev`, reserve dev-to-main merges for an explicit `release` instruction, and use the plain repository install URL. The `stable` GitHub ref remains because branch deletion is not available through the connected GitHub operations.
 
 ---
 
