@@ -912,4 +912,7 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - [x] **WKW-SOURCE-001:** Ignore whitespace, presentation header/formatting, and mutable timestamp-only edits in WKW source identity while retaining semantic and speaker attribution. Tests in `tests/wkw-regression.test.cjs`; PR CI #50774463033 and post-merge CI #50774551683 passed; squash merge `41e56ec56e9bb7a8cf6fbab9b7939d34072a02d8`.
 
 
-- [ ] **FACT-KEY-001:** Add a canonical fact-key alias map shared by extraction, hydration, pinned-canon comparison, and reconciliation, preserving original display labels and distinct relation semantics.
+- [x] **FACT-KEY-001:** Add a canonical fact-key alias map shared by extraction, hydration, pinned-canon comparison, and reconciliation, preserving original display labels and distinct relation semantics. Tests in `tests/memory-core.test.cjs` and `tests/pinned-canon-facts.test.cjs`; PR CI #50774962046 and post-merge CI #50775081854 passed; squash merge `9084d0af3b77175492048c56ed5ae5c1a2f815db`.
+
+
+- [ ] **WKW-DEBUG-001:** Add a visible, active-chat-scoped WKW diagnostics panel with last injected text, extraction accepted/rejected counts and reasons, and latest edit/reconciliation effects.
