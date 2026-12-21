@@ -370,8 +370,8 @@ test('an identical restatement is deduplicated, not duplicated', () => {
 });
 
 test('a contradiction on the same explicit fact key supersedes only with high confidence', () => {
-  const existing = { title: 'Subject', content: 'Category: Type A' };
-  const candidate = { title: 'Subject', content: 'Category: Type B' };
+  const existing = { title: 'Subject', content: 'Category: Type Alpha' };
+  const candidate = { title: 'Subject', content: 'Category: Type Beta' };
   assert.equal(core.classifyReconcileOperation('wiki', existing, candidate, CONF.HIGH, {}).op, OPS.SUPERSEDE);
   const weak = core.classifyReconcileOperation('wiki', existing, candidate, CONF.MEDIUM, {});
   assert.equal(weak.op, OPS.CREATE);
@@ -402,33 +402,33 @@ test('entryMatchKey and getEntryText read the right field per tier', () => {
 
 
 test('structured fact metadata detects contradictions in natural-language entries', () => {
-  const existing = [{ key: 'assignment', value: 'Unit A' }];
-  const candidate = [{ key: 'assignment', value: 'Unit B' }];
+  const existing = [{ key: 'assignment', value: 'Unit Alpha' }];
+  const candidate = [{ key: 'assignment', value: 'Unit Beta' }];
   assert.equal(core.reconcileFactPairsConflict(
-    'The subject is assigned to Unit A.',
-    'The subject is assigned to Unit B.',
+    'The subject is assigned to Unit Alpha.',
+    'The subject is assigned to Unit Beta.',
     existing,
     candidate,
   ), true);
   const decision = core.classifyReconcileOperation('wiki',
-    { title: 'Subject', content: 'The subject is assigned to Unit A.', facts: existing },
-    { title: 'Subject', content: 'The subject is assigned to Unit B.', meta: { facts: candidate } },
+    { title: 'Subject', content: 'The subject is assigned to Unit Alpha.', facts: existing },
+    { title: 'Subject', content: 'The subject is assigned to Unit Beta.', meta: { facts: candidate } },
     CONF.HIGH, {});
   assert.equal(decision.op, OPS.SUPERSEDE);
 });
 
 test('structured facts with different relation keys remain complementary', () => {
   assert.equal(core.reconcileFactPairsConflict(
-    'The subject is assigned to Unit A.',
+    'The subject is assigned to Unit Alpha.',
     'The subject has a dependent named Person B.',
-    [{ key: 'assignment', value: 'Unit A' }],
+    [{ key: 'assignment', value: 'Unit Alpha' }],
     [{ key: 'dependent', value: 'Person B' }],
   ), false);
 });
 
 test('different explicit fact keys on the same entry are complementary and merge', () => {
-  const existing = { title: 'Subject', content: 'Category: Type A' };
-  const candidate = { title: 'Subject', content: 'Group: Type B' };
+  const existing = { title: 'Subject', content: 'Category: Type Alpha' };
+  const candidate = { title: 'Subject', content: 'Group: Type Beta' };
   assert.equal(core.reconcileFactPairsConflict(existing.content, candidate.content), false);
   assert.equal(core.classifyReconcileOperation('wiki', existing, candidate, CONF.MEDIUM, {}).op, OPS.MERGE);
 });
@@ -493,7 +493,7 @@ test('legacy fact hydration de-duplicates canonical aliases and preserves the fi
 });
 
 test('same fact key with equivalent values is not a conflict', () => {
-  assert.equal(core.reconcileFactPairsConflict('Category: Type A', 'Category: Type A Group'), false);
+  assert.equal(core.reconcileFactPairsConflict('Category: Type Alpha', 'Category: Type Alpha Group'), false);
 });
 
 test('fact reconciliation ignores duplicate structured key/value pairs after normalization', () => {
@@ -513,7 +513,7 @@ test('unstructured prose alone is not enough to supersede an existing entry', ()
 });
 
 test('different explicit fact keys do not become a conflict merely because values differ', () => {
-  assert.equal(core.reconcileFactPairsConflict('Category: Type A', 'Group: Type B'), false);
+  assert.equal(core.reconcileFactPairsConflict('Category: Type Alpha', 'Group: Type Beta'), false);
 });
 
 test('restricted Wiki lorebook entries are disabled reversibly without losing user data', () => {
