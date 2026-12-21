@@ -168,6 +168,17 @@
 - **Regression coverage:** Suspected-to-known progression, legacy manual/automatic migration, prompt instructions, roster projection, import validation, manual editor persistence, injection separation, and default hiding when the suspected character is absent.
 - **CI:** PR run #50697594018 passed all tests and the JavaScript syntax check. PR #44 merged as `a6e48fcced305165b2f6bef45eef0b4a0abcb22e`.
 
+
+## WKW prompt presence/roster cache signature coverage
+
+- **Status:** Verified and merged in PR #46.
+- **Coverage:** `WKW prompt cache presence signature changes with roster and present-character changes` in `tests/wkw-regression.test.cjs`.
+- **Assertions:** The signature changes when present characters or the roster changes and remains stable when only input ordering changes.
+- **Implementation/test commit:** `1d48cdb04b8bb519766a082d16d61707f2041ccb`.
+- **Merge commit:** `f64380c4906762d0ed3edfe7e41f7345aafc73c7`.
+- **PR CI:** Run #50697913211 passed all tests and the JavaScript syntax check.
+- **Post-merge CI:** Run #50697979482 was queued at the time of this documentation update.
+
 ## Remaining scoped audit work
 
 ### WKW — automated checks verified
@@ -186,9 +197,9 @@
 ### Injection — automated checks verified
 - [x] Present-knower filtering and explicit visibility settings. (PR #41; test: `WKW prompt injection respects present-knower filtering and explicit visibility settings`.)
 - [x] Distinguish suspected from confirmed knowledge and keep unconfirmed/unknown facts out of the default filtered prompt when no eligible character is present. (PR #44; tests in `tests/wkw-regression.test.cjs`.)
-- [x] Fail closed on message-mutation reconciliation errors and include rendered ledger fields in cache invalidation. (PRs #37 and #42; tests: `WKW mutation reconciliation clears injected knowledge when reconciliation fails`, `WKW prompt cache signature changes for every rendered knowledge-state field`.)
+- [x] Fail closed on message-mutation reconciliation errors and include rendered ledger fields plus roster/presence in cache invalidation. (PRs #37, #42, #46; tests: `WKW mutation reconciliation clears injected knowledge when reconciliation fails`, `WKW prompt cache signature changes for every rendered knowledge-state field`, `WKW prompt cache presence signature changes with roster and present-character changes`.)
 - [ ] Live-test roster/presence cache refresh, group-chat behavior, token-budget truncation, prompt placement, chat switching, and disabling injection in SillyTavern.
 
 ## Stop condition
 
-Automated work for the scoped WKW, extraction-quality, and injection paths is complete once the presence-cache regression in PR #46 passes and merges. After that, stop code work and provide only the remaining live SillyTavern tests. Do not expand into unrelated audit sections or general refactoring.
+Automated work for the scoped WKW, extraction-quality, and injection paths is complete: PR #46 passed CI and merged. Stop code work and provide only the remaining live SillyTavern tests. Do not expand into unrelated audit sections or general refactoring. Do not expand into unrelated audit sections or general refactoring.
