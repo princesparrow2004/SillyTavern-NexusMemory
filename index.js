@@ -1598,6 +1598,7 @@ const wkwRuntime = {
     lorebookPeople: [],
     lorebookScopeSig: '',
     entryEditor: { id: null, fact: '', knownBy: '', suspectedBy: '', unknownTo: '' },
+    debug: null,
 };
 
 let wkwPromptCache = { text: '', itemsSig: '', presentSig: '', settingsSig: '', depth: 0, role: 0 };
@@ -1605,6 +1606,144 @@ let wkwPromptCache = { text: '', itemsSig: '', presentSig: '', settingsSig: '', 
 function invalidateWkwPromptCache() {
     wkwPromptCache = { text: '', itemsSig: '', presentSig: '', settingsSig: '', depth: 0, role: 0 };
 }
+function getWkwDebugScopeKey() {
+    try {
+        const key = getScopedStoryKey();
+        if (key) return String(key);
+    } catch { /* fall back to a transcript fingerprint when chat metadata is incomplete */ }
+    const chat = getActiveChat();
+    const meta = getActiveChatMetadata();
+    const ctx = getActiveContext();
+    const metaId = meta?.chat_id || meta?.chatId || meta?.file_name || meta?.fileName || meta?.id
+        || ctx?.chatId || ctx?.chatName || '';
+    if (metaId) return 'fallback:' + String(metaId);
+    const first = chat[0] || {};
+    const last = chat[chat.length - 1] || {};
+    return 'fallback:' + hashString(JSON.stringify([
+        chat.length, first.send_date || '', first.name || '', hashString(first.mes || ''),
+        last.send_date || '', last.name || '', hashString(last.mes || ''),
+    ]));
+}
+
+function createWkwDebugState(scopeKey) {
+    return {
+        scopeKey: String(scopeKey || ''),
+        lastInjectedText: '',
+        lastInjectedAt: 0,
+        injectionEnabled: false,
+        injectionReason: 'No WKW injection recorded for this chat yet.',
+        lastExtraction: null,
+        lastEdit: null,
+    };
+}
+
+function getWkwDebugState() {
+    const scopeKey = getWkwDebugScopeKey();
+    if (!wkwRuntime.debug || wkwRuntime.debug.scopeKey !== scopeKey) {
+        wkwRuntime.debug = createWkwDebugState(scopeKey);
+    }
+    return wkwRuntime.debug;
+}
+
+function resetWkwDebugState() {
+    wkwRuntime.debug = createWkwDebugState(getWkwDebugScopeKey());
+    refreshWkwDebugPanel();
+}
+
+function beginWkwDebugScan(mode) {
+    const state = getWkwDebugState();
+    const scan = {
+        scopeKey: state.scopeKey,
+        mode: String(mode || 'WKW scan'),
+        startedAt: Date.now(),
+        finishedAt: 0,
+        status: 'running',
+        accepted: 0,
+        created: 0,
+        updated: 0,
+        duplicates: 0,
+        rejected: 0,
+        failedBatches: 0,
+        rejectionReasons: {},
+    };
+    state.lastExtraction = scan;
+    refreshWkwDebugPanel();
+    return scan;
+}
+
+function recordWkwDebugRejection(scan, reason, count = 1) {
+    if (!scan || !reason) return;
+    const key = String(reason).slice(0, 120);
+    const amount = Math.max(1, Math.min(100000, Number(count) || 1));
+    scan.rejected += amount;
+    scan.rejectionReasons[key] = (scan.rejectionReasons[key] || 0) + amount;
+}
+
+function recordWkwDebugAcceptance(scan, kind = 'created') {
+    if (!scan) return;
+    scan.accepted++;
+    if (kind === 'updated') scan.updated++;
+    else scan.created++;
+}
+
+function finishWkwDebugScan(scan, status = null) {
+    if (!scan) return;
+    scan.finishedAt = Date.now();
+    if (status) scan.status = status;
+    else if (scan.status === 'running') scan.status = 'finished';
+    const state = getWkwDebugState();
+    // A scan that finishes after a chat switch must never populate the new chat's panel.
+    if (scan.scopeKey !== state.scopeKey) return;
+    state.lastExtraction = {
+        ...scan,
+        rejectionReasons: { ...(scan.rejectionReasons || {}) },
+    };
+    refreshWkwDebugPanel();
+}
+
+function refreshWkwDebugPanel() {
+    if (typeof document === 'undefined') return;
+    const state = getWkwDebugState();
+    const injectionMeta = document.getElementById('wkw-debug-injection-meta');
+    const injectedText = document.getElementById('wkw-debug-injected-text');
+    const scanSummary = document.getElementById('wkw-debug-scan-summary');
+    const scanReasons = document.getElementById('wkw-debug-scan-reasons');
+    const editSummary = document.getElementById('wkw-debug-edit-summary');
+
+    if (injectionMeta) {
+        const when = state.lastInjectedAt ? new Date(state.lastInjectedAt).toLocaleString() : 'not recorded';
+        injectionMeta.textContent = state.injectionReason + (state.lastInjectedAt ? ' • ' + when : '');
+    }
+    if (injectedText) {
+        injectedText.textContent = state.lastInjectedText || '(No WKW prompt text is currently recorded for this chat.)';
+    }
+    if (scanSummary) {
+        const scan = state.lastExtraction;
+        scanSummary.textContent = scan
+            ? [
+                scan.mode, scan.status,
+                'accepted ' + scan.accepted,
+                'rejected ' + scan.rejected,
+                'created ' + scan.created,
+                'updated ' + scan.updated,
+                'duplicates ' + scan.duplicates,
+                'failed batches ' + scan.failedBatches,
+            ].join(' • ')
+            : 'No WKW extraction has been recorded for this chat.';
+    }
+    if (scanReasons) {
+        const reasons = Object.entries(state.lastExtraction?.rejectionReasons || {})
+            .map(([reason, count]) => count + ' × ' + reason);
+        scanReasons.textContent = reasons.length ? reasons.join('\\n') : 'No rejected items or knowledge events recorded.';
+    }
+    if (editSummary) {
+        const edit = state.lastEdit;
+        editSummary.textContent = edit
+            ? [edit.trigger, edit.summary, edit.at ? new Date(edit.at).toLocaleString() : ''].filter(Boolean).join(' • ')
+            : 'No message edit or source reconciliation recorded for this chat.';
+    }
+}
+
 
 const TIER_COLORS = {
     chapters: '#38bdf8',
