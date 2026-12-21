@@ -4021,6 +4021,7 @@ async function runWkwExtraction({ manual = false } = {}) {
         const stagedExistingItems = deepClone(originalExistingItems);
         const maxProcessable = activeChat.length - 1;
         if (maxProcessable <= mem.lastProcessedMsgIdx) {
+            debugScan.status = 'up to date';
             setWkwStatus('Idle');
             return { ok: true, processed: 0 };
         }
@@ -4037,6 +4038,7 @@ async function runWkwExtraction({ manual = false } = {}) {
         }
 
         if (!candidates.length) {
+            debugScan.status = 'no extractable messages';
             const meta = getActiveChatMetadata();
             const nextHash = computeWkwTailHash(maxProcessable);
             setByPath(meta, 'whoKnowsWhat', {
@@ -4066,6 +4068,7 @@ async function runWkwExtraction({ manual = false } = {}) {
 
         for (let bIdx = 0; bIdx < batches.length; bIdx++) {
             if (epoch !== wkwRuntime.chatEpoch || wkwRuntime.activeAbortController?.signal?.aborted) {
+                debugScan.status = 'cancelled';
                 setWkwStatus('Idle');
                 return { ok: false, reason: 'chat-changed' };
             }
@@ -4092,6 +4095,8 @@ async function runWkwExtraction({ manual = false } = {}) {
 
             const currentHash = computeWkwTailHash(mem.lastProcessedMsgIdx);
             if (mem.lastProcessedMsgHash !== 'empty' && mem.lastProcessedMsgHash !== currentHash && mem.lastProcessedMsgIdx >= 0) {
+                debugScan.status = 'aborted: transcript changed';
+                recordWkwDebugRejection(debugScan, 'transcript_tail_changed');
                 setWkwStatus('Idle');
                 return { ok: false, reason: 'tail-changed' };
             }
@@ -4107,6 +4112,8 @@ async function runWkwExtraction({ manual = false } = {}) {
                     toSafeInt(s.maxOutputTokens, 1600, 64, 65536),
                 );
             } catch (err) {
+                debugScan.status = 'error';
+                recordWkwDebugRejection(debugScan, 'api_error');
                 setWkwStatus(`Extraction failed: ${err?.message || err}`, true);
                 return { ok: false, reason: 'api-error', error: err?.message || err };
             }
@@ -4130,11 +4137,15 @@ async function runWkwExtraction({ manual = false } = {}) {
                     parsed = JSON.parse(cleaned);
                 }
             } catch (err) {
+                debugScan.status = 'error';
+                recordWkwDebugRejection(debugScan, 'malformed_json');
                 setWkwStatus('Malformed JSON from extraction; aborting scan (no changes committed).', true);
                 return { ok: false, reason: 'malformed-json', error: err?.message || err };
             }
 
             if (!isPlainObj(parsed) || !Array.isArray(parsed.items)) {
+                debugScan.status = 'error';
+                recordWkwDebugRejection(debugScan, 'unusable_extraction_output');
                 setWkwStatus('Unusable extraction output; aborting scan (no changes committed).', true);
                 return { ok: false, reason: 'unusable-output' };
             }
@@ -4456,6 +4467,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
         for (let bIdx = 0; bIdx < batches.length; bIdx++) {
             // Stale-request guard: abort if chat changed or scan was cancelled.
             if (epoch !== wkwRuntime.chatEpoch || wkwRuntime.activeAbortController?.signal?.aborted) {
+                debugScan.status = 'cancelled';
                 setWkwStatus('Idle - scan cancelled (chat changed).');
                 return { ok: false, reason: 'chat-changed', completedBatches, failedBatches };
             }
@@ -4466,6 +4478,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                 setWkwStatus('Paused (app backgrounded) — will resume when visible.');
                 const canResume = await waitForWkwScanVisibility(epoch, runId);
                 if (!canResume) {
+                    debugScan.status = 'cancelled';
                     setWkwStatus('Idle - scan cancelled while app was backgrounded.');
                     return { ok: false, reason: 'chat-changed', completedBatches, failedBatches };
                 }
@@ -4674,6 +4687,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
             // --------------------------- Permanent batch failure ---------------------------
             if (!batchOk) {
                 debugScan.failedBatches++;
+                recordWkwDebugRejection(debugScan, 'batch_failed');
                 failedBatches.push({
                     batch: bIdx + 1,
                     startIdx: startMsg,
