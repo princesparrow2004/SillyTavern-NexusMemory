@@ -24,6 +24,12 @@ const FUNCTIONS = [
   'applyReconcileOperation',
 ];
 const constants = `
+const FACT_KEY_ALIASES = {
+  home: 'residence', dwelling: 'residence', placeofresidence: 'residence',
+  job: 'occupation', profession: 'occupation', birthdate: 'dateofbirth',
+  placeofbirth: 'birthplace', haircolour: 'haircolor', eyecolour: 'eyecolor',
+  givenname: 'firstname', firstgivenname: 'firstname', surname: 'lastname', familyname: 'lastname',
+};
 const RECONCILE_OPS = {
   CREATE: 'create', UPDATE: 'update', MERGE: 'merge', SUPERSEDE: 'supersede',
   DISPROVE: 'disprove', ARCHIVE: 'archive', KNOWLEDGE_UPDATE: 'knowledge_update',
@@ -82,6 +88,15 @@ test('pinned-canon validation checks structured candidate facts against pinned f
   assert.equal(result.ok, false);
   assert.ok(result.conflicts.some(conflict => conflict.key === 'Hall'
     && conflict.candidateValue === 'Eclipse' && conflict.canonValue === 'Lunar'));
+});
+
+test('pinned-canon validation compares canonical aliases for the same relation', () => {
+  const result = core.validateAgainstPinnedCanon({
+    tier: 'secrets', title: 'Julian', content: '',
+    meta: { character: 'Julian', facts: [{ key: 'Home', value: 'South Tower' }] },
+  }, canonMemory('Residence: North Tower'));
+  assert.equal(result.ok, false);
+  assert.ok(result.conflicts.some(conflict => conflict.key === 'Home'));
 });
 
 test('pinned-canon validation accepts normalized equivalent facts and complementary keys', () => {
