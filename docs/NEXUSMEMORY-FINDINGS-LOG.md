@@ -225,11 +225,29 @@ Automated work for the scoped WKW, extraction-quality, and injection paths is co
 
 ## 34. CANON-FACT-001 — Pinned-canon validation and fact-carrying reconciliation
 
-- **Status:** Implementation and targeted tests added; PR CI pending.
+- **Status:** Merged, PR CI-verified, and post-merge CI-verified.
 - **Finding:** The pinned-canon guard consumes structured candidate facts, while reconcile create/update/merge/supersede paths separately copy fact metadata. These boundaries needed direct tests to ensure structured contradictions are rejected and facts survive replacement/merge operations.
 - **Change:** Reconcile create/update/merge/supersede paths now apply normalized key/value de-duplication to structured facts for Wiki and Secrets. Existing facts are retained during merge; replacement facts are carried into the superseding entry.
 - **Regression tests:** `pinned-canon validation checks structured candidate facts against pinned facts`; `pinned-canon validation accepts normalized equivalent facts and complementary keys`; `pinned-canon validation can be explicitly disabled`; `reconcile merge preserves and de-duplicates structured facts for wiki`; `reconcile merge preserves and de-duplicates structured facts for secrets`; `reconcile supersede carries incoming structured facts for wiki`; `reconcile supersede carries incoming structured facts for secrets`.
 - **Implementation commit:** `868f50d4813cd631e5f9ca88664c0fbd78e792c2`.
 - **Regression-test commits:** `b26f0b4d26253dbce294b82ae6bb3ec7cdb0d7e2`, `ac18c1e18da0f196cc9fc1684d7e19863aa60522`.
-- **PR / CI / merge / post-merge CI:** Pending.
+- **PR:** #49.
+- **PR CI:** Run #50773049904 passed the full test suite and JavaScript syntax check.
+- **Squash merge commit:** `bbabcf3a390c90170503cb67f61510f6f66c8352`.
+- **Post-merge CI:** Run #50773132260 passed the full test suite and JavaScript syntax check.
+- **Stable channel:** The `stable` branch was promoted to `bbabcf3a390c90170503cb67f61510f6f66c8352` after the post-merge run passed.
 - **Ambiguous decision:** Fact metadata is de-duplicated by normalized key and value, but distinct values for the same key are retained. This avoids silently discarding competing claims; conflict/supersede logic remains responsible for resolving them.
+
+
+---
+
+## 35. WKW-PRES-001 — Recent named references and explicit departures
+
+- **Status:** Implementation and regression tests added; PR CI pending.
+- **Finding:** Presence detection required a nearby physical-action verb after a name mention, so relevant named characters could be omitted when the narration simply referred to them. It also treated a character as present from their speaker name even when their own message explicitly said they had left.
+- **Expected:** A named character in recent scene text counts as present without requiring a physical-action verb, while explicit departures and clear off-scene/absence statements remove them. A departed character remains absent through later references until a clear re-entry or a new message from that character. Remembered and hypothetical mentions are not presence evidence.
+- **Change:** Reworked the recent-message presence scan to track explicit departures/absence and re-entry, account for a speaker's own departure statement, and retain unique-first-name roster resolution. Existing present-knower filtering remains in place.
+- **Regression tests:** `WKW recent scene mentions count as presence without requiring an action verb`; `WKW presence excludes remembered and hypothetical mentions`; `WKW departure remains effective through later references until explicit re-entry`; `WKW speaker self-departure removes that speaker from scene presence`; `WKW injection still hides a confirmed knower after explicit departure`.
+- **Implementation commits:** `d328d585bce305279748783534ec210256d6c380`, `6a589453349951635f9b3e9988aed3a7c5336b77`.
+- **Regression-test commits:** `d565b931ab8346f928448674af2d0f539f0cd483`, `8f09ee597d733b114b8df3a19ccc18b227ab2ad4`.
+- **Ambiguous decision:** A plain mention is presence evidence by default, but explicit off-scene/absence, remembered, and hypothetical contexts are excluded. A prior departure is not reversed by a later casual reference; re-entry or a new speaker message is required. This is the conservative boundary chosen to honor the requested broader presence behavior without letting a departed confirmed knower re-enter the injected prompt merely because someone mentions them.
