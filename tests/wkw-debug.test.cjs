@@ -147,6 +147,48 @@ test('WKW diagnostics render prompt and rejection reasons as text, not HTML', ()
   assert.match(elements.get('wkw-debug-edit-summary').textContent, /One automatic entry invalidated/);
 });
 
+test('WKW debug panel is present in settings and has bounded prompt display styling', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'settings.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+  for (const id of [
+    'wkw-debug-panel', 'wkw-debug-injection-meta', 'wkw-debug-injected-text',
+    'wkw-debug-scan-summary', 'wkw-debug-scan-reasons', 'wkw-debug-edit-summary',
+  ]) assert.ok(html.includes('id="' + id + '"'), 'settings contains ' + id);
+  assert.match(css, /\.nm-debug-pre[\s\S]*?max-height:\s*280px/);
+  assert.match(css, /\.nm-debug-pre[\s\S]*?overflow:\s*auto/);
+});
+
+test('WKW message edits record reconciliation effects and chat switches reset diagnostics', () => {
+  const start = source.indexOf('async function reconcileWkwOnMessageChange');
+  const rest = source.slice(start);
+  const end = rest.slice(1).search(NEXT_TOP_LEVEL);
+  const block = end < 0 ? rest : rest.slice(0, end + 1);
+  assert.match(block, /debug\.lastEdit\s*=\s*\{/);
+  assert.match(block, /removedEntries:\s*invalidatedEntries/);
+  assert.match(block, /staleReferences/);
+  assert.match(source, /reconcileWkwOnMessageChange\('message-deleted'\)/);
+  assert.match(source, /reconcileWkwOnMessageChange\('message-updated'\)/);
+  assert.match(source, /wkwRuntime\.debugChatVersion\s*=\s*\(wkwRuntime\.debugChatVersion\s*\|\|\s*0\)\s*\+\s*1/);
+  assert.match(source, /resetWkwDebugState\(\)/);
+});
+
+test('both WKW extraction paths count rejected items and knowledge events', () => {
+  const incrementalStart = source.indexOf('async function runWkwExtraction');
+  const fullStart = source.indexOf('async function runWkwFullChatScan');
+  assert.ok(incrementalStart >= 0 && fullStart > incrementalStart);
+  const incremental = source.slice(incrementalStart, fullStart);
+  const fullRest = source.slice(fullStart);
+  const fullEnd = fullRest.slice(1).search(NEXT_TOP_LEVEL);
+  const full = fullEnd < 0 ? fullRest : fullRest.slice(0, fullEnd + 1);
+  for (const block of [incremental, full]) {
+    assert.match(block, /recordWkwDebugRejection\(debugScan, 'invalid_item_shape'\)/);
+    assert.match(block, /recordWkwDebugRejection\(debugScan, 'missing_fact_text'\)/);
+    assert.match(block, /recordWkwDebugRejection\(debugScan, 'knowledge_event:'/);
+    assert.match(block, /recordWkwDebugAcceptance\(debugScan,/);
+    assert.match(block, /finishWkwDebugScan\(debugScan\)/);
+  }
+});
+
 test('full-chat WKW scan rejects facts without verifiable source evidence', () => {
   const start = source.indexOf('async function runWkwFullChatScan');
   assert.ok(start >= 0);
