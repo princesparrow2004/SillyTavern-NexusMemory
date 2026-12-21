@@ -13,12 +13,12 @@
 
 Every checklist item must receive one status:
 
-- [x] **Not planned:** **Not inspected** — no source-level or behavioral review yet.
-- [x] **Not planned:** **Verified** — implementation inspected and behavior supported by a test or strong evidence.
-- [x] **Not planned:** **Bug** — demonstrably incorrect behavior, with reproduction/evidence.
-- [x] **Not planned:** **Weakness** — works in ordinary cases but has a reliability, correctness, scalability, or usability limitation.
-- [x] **Not planned:** **Missing** — capability is absent and there is a justified need for it.
-- [x] **Not planned:** **Not applicable** — explain why it does not apply to NexusMemory.
+- **Not inspected** — no source-level or behavioral review yet.
+- **Verified** — implementation inspected and behavior supported by a test or strong evidence.
+- **Bug** — demonstrably incorrect behavior, with reproduction/evidence.
+- **Weakness** — works in ordinary cases but has a reliability, correctness, scalability, or usability limitation.
+- **Missing** — capability is absent and there is a justified need for it.
+- **Not applicable** — explain why it does not apply to NexusMemory.
 
 Do not mark an item Verified merely because a setting, button, function, or comment exists. Trace the implementation and, where possible, test the behavior.
 
@@ -915,7 +915,7 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - [x] **FACT-KEY-001:** Add a canonical fact-key alias map shared by extraction, hydration, pinned-canon comparison, and reconciliation, preserving original display labels and distinct relation semantics. Tests in `tests/memory-core.test.cjs` and `tests/pinned-canon-facts.test.cjs`; PR CI #50774962046 and post-merge CI #50775081854 passed; squash merge `9084d0af3b77175492048c56ed5ae5c1a2f815db`.
 
 
-- [x] **Not planned:** **WKW-DEBUG-001:** Add a visible, active-chat-scoped WKW diagnostics panel with last injected text, extraction accepted/rejected counts and reasons, and latest edit/reconciliation effects.
+- [x] **WKW-DEBUG-001:** Visible, chat-scoped diagnostics panel merged in PR #53; PR CI #50777029615 and post-merge CI #50777130480 passed.
 
 
 ---
