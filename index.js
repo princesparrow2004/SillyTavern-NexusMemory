@@ -1734,7 +1734,7 @@ function refreshWkwDebugPanel() {
     if (scanReasons) {
         const reasons = Object.entries(state.lastExtraction?.rejectionReasons || {})
             .map(([reason, count]) => count + ' × ' + reason);
-        scanReasons.textContent = reasons.length ? reasons.join('\\n') : 'No rejected items or knowledge events recorded.';
+        scanReasons.textContent = reasons.length ? reasons.join('\n') : 'No rejected items or knowledge events recorded.';
     }
     if (editSummary) {
         const edit = state.lastEdit;
