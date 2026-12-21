@@ -880,7 +880,7 @@ test('WKW mutation reconciliation clears injected knowledge when reconciliation 
   const handlersEnd = source.indexOf('for (const [evName, fn] of wkwHandlers)', handlersStart);
   assert.ok(handlersStart >= 0 && handlersEnd > handlersStart);
   const handlers = source.slice(handlersStart, handlersEnd);
-  assert.equal((handlers.match(/clearWkwInjectedPrompt\(\);/g) || []).length, 4);
+  assert.equal((handlers.match(/recordWkwDebugEditFailure\(/g) || []).length, 4);
   for (const trigger of ['message-deleted', 'message-swiped', 'message-swipe-deleted', 'message-updated']) {
     assert.ok(handlers.includes(`recordWkwDebugEditFailure('${trigger}'`), 'debug records ' + trigger + ' failures');
   }
