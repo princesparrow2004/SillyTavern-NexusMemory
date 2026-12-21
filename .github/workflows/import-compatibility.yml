@@ -2,9 +2,9 @@ name: Import Compatibility Tests
 
 on:
   push:
-    branches: [main, compat/category-scenario-root-fixes]
+    branches: [main, dev, compat/category-scenario-root-fixes]
   pull_request:
-    branches: [main]
+    branches: [main, dev]
 
 jobs:
   test:
