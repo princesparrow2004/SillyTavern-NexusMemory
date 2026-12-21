@@ -609,6 +609,90 @@ test('WKW existing-entry updates retain source refs from knowledge events in pri
 });
 
 
+test('WKW source normalization ignores whitespace, heading and formatting-only edits', () => {
+  const normalize = loadFunction('normalizeWkwSourceText', 'buildWkwSourceRef', { String });
+  const build = loadFunction('buildWkwSourceRef', 'getWkwSourceRefsForItem', {
+    normalizeWkwSourceText: normalize,
+    hashString: value => String(value),
+    String, Boolean, JSON, Array,
+  });
+  const first = {
+    name: 'Narrator', is_user: false, send_date: '2026-12-20',
+    mes: '## Scene Header\n**Julian**   told her the secret.',
+  };
+  const formatted = {
+    name: 'Narrator', is_user: false, send_date: '2026-12-21',
+    mes: '<h2>Scene Header</h2><p><strong>Julian</strong> told her the secret.</p>',
+  };
+  const firstRef = build(first, 0, [first]);
+  const formattedRef = build(formatted, 0, [formatted]);
+  assert.equal(normalize(first.mes), normalize(formatted.mes));
+  assert.equal(firstRef.key, formattedRef.key);
+  assert.equal(firstRef.textHash, formattedRef.textHash);
+
+  const semanticEdit = { ...formatted, mes: '<h2>Scene Header</h2><p>Julian did not tell her the secret.</p>' };
+  assert.notEqual(firstRef.key, build(semanticEdit, 0, [semanticEdit]).key);
+});
+
+test('WKW source identity keeps identical repeated messages distinct', () => {
+  const normalize = loadFunction('normalizeWkwSourceText', 'buildWkwSourceRef', { String });
+  const build = loadFunction('buildWkwSourceRef', 'getWkwSourceRefsForItem', {
+    normalizeWkwSourceText: normalize,
+    hashString: value => String(value),
+    String, Boolean, JSON, Array,
+  });
+  const first = { name: 'Narrator', mes: 'Julian told her the secret.' };
+  const second = { ...first, send_date: 'later' };
+  const chat = [first, second];
+  const firstRef = build(first, 0, chat);
+  const secondRef = build(second, 1, chat);
+  assert.notEqual(firstRef.key, secondRef.key);
+
+  const afterDeletingFirst = [{ ...second }];
+  const shiftedSecondRef = build(afterDeletingFirst[0], 0, afterDeletingFirst);
+  assert.notEqual(secondRef.key, shiftedSecondRef.key);
+});
+
+test('WKW source-history reconciliation tolerates formatting-only evidence edits', () => {
+  const normalize = loadFunction('normalizeWkwSourceText', 'buildWkwSourceRef', { String });
+  const build = loadFunction('buildWkwSourceRef', 'getWkwSourceRefsForItem', {
+    normalizeWkwSourceText: normalize,
+    hashString: value => String(value),
+    String, Boolean, JSON, Array,
+  });
+  const hydrate = loadFunction('hydrateWkwHistorySourceRefs', 'reconcileWkwSourceRefs', {
+    buildWkwSourceRef: build,
+    normalizeWkwSourceText: normalize,
+    Array, Map, Set, Number, String, Math,
+  });
+  const originalChat = [{
+    name: 'Narrator', send_date: 'old',
+    mes: '## Disclosure\n**Julian** told her the secret.',
+  }];
+  const editedChat = [{
+    name: 'Narrator', send_date: 'new',
+    mes: '<h2>Disclosure</h2><p><strong>Julian</strong> told her the secret.</p>',
+  }];
+  const originalRef = build(originalChat[0], 0, originalChat);
+  const currentRef = build(editedChat[0], 0, editedChat);
+  assert.equal(originalRef.key, currentRef.key);
+
+  const item = {
+    evidence: { sourceMsgRefs: [originalRef] },
+    knowledgeLedger: [{
+      character: 'Julian Cross',
+      history: [{
+        state: 'known',
+        sourceMsgIdx: [1],
+        atMessageIdx: 1,
+        evidenceQuote: '**Julian** told her the secret.',
+      }],
+    }],
+  };
+  const hydrated = hydrate(item, editedChat, new Map([[currentRef.key, currentRef]]));
+  assert.equal(hydrated.invalidated, false);
+});
+
 test('WKW source reconciliation invalidates an entry when any supporting message changes', () => {
   const reconcile = loadFunction('reconcileWkwSourceRefs', 'reconcileWkwOnMessageChange', {
     Number, Array, Math,

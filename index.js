@@ -3080,12 +3080,42 @@ function getDefaultWkwChatData() {
     };
 }
 
-function buildWkwSourceRef(message, messageIndex) {
+function normalizeWkwSourceText(value) {
+    return String(value || '')
+        .normalize('NFKC')
+        .replace(/\r\n?/g, '\n')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+        .replace(/^\s{0,3}>\s?/gm, '')
+        .replace(/^\s*(?:[-*_]\s*){3,}$/gm, '')
+        .replace(/(?:\*\*|__|~~|`{1,3})/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLocaleLowerCase();
+}
+
+function buildWkwSourceRef(message, messageIndex, activeChat = null) {
     if (!message || message.is_system) return null;
-    const text = String(message.mes || '').trim();
-    if (!text) return null;
-    const textHash = hashString(text);
-    const identity = JSON.stringify([String(message.send_date ?? message.gen_started ?? ''), String(message.name || (message.is_user ? 'User' : 'Char')), Boolean(message.is_user), textHash]);
+    const normalizedText = normalizeWkwSourceText(message.mes);
+    if (!normalizedText) return null;
+    const textHash = hashString(normalizedText);
+    const speaker = String(message.name || (message.is_user ? 'User' : 'Char'));
+    const isUser = Boolean(message.is_user);
+    // Ignore mutable timestamps/header metadata, but retain speaker attribution.
+    // An occurrence ordinal keeps repeated identical messages distinct without
+    // making unrelated insertions or formatting-only edits change their keys.
+    let occurrence = 0;
+    if (Array.isArray(activeChat)) {
+        for (let index = 0; index < Math.min(Number(messageIndex) || 0, activeChat.length); index++) {
+            const previous = activeChat[index];
+            if (!previous || previous.is_system) continue;
+            if (String(previous.name || (previous.is_user ? 'User' : 'Char')) !== speaker) continue;
+            if (Boolean(previous.is_user) !== isUser) continue;
+            if (normalizeWkwSourceText(previous.mes) === normalizedText) occurrence++;
+        }
+    }
+    const identity = JSON.stringify([speaker, isUser, textHash, occurrence]);
     return { key: hashString(identity), sourceMsgIdx: Number(messageIndex), textHash };
 }
 
@@ -3097,7 +3127,7 @@ function getWkwSourceRefsForItem(item, batch, activeChat) {
         if (!Number.isInteger(oneBased) || oneBased < 1) continue;
         const idx = oneBased - 1;
         if (!batch.some(message => message.idx === idx) || seen.has(idx)) continue;
-        const ref = buildWkwSourceRef(activeChat[idx], idx);
+        const ref = buildWkwSourceRef(activeChat[idx], idx, activeChat);
         if (ref) { refs.push(ref); seen.add(idx); }
     }
     return refs;
@@ -4673,9 +4703,11 @@ function hydrateWkwHistorySourceRefs(item, activeChat, currentByKey) {
     let invalidated = false;
     let changed = false;
 
-    const normalizedQuote = value => String(value || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase();
+    const normalizedQuote = value => (typeof normalizeWkwSourceText === 'function'
+        ? normalizeWkwSourceText(value)
+        : String(value || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase());
     const addCurrentRef = index => {
-        const ref = buildWkwSourceRef(activeChat[index], index);
+        const ref = buildWkwSourceRef(activeChat[index], index, activeChat);
         if (!ref) return false;
         if (!refs.some(existing => existing?.key === ref.key)) {
             refs.push(ref);
@@ -4787,7 +4819,7 @@ async function reconcileWkwOnMessageChange() {
     const activeChat = getActiveChat();
     const currentByKey = new Map();
     for (let idx = 0; idx < activeChat.length; idx++) {
-        const ref = buildWkwSourceRef(activeChat[idx], idx);
+        const ref = buildWkwSourceRef(activeChat[idx], idx, activeChat);
         if (ref) currentByKey.set(ref.key, ref);
     }
     let changed = false;
