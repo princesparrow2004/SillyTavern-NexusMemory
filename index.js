@@ -3460,12 +3460,12 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null) {
     const allChars = getKnownChatCharacters(ctx);
     const presence = {};
     const departed = {};
-    const departurePattern = /\\b(?:left|leaves|leave|departed|departs|depart|exited|exits|exit|is leaving|are leaving|was leaving|were leaving|walked out|walks out|went out|headed out|headed away|went home|moved away)\\b/i;
-    const absencePattern = /\\b(?:(?:is|was|are|were|remains?|stays?)\\s+(?:(?:not|no longer)\\s+)?(?:here|present|in the room|in this room|in the scene|around|nearby|available)|(?:isn't|wasn't|aren't|weren't)\\s+(?:here|present|around|nearby)|absent|away|elsewhere|across town|out of town|nowhere to be seen|not in the room|not in this scene|off-screen)\\b/i;
-    const arrivalPattern = /\\b(?:enter(?:s|ed|ing)?|arriv(?:e|es|ed|ing)|return(?:s|ed|ing)?|came back|come back|rejoin(?:s|ed|ing)?|join(?:s|ed|ing)?|walk(?:s|ed|ing)? in|step(?:s|ped|ping)? in)\\b/i;
-    const selfDeparturePattern = /\\b(?:i\\s+(?:left|leave|departed|depart|exited|exit|went out|went home|headed out)|i(?:'m| am)\\s+(?:leaving|departing|heading out|going home|out of here))\\b/i;
-    const selfAbsencePattern = /\\b(?:i(?:'m| am)\\s+(?:not here|away|elsewhere|at home|out of town)|i\\s+(?:am not|was not)\\s+(?:here|present|around))\\b/i;
-    const nonPresencePrefix = /\\b(?:remember(?:s|ed|ing)?|recall(?:s|ed|ing)?|imagin(?:e|es|ed|ing)|dream(?:s|ed|ing)|thought about|thinking about|talk(?:s|ed|ing) about|mention(?:s|ed|ing)|if|wish(?:es|ed)?|suppose(?:d)?|pretend(?:s|ed|ing))\\b[^.!?;:]*$/i;
+    const departurePattern = /\b(?:left|leaves|leave|departed|departs|depart|exited|exits|exit|is leaving|are leaving|was leaving|were leaving|walked out|walks out|went out|headed out|headed away|went home|moved away)\b/i;
+    const absencePattern = /\b(?:(?:is|was|are|were|remains?|stays?)\s+(?:(?:not|no longer)\s+)?(?:here|present|in the room|in this room|in the scene|around|nearby|available)|(?:isn't|wasn't|aren't|weren't)\s+(?:here|present|around|nearby)|absent|away|elsewhere|across town|out of town|nowhere to be seen|not in the room|not in this scene|off-screen)\b/i;
+    const arrivalPattern = /\b(?:enter(?:s|ed|ing)?|arriv(?:e|es|ed|ing)|return(?:s|ed|ing)?|came back|come back|rejoin(?:s|ed|ing)?|join(?:s|ed|ing)?|walk(?:s|ed|ing)? in|step(?:s|ped|ping)? in)\b/i;
+    const selfDeparturePattern = /\b(?:i\s+(?:left|leave|departed|depart|exited|exit|went out|went home|headed out)|i(?:'m| am)\s+(?:leaving|departing|heading out|going home|out of here))\b/i;
+    const selfAbsencePattern = /\b(?:i(?:'m| am)\s+(?:not here|away|elsewhere|at home|out of town)|i\s+(?:am not|was not)\s+(?:here|present|around))\b/i;
+    const nonPresencePrefix = /\b(?:remember(?:s|ed|ing)?|recall(?:s|ed|ing)?|imagin(?:e|es|ed|ing)|dream(?:s|ed|ing)|thought about|thinking about|talk(?:s|ed|ing) about|mention(?:s|ed|ing)|if|wish(?:es|ed)?|suppose(?:d)?|pretend(?:s|ed|ing))\b[^.!?;:]*$/i;
 
     for (let i = start; i <= maxIdx; i++) {
         const m = msgs[i];
@@ -3493,7 +3493,7 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null) {
             const canonicalName = normalizeName(character);
             if (!canonicalName) continue;
             const variants = new Set([canonicalName]);
-            const firstName = canonicalName.split(/\\s+/)[0];
+            const firstName = canonicalName.split(/\s+/)[0];
             // Resolve first-name mentions only when they identify one roster member.
             if (firstName && resolveWkwRosterName(firstName, allChars) === character) variants.add(firstName);
 
@@ -3507,12 +3507,12 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null) {
                         lower.lastIndexOf('?', mention.index),
                         lower.lastIndexOf(';', mention.index),
                         lower.lastIndexOf(':', mention.index),
-                        lower.lastIndexOf('\\n', mention.index),
+                        lower.lastIndexOf('\n', mention.index),
                     ) + 1;
                     const clauseEndCandidates = [
                         lower.indexOf('.', mentionStart), lower.indexOf('!', mentionStart),
                         lower.indexOf('?', mentionStart), lower.indexOf(';', mentionStart),
-                        lower.indexOf(':', mentionStart), lower.indexOf('\\n', mentionStart),
+                        lower.indexOf(':', mentionStart), lower.indexOf('\n', mentionStart),
                     ].filter(index => index >= 0);
                     const clauseEnd = clauseEndCandidates.length ? Math.min(...clauseEndCandidates) : lower.length;
                     const before = lower.slice(clauseStart, mention.index);
