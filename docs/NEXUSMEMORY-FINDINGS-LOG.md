@@ -279,3 +279,12 @@ Automated work for the scoped WKW, extraction-quality, and injection paths is co
 - **Goal:** Normalize known aliases for the same relation to one canonical fact key without conflating different relations or changing original display text.
 - **Scope:** Structured fact extraction, legacy hydration, pinned-canon comparisons, and reconciliation should share one canonical key resolver.
 - **Ambiguous decision:** Alias mappings must be generic relation synonyms (for example, residence/home only if their semantics are truly equivalent); do not add story-specific names or infer aliases from overlapping words. Keep original key text for display and use the canonical key only for identity/comparison.
+
+
+---
+
+## 38. WKW-DEBUG-001 — Visible injection and extraction diagnostics
+
+- **Status:** Investigation started; implementation and regression tests pending.
+- **Goal:** Add a visible WKW settings panel showing the exact text injected on the last turn, accepted/rejected extraction counts with reasons, and the effect of the latest chat edit/reconciliation.
+- **Safety/UX constraints:** Diagnostics must not expose secrets to unrelated chats, must be scoped to the active chat, must not mutate memory, and must not make the extension's prompt injection behavior depend on the panel being open.
