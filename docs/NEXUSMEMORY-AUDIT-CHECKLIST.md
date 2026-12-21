@@ -894,3 +894,10 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - [ ] Group scenes, group-chat roster changes, aliases, departures, large casts, and present-character filtering.
 - [ ] Prompt token-budget truncation, placement/depth, cache refresh after chat/roster changes, and disable/chat-switch clearing.
 - [ ] Simulated save/reconciliation failure to confirm stale WKW prompt text is cleared in the running extension.
+
+
+---
+
+## Follow-on scoped verification — 2026-12-21
+
+- [ ] **FACT-MERGE-001:** Normalized key/value de-duplication in explicit extraction, legacy hydration, and structured reconciliation. PR #48; tests: `extractFactPairs de-duplicates by normalized key and value, not raw spelling`, `structured fact de-duplication preserves distinct values and invalid metadata`, and `fact reconciliation ignores duplicate structured key/value pairs after normalization`. PR CI #50772310342 passed; merge and post-merge CI pending.
