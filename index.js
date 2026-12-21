@@ -4359,6 +4359,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
 
     const epoch = wkwRuntime.chatEpoch;
     const runId = ++wkwRuntime.scanRunId;
+    const debugScan = beginWkwDebugScan(manual ? 'Manual full-chat scan' : 'Automatic full-chat scan');
     wkwRuntime.busy = true;
     wkwRuntime.pendingScan = false;
 
@@ -4395,6 +4396,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
         await refreshWkwLorebookPeople();
         const activeChat = getActiveChat();
         if (!activeChat.length) {
+            debugScan.status = 'empty chat';
             setWkwStatus('Idle');
             return { ok: true, processed: 0 };
         }
@@ -4416,6 +4418,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
         }
 
         if (!candidates.length) {
+            debugScan.status = 'no extractable messages';
             setWkwStatus('Idle - no extractable messages found.');
             return { ok: true, processed: 0 };
         }
@@ -4529,6 +4532,8 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                     // unreachable endpoint through hundreds of batches.
                     consecutiveNetworkFailures++;
                     if (consecutiveNetworkFailures >= MAX_CONSECUTIVE_NETWORK_FAILURES) {
+                        debugScan.status = 'network error';
+                        recordWkwDebugRejection(debugScan, 'consecutive_network_failures');
                         setWkwStatus(`Scan stopped: ${consecutiveNetworkFailures} consecutive network failures at batch ${bIdx + 1} (${err?.message || err})`, true);
                         return {
                             ok: false,
@@ -4555,6 +4560,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                 consecutiveNetworkFailures = 0;
 
                 if (epoch !== wkwRuntime.chatEpoch || wkwRuntime.scanRunId !== runId) {
+                    debugScan.status = 'cancelled';
                     setWkwStatus('Idle - scan superseded.');
                     return { ok: false, reason: 'chat-changed', completedBatches, failedBatches };
                 }
@@ -4601,14 +4607,22 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                 // --------------------------- Merge batch results ---------------------------
                 let batchAdded = 0;
                 for (const it of parsed.items) {
-                    if (!isPlainObj(it)) continue;
+                    if (!isPlainObj(it)) { recordWkwDebugRejection(debugScan, 'invalid_item_shape'); continue; }
                     const fact = String(it.fact || '').trim();
-                    if (!fact) continue;
+                    if (!fact) { recordWkwDebugRejection(debugScan, 'missing_fact_text'); continue; }
                     const normalizedKnowledge = normalizeWkwKnowledgeForRoster(it, evidenceWindow, activeChat, allChars);
                     const { knownBy, unknownTo, uncertain, knowledgeLedger } = normalizedKnowledge;
+                    for (const rejected of normalizedKnowledge.rejectedKnowledgeEvents || []) {
+                        recordWkwDebugRejection(debugScan, 'knowledge_event:' + (rejected?.reason || 'invalid'));
+                    }
+                    if (!hasWkwSourceEvidence(normalizedKnowledge)) {
+                        recordWkwDebugRejection(debugScan, 'missing_source_evidence');
+                        continue;
+                    }
 
                     // Prevent duplicate facts (Jaccard >= 0.8) against staged + existing.
                     // Knowledge histories are merged by evidence time at commit.
+                    recordWkwDebugAcceptance(debugScan, 'created');
                     stagedItems.push({
                         id: uid('wkw_item'),
                         fact,
@@ -4629,6 +4643,8 @@ async function runWkwFullChatScan({ manual = false } = {}) {
                 try {
                     const nextHash = computeWkwTailHash(curEnd);
                     const justCommitted = await commitWkwItemsIncrementally(stagedItems, mem, curEnd, nextHash);
+                    debugScan.committed = (debugScan.committed || 0) + justCommitted;
+                    debugScan.duplicates += Math.max(0, batchAdded - justCommitted);
                     mem.lastProcessedMsgIdx = curEnd;
                     mem.lastProcessedMsgHash = nextHash;
                     completedBatches++;
@@ -4646,6 +4662,7 @@ async function runWkwFullChatScan({ manual = false } = {}) {
 
             // --------------------------- Permanent batch failure ---------------------------
             if (!batchOk) {
+                debugScan.failedBatches++;
                 failedBatches.push({
                     batch: bIdx + 1,
                     startIdx: startMsg,
@@ -4685,6 +4702,12 @@ async function runWkwFullChatScan({ manual = false } = {}) {
             }
         }
         const finalMsg = summaryParts.join(' • ') + zeroFactHint;
+        debugScan.status = hasFailures ? 'partial' : 'completed';
+        debugScan.totalMessages = totalMsgs;
+        debugScan.completedBatches = completedBatches;
+        debugScan.totalBatches = totalBatches;
+        debugScan.retries = retryCount;
+        debugScan.failedBatches = failedBatches.length;
         setWkwStatus(hasFailures ? finalMsg + ' (partial)' : finalMsg, false);
         refreshWkwEntryList();
         injectWkwPrompt();
@@ -4699,9 +4722,13 @@ async function runWkwFullChatScan({ manual = false } = {}) {
             partial: hasFailures,
         };
     } catch (err) {
+        debugScan.status = 'error';
+        recordWkwDebugRejection(debugScan, 'scan_error');
         setWkwStatus(`Full-chat scan error: ${err?.message || err}`, true);
         return { ok: false, reason: 'exception', error: err?.message || err };
     } finally {
+        if (debugScan.status === 'running') debugScan.status = 'interrupted';
+        finishWkwDebugScan(debugScan);
         if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
             document.removeEventListener('visibilitychange', visibilityHandler);
         }
