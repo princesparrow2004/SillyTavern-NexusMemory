@@ -143,7 +143,7 @@ test('extractFactPairs reads key/value pairs across separators and de-duplicates
   const pairs = core.extractFactPairs('Money: 46 crowns | Hall: Lunar; Rank = Archmage\nMoney: 46 crowns');
   assert.deepEqual(
     Array.from(pairs, p => [p.key, p.value]),
-    [['Money', '46 units'], ['Hall', 'Lunar'], ['Rank', 'Archmage']],
+    [['Money', '46 crowns'], ['Hall', 'Lunar'], ['Rank', 'Archmage']],
   );
   assert.deepEqual(Array.from(core.extractFactPairs('')), []);
 });
@@ -411,8 +411,8 @@ test('structured fact metadata detects contradictions in natural-language entrie
     candidate,
   ), true);
   const decision = core.classifyReconcileOperation('wiki',
-    { title: 'Julian', content: 'The subject is assigned to Unit A.', facts: existing },
-    { title: 'Julian', content: 'The subject is assigned to Unit B.', meta: { facts: candidate } },
+    { title: 'Subject', content: 'The subject is assigned to Unit A.', facts: existing },
+    { title: 'Subject', content: 'The subject is assigned to Unit B.', meta: { facts: candidate } },
     CONF.HIGH, {});
   assert.equal(decision.op, OPS.SUPERSEDE);
 });
@@ -458,24 +458,24 @@ test('legacy hydration handles bullet and semicolon-delimited explicit facts', (
   core.hydrateLegacyFactMetadata('wiki', entry);
   assert.deepEqual(Array.from(entry.facts, fact => ({ ...fact })), [
     { key: 'Hall', value: 'Lunar' },
-    { key: 'Residence', value: 'Value A' },
+    { key: 'Residence', value: 'North Tower' },
   ]);
 });
 
 test('legacy hydration retains existing structured facts and does not duplicate them', () => {
   const entry = {
     content: 'Hall: Lunar',
-    facts: [{ key: 'Hall', value: 'Lunar' }, { key: 'Residence', value: 'Value A' }],
+    facts: [{ key: 'Hall', value: 'Lunar' }, { key: 'Residence', value: 'North Tower' }],
   };
   core.hydrateLegacyFactMetadata('wiki', entry);
   assert.deepEqual(Array.from(entry.facts, fact => ({ ...fact })), [
     { key: 'Hall', value: 'Lunar' },
-    { key: 'Residence', value: 'Value A' },
+    { key: 'Residence', value: 'North Tower' },
   ]);
 });
 
 test('legacy fact hydration does not infer facts from ordinary prose or alter other tiers', () => {
-  const wiki = { content: 'The subject is assigned to Unit B.' };
+  const wiki = { content: 'Julian transferred to Lunar Academy.' };
   core.hydrateLegacyFactMetadata('wiki', wiki);
   assert.equal(wiki.facts, undefined);
   const state = { content: 'Hall: Lunar' };
@@ -487,7 +487,7 @@ test('legacy fact hydration de-duplicates canonical aliases and preserves the fi
   const entry = { content: 'Home: North Tower\nResidence: North Tower' };
   core.hydrateLegacyFactMetadata('wiki', entry);
   assert.deepEqual(Array.from(entry.facts, fact => ({ ...fact })), [
-    { key: 'Home', value: 'Value A' },
+    { key: 'Home', value: 'North Tower' },
   ]);
   assert.equal(entry.content, 'Home: North Tower\nResidence: North Tower');
 });
@@ -506,8 +506,8 @@ test('fact reconciliation ignores duplicate structured key/value pairs after nor
 });
 
 test('unstructured prose alone is not enough to supersede an existing entry', () => {
-  const existing = { title: 'Julian', content: 'The subject is assigned to Unit A.' };
-  const candidate = { title: 'Julian', content: 'The subject has a dependent named Person B.' };
+  const existing = { title: 'Julian', content: 'Julian studies at Eclipse Academy.' };
+  const candidate = { title: 'Julian', content: 'Julian has a sister named Hana.' };
   assert.equal(core.reconcileFactPairsConflict(existing.content, candidate.content), false);
   assert.equal(core.classifyReconcileOperation('wiki', existing, candidate, CONF.HIGH, {}).op, OPS.MERGE);
 });
