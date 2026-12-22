@@ -549,7 +549,9 @@ test('restricted Wiki lorebook entries are disabled reversibly without losing us
 
 test('budgetListToText returns nothing for an empty list', () => {
   const res = core.budgetListToText([], x => x, 100);
-  assert.equal(res.text, '');\n  assert.equal(res.used, 0);\n  assert.deepEqual(Array.from(res.dropped), []);
+  assert.equal(res.text, '');
+  assert.equal(res.used, 0);
+  assert.deepEqual(Array.from(res.dropped), []);
 });
 
 test('budgetListToText keeps entries in order until the budget is spent', () => {
