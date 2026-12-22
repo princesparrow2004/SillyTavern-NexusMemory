@@ -8137,7 +8137,7 @@ function createInjectionKeywordMatcher(entries, recentText) {
         for (const rawTerm of terms) {
             const term = String(rawTerm || '').trim().toLowerCase();
             if (!term) continue;
-            if (/^[a-z0-9_]+$/i.test(term) ? words.has(term) : fallbackMatches.get(term) === true) hits++;
+            if (/^[\p{L}\p{N}_]+$/u.test(term) ? words.has(term) : fallbackMatches.get(term) === true) hits++;
         }
         return hits;
     };

@@ -40,7 +40,7 @@ const FUNCTIONS = [
   'applyLorebookKnowledgeRestriction', 'estimateTokens', 'escapeHtml', 'escapeRegex', 'textContainsTerm', 'tokenizeWords', 'jaccardSim',
   'isPlainObj', 'normalizeName', 'dedupeNames', 'separateKnownUnknown', 'normalizeImportedName', 'inferImportedSecretKnownBy',
   'dedupeFactPairs', 'extractFactPairs', 'normalizeFactKey', 'normalizeFactValue', 'hydrateLegacyFactMetadata', 'factValuesConflict', 'reconcileFactPairsConflict',
-  'normalizeStringArray', 'emptyParsedResult', 'salvageJsonBalanced', 'salvageJsonArrayByKey',
+  'isWordCharAt', 'findAvatarMatchesInText', 'normalizeStringArray', 'emptyParsedResult', 'salvageJsonBalanced', 'salvageJsonArrayByKey',
   'salvageJsonObjectByKey', 'parseTagFallbackBlocks', 'parseStructuredMemoryOutput',
   'statementTypeScore', 'speakerReliabilityScore', 'computeEvidenceConfidence',
   'normalizeStatementType', 'isGenuineStateProgression', 'classifyReconcileOperation',
@@ -49,6 +49,7 @@ const FUNCTIONS = [
 
 const code = [
   ...CONSTS.map(grabConst),
+  'const ICA_WORD_CHAR_RE = /[\\p{L}\\p{N}_]/u;',
   ...FUNCTIONS.map(grabFunction),
   '({ ' + [...CONSTS, ...FUNCTIONS].join(', ') + ' })',
 ].join('\n');
@@ -96,6 +97,22 @@ test('textContainsTerm preserves accents and rejects ASCII fragments', () => {
 
 test('tokenizeWords retains accented letters inside each word', () => {
   assert.deepEqual(Array.from(core.tokenizeWords('Inés Anaïs Ines Ana')), ['inés', 'anaïs', 'ines']);
+});
+
+test('ICA avatar matcher uses Unicode-aware name boundaries', () => {
+  const matchers = [
+    { lowerText: 'in', text: 'In', priority: 1 },
+    { lowerText: 'ana', text: 'Ana', priority: 1 },
+    { lowerText: 'inés', text: 'Inés', priority: 2 },
+    { lowerText: 'anaïs', text: 'Anaïs', priority: 2 },
+  ];
+  assert.deepEqual(Array.from(core.findAvatarMatchesInText('Inés and Anaïs arrived.', matchers), x => x.matcher.text), ['Inés', 'Anaïs']);
+  assert.deepEqual(Array.from(core.findAvatarMatchesInText('In and Ana spoke.', matchers), x => x.matcher.text), ['In', 'Ana']);
+  assert.equal(core.isWordCharAt('é', 0), true);
+});
+
+test('WKW mention matcher uses Unicode letter and number boundaries', () => {
+  assert.ok(source.includes(String.raw`new RegExp('(^|[^\\p{L}\\p{N}_])' + escapeRegex(variant) + '(?=$|[^\\p{L}\\p{N}_])', 'giu')`));
 });
 
 test('jaccardSim scores identical, disjoint and partially overlapping text', () => {
