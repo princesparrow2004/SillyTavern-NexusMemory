@@ -1725,7 +1725,13 @@ function refreshWkwDebugPanel() {
         const when = state.lastInjectedAt ? new Date(state.lastInjectedAt).toLocaleString() : 'not recorded';
         const budgetCuts = Object.entries(runtime.lastTierStats || {})
             .filter(([, stat]) => Number(stat?.droppedCount) > 0)
-            .map(([tier, stat]) => `${tier}: ${stat.droppedCount} dropped [${(stat.droppedNames || []).slice(0, 10).join(', ')}]`);
+            .map(([tier, stat]) => {
+                const categories = Object.entries(stat?.droppedByCategory || {})
+                    .map(([category, names]) => `${category}: ${names.length} [${names.slice(0, 10).join(', ')}]`);
+                const detail = categories.length ? categories.join('; ')
+                    : (stat.droppedNames || []).slice(0, 10).join(', ');
+                return `${tier}: ${stat.droppedCount} dropped [${detail}]`;
+            });
         injectionMeta.textContent = state.injectionReason + (state.lastInjectedAt ? ' • ' + when : '')
             + (budgetCuts.length ? ' • Prompt budget cuts — ' + budgetCuts.join(' | ') : ' • Prompt budget cuts — none recorded');
     }
