@@ -633,6 +633,23 @@ test('dynamic relevance uses recency, then keyword hits, then stable name order'
   assert.deepEqual(Array.from(core.sortInjectionEntries(entries, { zone: 'dynamic', recentText: 'signal beacon flare' }), x => x.id), ['b', 'a', 'c']);
 });
 
+test('injection keyword ranking keeps accented names whole and rejects ASCII fragments', () => {
+  const entries = [
+    { id: 'accented', name: 'Inés' },
+    { id: 'anaïs', name: 'Anaïs' },
+    { id: 'plain', name: 'In' },
+  ];
+  const matcher = core.createInjectionKeywordMatcher(entries, 'Inés met Anaïs.');
+  assert.equal(matcher(entries[0]), 1);
+  assert.equal(matcher(entries[1]), 1);
+  assert.equal(matcher(entries[2]), 0);
+  assert.equal(core.injectionKeywordHits({ name: 'In' }, 'Inés met Anaïs.'), 0);
+});
+
+test('WKW roster mention matcher uses Unicode letter and number boundaries', () => {
+  assert.match(source, /new RegExp\('\\(\^\|\[\^\\\\p\{L\}\\\\p\{N\}_\]\)'/);
+});
+
 test('dynamic relevance preserves multiword and punctuated fallback matching', () => {
   const entries = [
     { id: 'a', name: 'Alice', aliases: ['silver bridge'] },
