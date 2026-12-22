@@ -202,3 +202,142 @@
 ## 6. Audit completion rule
 
 This audit is **not complete** until every remaining checklist item is marked with evidence, tests, or an explicit justified Not Applicable/Deferred decision. Source inspection, automated CI, and live SillyTavern behavior must be reported separately. No broad rewrite or feature expansion should be approved solely from this first-pass report.
+
+
+## 7. Expanded source audit — additional areas traced
+
+This section records the second source pass against the same `dev` baseline. It is deliberately conservative: source tracing is not equivalent to a live browser test.
+
+### A. Data model and lifecycle — source-traced
+
+**Status:** Partially inspected; live behavior and full tier-by-tier schema matrix remain open.
+
+- [x] Identified the core memory default/normalization layer and the separate WKW chat-data model.
+- [x] Traced the main extraction apply path, reconciliation operation classifier/apply path, revision history, archive/inactive helpers, and checkpoint restore entry point.
+- [x] Confirmed reconciliation records revision history and caps retained per-entry revisions at 50.
+- [x] Confirmed main-tier and WKW lifecycle are separate implementations; they must not be treated as one shared schema.
+- [ ] Complete a field-by-field schema table for every tier and all legacy/imported variants.
+- [ ] Exercise all create/update/merge/supersede/archive/delete/restore operations against real persisted data, including cross-tier movement.
+
+**Assessment:** No additional data-loss defect was proven by this source pass. The number of distinct tier-specific shapes and operation branches makes schema-contract tests a priority before adding per-entry routing metadata.
+
+### B. Persistence and migration — source-traced
+
+**Status:** Core implementation inspected; concurrency/recovery scenarios not runtime-tested.
+
+Evidence inspected:
+- `openScopedDatabase`, `loadStoryData`, `saveStoryData`, and `migrateLegacyStory` (approximately lines 10–155).
+- `buildStoryScopeKey`, `hydrateScopedStoryFromIndexedDB`, and `persistScopedMemoryPatch` (approximately lines 157–169 and 2337–2457).
+- Settings/local backup hydration and save functions (approximately lines 3074–3158).
+- Chat-memory save, checkpoint creation/validation/restore, and chat mutation handlers (approximately lines 5735–6007).
+
+Confirmed implementation characteristics:
+- Story data is stored in a dedicated IndexedDB database/object store keyed by a scope key.
+- Read/write transactions are used for record access; database connections close on version change.
+- Legacy migration uses a read/write transaction, verifies the migrated record, and leaves the original legacy data untouched when verification fails.
+- Hydration checks a chat epoch after asynchronous work before applying the loaded data.
+- A localStorage backup exists for settings; write failures are caught and logged.
+- Checkpoint import validates each imported checkpoint before accepting it.
+
+**Open risk, not a confirmed bug:** IndexedDB transaction serialization does not by itself prove that two independently-created, stale in-memory snapshots cannot overwrite one another at the application level. The audit did not establish a reproducible lost-update case. Add deterministic two-writer tests around overlapping memory/WKW/ICA patches, chat switches during hydration, quota failures, and interrupted writes.
+
+### C. Extraction, reconciliation, and backend calls — source-traced
+
+**Status:** Main control paths inspected; end-to-end backend and race behavior still needs host testing.
+
+- [x] Traced the main scan/extraction entry point, diff construction, protected/duplicate checks, apply path, reconciliation matching/classification, evidence construction, and revision recording.
+- [x] Traced WKW extraction staging, evidence validation, incremental commit, cancellation, chat mutation invalidation, and source-reference reconciliation entry points.
+- [x] Traced backend selection and direct OpenAI-compatible, Gemini REST, Connection Manager, and SillyTavern fallback paths.
+- [x] Confirmed active requests use AbortController where available and that external abort listeners are removed in a finally path in the shared fetch wrapper.
+- [ ] Verify backend-specific timeout, retry, malformed response, rate-limit, cancellation, and fallback behavior with mocked contract tests for every provider.
+- [ ] Run concurrent scan, chat-switch, duplicate-event, and stale-result tests against the actual extension lifecycle.
+
+**Assessment:** There is meaningful defensive structure (staging, epoch checks, abort paths, save-failure handling, and reconciliation), but no basis to certify provider interoperability or race freedom from source inspection alone.
+
+### D. Retrieval, budgets, and injection — source-traced
+
+**Status:** Main prompt assembly traced; scene-sensitive static-cache risk remains open.
+
+- [x] Traced active-entry selection, spoiler guard, keyword ranking, category budgets, tier rendering, static/dynamic routing, cache signatures, Cache-Lock reuse, and side-prompt construction.
+- [x] Confirmed static and dynamic routing is applied to rendered tier blocks, not individual entries.
+- [x] Confirmed Secrets filtering and false-belief rendering depend on the current present-character set.
+- [x] Confirmed the cache signature records tier-zone settings and static tier data but not the resolved present-character set used by scene-sensitive filtering.
+- [ ] Add regression tests for every tier in both routes, including route-setting changes and each mutation path.
+- [ ] Resolve NM-SEC-001 before recommending Static Secrets with Cache-Lock.
+- [ ] Validate token estimates against the active SillyTavern tokenizer and multilingual/long-context fixtures.
+
+**Assessment:** NM-ARCH-001, NM-SEC-001, and NM-CACHE-001 remain valid findings. The cache issue is conditional on the Static Secrets configuration; default Secrets routing is Dynamic.
+
+### E. WKW and epistemic integrity — source-traced
+
+**Status:** Data model and principal code paths inspected; story-truth validation requires live fixtures.
+
+- [x] Traced the WKW knowledge-state normalization, evidence-window validation, ledger application, roster reconciliation, source references, prompt rendering, and manual editor/import/export paths.
+- [x] Confirmed the model distinguishes known, suspected, and explicitly unknown states; absence from a list is not automatically treated as explicit ignorance.
+- [x] Confirmed WKW has dedicated prompt-cache invalidation and clears injected prompt text on several reconciliation failure paths.
+- [ ] Run the documented live tests for rumours, mistaken beliefs, partial knowledge, corrections, staged revelations, narrator knowledge, and off-scene characters.
+- [ ] Prove evidence-reference correctness after message edit/delete/swipe/reorder and after import/migration.
+- [ ] Verify no cross-chat/group leakage under rapid switching and large/ambiguous rosters.
+
+**Assessment:** The epistemic model is more deliberate than a simple known/unknown list, but correctness depends on source evidence and roster resolution. Do not infer that every knowledge claim is accurate merely because it passes structural validation.
+
+### F. UI, lifecycle, and mobile — source-traced
+
+**Status:** Main registration/cleanup paths inspected; full control-by-control and mobile verification incomplete.
+
+- [x] Traced delegated document/settings UI event registration, WKW event registration/unregistration, core event registration/unregistration, ICA event registration/unregistration, and extension disable cleanup.
+- [x] Confirmed ICA-generated dynamic HTML uses `escapeHtml` for user/import-derived names, IDs, URLs, aliases, and labels at the inspected render sites.
+- [x] Confirmed ICA disable clears event subscriptions, decorations, pending timers, and pending upload state through its cleanup path.
+- [ ] Map every visible setting/control to the persisted field and verify defaults, normalization, and reload behavior.
+- [ ] Test reinitialization and disable/re-enable for duplicate handlers, observers, timers, pending promises, and detached DOM references.
+- [ ] Test modals, editors, large lists, file pickers, and all controls on Android Chrome/Edge and desktop browsers.
+
+**Assessment:** No definite XSS was established at the inspected ICA render sites. This is not a full security sign-off: every HTML sink and URL consumer still needs a complete taint review, and mobile layout/interaction has not been executed.
+
+### G. Import/export, Lorebook, and integrations — source-traced
+
+**Status:** Main format entry points inspected; round-trip and malformed-input matrix incomplete.
+
+- [x] Identified package inspection for Scenario Importer/NIF, Scenario Exporter JSON, V1 backup JSON, and ICA portrait packages.
+- [x] Traced WKW JSON import validation, main memory JSON export/import, Scenario Exporter import, master package preview/commit, checkpoint validation, and imported ICA asset hydration.
+- [x] Traced Lorebook sync/upsert and WKW knowledge-restriction update entry points.
+- [x] Traced chapter merge entry point and its separation from ordinary extraction.
+- [ ] Run round-trip tests for every supported format and mixed-version package, including partial failure and rollback.
+- [ ] Test duplicate Lorebook sync, external/manual edits, ownership changes, missing world-info files, and interrupted writes in SillyTavern.
+- [ ] Validate ZIP central-directory edge cases, decompression-size limits, malformed PNG metadata, and oversized asset packs with adversarial fixtures.
+- [ ] Verify chapter merge/split preserves original source text and stable entry provenance.
+
+**Assessment:** Import flows contain explicit format detection, normalization, and some checkpoint validation. The audit did not prove every nested schema is validated before mutation, nor did it establish robust resource limits for hostile/oversized archives. These remain security/reliability checks, not asserted vulnerabilities.
+
+### H. Security, reliability, and release — source-traced
+
+**Status:** Partial source review only.
+
+- [x] Inspected the major dynamic ICA HTML render sites and confirmed escaping at those sites.
+- [x] Inspected ZIP directory parsing and PNG metadata/decompression entry points.
+- [x] Inspected backend request construction and abort handling.
+- [ ] Complete a repository-wide sink/source review for HTML, URLs, regexes, imported object keys, prototype-sensitive merges, and diagnostics.
+- [ ] Establish explicit compressed/uncompressed size, entry-count, image-dimension, and decompression-work limits for package imports, with tests.
+- [ ] Verify diagnostic/log output does not include API keys, authorization headers, or unnecessary private story text.
+- [ ] Run large-chat/database stress tests beyond the existing 5,000-entry benchmark.
+
+### 8. Consolidated findings and decisions
+
+| ID | Finding | Severity | Evidence status | Decision |
+|---|---|---|---|---|
+| NM-ARCH-001 | Entry-level Static/Dynamic override is missing | High product limitation | Confirmed in defaults, UI, entry paths, and prompt router | Design before implementation |
+| NM-SEC-001 | Static Secrets cache can be stale across present-character changes | High conditional safety risk | Confirmed cache-input mismatch; default route is Dynamic | Fix before recommending Static Secrets |
+| NM-CACHE-001 | Dynamic Chapters/Pinned changes can force static refresh | Low | Confirmed in both apply paths | Correct with targeted tests |
+| NM-ARCH-002 | Core extension is a large single-file implementation | Architecture risk, not a defect by itself | Confirmed | Map dependencies and test seams before modularization |
+| NM-TEST-001 | CI lacks real browser/SillyTavern integration coverage | High release-confidence gap | Confirmed workflow limitation | Add integration gate |
+| NM-PERSIST-001 | Application-level overlapping snapshot writes need deterministic coverage | Unconfirmed risk | Source-traced; no reproduction | Test; do not label as a bug yet |
+| NM-IMPORT-001 | Archive/resource-limit and malformed-package matrix is incomplete | Unconfirmed security/reliability risk | Parser entry points inspected; limits not certified | Add bounded adversarial tests |
+| NM-DOC-001 | Existing master checklist status conflicts with findings log on Wiki budget optimization | Documentation defect | Confirmed by document comparison | Reconcile both documents |
+
+### 9. What this audit can and cannot certify
+
+**Completed:** first-pass architecture map; source tracing of persistence/migration, extraction/reconciliation, WKW, backend routing, retrieval/cache, Lorebook, import/export entry points, UI/event lifecycle, and ICA cleanup; confirmation of the findings listed above.
+
+**Not certified:** live SillyTavern prompt placement, browser DOM behavior, Android/desktop mobile layout, provider interoperability, long-running race behavior, full import/export round trips, real Lorebook ownership behavior, and story-level epistemic correctness. These require a running SillyTavern instance and controlled test chats.
+
+Accordingly, the source audit is complete to the extent possible from repository access, but the product/runtime audit remains **partially open** until the live checks above are executed. No implementation code is changed by this report.
