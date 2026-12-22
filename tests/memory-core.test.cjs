@@ -632,6 +632,10 @@ test('injection keyword ranking keeps accented names whole and rejects ASCII fra
   assert.equal(core.injectionKeywordHits({ name: 'In' }, 'Inés met Anaïs.'), 0);
 });
 
+test('WKW character mention detection uses Unicode-aware boundaries', () => {
+  assert.ok(source.includes(String.raw\`new RegExp('(^|[^\\\\p{L}\\\\p{N}_])' + escapeRegex(variant) + '(?=$|[^\\\\p{L}\\\\p{N}_])', 'giu')\`));
+});
+
 test('dynamic relevance uses recency, then keyword hits, then stable name order', () => {
   const entries = [
     { id: 'a', name: 'Alice', lastMentionedAt: 20, aliases: ['signal'] },
