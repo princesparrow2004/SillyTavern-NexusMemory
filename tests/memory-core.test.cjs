@@ -623,6 +623,23 @@ test('dynamic relevance uses recency, then keyword hits, then stable name order'
   assert.deepEqual(Array.from(core.sortInjectionEntries(entries, { zone: 'dynamic', recentText: 'signal beacon flare' }), x => x.id), ['b', 'a', 'c']);
 });
 
+test('dynamic relevance preserves multiword and punctuated fallback matching', () => {
+  const entries = [
+    { id: 'a', name: 'Alice', aliases: ['silver bridge'] },
+    { id: 'b', name: 'Bob', keywords: ['C++'] },
+    { id: 'c', name: 'Carol', aliases: ['unrelated phrase'] },
+  ];
+  const ordered = core.sortInjectionEntries(entries, { zone: 'dynamic', recentText: 'The silver bridge and C++ were mentioned.' });
+  assert.deepEqual(Array.from(ordered, item => item.id), ['a', 'b', 'c']);
+});
+
+test('static ranking never reads aliases or keywords to compute recent-message hits', () => {
+  const entry = { id: 'static', name: 'Static entry', lastEditedAt: 1 };
+  Object.defineProperty(entry, 'aliases', { get() { throw new Error('static zone read aliases'); } });
+  Object.defineProperty(entry, 'keywords', { get() { throw new Error('static zone read keywords'); } });
+  assert.doesNotThrow(() => core.sortInjectionEntries([entry], { zone: 'static', recentText: 'some recent words' }));
+});
+
 test('category caps recycle unused allocation without starving smaller categories', () => {
   const entries = [
     ...Array.from({ length: 10 }, (_, i) => ({ id: `a${i}`, name: `A${i}`, category: 'Alpha', content: 'a'.repeat(28) })),
@@ -661,7 +678,7 @@ test('an oversized category entry is dropped while later entries that fit are st
   assert.equal(JSON.stringify(entries), before);
 });
 
-test('5,000-entry ranking and budget selection stays under the 200 ms message target', () => {
+test('5,000-entry ranking and budget selection stays under the 200 ms message target', t => {
   const entries = Array.from({ length: 5000 }, (_, i) => ({
     id: String(i), name: `Entry ${String(i).padStart(5, '0')}`,
     category: `Category ${i % 8}`, aliases: i % 97 === 0 ? ['target'] : [],
@@ -682,5 +699,6 @@ test('5,000-entry ranking and budget selection stays under the 200 ms message ta
   assert.ok(result.used <= 1800);
   assert.ok(result.included.length > 0);
   assert.ok(bestElapsed < 200, `best of 5 ranking/budget runs took ${bestElapsed.toFixed(1)} ms`);
+  t.diagnostic(`5,000-entry dynamic ranking and budget selection: best of 5 runs ${bestElapsed.toFixed(1)} ms`);
   assert.ok(heapDelta < 64 * 1024 * 1024, `heap delta was ${heapDelta} bytes`);
 });
