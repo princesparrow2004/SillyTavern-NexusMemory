@@ -2038,15 +2038,12 @@ function escapeRegex(str) {
 function textContainsTerm(haystackLower, term) {
     const t = String(term || '').trim().toLowerCase();
     if (!t || !haystackLower) return false;
-    if (/^[a-z0-9_ ]+$/i.test(t)) {
-        try {
-            const re = new RegExp(`(^|[^a-z0-9_])${escapeRegex(t)}($|[^a-z0-9_])`, 'i');
-            return re.test(haystackLower);
-        } catch {
-            return haystackLower.includes(t);
-        }
+    try {
+        const re = new RegExp(`(^|[^\\p{L}\\p{N}_])${escapeRegex(t)}($|[^\\p{L}\\p{N}_])`, 'iu');
+        return re.test(haystackLower);
+    } catch {
+        return String(haystackLower).includes(t);
     }
-    return haystackLower.includes(t);
 }
 
 function hashString(str) {
@@ -2063,7 +2060,7 @@ function tokenizeWords(text) {
     return new Set(
         String(text || '')
             .toLowerCase()
-            .replace(/[^a-z0-9\s]/g, ' ')
+            .replace(/[^\p{L}\p{N}_\s]/gu, ' ')
             .split(/\s+/)
             .filter(w => w.length > 2 || /^\d+$/.test(w)),
     );
@@ -3718,7 +3715,7 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null, applyManualOverride 
             if (firstName && resolveWkwRosterName(firstName, allChars) === character) variants.add(firstName);
 
             for (const variant of variants) {
-                const mentionPattern = new RegExp('(^|[^a-z0-9_])' + escapeRegex(variant) + '(?=$|[^a-z0-9_])', 'gi');
+                const mentionPattern = new RegExp('(^|[^\\p{L}\\p{N}_])' + escapeRegex(variant) + '(?=$|[^\\p{L}\\p{N}_])', 'giu');
                 for (const mention of lower.matchAll(mentionPattern)) {
                     const mentionStart = mention.index + mention[0].length;
                     const clauseStart = Math.max(
@@ -8121,14 +8118,14 @@ function injectionKeywordHits(entry, recentText) {
 
 function createInjectionKeywordMatcher(entries, recentText) {
     if (!recentText) return () => 0;
-    const words = new Set(String(recentText).toLowerCase().match(/[a-z0-9_]+/g) || []);
+    const words = new Set(String(recentText).toLowerCase().match(/[\p{L}\p{N}_]+/gu) || []);
     const fallbackTerms = new Set();
     for (const entry of entries) {
         const terms = [entry?.name, ...(Array.isArray(entry?.aliases) ? entry.aliases : []),
             ...(Array.isArray(entry?.keywords) ? entry.keywords : [])];
         for (const rawTerm of terms) {
             const term = String(rawTerm || '').trim().toLowerCase();
-            if (term && !/^[a-z0-9_]+$/i.test(term)) fallbackTerms.add(term);
+            if (term && !/^[\p{L}\p{N}_]+$/u.test(term)) fallbackTerms.add(term);
         }
     }
     const fallbackMatches = new Map();
@@ -8140,7 +8137,7 @@ function createInjectionKeywordMatcher(entries, recentText) {
         for (const rawTerm of terms) {
             const term = String(rawTerm || '').trim().toLowerCase();
             if (!term) continue;
-            if (/^[a-z0-9_]+$/i.test(term) ? words.has(term) : fallbackMatches.get(term) === true) hits++;
+            if (/^[\p{L}\p{N}_]+$/u.test(term) ? words.has(term) : fallbackMatches.get(term) === true) hits++;
         }
         return hits;
     };
