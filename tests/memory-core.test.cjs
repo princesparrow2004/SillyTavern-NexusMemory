@@ -74,17 +74,27 @@ test('escapeHtml escapes every HTML-significant character and tolerates null', (
   assert.equal(core.escapeHtml(42), '42');
 });
 
-test('textContainsTerm matches whole words only for plain ASCII terms', () => {
+test('textContainsTerm uses Unicode-aware whole-word boundaries', () => {
   assert.equal(core.textContainsTerm('the hall is open', 'hall'), true);
   assert.equal(core.textContainsTerm('the hallway is open', 'hall'), false);
   assert.equal(core.textContainsTerm('lunar hall', 'lunar hall'), true);
   assert.equal(core.textContainsTerm('', 'hall'), false);
   assert.equal(core.textContainsTerm('the hall', ''), false);
+  assert.equal(core.textContainsTerm('Inés spoke first', 'In'), false);
+  assert.equal(core.textContainsTerm('Anaïs arrived', 'Ana'), false);
+  assert.equal(core.textContainsTerm('Inés spoke first', 'Inés'), true);
+  assert.equal(core.textContainsTerm('Ines spoke first', 'Ines'), true);
 });
 
-test('textContainsTerm falls back to substring matching for non-ASCII terms', () => {
+test('textContainsTerm keeps accented names intact instead of matching ASCII fragments', () => {
   assert.equal(core.textContainsTerm('inés spoke first', 'inés'), true);
   assert.equal(core.textContainsTerm('ines spoke first', 'inés'), false);
+  assert.equal(core.textContainsTerm('Inés spoke first', 'Ines'), false);
+});
+
+
+test('tokenizeWords keeps accented letters inside the same word', () => {
+  assert.deepEqual(Array.from(core.tokenizeWords('Inés Anaïs Ines Ana')), ['inés', 'anaïs', 'ines']);
 });
 
 test('jaccardSim scores identical, disjoint and partially overlapping text', () => {
