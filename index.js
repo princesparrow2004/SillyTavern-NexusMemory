@@ -10565,10 +10565,10 @@ function openMasterImportPreview(preview) {
     const overlay = document.createElement('div');
     overlay.id = 'nm-master-import-preview';
     overlay.className = 'nm-modal-overlay';
-    overlay.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;z-index:100050;background:rgba(0,0,0,.78);';
+
     const panel = document.createElement('div');
     panel.className = 'nm-modal-box';
-    panel.style.cssText = 'display:flex;flex-direction:column;width:min(760px,96vw);max-height:calc(100dvh - 24px);overflow:hidden;';
+
     const header = document.createElement('div');
     header.className = 'nm-modal-header';
     const title = document.createElement('h3');
@@ -10576,7 +10576,7 @@ function openMasterImportPreview(preview) {
     header.appendChild(title);
     const body = document.createElement('div');
     body.className = 'nm-modal-body';
-    body.style.cssText = 'overflow-y:auto;min-height:0;white-space:normal;';
+
     const lines = [
         'File: ' + preview.fileName,
         'Detected: ' + preview.detected.join(', '),
