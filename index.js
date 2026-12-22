@@ -8332,10 +8332,10 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
     const knownSecretsList = secretsList.filter(sec => isSecretKnownToPresent(sec) && !isSecretHiddenFromPresent(sec));
     const hiddenSecretsList = secretsList.filter(sec => !isSecretKnownToPresent(sec) || isSecretHiddenFromPresent(sec));
 
-    // Relevance ranks dynamic Wiki entries; it never filters or removes stored entries.
-    // Static Wiki ordering ignores recent messages so prompt-cache bytes remain stable.
-    const wikiList = sortInjectionEntries(mem.tiers.wiki.filter(guardFn).filter(isCurrentEntry),
-        { zone: zones.wiki === 'static' ? 'static' : 'dynamic', recentText });
+    // Keep the full eligible Wiki set intact here. The category budget selector
+    // performs the single decorate/score/sort pass immediately before selection.
+    // Static Wiki ordering ignores recent messages for prompt-cache stability.
+    const wikiList = mem.tiers.wiki.filter(guardFn).filter(isCurrentEntry);
 
     const chapRes = budgetListToText(chapList, c => `- [Chapter ${c.chapterNum || '?'}: ${c.title}] ${c.content}`.trim(), effBudget('chapters'));
     const pinRes = budgetListToText(pinList, p => `- [${p.category || 'Canon'}] ${p.title}: ${p.content}`, effBudget('pinned'));
