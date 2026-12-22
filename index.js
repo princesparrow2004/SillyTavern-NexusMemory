@@ -8182,20 +8182,32 @@ function budgetListToTextByCategory(entries, formatFn, maxTok, categoryFn, { zon
         if (!groups.has(category)) groups.set(category, []);
         groups.get(category).push(item);
     }
+    // Cache formatted lines and token estimates: allocation and final rendering
+    // should not repeatedly format the same entry.
+    const rendered = new Map();
+    const renderItem = item => {
+        let value = rendered.get(item);
+        if (!value) {
+            const line = formatFn(item);
+            value = { line, cost: estimateTokens(line) };
+            rendered.set(item, value);
+        }
+        return value;
+    };
     const categoryCap = Math.floor(maxTok / Math.max(1, groups.size));
     const included = [], deferred = [];
     let used = 0;
     for (const category of [...groups.keys()].sort((a, b) => a.localeCompare(b))) {
         let categoryUsed = 0;
         for (const item of groups.get(category)) {
-            const cost = estimateTokens(formatFn(item));
+            const cost = renderItem(item).cost;
             if (cost <= categoryCap - categoryUsed && cost <= maxTok - used) {
                 included.push(item); categoryUsed += cost; used += cost;
             } else deferred.push(item);
         }
     }
     for (const item of deferred) {
-        const cost = estimateTokens(formatFn(item));
+        const cost = renderItem(item).cost;
         if (cost <= maxTok - used) { included.push(item); used += cost; }
     }
     const includedSet = new Set(included);
@@ -8207,7 +8219,7 @@ function budgetListToTextByCategory(entries, formatFn, maxTok, categoryFn, { zon
         if (!droppedByCategory[category]) droppedByCategory[category] = [];
         droppedByCategory[category].push(String(item?.name || item?.title || item?.id || '(unnamed)'));
     }
-    return { text: selectedInOrder.map(formatFn).join('\n'), used, max: maxTok,
+    return { text: selectedInOrder.map(item => renderItem(item).line).join('\\n'), used, max: maxTok,
         trimmed: dropped.length > 0, overflow: false, included: selectedInOrder, dropped, droppedByCategory };
 }
 function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = false } = {}) {
