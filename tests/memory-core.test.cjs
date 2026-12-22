@@ -40,7 +40,7 @@ const FUNCTIONS = [
   'applyLorebookKnowledgeRestriction', 'estimateTokens', 'escapeHtml', 'escapeRegex', 'textContainsTerm', 'tokenizeWords', 'jaccardSim',
   'isPlainObj', 'normalizeName', 'dedupeNames', 'separateKnownUnknown', 'normalizeImportedName', 'inferImportedSecretKnownBy',
   'dedupeFactPairs', 'extractFactPairs', 'normalizeFactKey', 'normalizeFactValue', 'hydrateLegacyFactMetadata', 'factValuesConflict', 'reconcileFactPairsConflict',
-  'normalizeStringArray', 'emptyParsedResult', 'salvageJsonBalanced', 'salvageJsonArrayByKey',
+  'isWordCharAt', 'findAvatarMatchesInText', 'normalizeStringArray', 'emptyParsedResult', 'salvageJsonBalanced', 'salvageJsonArrayByKey',
   'salvageJsonObjectByKey', 'parseTagFallbackBlocks', 'parseStructuredMemoryOutput',
   'statementTypeScore', 'speakerReliabilityScore', 'computeEvidenceConfidence',
   'normalizeStatementType', 'isGenuineStateProgression', 'classifyReconcileOperation',
@@ -49,6 +49,7 @@ const FUNCTIONS = [
 
 const code = [
   ...CONSTS.map(grabConst),
+  'const ICA_WORD_CHAR_RE = /[\\p{L}\\p{N}_]/u;',
   ...FUNCTIONS.map(grabFunction),
   '({ ' + [...CONSTS, ...FUNCTIONS].join(', ') + ' })',
 ].join('\n');
@@ -74,17 +75,44 @@ test('escapeHtml escapes every HTML-significant character and tolerates null', (
   assert.equal(core.escapeHtml(42), '42');
 });
 
-test('textContainsTerm matches whole words only for plain ASCII terms', () => {
+test('textContainsTerm uses Unicode-aware whole-word boundaries', () => {
   assert.equal(core.textContainsTerm('the hall is open', 'hall'), true);
   assert.equal(core.textContainsTerm('the hallway is open', 'hall'), false);
   assert.equal(core.textContainsTerm('lunar hall', 'lunar hall'), true);
   assert.equal(core.textContainsTerm('', 'hall'), false);
   assert.equal(core.textContainsTerm('the hall', ''), false);
+  assert.equal(core.textContainsTerm('Inés spoke first', 'In'), false);
+  assert.equal(core.textContainsTerm('Anaïs arrived', 'Ana'), false);
+  assert.equal(core.textContainsTerm('Inés spoke first', 'Inés'), true);
+  assert.equal(core.textContainsTerm('Ines spoke first', 'Ines'), true);
+  assert.equal(core.textContainsTerm('In spoke in the hall', 'In'), true);
 });
 
-test('textContainsTerm falls back to substring matching for non-ASCII terms', () => {
+test('textContainsTerm preserves accents and rejects ASCII fragments', () => {
   assert.equal(core.textContainsTerm('inés spoke first', 'inés'), true);
   assert.equal(core.textContainsTerm('ines spoke first', 'inés'), false);
+  assert.equal(core.textContainsTerm('Inés spoke first', 'Ines'), false);
+  assert.equal(core.textContainsTerm('Anaïs arrived', 'Anaïs'), true);
+});
+
+test('tokenizeWords retains accented letters inside each word', () => {
+  assert.deepEqual(Array.from(core.tokenizeWords('Inés Anaïs Ines Ana')), ['inés', 'anaïs', 'ines', 'ana']);
+});
+
+test('ICA avatar matcher uses Unicode-aware name boundaries', () => {
+  const matchers = [
+    { lowerText: 'in', text: 'In', priority: 1 },
+    { lowerText: 'ana', text: 'Ana', priority: 1 },
+    { lowerText: 'inés', text: 'Inés', priority: 2 },
+    { lowerText: 'anaïs', text: 'Anaïs', priority: 2 },
+  ];
+  assert.deepEqual(Array.from(core.findAvatarMatchesInText('Inés and Anaïs arrived.', matchers), x => x.matcher.text), ['Inés', 'Anaïs']);
+  assert.deepEqual(Array.from(core.findAvatarMatchesInText('In and Ana spoke.', matchers), x => x.matcher.text), ['In', 'Ana']);
+  assert.equal(core.isWordCharAt('é', 0), true);
+});
+
+test('WKW mention matcher uses Unicode letter and number boundaries', () => {
+  assert.ok(source.includes(String.raw`new RegExp('(^|[^\\p{L}\\p{N}_])' + escapeRegex(variant) + '(?=$|[^\\p{L}\\p{N}_])', 'giu')`));
 });
 
 test('jaccardSim scores identical, disjoint and partially overlapping text', () => {
@@ -610,6 +638,15 @@ test('static Wiki ordering is byte-stable across different recent messages', () 
   const second = core.sortInjectionEntries(entries, { zone: 'static', recentText: 'harbour garden' }).map(x => x.id);
   assert.deepEqual(Array.from(first), Array.from(second));
   assert.deepEqual(Array.from(first), ['c', 'a', 'b']);
+});
+
+test('injection keyword matching keeps accented names whole and rejects fragments', () => {
+  const entries = [{ name: 'Inés' }, { name: 'Anaïs' }, { name: 'In' }];
+  const match = core.createInjectionKeywordMatcher(entries, 'Inés met Anaïs; In spoke in the hall.');
+  assert.equal(match(entries[0]), 1);
+  assert.equal(match(entries[1]), 1);
+  assert.equal(match(entries[2]), 1);
+  assert.equal(core.injectionKeywordHits({ name: 'In' }, 'inés met anaïs'), 0);
 });
 
 test('dynamic relevance uses recency, then keyword hits, then stable name order', () => {

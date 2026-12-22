@@ -2038,15 +2038,12 @@ function escapeRegex(str) {
 function textContainsTerm(haystackLower, term) {
     const t = String(term || '').trim().toLowerCase();
     if (!t || !haystackLower) return false;
-    if (/^[a-z0-9_ ]+$/i.test(t)) {
-        try {
-            const re = new RegExp(`(^|[^a-z0-9_])${escapeRegex(t)}($|[^a-z0-9_])`, 'i');
-            return re.test(haystackLower);
-        } catch {
-            return haystackLower.includes(t);
-        }
+    try {
+        const re = new RegExp(`(^|[^\\p{L}\\p{N}_])${escapeRegex(t)}($|[^\\p{L}\\p{N}_])`, 'iu');
+        return re.test(haystackLower);
+    } catch {
+        return String(haystackLower).includes(t);
     }
-    return haystackLower.includes(t);
 }
 
 function hashString(str) {
@@ -2063,7 +2060,7 @@ function tokenizeWords(text) {
     return new Set(
         String(text || '')
             .toLowerCase()
-            .replace(/[^a-z0-9\s]/g, ' ')
+            .replace(/[^\p{L}\p{N}_\s]/gu, ' ')
             .split(/\s+/)
             .filter(w => w.length > 2 || /^\d+$/.test(w)),
     );
@@ -3718,7 +3715,7 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null, applyManualOverride 
             if (firstName && resolveWkwRosterName(firstName, allChars) === character) variants.add(firstName);
 
             for (const variant of variants) {
-                const mentionPattern = new RegExp('(^|[^a-z0-9_])' + escapeRegex(variant) + '(?=$|[^a-z0-9_])', 'gi');
+                const mentionPattern = new RegExp('(^|[^\\p{L}\\p{N}_])' + escapeRegex(variant) + '(?=$|[^\\p{L}\\p{N}_])', 'giu');
                 for (const mention of lower.matchAll(mentionPattern)) {
                     const mentionStart = mention.index + mention[0].length;
                     const clauseStart = Math.max(
@@ -8121,14 +8118,14 @@ function injectionKeywordHits(entry, recentText) {
 
 function createInjectionKeywordMatcher(entries, recentText) {
     if (!recentText) return () => 0;
-    const words = new Set(String(recentText).toLowerCase().match(/[a-z0-9_]+/g) || []);
+    const words = new Set(String(recentText).toLowerCase().match(/[\p{L}\p{N}_]+/gu) || []);
     const fallbackTerms = new Set();
     for (const entry of entries) {
         const terms = [entry?.name, ...(Array.isArray(entry?.aliases) ? entry.aliases : []),
             ...(Array.isArray(entry?.keywords) ? entry.keywords : [])];
         for (const rawTerm of terms) {
             const term = String(rawTerm || '').trim().toLowerCase();
-            if (term && !/^[a-z0-9_]+$/i.test(term)) fallbackTerms.add(term);
+            if (term && !/^[\p{L}\p{N}_]+$/u.test(term)) fallbackTerms.add(term);
         }
     }
     const fallbackMatches = new Map();
@@ -8140,7 +8137,7 @@ function createInjectionKeywordMatcher(entries, recentText) {
         for (const rawTerm of terms) {
             const term = String(rawTerm || '').trim().toLowerCase();
             if (!term) continue;
-            if (/^[a-z0-9_]+$/i.test(term) ? words.has(term) : fallbackMatches.get(term) === true) hits++;
+            if (/^[\p{L}\p{N}_]+$/u.test(term) ? words.has(term) : fallbackMatches.get(term) === true) hits++;
         }
         return hits;
     };
@@ -8185,20 +8182,32 @@ function budgetListToTextByCategory(entries, formatFn, maxTok, categoryFn, { zon
         if (!groups.has(category)) groups.set(category, []);
         groups.get(category).push(item);
     }
+    // Cache formatted lines and token estimates: allocation and final rendering
+    // should not repeatedly format the same entry.
+    const rendered = new Map();
+    const renderItem = item => {
+        let value = rendered.get(item);
+        if (!value) {
+            const line = formatFn(item);
+            value = { line, cost: estimateTokens(line) };
+            rendered.set(item, value);
+        }
+        return value;
+    };
     const categoryCap = Math.floor(maxTok / Math.max(1, groups.size));
     const included = [], deferred = [];
     let used = 0;
     for (const category of [...groups.keys()].sort((a, b) => a.localeCompare(b))) {
         let categoryUsed = 0;
         for (const item of groups.get(category)) {
-            const cost = estimateTokens(formatFn(item));
+            const cost = renderItem(item).cost;
             if (cost <= categoryCap - categoryUsed && cost <= maxTok - used) {
                 included.push(item); categoryUsed += cost; used += cost;
             } else deferred.push(item);
         }
     }
     for (const item of deferred) {
-        const cost = estimateTokens(formatFn(item));
+        const cost = renderItem(item).cost;
         if (cost <= maxTok - used) { included.push(item); used += cost; }
     }
     const includedSet = new Set(included);
@@ -8210,7 +8219,7 @@ function budgetListToTextByCategory(entries, formatFn, maxTok, categoryFn, { zon
         if (!droppedByCategory[category]) droppedByCategory[category] = [];
         droppedByCategory[category].push(String(item?.name || item?.title || item?.id || '(unnamed)'));
     }
-    return { text: selectedInOrder.map(formatFn).join('\n'), used, max: maxTok,
+    return { text: selectedInOrder.map(item => renderItem(item).line).join('\\n'), used, max: maxTok,
         trimmed: dropped.length > 0, overflow: false, included: selectedInOrder, dropped, droppedByCategory };
 }
 function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = false } = {}) {
