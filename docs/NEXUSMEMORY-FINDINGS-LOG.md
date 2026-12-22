@@ -336,3 +336,15 @@ Automated work for the scoped WKW, extraction-quality, and injection paths is co
 - **PR CI:** Run #50780912663 passed the full test suite and JavaScript syntax check.
 - **Squash merge:** `e87e72e6d091f85f03722fc83f4a5019be53f837` into `dev`.
 - **Post-merge CI:** Run #50781052320 passed.
+
+
+## 43. BUDGET-SELECT-001 — Wiki prompt budget selection optimized and verified
+
+- **Status:** Fixed on `work/budget-selection-audit`; awaiting final green PR CI and merge into `dev`.
+- **Root cause:** `sortInjectionEntries` called `injectionEntryActivity` and `injectionKeywordHits` inside the sort comparator. Keyword matching rebuilt regular expressions repeatedly, multiplying the work across comparator invocations.
+- **Implementation:** Entries are decorated once with pinned state, activity, keyword-hit score, lowercased name, and ID, then sorted using only cached values. Recent-message matching is prepared once: a word Set handles plain single-word terms, while regex/sub-string fallbacks for unique multiword or punctuated terms are computed once before per-entry scoring. Static-zone ranking does not construct or evaluate a keyword matcher.
+- **Behavior preserved:** Existing deterministic ordering, relevance, category-cap redistribution, static prompt-cache independence, and stored-entry immutability tests remain in place and unchanged. No dependencies were added and no stored entries are deleted, modified, or marked by budget selection.
+- **Oversized entries:** The category allocator skips an entry that does not fit the remaining budget, continues considering later entries, and includes the skipped entry in the dropped list and per-category dropped-name diagnostics. A regression test proves a later fitting entry is still injected.
+- **Performance gate:** The 5,000-entry assertion remains at **200 ms** and measures the best of five runs. The full-injection performance harness loads the budget-ranking helpers used by `buildInjectionPrompts`.
+- **PR / CI:** PR #58 continues the original branch and targets `dev`. The first CI attempt after optimization exposed a test-harness dependency omission and a cross-realm assertion mismatch; both were corrected. Final CI results and measured timings will be recorded after the current head completes its workflow.
+- **Current branch status:** Changes remain isolated to `work/budget-selection-audit`; `main` is untouched.
