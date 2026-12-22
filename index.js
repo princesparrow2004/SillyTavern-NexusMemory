@@ -8119,24 +8119,61 @@ function injectionKeywordHits(entry, recentText) {
     return hits;
 }
 
+function createInjectionKeywordMatcher(entries, recentText) {
+    if (!recentText) return () => 0;
+    const words = new Set(String(recentText).toLowerCase().match(/[a-z0-9_]+/g) || []);
+    const fallbackTerms = new Set();
+    for (const entry of entries) {
+        const terms = [entry?.name, ...(Array.isArray(entry?.aliases) ? entry.aliases : []),
+            ...(Array.isArray(entry?.keywords) ? entry.keywords : [])];
+        for (const rawTerm of terms) {
+            const term = String(rawTerm || '').trim().toLowerCase();
+            if (term && !/^[a-z0-9_]+$/i.test(term)) fallbackTerms.add(term);
+        }
+    }
+    const fallbackMatches = new Map();
+    for (const term of fallbackTerms) fallbackMatches.set(term, textContainsTerm(recentText, term));
+    return entry => {
+        const terms = [entry?.name, ...(Array.isArray(entry?.aliases) ? entry.aliases : []),
+            ...(Array.isArray(entry?.keywords) ? entry.keywords : [])];
+        let hits = 0;
+        for (const rawTerm of terms) {
+            const term = String(rawTerm || '').trim().toLowerCase();
+            if (!term) continue;
+            if (/^[a-z0-9_]+$/i.test(term) ? words.has(term) : fallbackMatches.get(term) === true) hits++;
+        }
+        return hits;
+    };
+}
+
 function sortInjectionEntries(entries, { zone = 'dynamic', recentText = '' } = {}) {
     const staticZone = zone === 'static';
-    return [...(Array.isArray(entries) ? entries : [])].sort((a, b) => {
-        const pin = Number(Boolean(b?.pinned)) - Number(Boolean(a?.pinned));
+    const source = Array.isArray(entries) ? entries : [];
+    // Build recent-message matching once. Static prompt-cache zones deliberately
+    // avoid even constructing the keyword matcher.
+    const keywordHitsFor = staticZone ? null : createInjectionKeywordMatcher(source, recentText);
+    const decorated = source.map(entry => ({
+        entry,
+        pinned: Boolean(entry?.pinned),
+        activity: injectionEntryActivity(entry, zone),
+        keywordHits: staticZone ? 0 : keywordHitsFor(entry),
+        name: String(entry?.name || entry?.title || '').toLocaleLowerCase(),
+        id: String(entry?.id || ''),
+    }));
+    decorated.sort((a, b) => {
+        const pin = Number(b.pinned) - Number(a.pinned);
         if (pin) return pin;
-        const activity = injectionEntryActivity(b, zone) - injectionEntryActivity(a, zone);
+        const activity = b.activity - a.activity;
         if (activity) return activity;
         if (!staticZone) {
-            const hits = injectionKeywordHits(b, recentText) - injectionKeywordHits(a, recentText);
+            const hits = b.keywordHits - a.keywordHits;
             if (hits) return hits;
         }
-        const an = String(a?.name || a?.title || '').toLocaleLowerCase();
-        const bn = String(b?.name || b?.title || '').toLocaleLowerCase();
-        if (an < bn) return -1;
-        if (an > bn) return 1;
-        const ai = String(a?.id || ''), bi = String(b?.id || '');
-        return ai < bi ? -1 : ai > bi ? 1 : 0;
+        if (a.name < b.name) return -1;
+        if (a.name > b.name) return 1;
+        return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
     });
+    return decorated.map(item => item.entry);
 }
 
 function budgetListToTextByCategory(entries, formatFn, maxTok, categoryFn, { zone = 'dynamic', recentText = '' } = {}) {
