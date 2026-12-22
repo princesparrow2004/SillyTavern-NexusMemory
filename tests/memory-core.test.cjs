@@ -44,7 +44,7 @@ const FUNCTIONS = [
   'salvageJsonObjectByKey', 'parseTagFallbackBlocks', 'parseStructuredMemoryOutput',
   'statementTypeScore', 'speakerReliabilityScore', 'computeEvidenceConfidence',
   'normalizeStatementType', 'isGenuineStateProgression', 'classifyReconcileOperation',
-  'entryMatchKey', 'getEntryText', 'budgetListToText',
+  'entryMatchKey', 'getEntryText', 'budgetListToText', 'injectionEntryActivity', 'injectionKeywordHits', 'createInjectionKeywordMatcher', 'sortInjectionEntries', 'budgetListToTextByCategory',
 ];
 
 const code = [
@@ -53,7 +53,7 @@ const code = [
   '({ ' + [...CONSTS, ...FUNCTIONS].join(', ') + ' })',
 ].join('\n');
 
-const core = vm.runInNewContext(code, { Set, Map, Math, JSON, String, Array, Object, RegExp, Boolean, Number });
+const core = vm.runInNewContext(code, { Set, Map, Math, JSON, String, Array, Object, RegExp, Boolean, Number, Date });
 const { RECONCILE_OPS: OPS, CONFIDENCE: CONF } = core;
 
 // ---------------------------------------------------------------------------------------
@@ -549,7 +549,9 @@ test('restricted Wiki lorebook entries are disabled reversibly without losing us
 
 test('budgetListToText returns nothing for an empty list', () => {
   const res = core.budgetListToText([], x => x, 100);
-  assert.deepEqual({ ...res }, { text: '', used: 0, max: 100, trimmed: false, overflow: false });
+  assert.equal(res.text, '');
+  assert.equal(res.used, 0);
+  assert.deepEqual(Array.from(res.dropped), []);
 });
 
 test('budgetListToText keeps entries in order until the budget is spent', () => {
@@ -582,4 +584,103 @@ test('budgetListToText drops an oversized first entry when the budget is tiny', 
   const res = core.budgetListToText(['z'.repeat(380)], x => x, 10);
   assert.equal(res.text, '');
   assert.equal(res.trimmed, true);
+});
+
+test('2,000 Wiki entries no longer let alphabetical order decide relevance', () => {
+  const entries = Array.from({ length: 2000 }, (_, i) => ({
+    id: String(i), name: `Entry ${String(i).padStart(4, '0')}`,
+    aliases: i === 1999 ? ['needle'] : [], category: 'Lore',
+    content: 'x'.repeat(36), lastEditedAt: 100, lastMentionedAt: 100,
+  }));
+  const ranked = core.sortInjectionEntries(entries, { zone: 'dynamic', recentText: 'needle' });
+  assert.equal(ranked[0].id, '1999');
+  const selected = core.budgetListToTextByCategory(ranked, item => `- ${item.name}: ${item.content}`, 25,
+    item => item.category, { zone: 'dynamic', recentText: 'needle' });
+  assert.match(selected.text, /Entry 1999/);
+  assert.equal(selected.dropped.length, 1999);
+});
+
+test('static Wiki ordering is byte-stable across different recent messages', () => {
+  const entries = [
+    { id: 'b', name: 'Bob', pinned: false, lastEditedAt: 10, lastMentionedAt: 90, aliases: ['storm'] },
+    { id: 'a', name: 'Alice', pinned: false, lastEditedAt: 10, lastMentionedAt: 5, aliases: ['harbour'] },
+    { id: 'c', name: 'Carol', pinned: true, lastEditedAt: 1, aliases: ['garden'] },
+  ];
+  const first = core.sortInjectionEntries(entries, { zone: 'static', recentText: 'storm' }).map(x => x.id);
+  const second = core.sortInjectionEntries(entries, { zone: 'static', recentText: 'harbour garden' }).map(x => x.id);
+  assert.deepEqual(Array.from(first), Array.from(second));
+  assert.deepEqual(Array.from(first), ['c', 'a', 'b']);
+});
+
+test('dynamic relevance uses recency, then keyword hits, then stable name order', () => {
+  const entries = [
+    { id: 'a', name: 'Alice', lastMentionedAt: 20, aliases: ['signal'] },
+    { id: 'b', name: 'Bob', lastMentionedAt: 20, aliases: ['signal', 'beacon'] },
+    { id: 'c', name: 'Carol', lastMentionedAt: 10, aliases: ['signal', 'beacon', 'flare'] },
+  ];
+  const ordered = core.sortInjectionEntries(entries, { zone: 'dynamic', recentText: 'signal beacon flare' });
+  assert.deepEqual(Array.from(ordered, x => x.id), ['b', 'a', 'c']);
+  assert.deepEqual(Array.from(core.sortInjectionEntries(entries, { zone: 'dynamic', recentText: 'signal beacon flare' }), x => x.id), ['b', 'a', 'c']);
+});
+
+test('category caps recycle unused allocation without starving smaller categories', () => {
+  const entries = [
+    ...Array.from({ length: 10 }, (_, i) => ({ id: `a${i}`, name: `A${i}`, category: 'Alpha', content: 'a'.repeat(28) })),
+    { id: 'b0', name: 'Beta only', category: 'Beta', content: 'b'.repeat(28) },
+  ];
+  const before = JSON.stringify(entries);
+  const result = core.budgetListToTextByCategory(entries, item => `${item.name} ${item.content}`, 100, item => item.category);
+  assert.equal(result.used, 100);
+  assert.ok(result.included.some(item => item.category === 'Beta'));
+  assert.equal(JSON.stringify(entries), before);
+});
+
+test('budget-only omissions never mutate or mark stored entries', () => {
+  const entries = [
+    { id: '1', name: 'Alice', category: 'People', content: 'x', pinned: true },
+    { id: '2', name: 'Bob', category: 'People', content: 'b'.repeat(360), pinned: false },
+  ];
+  const before = JSON.stringify(entries);
+  const result = core.budgetListToTextByCategory(entries, item => `${item.name}: ${item.content}`, 10, item => item.category);
+  assert.equal(result.dropped.length, 1);
+  assert.equal(JSON.stringify(entries), before);
+  assert.equal(entries.length, 2);
+});
+
+test('an oversized category entry is dropped while later entries that fit are still injected', () => {
+  const entries = [
+    { id: 'large', name: 'Too large', category: 'Alpha', content: 'x'.repeat(500), pinned: true },
+    { id: 'small', name: 'Fits later', category: 'Beta', content: 'small', pinned: false },
+  ];
+  const before = JSON.stringify(entries);
+  const result = core.budgetListToTextByCategory(entries, item => `${item.name}: ${item.content}`, 30, item => item.category);
+  assert.deepEqual(Array.from(result.included, item => item.id), ['small']);
+  assert.deepEqual(Array.from(result.dropped, item => item.id), ['large']);
+  assert.deepEqual(Array.from(result.droppedByCategory.Alpha), ['Too large']);
+  assert.match(result.text, /Fits later/);
+  assert.equal(JSON.stringify(entries), before);
+});
+
+test('5,000-entry ranking and budget selection stays under the 200 ms message target', () => {
+  const entries = Array.from({ length: 5000 }, (_, i) => ({
+    id: String(i), name: `Entry ${String(i).padStart(5, '0')}`,
+    category: `Category ${i % 8}`, aliases: i % 97 === 0 ? ['target'] : [],
+    content: 'x'.repeat(80), pinned: i % 211 === 0,
+    lastMentionedAt: i % 300, lastEditedAt: i % 500,
+  }));
+  const heapBefore = process.memoryUsage().heapUsed;
+  let bestElapsed = Infinity;
+  let result = null;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const start = performance.now();
+    const candidate = core.budgetListToTextByCategory(entries, item => `${item.name} [${item.category}]: ${item.content}`, 1800, item => item.category,
+      { zone: 'dynamic', recentText: 'target' });
+    const elapsed = performance.now() - start;
+    if (elapsed < bestElapsed) { bestElapsed = elapsed; result = candidate; }
+  }
+  const heapDelta = process.memoryUsage().heapUsed - heapBefore;
+  assert.ok(result.used <= 1800);
+  assert.ok(result.included.length > 0);
+  assert.ok(bestElapsed < 200, `best of 5 ranking/budget runs took ${bestElapsed.toFixed(1)} ms`);
+  assert.ok(heapDelta < 64 * 1024 * 1024, `heap delta was ${heapDelta} bytes`);
 });

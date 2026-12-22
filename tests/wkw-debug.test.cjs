@@ -139,9 +139,14 @@ test('WKW diagnostics render prompt and rejection reasons as text, not HTML', ()
   const render = loadFunctions(['refreshWkwDebugPanel'], {
     document: { getElementById: id => elements.get(id) || null },
     getWkwDebugState: () => debug,
+    runtime: { lastTierStats: { wiki: {
+      droppedCount: 2, droppedNames: ['Alice', 'Bob'],
+      droppedByCategory: { People: ['Alice', 'Bob'] },
+    } } },
   });
   render.refreshWkwDebugPanel();
   assert.equal(elements.get('wkw-debug-injected-text').textContent, '<secret>exact text</secret>');
+  assert.match(elements.get('wkw-debug-injection-meta').textContent, /People: 2 \[Alice, Bob\]/);
   assert.match(elements.get('wkw-debug-scan-summary').textContent, /accepted 2/);
   assert.equal(elements.get('wkw-debug-scan-reasons').textContent, '1 × missing_source_evidence');
   assert.match(elements.get('wkw-debug-edit-summary').textContent, /One automatic entry invalidated/);

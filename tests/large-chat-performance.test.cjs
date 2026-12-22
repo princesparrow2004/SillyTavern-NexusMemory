@@ -39,7 +39,7 @@ function loadInjectionHarness(wikiEntries) {
     for (let i = 0; i < String(value).length; i++) hash = Math.imul(hash ^ String(value).charCodeAt(i), 16777619);
     return (hash >>> 0).toString(16);
   };
-  const names = ['estimateTokens', 'budgetListToText', 'buildInjectionPrompts'];
+  const names = ['estimateTokens', 'escapeRegex', 'textContainsTerm', 'budgetListToText', 'injectionEntryActivity', 'createInjectionKeywordMatcher', 'sortInjectionEntries', 'budgetListToTextByCategory', 'buildInjectionPrompts'];
   const code = [...names.map(grabFunction), '({ buildInjectionPrompts })'].join('\n');
   const context = {
     Array, Boolean, Date, JSON, Math, Number, Object, RegExp, Set, Map, String,
