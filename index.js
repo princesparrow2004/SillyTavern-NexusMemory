@@ -2039,7 +2039,7 @@ function textContainsTerm(haystackLower, term) {
     const t = String(term || '').trim().toLowerCase();
     if (!t || !haystackLower) return false;
     try {
-        const re = new RegExp(\`(^|[^\\p{L}\\p{N}_])\${escapeRegex(t)}($|[^\\p{L}\\p{N}_])\`, 'iu');
+        const re = new RegExp(`(^|[^\\p{L}\\p{N}_])${escapeRegex(t)}($|[^\\p{L}\\p{N}_])`, 'iu');
         return re.test(haystackLower);
     } catch {
         return String(haystackLower).includes(t);
