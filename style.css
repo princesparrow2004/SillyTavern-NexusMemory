@@ -341,14 +341,14 @@
     background: rgba(0, 0, 0, 0.72);
     backdrop-filter: blur(4px);
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: center;
-    padding: 48px 8px 12px 8px;
+    padding: 12px 8px;
     box-sizing: border-box;
 }
 .nm-modal-box {
     width: min(980px, 98vw);
-    max-height: 84dvh;
+    max-height: calc(100dvh - 24px);
     display: flex;
     flex-direction: column;
     border-radius: 10px;
@@ -381,6 +381,7 @@
 .nm-modal-body {
     padding: 12px 14px 18px 14px;
     overflow-y: auto;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -402,6 +403,7 @@
     padding: 9px 14px;
     border-top: 1px solid rgba(255, 255, 255, 0.12);
     flex-wrap: wrap;
+    flex-shrink: 0;
 }
 
 .nm-tabs {
@@ -514,11 +516,7 @@
 }
 
 @media (max-width: 600px) {
-    .nm-modal-overlay {
-        padding: 46px 4px 8px 4px;
-    }
     .nm-modal-box {
-        max-height: 95dvh;
     }
     .nm-diff-item, .nm-entry-card {
         flex-direction: column;
@@ -882,14 +880,8 @@ button.menu_button, input.text_pole, select.text_pole, textarea.text_pole {
     padding: 8px;
 }
 
-/* Modal - fuller on mobile */
-.nm-modal-overlay {
-    padding: 8px 4px;
-    align-items: flex-start;
-}
 .nm-modal-box {
     width: min(980px, 96vw);
-    max-height: 92dvh;
 }
 .nm-modal-header {
     padding: 10px 12px;
@@ -937,11 +929,7 @@ button.menu_button, input.text_pole, select.text_pole, textarea.text_pole {
    Android portrait (<= 600px) optimizations
    ============================================================================ */
 @media (max-width: 600px) {
-    .nm-modal-overlay {
-        padding: 46px 4px 8px 4px;
-    }
     .nm-modal-box {
-        max-height: 95dvh;
         width: min(980px, 96vw);
     }
     .nm-diff-item, .nm-entry-card {
@@ -1013,11 +1001,7 @@ button.menu_button, input.text_pole, select.text_pole, textarea.text_pole {
    Extra-small phone (<= 400px) optimizations
    ============================================================================ */
 @media (max-width: 400px) {
-    .nm-modal-overlay {
-        padding: 30px 3px 6px 3px;
-    }
     .nm-modal-box {
-        max-height: 100dvh;
         width: min(980px, 98vw);
     }
     .nm-modal-body {
@@ -1067,14 +1051,8 @@ button.menu_button, input.text_pole, select.text_pole, textarea.text_pole {
 #nm-master-import-preview .nm-modal-body p { margin: 6px 0; overflow-wrap: anywhere; }
 
 
-/* Master Import Package is a body portal: keep it viewport-centred on mobile. */
-#nm-master-import-preview.nm-modal-overlay {
-    align-items: center;
-    justify-content: center;
-    padding: 12px;
-}
 #nm-master-import-preview .nm-modal-box {
-    max-height: calc(100dvh - 24px);
+    width: min(760px, 96vw);
 }
 #nm-master-import-preview .nm-modal-body {
     min-height: 0;
