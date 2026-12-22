@@ -656,7 +656,7 @@ test('an oversized category entry is dropped while later entries that fit are st
   const result = core.budgetListToTextByCategory(entries, item => `${item.name}: ${item.content}`, 30, item => item.category);
   assert.deepEqual(Array.from(result.included, item => item.id), ['small']);
   assert.deepEqual(Array.from(result.dropped, item => item.id), ['large']);
-  assert.deepEqual(result.droppedByCategory.Alpha, ['Too large']);
+  assert.deepEqual(Array.from(result.droppedByCategory.Alpha), ['Too large']);
   assert.match(result.text, /Fits later/);
   assert.equal(JSON.stringify(entries), before);
 });
