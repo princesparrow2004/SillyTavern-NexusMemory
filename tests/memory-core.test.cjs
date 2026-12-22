@@ -74,17 +74,28 @@ test('escapeHtml escapes every HTML-significant character and tolerates null', (
   assert.equal(core.escapeHtml(42), '42');
 });
 
-test('textContainsTerm matches whole words only for plain ASCII terms', () => {
+test('textContainsTerm uses Unicode-aware whole-word boundaries', () => {
   assert.equal(core.textContainsTerm('the hall is open', 'hall'), true);
   assert.equal(core.textContainsTerm('the hallway is open', 'hall'), false);
   assert.equal(core.textContainsTerm('lunar hall', 'lunar hall'), true);
   assert.equal(core.textContainsTerm('', 'hall'), false);
   assert.equal(core.textContainsTerm('the hall', ''), false);
+  assert.equal(core.textContainsTerm('Inés spoke first', 'In'), false);
+  assert.equal(core.textContainsTerm('Anaïs arrived', 'Ana'), false);
+  assert.equal(core.textContainsTerm('Inés spoke first', 'Inés'), true);
+  assert.equal(core.textContainsTerm('Ines spoke first', 'Ines'), true);
+  assert.equal(core.textContainsTerm('In spoke in the hall', 'In'), true);
 });
 
-test('textContainsTerm falls back to substring matching for non-ASCII terms', () => {
+test('textContainsTerm preserves accents and rejects ASCII fragments', () => {
   assert.equal(core.textContainsTerm('inés spoke first', 'inés'), true);
   assert.equal(core.textContainsTerm('ines spoke first', 'inés'), false);
+  assert.equal(core.textContainsTerm('Inés spoke first', 'Ines'), false);
+  assert.equal(core.textContainsTerm('Anaïs arrived', 'Anaïs'), true);
+});
+
+test('tokenizeWords retains accented letters inside each word', () => {
+  assert.deepEqual(Array.from(core.tokenizeWords('Inés Anaïs Ines Ana')), ['inés', 'anaïs', 'ines']);
 });
 
 test('jaccardSim scores identical, disjoint and partially overlapping text', () => {
@@ -610,6 +621,15 @@ test('static Wiki ordering is byte-stable across different recent messages', () 
   const second = core.sortInjectionEntries(entries, { zone: 'static', recentText: 'harbour garden' }).map(x => x.id);
   assert.deepEqual(Array.from(first), Array.from(second));
   assert.deepEqual(Array.from(first), ['c', 'a', 'b']);
+});
+
+test('injection keyword ranking keeps accented names whole and rejects ASCII fragments', () => {
+  const entries = [{ name: 'Inés' }, { name: 'Anaïs' }, { name: 'In' }];
+  const match = core.createInjectionKeywordMatcher(entries, 'Inés met Anaïs.');
+  assert.equal(match(entries[0]), 1);
+  assert.equal(match(entries[1]), 1);
+  assert.equal(match(entries[2]), 0);
+  assert.equal(core.injectionKeywordHits({ name: 'In' }, 'Inés met Anaïs.'), 0);
 });
 
 test('dynamic relevance uses recency, then keyword hits, then stable name order', () => {
