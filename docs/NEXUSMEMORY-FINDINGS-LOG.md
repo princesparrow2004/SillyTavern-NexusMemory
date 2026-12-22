@@ -336,3 +336,29 @@ Automated work for the scoped WKW, extraction-quality, and injection paths is co
 - **PR CI:** Run #50780912663 passed the full test suite and JavaScript syntax check.
 - **Squash merge:** `e87e72e6d091f85f03722fc83f4a5019be53f837` into `dev`.
 - **Post-merge CI:** Run #50781052320 passed.
+
+
+## 43. BUDGET-SELECT-001 — Wiki prompt budget selection remains alphabetical
+
+- **Status:** Confirmed baseline defect; proposed replacement abandoned after two CI failures; no code from the attempt was merged.
+- **Evidence:** Current `dev` still uses pinned-first then alphabetical Wiki ordering in `buildInjectionPrompts`. `budgetListToText` consumes the ordered list sequentially and stops at the first item that exceeds the remaining budget, so later relevant entries can be starved by alphabetic position.
+- **Candidate test evidence:** PR #58 added generated 2,000-entry coverage for dynamic relevance, static-block independence, category allocation, and storage immutability. Those candidate tests passed in the second CI run, but the candidate implementation is not in `dev`.
+- **PR / CI:** PR #58 was closed without merge after two failures: PR run #50935715302 first failed on test-harness syntax/runtime stubs; after correcting those, PR run #50935877884 failed the 5,000-entry candidate ranking/budget performance assertion at 517.9 ms (target <200 ms). Per the task rule, the change was abandoned after the second failure.
+- **Current state:** No ranking, per-category cap, or dropped-by-budget diagnostic changes from PR #58 are active in `dev`. The existing budget path does not mutate stored Wiki records; this is prompt selection only.
+
+## 44. PERF-LARGE-001 — 5,000-entry injection and diagnostics performance
+
+- **Status:** Measured and CI-verified in PR #59; merged into `dev`.
+- **Test:** `tests/large-chat-performance.test.cjs` runs the actual `buildInjectionPrompts` path with 5,000 Wiki entries, records heap delta, and measures the WKW diagnostics update with a mock DOM.
+- **PR:** #59.
+- **PR CI:** Run #50936109942 passed all 142 tests and the JavaScript syntax check.
+- **Squash merge:** `7a3445bdeec3e7afd446c9bfc1762d86dd016e16`.
+- **Post-merge CI:** Run #50936215854 passed.
+- **Measurements (GitHub Actions, Node 20):** Full 5,000-entry injection build 36.7 ms; heap delta 2.06 MiB; WKW diagnostics update with a 5,000-line payload 0.90 ms per update. The settings measurement uses a mock DOM and does not include browser paint/layout; actual SillyTavern UI rendering remains a live check.
+
+## 45. WKW-V2-DRAFT-001 — Historical WKW v2 foundation superseded
+
+- **Status:** Superseded; draft PR closed, not merged.
+- **PR:** #15, retitled `[Superseded] WKW v2 evidence-ledger foundation (historical draft)` and closed on 2026-12-22.
+- **Disposition:** The draft proposed a separate `epistemic.version: 2` assessment schema with `legacy_unverified` and `disputed` statuses. Current `dev` does not implement that contract; the active source and regression tests are authoritative. The old draft is retained only as historical context and must not be used as an active implementation plan.
+- **No draft code or schema from PR #15 was merged as part of this overnight work.
