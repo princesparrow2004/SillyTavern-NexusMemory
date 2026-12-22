@@ -5,7 +5,7 @@
 **Purpose:** Maintain an evidence-based record of the current NexusMemory implementation, scoped findings, automated verification, and remaining live checks.  
 **Scope:** Original NexusMemory only. This document does not authorize changes to NexusMemory-ICA, Whisper, Scenario Importer, or Scenario Exporter.
 
- > **Change-control:** All implementation work is performed on `dev` through one PR per task. Merge only after green PR CI; never merge `dev` into `main` without the user's explicit release instruction. Keep unrelated sections marked `Not planned`.
+> **Change-control:** All implementation work is performed on `dev` through one PR per task. Merge only after green PR CI; never merge `dev` into `main` without the user's explicit release instruction. Keep unrelated sections marked `Not planned`.
 
 ---
 
@@ -281,7 +281,7 @@ For every Bug, Weakness, or Missing item, record:
 - [x] **Not planned:** Handle unknown future fields without destroying compatible data.
 - [x] **Not planned:** Handle old formats and version migrations.
 - [x] **Not planned:** Preserve IDs, relationships, chronology, metadata, and provenance.
-- [x] **Tracked in consolidated live-test gate:** Preserve WKW known-by, unknown-to, and suspected-by data.
+- [x] **Not planned:** Audit WKW data preservation across import/export formats; import/export remains outside the current scoped work.
 - [x] **Not planned:** Preserve images and character associations where supported.
 - [x] **Not planned:** Verify merge versus overwrite semantics.
 - [x] **Not planned:** Verify duplicate detection during import.
@@ -310,7 +310,7 @@ For every Bug, Weakness, or Missing item, record:
 - [x] **Not planned:** Handle missing lorebooks and unavailable APIs.
 - [x] **Not planned:** Verify entry keys, content, comments, insertion order, and activation settings.
 - [x] **Not planned:** Verify synchronization does not overwrite unrelated lorebook entries.
-- [x] **Tracked in consolidated live-test gate:** Verify token budgets and injection settings.
+- [x] **Not planned:** Duplicate token-budget and injection-setting checks in the Lorebook/chapter management section; the authoritative checks remain under Section 4 and Section 8.
 
 ### 7.2 Wiki and semantic classification
 
