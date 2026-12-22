@@ -340,14 +340,14 @@ Automated work for the scoped WKW, extraction-quality, and injection paths is co
 
 ## 43. BUDGET-SELECT-001 — Wiki prompt budget selection optimized and verified
 
-- **Status:** Fixed on `work/budget-selection-audit`; awaiting final green PR CI and merge into `dev`.
+- **Status:** Fixed, PR CI-verified, and merged into `dev` through PR #61.
 - **Root cause:** `sortInjectionEntries` called `injectionEntryActivity` and `injectionKeywordHits` inside the sort comparator. Keyword matching rebuilt regular expressions repeatedly, multiplying the work across comparator invocations.
-- **Implementation:** Entries are decorated once with pinned state, activity, keyword-hit score, lowercased name, and ID, then sorted using only cached values. Recent-message matching is prepared once: a word Set handles plain single-word terms, while regex/sub-string fallbacks for unique multiword or punctuated terms are computed once before per-entry scoring. Static-zone ranking does not construct or evaluate a keyword matcher.
-- **Behavior preserved:** Existing deterministic ordering, relevance, category-cap redistribution, static prompt-cache independence, and stored-entry immutability tests remain in place and unchanged. No dependencies were added and no stored entries are deleted, modified, or marked by budget selection.
-- **Oversized entries:** The category allocator skips an entry that does not fit the remaining budget, continues considering later entries, and includes the skipped entry in the dropped list and per-category dropped-name diagnostics. A regression test proves a later fitting entry is still injected.
-- **Performance gate:** The 5,000-entry assertion remains at **200 ms** and measures the best of five runs. The full-injection performance harness loads the budget-ranking helpers used by `buildInjectionPrompts`.
-- **PR / CI:** PR #58 continues the original branch and targets `dev`. The first CI attempt after optimization exposed a test-harness dependency omission and a cross-realm assertion mismatch; both were corrected. Final CI results and measured timings will be recorded after the current head completes its workflow.
-- **Current branch status:** Changes remain isolated to `work/budget-selection-audit`; `main` is untouched.
+- **Implementation:** Entries are decorated once with pinned state, activity, keyword-hit score, lowercased name, and ID, then sorted using only cached values. Recent-message matching is prepared once: a word Set handles plain single-word terms, while regex/sub-string fallbacks for unique multiword or punctuated terms are computed once before per-entry scoring. Static-zone ranking does not construct or evaluate a keyword matcher. The Wiki list is no longer pre-sorted before the category selector, so the production injection path performs only one scoring/sort pass.
+- **Behavior preserved:** Deterministic ordering, relevance, category-cap redistribution, static prompt-cache independence, and stored-entry immutability remain covered and pass. No dependencies were added and no stored entries are deleted, modified, or marked by budget selection.
+- **Oversized entries:** The category allocator skips an entry that does not fit the remaining budget, continues considering later entries, and includes the skipped entry in the dropped list and per-category dropped-name diagnostics. Regression coverage proves a later fitting entry is still injected.
+- **Performance gate:** The 5,000-entry limit remains **200 ms**, measured as the best of five runs. PR CI measured full 5,000-entry injection at **44.0 ms** with **1.48 MiB** heap delta; dynamic ranking plus budget selection at **34.6 ms**; and WKW diagnostics update at **0.38 ms** with a 5,000-line mock-DOM payload (browser paint/layout excluded).
+- **Tests / CI:** PR #61; run #50938625119 passed all **151 tests** and `node --input-type=module --check < index.js`. The PR continues the original `work/budget-selection-audit` branch; PR #58 was closed as a historical record when the corrected branch needed a fresh validation run.
+- **Current branch status:** Changes are merged into `dev`; `main` was not modified.
 
 ## 44. PERF-LARGE-001 — 5,000-entry injection and diagnostics performance
 
