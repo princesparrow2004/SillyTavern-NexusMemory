@@ -1723,7 +1723,11 @@ function refreshWkwDebugPanel() {
 
     if (injectionMeta) {
         const when = state.lastInjectedAt ? new Date(state.lastInjectedAt).toLocaleString() : 'not recorded';
-        injectionMeta.textContent = state.injectionReason + (state.lastInjectedAt ? ' • ' + when : '');
+        const budgetCuts = Object.entries(runtime.lastTierStats || {})
+            .filter(([, stat]) => Number(stat?.droppedCount) > 0)
+            .map(([tier, stat]) => `${tier}: ${stat.droppedCount} dropped [${(stat.droppedNames || []).slice(0, 10).join(', ')}]`);
+        injectionMeta.textContent = state.injectionReason + (state.lastInjectedAt ? ' • ' + when : '')
+            + (budgetCuts.length ? ' • Prompt budget cuts — ' + budgetCuts.join(' | ') : ' • Prompt budget cuts — none recorded');
     }
     if (injectedText) {
         injectedText.textContent = state.lastInjectedText || '(No WKW prompt text is currently recorded for this chat.)';
@@ -8057,30 +8061,114 @@ function countInactive(mem) {
 // ============================================================================
 
 function budgetListToText(entries, formatFn, maxTok, { newestFirst = false } = {}) {
-    if (!entries.length) return { text: '', used: 0, max: maxTok, trimmed: false, overflow: false };
-    const lines = [];
-    let used = 0;
-    let trimmed = false;
-    let overflow = false;
+    if (!entries.length) return { text: '', used: 0, max: maxTok, trimmed: false, overflow: false, included: [], dropped: [] };
+    const lines = [], included = [], dropped = [];
+    let used = 0, trimmed = false, overflow = false;
     const ordered = newestFirst ? [...entries].reverse() : entries;
     for (const item of ordered) {
         const line = formatFn(item);
         const tok = estimateTokens(line);
         if (used + tok > maxTok) {
-            if (!lines.length && maxTok > 20) {
-                const charCap = Math.max(60, Math.floor(maxTok * 3.5));
-                lines.push(line.slice(0, charCap) + '...');
-                used = maxTok;
-                overflow = true;
-            }
+            dropped.push(item);
             trimmed = true;
-            break;
+            continue;
         }
         lines.push(line);
+        included.push(item);
         used += tok;
     }
-    if (newestFirst) lines.reverse();
-    return { text: lines.join('\n'), used, max: maxTok, trimmed, overflow };
+    if (!included.length && dropped.length === 1 && maxTok > 20) {
+        const line = formatFn(dropped[0]);
+        const charCap = Math.max(60, Math.floor(maxTok * 3.5));
+        lines.push(line.slice(0, charCap) + '...');
+        included.push(dropped.pop());
+        used = maxTok;
+        overflow = true;
+    }
+    if (newestFirst) { lines.reverse(); included.reverse(); dropped.reverse(); }
+    return { text: lines.join('\n'), used, max: maxTok, trimmed, overflow, included, dropped };
+}
+
+function injectionEntryActivity(entry, zone = 'dynamic') {
+    const fields = zone === 'static'
+        ? ['lastEditedAt', 'lastEdited', 'editedAt', 'updatedAt', 'modifiedAt']
+        : ['lastMentionedAt', 'lastMentioned', 'lastEditedAt', 'lastEdited', 'editedAt', 'updatedAt', 'modifiedAt', 'msgIndex'];
+    let latest = 0;
+    for (const field of fields) {
+        const raw = entry?.[field];
+        if (raw === undefined || raw === null || raw === '') continue;
+        const numeric = Number(raw);
+        const parsed = Number.isFinite(numeric) ? numeric : Date.parse(String(raw));
+        if (Number.isFinite(parsed)) latest = Math.max(latest, parsed);
+    }
+    return latest;
+}
+
+function injectionKeywordHits(entry, recentText) {
+    if (!recentText) return 0;
+    const terms = [entry?.name, ...(Array.isArray(entry?.aliases) ? entry.aliases : []),
+        ...(Array.isArray(entry?.keywords) ? entry.keywords : [])].filter(Boolean);
+    let hits = 0;
+    for (const term of terms) if (textContainsTerm(recentText, term)) hits++;
+    return hits;
+}
+
+function sortInjectionEntries(entries, { zone = 'dynamic', recentText = '' } = {}) {
+    const staticZone = zone === 'static';
+    return [...(Array.isArray(entries) ? entries : [])].sort((a, b) => {
+        const pin = Number(Boolean(b?.pinned)) - Number(Boolean(a?.pinned));
+        if (pin) return pin;
+        const activity = injectionEntryActivity(b, zone) - injectionEntryActivity(a, zone);
+        if (activity) return activity;
+        if (!staticZone) {
+            const hits = injectionKeywordHits(b, recentText) - injectionKeywordHits(a, recentText);
+            if (hits) return hits;
+        }
+        const an = String(a?.name || a?.title || '').toLocaleLowerCase();
+        const bn = String(b?.name || b?.title || '').toLocaleLowerCase();
+        if (an < bn) return -1;
+        if (an > bn) return 1;
+        const ai = String(a?.id || ''), bi = String(b?.id || '');
+        return ai < bi ? -1 : ai > bi ? 1 : 0;
+    });
+}
+
+function budgetListToTextByCategory(entries, formatFn, maxTok, categoryFn, { zone = 'dynamic', recentText = '' } = {}) {
+    const ordered = sortInjectionEntries(entries, { zone, recentText });
+    if (!ordered.length) return { text: '', used: 0, max: maxTok, trimmed: false, overflow: false, included: [], dropped: [], droppedByCategory: {} };
+    const groups = new Map();
+    for (const item of ordered) {
+        const category = String(categoryFn(item) || 'Uncategorised');
+        if (!groups.has(category)) groups.set(category, []);
+        groups.get(category).push(item);
+    }
+    const categoryCap = Math.floor(maxTok / Math.max(1, groups.size));
+    const included = [], deferred = [];
+    let used = 0;
+    for (const category of [...groups.keys()].sort((a, b) => a.localeCompare(b))) {
+        let categoryUsed = 0;
+        for (const item of groups.get(category)) {
+            const cost = estimateTokens(formatFn(item));
+            if (cost <= categoryCap - categoryUsed && cost <= maxTok - used) {
+                included.push(item); categoryUsed += cost; used += cost;
+            } else deferred.push(item);
+        }
+    }
+    for (const item of deferred) {
+        const cost = estimateTokens(formatFn(item));
+        if (cost <= maxTok - used) { included.push(item); used += cost; }
+    }
+    const includedSet = new Set(included);
+    const dropped = ordered.filter(item => !includedSet.has(item));
+    const selectedInOrder = ordered.filter(item => includedSet.has(item));
+    const droppedByCategory = {};
+    for (const item of dropped) {
+        const category = String(categoryFn(item) || 'Uncategorised');
+        if (!droppedByCategory[category]) droppedByCategory[category] = [];
+        droppedByCategory[category].push(String(item?.name || item?.title || item?.id || '(unnamed)'));
+    }
+    return { text: selectedInOrder.map(formatFn).join('\n'), used, max: maxTok,
+        trimmed: dropped.length > 0, overflow: false, included: selectedInOrder, dropped, droppedByCategory };
 }
 function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = false } = {}) {
     const s = getSettings();
@@ -8201,11 +8289,10 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
     const knownSecretsList = secretsList.filter(sec => isSecretKnownToPresent(sec) && !isSecretHiddenFromPresent(sec));
     const hiddenSecretsList = secretsList.filter(sec => !isSecretKnownToPresent(sec) || isSecretHiddenFromPresent(sec));
 
-    const wikiList = stableStaticSort(mem.tiers.wiki.filter(guardFn).filter(isCurrentEntry).filter(w => {
-        if (zones.wiki === 'static' || w.pinned || !s.filterWikiByRecentMention || !recentText) return true;
-        const terms = [w.name, ...(w.aliases || []), ...(w.keywords || [])].filter(Boolean);
-        return terms.some(t => textContainsTerm(recentText, t));
-    }), w => `${w.pinned ? '0' : '1'}|${String(w.name || '')}`);
+    // Relevance ranks dynamic Wiki entries; it never filters or removes stored entries.
+    // Static Wiki ordering ignores recent messages so prompt-cache bytes remain stable.
+    const wikiList = sortInjectionEntries(mem.tiers.wiki.filter(guardFn).filter(isCurrentEntry),
+        { zone: zones.wiki === 'static' ? 'static' : 'dynamic', recentText });
 
     const chapRes = budgetListToText(chapList, c => `- [Chapter ${c.chapterNum || '?'}: ${c.title}] ${c.content}`.trim(), effBudget('chapters'));
     const pinRes = budgetListToText(pinList, p => `- [${p.category || 'Canon'}] ${p.title}: ${p.content}`, effBudget('pinned'));
@@ -8250,7 +8337,12 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
         trimmed: Boolean(knownSecRes.trimmed || hiddenSecRes.trimmed),
         overflow: Boolean(knownSecRes.overflow || hiddenSecRes.overflow),
     };
-    const wikiRes = budgetListToText(wikiList, w => `- ${w.secondhand ? '[Secondhand] ' : ''}${w.name} [${w.category || 'Lore'}]${w.knownBy?.length ? ` (KnownBy: ${w.knownBy.join(', ')})` : ''}: ${w.content}`, effBudget('wiki'));
+    const wikiRes = budgetListToTextByCategory(
+        wikiList,
+        w => `- ${w.secondhand ? '[Secondhand] ' : ''}${w.name} [${w.category || 'Lore'}]${w.knownBy?.length ? ` (KnownBy: ${w.knownBy.join(', ')})` : ''}: ${w.content}`,
+        effBudget('wiki'), w => w.category || 'Lore',
+        { zone: zones.wiki === 'static' ? 'static' : 'dynamic', recentText },
+    );
 
     const staticSections = [];
     const dynamicSections = [];
@@ -8338,14 +8430,15 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
 
     runtime.lastStaticTokens = estimateTokens(staticText);
     runtime.lastDynamicTokens = estimateTokens(dynamicText);
-    runtime.lastTierStats = {
-        chapters: chapRes,
-        pinned: pinRes,
-        recaps: recapRes,
-        states: stateRes,
-        secrets: secRes,
-        wiki: wikiRes,
-    };
+    runtime.lastTierStats = Object.fromEntries(Object.entries({
+        chapters: chapRes, pinned: pinRes, recaps: recapRes,
+        states: stateRes, secrets: secRes, wiki: wikiRes,
+    }).map(([tier, stat]) => [tier, {
+        ...stat,
+        droppedCount: Array.isArray(stat.dropped) ? stat.dropped.length : 0,
+        droppedNames: (Array.isArray(stat.dropped) ? stat.dropped : []).slice(0, 10)
+            .map(item => String(item?.name || item?.title || item?.character || item?.id || '(unnamed)')),
+    }]));
 
     updateTokenBarUI();
     updateStatusPill();
