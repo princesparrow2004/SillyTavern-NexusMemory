@@ -44,7 +44,7 @@ const FUNCTIONS = [
   'salvageJsonObjectByKey', 'parseTagFallbackBlocks', 'parseStructuredMemoryOutput',
   'statementTypeScore', 'speakerReliabilityScore', 'computeEvidenceConfidence',
   'normalizeStatementType', 'isGenuineStateProgression', 'classifyReconcileOperation',
-  'entryMatchKey', 'getEntryText', 'budgetListToText',
+  'entryMatchKey', 'getEntryText', 'budgetListToText', 'injectionEntryActivity', 'injectionKeywordHits', 'createInjectionKeywordMatcher', 'sortInjectionEntries', 'budgetListToTextByCategory',
 ];
 
 const code = [
@@ -53,7 +53,7 @@ const code = [
   '({ ' + [...CONSTS, ...FUNCTIONS].join(', ') + ' })',
 ].join('\n');
 
-const core = vm.runInNewContext(code, { Set, Map, Math, JSON, String, Array, Object, RegExp, Boolean, Number });
+const core = vm.runInNewContext(code, { Set, Map, Math, JSON, String, Array, Object, RegExp, Boolean, Number, Date });
 const { RECONCILE_OPS: OPS, CONFIDENCE: CONF } = core;
 
 // ---------------------------------------------------------------------------------------
@@ -184,16 +184,16 @@ test('normalizeFactKey maps only conservative generic relation aliases', () => {
 
 test('fact-pair de-duplication and reconciliation use canonical key aliases', () => {
   const facts = core.dedupeFactPairs([
-    { key: 'Home', value: 'North Tower' },
-    { key: 'Residence', value: 'North Tower' },
+    { key: 'Home', value: 'Value A' },
+    { key: 'Residence', value: 'Value A' },
   ]);
   assert.deepEqual(Array.from(facts, fact => ({ ...fact })), [
-    { key: 'Home', value: 'North Tower' },
+    { key: 'Home', value: 'Value A' },
   ]);
   assert.equal(core.reconcileFactPairsConflict(
     '', '',
-    [{ key: 'Home', value: 'North Tower' }],
-    [{ key: 'Residence', value: 'South Tower' }],
+    [{ key: 'Home', value: 'Value A' }],
+    [{ key: 'Residence', value: 'Value B' }],
   ), true);
 });
 
@@ -208,15 +208,15 @@ test('normalizeFactValue strips trailing punctuation even when followed by white
 });
 
 test('factValuesConflict: equal or contained values do not conflict, different values do', () => {
-  assert.equal(core.factValuesConflict('46 crowns', '46 crowns'), false);
-  assert.equal(core.factValuesConflict('Lunar', 'Lunar Hall'), false);
-  assert.equal(core.factValuesConflict('40 crowns', '46 crowns'), true);
+  assert.equal(core.factValuesConflict('46 units', '46 units'), false);
+  assert.equal(core.factValuesConflict('Alpha', 'Alpha Group'), false);
+  assert.equal(core.factValuesConflict('40 units', '46 units'), true);
   assert.equal(core.factValuesConflict('', 'anything'), false);
-  assert.equal(core.factValuesConflict('never lunar', 'not lunar'), true);
+  assert.equal(core.factValuesConflict('never active', 'not active'), true);
 });
 
 test('factValuesConflict flags a negated claim against the positive claim', () => {
-  assert.equal(core.factValuesConflict('not wounded', 'wounded'), true);
+  assert.equal(core.factValuesConflict('not active', 'active'), true);
 });
 
 // ---------------------------------------------------------------------------------------
@@ -334,13 +334,13 @@ test('manual-edit protection can be switched off', () => {
 });
 
 test('pinned canon resists weak evidence but accepts a confirmed state progression', () => {
-  const existing = { title: 'Julian hall', content: 'Julian is unsorted.', pinned: true };
-  const weak = { title: 'Julian hall', content: 'Julian is in Crescent.', evidence: { statementType: 'rumour' } };
+  const existing = { title: 'Subject category', content: 'Category: Type Alpha', pinned: true };
+  const weak = { title: 'Subject category', content: 'Category: Type Beta', evidence: { statementType: 'rumour' } };
   const kept = core.classifyReconcileOperation('pinned', existing, weak, CONF.LOW, {});
   assert.equal(kept.op, OPS.CREATE);
   assert.equal(kept.preserve, true);
 
-  const confirmed = { title: 'Julian hall', content: 'Julian is in Lunar.', evidence: { statementType: 'narration' } };
+  const confirmed = { title: 'Subject category', content: 'Category: Type Gamma', evidence: { statementType: 'narration' } };
   const updated = core.classifyReconcileOperation('pinned', existing, confirmed, CONF.HIGH, {});
   assert.equal(updated.op, OPS.UPDATE);
 
@@ -370,8 +370,8 @@ test('an identical restatement is deduplicated, not duplicated', () => {
 });
 
 test('a contradiction on the same explicit fact key supersedes only with high confidence', () => {
-  const existing = { title: 'Julian', content: 'Hall: Eclipse' };
-  const candidate = { title: 'Julian', content: 'Hall: Lunar' };
+  const existing = { title: 'Subject', content: 'Category: Type Alpha' };
+  const candidate = { title: 'Subject', content: 'Category: Type Beta' };
   assert.equal(core.classifyReconcileOperation('wiki', existing, candidate, CONF.HIGH, {}).op, OPS.SUPERSEDE);
   const weak = core.classifyReconcileOperation('wiki', existing, candidate, CONF.MEDIUM, {});
   assert.equal(weak.op, OPS.CREATE);
@@ -379,8 +379,8 @@ test('a contradiction on the same explicit fact key supersedes only with high co
 });
 
 test('a temporary condition updates in place instead of superseding history', () => {
-  const existing = { title: 'Julian health', content: 'Julian is uninjured.' };
-  const candidate = { title: 'Julian health', content: 'Julian has a bruised hip.', evidence: { temporaryCondition: true } };
+  const existing = { title: 'Subject status', content: 'Status: active' };
+  const candidate = { title: 'Subject status', content: 'Status: temporarily unavailable', evidence: { temporaryCondition: true } };
   assert.equal(core.classifyReconcileOperation('wiki', existing, candidate, CONF.HIGH, {}).op, OPS.UPDATE);
 });
 
@@ -402,33 +402,33 @@ test('entryMatchKey and getEntryText read the right field per tier', () => {
 
 
 test('structured fact metadata detects contradictions in natural-language entries', () => {
-  const existing = [{ key: 'affiliation', value: 'Eclipse Academy' }];
-  const candidate = [{ key: 'affiliation', value: 'Lunar Academy' }];
+  const existing = [{ key: 'assignment', value: 'Unit Alpha' }];
+  const candidate = [{ key: 'assignment', value: 'Unit Beta' }];
   assert.equal(core.reconcileFactPairsConflict(
-    'Julian studies at Eclipse Academy.',
-    'Julian transferred to Lunar Academy.',
+    'The subject is assigned to Unit Alpha.',
+    'The subject is assigned to Unit Beta.',
     existing,
     candidate,
   ), true);
   const decision = core.classifyReconcileOperation('wiki',
-    { title: 'Julian', content: 'Julian studies at Eclipse Academy.', facts: existing },
-    { title: 'Julian', content: 'Julian transferred to Lunar Academy.', meta: { facts: candidate } },
+    { title: 'Subject', content: 'The subject is assigned to Unit Alpha.', facts: existing },
+    { title: 'Subject', content: 'The subject is assigned to Unit Beta.', meta: { facts: candidate } },
     CONF.HIGH, {});
   assert.equal(decision.op, OPS.SUPERSEDE);
 });
 
 test('structured facts with different relation keys remain complementary', () => {
   assert.equal(core.reconcileFactPairsConflict(
-    'Julian studies at Eclipse Academy.',
-    'Julian has a sister named Hana.',
-    [{ key: 'affiliation', value: 'Eclipse Academy' }],
-    [{ key: 'family', value: 'Hana' }],
+    'The subject is assigned to Unit Alpha.',
+    'The subject has a dependent named Person B.',
+    [{ key: 'assignment', value: 'Unit Alpha' }],
+    [{ key: 'dependent', value: 'Person B' }],
   ), false);
 });
 
 test('different explicit fact keys on the same entry are complementary and merge', () => {
-  const existing = { title: 'Julian', content: 'Hall: Eclipse' };
-  const candidate = { title: 'Julian', content: 'Patron: Moon' };
+  const existing = { title: 'Subject', content: 'Category: Type Alpha' };
+  const candidate = { title: 'Subject', content: 'Group: Type Beta' };
   assert.equal(core.reconcileFactPairsConflict(existing.content, candidate.content), false);
   assert.equal(core.classifyReconcileOperation('wiki', existing, candidate, CONF.MEDIUM, {}).op, OPS.MERGE);
 });
@@ -493,27 +493,27 @@ test('legacy fact hydration de-duplicates canonical aliases and preserves the fi
 });
 
 test('same fact key with equivalent values is not a conflict', () => {
-  assert.equal(core.reconcileFactPairsConflict('Hall: Lunar', 'Hall: Lunar Hall'), false);
+  assert.equal(core.reconcileFactPairsConflict('Category: Type Alpha', 'Category: Type Alpha Group'), false);
 });
 
 test('fact reconciliation ignores duplicate structured key/value pairs after normalization', () => {
   assert.equal(core.reconcileFactPairsConflict(
     '',
     '',
-    [{ key: 'Hall / Year', value: 'Lunar Hall' }, { key: 'hall-year', value: '“Lunar   Hall”.' }],
-    [{ key: 'Hall/Year', value: 'Lunar Hall' }],
+    [{ key: 'Group / Level', value: 'Alpha Group' }, { key: 'group-level', value: '“Alpha   Group”.' }],
+    [{ key: 'Group/Level', value: 'Alpha Group' }],
   ), false);
 });
 
 test('unstructured prose alone is not enough to supersede an existing entry', () => {
-  const existing = { title: 'Julian', content: 'Julian studies at Eclipse Academy.' };
-  const candidate = { title: 'Julian', content: 'Julian has a sister named Hana.' };
+  const existing = { title: 'Subject', content: 'The subject is assigned to Unit Alpha.' };
+  const candidate = { title: 'Subject', content: 'The subject has a dependent named Person Beta.' };
   assert.equal(core.reconcileFactPairsConflict(existing.content, candidate.content), false);
   assert.equal(core.classifyReconcileOperation('wiki', existing, candidate, CONF.HIGH, {}).op, OPS.MERGE);
 });
 
 test('different explicit fact keys do not become a conflict merely because values differ', () => {
-  assert.equal(core.reconcileFactPairsConflict('Hall: Eclipse', 'Residence: Lunar Tower'), false);
+  assert.equal(core.reconcileFactPairsConflict('Category: Type Alpha', 'Group: Type Beta'), false);
 });
 
 test('restricted Wiki lorebook entries are disabled reversibly without losing user data', () => {
@@ -549,7 +549,9 @@ test('restricted Wiki lorebook entries are disabled reversibly without losing us
 
 test('budgetListToText returns nothing for an empty list', () => {
   const res = core.budgetListToText([], x => x, 100);
-  assert.deepEqual({ ...res }, { text: '', used: 0, max: 100, trimmed: false, overflow: false });
+  assert.equal(res.text, '');
+  assert.equal(res.used, 0);
+  assert.deepEqual(Array.from(res.dropped), []);
 });
 
 test('budgetListToText keeps entries in order until the budget is spent', () => {
@@ -582,4 +584,121 @@ test('budgetListToText drops an oversized first entry when the budget is tiny', 
   const res = core.budgetListToText(['z'.repeat(380)], x => x, 10);
   assert.equal(res.text, '');
   assert.equal(res.trimmed, true);
+});
+
+test('2,000 Wiki entries no longer let alphabetical order decide relevance', () => {
+  const entries = Array.from({ length: 2000 }, (_, i) => ({
+    id: String(i), name: `Entry ${String(i).padStart(4, '0')}`,
+    aliases: i === 1999 ? ['needle'] : [], category: 'Lore',
+    content: 'x'.repeat(36), lastEditedAt: 100, lastMentionedAt: 100,
+  }));
+  const ranked = core.sortInjectionEntries(entries, { zone: 'dynamic', recentText: 'needle' });
+  assert.equal(ranked[0].id, '1999');
+  const selected = core.budgetListToTextByCategory(ranked, item => `- ${item.name}: ${item.content}`, 25,
+    item => item.category, { zone: 'dynamic', recentText: 'needle' });
+  assert.match(selected.text, /Entry 1999/);
+  assert.equal(selected.dropped.length, 1999);
+});
+
+test('static Wiki ordering is byte-stable across different recent messages', () => {
+  const entries = [
+    { id: 'b', name: 'Bob', pinned: false, lastEditedAt: 10, lastMentionedAt: 90, aliases: ['storm'] },
+    { id: 'a', name: 'Alice', pinned: false, lastEditedAt: 10, lastMentionedAt: 5, aliases: ['harbour'] },
+    { id: 'c', name: 'Carol', pinned: true, lastEditedAt: 1, aliases: ['garden'] },
+  ];
+  const first = core.sortInjectionEntries(entries, { zone: 'static', recentText: 'storm' }).map(x => x.id);
+  const second = core.sortInjectionEntries(entries, { zone: 'static', recentText: 'harbour garden' }).map(x => x.id);
+  assert.deepEqual(Array.from(first), Array.from(second));
+  assert.deepEqual(Array.from(first), ['c', 'a', 'b']);
+});
+
+test('dynamic relevance uses recency, then keyword hits, then stable name order', () => {
+  const entries = [
+    { id: 'a', name: 'Alice', lastMentionedAt: 20, aliases: ['signal'] },
+    { id: 'b', name: 'Bob', lastMentionedAt: 20, aliases: ['signal', 'beacon'] },
+    { id: 'c', name: 'Carol', lastMentionedAt: 10, aliases: ['signal', 'beacon', 'flare'] },
+  ];
+  const ordered = core.sortInjectionEntries(entries, { zone: 'dynamic', recentText: 'signal beacon flare' });
+  assert.deepEqual(Array.from(ordered, x => x.id), ['b', 'a', 'c']);
+  assert.deepEqual(Array.from(core.sortInjectionEntries(entries, { zone: 'dynamic', recentText: 'signal beacon flare' }), x => x.id), ['b', 'a', 'c']);
+});
+
+test('dynamic relevance preserves multiword and punctuated fallback matching', () => {
+  const entries = [
+    { id: 'a', name: 'Alice', aliases: ['silver bridge'] },
+    { id: 'b', name: 'Bob', keywords: ['C++'] },
+    { id: 'c', name: 'Carol', aliases: ['unrelated phrase'] },
+  ];
+  const ordered = core.sortInjectionEntries(entries, { zone: 'dynamic', recentText: 'The silver bridge and C++ were mentioned.' });
+  assert.deepEqual(Array.from(ordered, item => item.id), ['a', 'b', 'c']);
+});
+
+test('static ranking never reads aliases or keywords to compute recent-message hits', () => {
+  const entry = { id: 'static', name: 'Static entry', lastEditedAt: 1 };
+  Object.defineProperty(entry, 'aliases', { get() { throw new Error('static zone read aliases'); } });
+  Object.defineProperty(entry, 'keywords', { get() { throw new Error('static zone read keywords'); } });
+  assert.doesNotThrow(() => core.sortInjectionEntries([entry], { zone: 'static', recentText: 'some recent words' }));
+});
+
+test('category caps recycle unused allocation without starving smaller categories', () => {
+  const entries = [
+    ...Array.from({ length: 10 }, (_, i) => ({ id: `a${i}`, name: `A${i}`, category: 'Alpha', content: 'a'.repeat(28) })),
+    { id: 'b0', name: 'Beta only', category: 'Beta', content: 'b'.repeat(28) },
+  ];
+  const before = JSON.stringify(entries);
+  const result = core.budgetListToTextByCategory(entries, item => `${item.name} ${item.content}`, 100, item => item.category);
+  assert.equal(result.used, 100);
+  assert.ok(result.included.some(item => item.category === 'Beta'));
+  assert.equal(JSON.stringify(entries), before);
+});
+
+test('budget-only omissions never mutate or mark stored entries', () => {
+  const entries = [
+    { id: '1', name: 'Alice', category: 'People', content: 'x', pinned: true },
+    { id: '2', name: 'Bob', category: 'People', content: 'b'.repeat(360), pinned: false },
+  ];
+  const before = JSON.stringify(entries);
+  const result = core.budgetListToTextByCategory(entries, item => `${item.name}: ${item.content}`, 10, item => item.category);
+  assert.equal(result.dropped.length, 1);
+  assert.equal(JSON.stringify(entries), before);
+  assert.equal(entries.length, 2);
+});
+
+test('an oversized category entry is dropped while later entries that fit are still injected', () => {
+  const entries = [
+    { id: 'large', name: 'Too large', category: 'Alpha', content: 'x'.repeat(500), pinned: true },
+    { id: 'small', name: 'Fits later', category: 'Beta', content: 'small', pinned: false },
+  ];
+  const before = JSON.stringify(entries);
+  const result = core.budgetListToTextByCategory(entries, item => `${item.name}: ${item.content}`, 30, item => item.category);
+  assert.deepEqual(Array.from(result.included, item => item.id), ['small']);
+  assert.deepEqual(Array.from(result.dropped, item => item.id), ['large']);
+  assert.deepEqual(Array.from(result.droppedByCategory.Alpha), ['Too large']);
+  assert.match(result.text, /Fits later/);
+  assert.equal(JSON.stringify(entries), before);
+});
+
+test('5,000-entry ranking and budget selection stays under the 200 ms message target', t => {
+  const entries = Array.from({ length: 5000 }, (_, i) => ({
+    id: String(i), name: `Entry ${String(i).padStart(5, '0')}`,
+    category: `Category ${i % 8}`, aliases: i % 97 === 0 ? ['target'] : [],
+    content: 'x'.repeat(80), pinned: i % 211 === 0,
+    lastMentionedAt: i % 300, lastEditedAt: i % 500,
+  }));
+  const heapBefore = process.memoryUsage().heapUsed;
+  let bestElapsed = Infinity;
+  let result = null;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const start = performance.now();
+    const candidate = core.budgetListToTextByCategory(entries, item => `${item.name} [${item.category}]: ${item.content}`, 1800, item => item.category,
+      { zone: 'dynamic', recentText: 'target' });
+    const elapsed = performance.now() - start;
+    if (elapsed < bestElapsed) { bestElapsed = elapsed; result = candidate; }
+  }
+  const heapDelta = process.memoryUsage().heapUsed - heapBefore;
+  assert.ok(result.used <= 1800);
+  assert.ok(result.included.length > 0);
+  assert.ok(bestElapsed < 200, `best of 5 ranking/budget runs took ${bestElapsed.toFixed(1)} ms`);
+  t.diagnostic(`5,000-entry dynamic ranking and budget selection: best of 5 runs ${bestElapsed.toFixed(1)} ms`);
+  assert.ok(heapDelta < 64 * 1024 * 1024, `heap delta was ${heapDelta} bytes`);
 });

@@ -1723,7 +1723,17 @@ function refreshWkwDebugPanel() {
 
     if (injectionMeta) {
         const when = state.lastInjectedAt ? new Date(state.lastInjectedAt).toLocaleString() : 'not recorded';
-        injectionMeta.textContent = state.injectionReason + (state.lastInjectedAt ? ' • ' + when : '');
+        const budgetCuts = Object.entries(runtime.lastTierStats || {})
+            .filter(([, stat]) => Number(stat?.droppedCount) > 0)
+            .map(([tier, stat]) => {
+                const categories = Object.entries(stat?.droppedByCategory || {})
+                    .map(([category, names]) => `${category}: ${names.length} [${names.slice(0, 10).join(', ')}]`);
+                const detail = categories.length ? categories.join('; ')
+                    : (stat.droppedNames || []).slice(0, 10).join(', ');
+                return `${tier}: ${stat.droppedCount} dropped [${detail}]`;
+            });
+        injectionMeta.textContent = state.injectionReason + (state.lastInjectedAt ? ' • ' + when : '')
+            + (budgetCuts.length ? ' • Prompt budget cuts — ' + budgetCuts.join(' | ') : ' • Prompt budget cuts — none recorded');
     }
     if (injectedText) {
         injectedText.textContent = state.lastInjectedText || '(No WKW prompt text is currently recorded for this chat.)';
@@ -3248,6 +3258,7 @@ function getDefaultWkwChatData() {
         lastProcessedMsgIdx: -1,
         lastProcessedMsgHash: 'empty',
         items: [],
+        manualPresentNow: [],
     };
 }
 
@@ -3537,6 +3548,8 @@ function getWkwChatData() {
         if (typeof cur.lastProcessedMsgIdx !== 'number') cur.lastProcessedMsgIdx = -1;
         if (typeof cur.lastProcessedMsgHash !== 'string') cur.lastProcessedMsgHash = 'empty';
         if (!Array.isArray(cur.items)) cur.items = [];
+        if (!Array.isArray(cur.manualPresentNow)) cur.manualPresentNow = [];
+        else cur.manualPresentNow = dedupeNames(cur.manualPresentNow.map(name => String(name || '').trim()).filter(Boolean));
         cur.items = cur.items.filter(e => isPlainObj(e) && String(e.fact || '').trim()).map(e => {
             const reconciledLedger = reconcileWkwLedgerWithRoster(e, characterRoster);
             const knowledgeLedger = reconciledLedger.knowledgeLedger;
@@ -3652,7 +3665,7 @@ function estimateWkwTokens(text) {
     return Math.ceil(String(text || '').length / 3.5);
 }
 
-function getWkwPresentChars(lookbackWindow, upToIdx = null) {
+function getWkwPresentChars(lookbackWindow, upToIdx = null, applyManualOverride = false) {
     const ctx = getActiveContext();
     const msgs = getActiveChat();
     const lookback = toSafeInt(lookbackWindow, 8, 1, 10000);
@@ -3661,12 +3674,18 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null) {
     const allChars = getKnownChatCharacters(ctx);
     const presence = {};
     const departed = {};
-    const departurePattern = /\b(?:(?:left|leaves|leave)(?:\s+(?:(?:the|this|that)\s+)?(?:room|scene|building|hall|area|place|house|chamber|grounds|campus|meeting|party|table))?(?=$|[,.!?;])|departed|departs|depart|exited|exits|exit|is leaving|are leaving|was leaving|were leaving|walked out|walks out|went out|headed out|headed away|went home|moved away)\b/i;
-    const absencePattern = /\b(?:(?:is|was|are|were|remains?|stays?)\s+(?:(?:not|no longer)\s+)?(?:here|present|in the room|in this room|in the scene|around|nearby|available)|(?:isn't|wasn't|aren't|weren't)\s+(?:here|present|around|nearby)|absent|away|elsewhere|across town|out of town|nowhere to be seen|not in the room|not in this scene|off-screen)\b/i;
-    const arrivalPattern = /\b(?:enter(?:s|ed|ing)?|arriv(?:e|es|ed|ing)|return(?:s|ed|ing)?|came back|come back|rejoin(?:s|ed|ing)?|join(?:s|ed|ing)?|walk(?:s|ed|ing)? in|step(?:s|ped|ping)? in)\b/i;
+    const departureAfterMention = /^\s*(?:(?:(?:has|had|have|is|was|were|are)\s+)?(?:left|leaves|leave)(?:\s+(?:(?:the|this|that)\s+)?(?:room|scene|building|hall|area|place|house|chamber|grounds|campus|meeting|party|table))?(?=$|[,.!?;])|(?:departed|departs|depart|exited|exits|exit|is leaving|are leaving|was leaving|were leaving|walked out|walks out|went out|headed out|headed away|went home|moved away)\b)/i
+    const absencePattern = /^\s*(?:(?:(?:is|was|are|were|remains?|stays?)\s+(?:(?:not|no longer)\s+)(?:here|present|in the room|in this room|in the scene|around|nearby|available))|(?:(?:isn't|wasn't|aren't|weren't)\s+(?:here|present|around|nearby|in the room|in this room|in the scene))|(?:(?:is|was|are|were|remains?|stays?)\s+(?:absent|away|elsewhere|across town|out of town|nowhere to be seen|off-screen))|(?:absent|away|elsewhere|across town|out of town|nowhere to be seen|off-screen))\b/i
+    const arrivalAfterMention = /^\s*(?:enter(?:s|ed|ing)?|arriv(?:e|es|ed|ing)|return(?:s|ed|ing)?|came back|come back|rejoin(?:s|ed|ing)?|join(?:s|ed|ing)?|walk(?:s|ed|ing)? in|step(?:s|ped|ping)? in)\b/i
     const selfDeparturePattern = /\b(?:i\s+(?:(?:left|leave)(?:\s+(?:(?:the|this|that)\s+)?(?:room|scene|building|hall|area|place|house|chamber|grounds|campus|meeting|party|table))?(?=$|[,.!?;])|departed|depart|exited|exit|went out|went home|headed out)|i(?:'m| am)\s+(?:leaving|departing|heading out|going home|out of here))\b/i;
     const selfAbsencePattern = /\b(?:i(?:'m| am)\s+(?:not here|away|elsewhere|at home|out of town)|i\s+(?:am not|was not)\s+(?:here|present|around))\b/i;
     const nonPresencePrefix = /\b(?:remember(?:s|ed|ing)?|recall(?:s|ed|ing)?|imagin(?:e|es|ed|ing)|dream(?:s|ed|ing)|thought about|thinking about|talk(?:s|ed|ing) about|mention(?:s|ed|ing)|if|wish(?:es|ed)?|suppose(?:d)?|pretend(?:s|ed|ing))\b[^.!?;:]*$/i;
+    // A name is not scene-presence evidence when it is hypothetical, reported,
+    // possessive, or merely the object of a task.
+    const modalAfterMention = /^\s+(?:would(?:n't| not)?|won't|will(?: not)?|might(?: not)?|could(?:n't| not)?|may(?: not)?|can(?:not|'t)?|should(?:n't| not)?|must)\b/i;
+    const possessiveAfterMention = /^\s*['’]s\b/i;
+    const reportedClausePrefix = /\b(?:that|whether|if)\s*$/i;
+    const objectOnlyPrefix = /\b(?:fetch|bring|get|find|carry|deliver|retrieve|collect|pick up|send for|summon|call for|look for)\s*$/i;
 
     for (let i = start; i <= maxIdx; i++) {
         const m = msgs[i];
@@ -3720,16 +3739,18 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null) {
                     const after = lower.slice(mentionStart, clauseEnd);
                     const key = canonicalName;
 
-                    // Recalled, hypothetical, or explicitly absent references are not
-                    // treated as evidence that the character is physically in the scene.
+                    // Recalled, hypothetical, reported, possessive, or object-only
+                    // references are not evidence that the character is physically present.
                     if (nonPresencePrefix.test(before)) continue;
-                    if (departurePattern.test(after) || absencePattern.test(after)) {
+                    if (modalAfterMention.test(after) || possessiveAfterMention.test(after)
+                        || reportedClausePrefix.test(before) || objectOnlyPrefix.test(before)) continue;
+                    if (departureAfterMention.test(after) || absencePattern.test(after)) {
                         delete presence[key];
                         departed[key] = i;
                         continue;
                     }
                     if (departed[key] !== undefined) {
-                        if (arrivalPattern.test(after)) {
+                        if (arrivalAfterMention.test(after)) {
                             presence[key] = i;
                             delete departed[key];
                         }
@@ -3742,7 +3763,17 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null) {
             }
         }
     }
-    const presentChars = allChars.filter(character => presence[normalizeName(character)] !== undefined);
+    let presentChars = allChars.filter(character => presence[normalizeName(character)] !== undefined);
+    if (applyManualOverride) {
+        const manualNames = getWkwChatData().manualPresentNow;
+        if (Array.isArray(manualNames) && manualNames.length) {
+            const manualKeys = new Set(manualNames
+                .map(name => resolveWkwRosterName(name, allChars))
+                .filter(Boolean)
+                .map(normalizeName));
+            presentChars = allChars.filter(character => manualKeys.has(normalizeName(character)));
+        }
+    }
     return { presentChars, allChars, maxIdx };
 }
 function canonicalizeWkwCharacterNames(names) {
@@ -4912,7 +4943,7 @@ function injectWkwPrompt() {
         return;
     }
     const mem = getWkwChatData();
-    const { presentChars, allChars } = getWkwPresentChars(s.lookbackWindow);
+    const { presentChars, allChars } = getWkwPresentChars(s.lookbackWindow, null, true);
     const depth = toSafeInt(s.injectionDepth, 2, 0, 99);
     const role = 0;
     const itemsSig = buildWkwPromptItemsSignature(mem.items);
@@ -5186,7 +5217,30 @@ function renderWkwEntryList() {
 
 function refreshWkwEntryList() {
     renderWkwEntryList();
+    syncWkwManualPresenceToUI();
     refreshWkwDebugPanel();
+}
+
+async function saveWkwManualPresence(clear = false) {
+    const input = document.getElementById('wkw-present-now-input');
+    const requested = clear ? [] : dedupeNames(String(input?.value || '').split(/[,;\n]/));
+    const roster = getKnownChatCharacters(getActiveContext());
+    const resolved = requested.map(name => resolveWkwRosterName(name, roster));
+    const missing = requested.filter((name, index) => !resolved[index]);
+    if (missing.length) {
+        setWkwStatus('Unknown character name(s): ' + missing.join(', '), true);
+        return false;
+    }
+    const mem = getWkwChatData();
+    mem.manualPresentNow = dedupeNames(resolved.filter(Boolean));
+    await saveWkwChatData();
+    invalidateWkwPromptCache();
+    injectWkwPrompt();
+    syncWkwManualPresenceToUI();
+    setWkwStatus(mem.manualPresentNow.length
+        ? 'Manual Present now list saved for this chat.'
+        : 'Automatic presence detection restored for this chat.', false);
+    return true;
 }
 
 function scrollEditorIntoView(element) {
@@ -8013,30 +8067,151 @@ function countInactive(mem) {
 // ============================================================================
 
 function budgetListToText(entries, formatFn, maxTok, { newestFirst = false } = {}) {
-    if (!entries.length) return { text: '', used: 0, max: maxTok, trimmed: false, overflow: false };
-    const lines = [];
-    let used = 0;
-    let trimmed = false;
-    let overflow = false;
+    if (!entries.length) return { text: '', used: 0, max: maxTok, trimmed: false, overflow: false, included: [], dropped: [] };
+    const lines = [], included = [], dropped = [];
+    let used = 0, trimmed = false, overflow = false;
     const ordered = newestFirst ? [...entries].reverse() : entries;
     for (const item of ordered) {
         const line = formatFn(item);
         const tok = estimateTokens(line);
         if (used + tok > maxTok) {
-            if (!lines.length && maxTok > 20) {
-                const charCap = Math.max(60, Math.floor(maxTok * 3.5));
-                lines.push(line.slice(0, charCap) + '...');
-                used = maxTok;
-                overflow = true;
-            }
+            dropped.push(item);
             trimmed = true;
-            break;
+            continue;
         }
         lines.push(line);
+        included.push(item);
         used += tok;
     }
-    if (newestFirst) lines.reverse();
-    return { text: lines.join('\n'), used, max: maxTok, trimmed, overflow };
+    if (!included.length && dropped.length === 1 && maxTok > 20) {
+        const line = formatFn(dropped[0]);
+        const charCap = Math.max(60, Math.floor(maxTok * 3.5));
+        lines.push(line.slice(0, charCap) + '...');
+        included.push(dropped.pop());
+        used = maxTok;
+        overflow = true;
+    }
+    if (newestFirst) { lines.reverse(); included.reverse(); dropped.reverse(); }
+    return { text: lines.join('\n'), used, max: maxTok, trimmed, overflow, included, dropped };
+}
+
+function injectionEntryActivity(entry, zone = 'dynamic') {
+    const fields = zone === 'static'
+        ? ['lastEditedAt', 'lastEdited', 'editedAt', 'updatedAt', 'modifiedAt']
+        : ['lastMentionedAt', 'lastMentioned', 'lastEditedAt', 'lastEdited', 'editedAt', 'updatedAt', 'modifiedAt', 'msgIndex'];
+    let latest = 0;
+    for (const field of fields) {
+        const raw = entry?.[field];
+        if (raw === undefined || raw === null || raw === '') continue;
+        const numeric = Number(raw);
+        const parsed = Number.isFinite(numeric) ? numeric : Date.parse(String(raw));
+        if (Number.isFinite(parsed)) latest = Math.max(latest, parsed);
+    }
+    return latest;
+}
+
+function injectionKeywordHits(entry, recentText) {
+    if (!recentText) return 0;
+    const terms = [entry?.name, ...(Array.isArray(entry?.aliases) ? entry.aliases : []),
+        ...(Array.isArray(entry?.keywords) ? entry.keywords : [])].filter(Boolean);
+    let hits = 0;
+    for (const term of terms) if (textContainsTerm(recentText, term)) hits++;
+    return hits;
+}
+
+function createInjectionKeywordMatcher(entries, recentText) {
+    if (!recentText) return () => 0;
+    const words = new Set(String(recentText).toLowerCase().match(/[a-z0-9_]+/g) || []);
+    const fallbackTerms = new Set();
+    for (const entry of entries) {
+        const terms = [entry?.name, ...(Array.isArray(entry?.aliases) ? entry.aliases : []),
+            ...(Array.isArray(entry?.keywords) ? entry.keywords : [])];
+        for (const rawTerm of terms) {
+            const term = String(rawTerm || '').trim().toLowerCase();
+            if (term && !/^[a-z0-9_]+$/i.test(term)) fallbackTerms.add(term);
+        }
+    }
+    const fallbackMatches = new Map();
+    for (const term of fallbackTerms) fallbackMatches.set(term, textContainsTerm(recentText, term));
+    return entry => {
+        const terms = [entry?.name, ...(Array.isArray(entry?.aliases) ? entry.aliases : []),
+            ...(Array.isArray(entry?.keywords) ? entry.keywords : [])];
+        let hits = 0;
+        for (const rawTerm of terms) {
+            const term = String(rawTerm || '').trim().toLowerCase();
+            if (!term) continue;
+            if (/^[a-z0-9_]+$/i.test(term) ? words.has(term) : fallbackMatches.get(term) === true) hits++;
+        }
+        return hits;
+    };
+}
+
+function sortInjectionEntries(entries, { zone = 'dynamic', recentText = '' } = {}) {
+    const staticZone = zone === 'static';
+    const source = Array.isArray(entries) ? entries : [];
+    // Build recent-message matching once. Static prompt-cache zones deliberately
+    // avoid even constructing the keyword matcher.
+    const keywordHitsFor = staticZone ? null : createInjectionKeywordMatcher(source, recentText);
+    const decorated = source.map(entry => ({
+        entry,
+        pinned: Boolean(entry?.pinned),
+        activity: injectionEntryActivity(entry, zone),
+        keywordHits: staticZone ? 0 : keywordHitsFor(entry),
+        name: String(entry?.name || entry?.title || '').toLocaleLowerCase(),
+        id: String(entry?.id || ''),
+    }));
+    decorated.sort((a, b) => {
+        const pin = Number(b.pinned) - Number(a.pinned);
+        if (pin) return pin;
+        const activity = b.activity - a.activity;
+        if (activity) return activity;
+        if (!staticZone) {
+            const hits = b.keywordHits - a.keywordHits;
+            if (hits) return hits;
+        }
+        if (a.name < b.name) return -1;
+        if (a.name > b.name) return 1;
+        return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    });
+    return decorated.map(item => item.entry);
+}
+
+function budgetListToTextByCategory(entries, formatFn, maxTok, categoryFn, { zone = 'dynamic', recentText = '' } = {}) {
+    const ordered = sortInjectionEntries(entries, { zone, recentText });
+    if (!ordered.length) return { text: '', used: 0, max: maxTok, trimmed: false, overflow: false, included: [], dropped: [], droppedByCategory: {} };
+    const groups = new Map();
+    for (const item of ordered) {
+        const category = String(categoryFn(item) || 'Uncategorised');
+        if (!groups.has(category)) groups.set(category, []);
+        groups.get(category).push(item);
+    }
+    const categoryCap = Math.floor(maxTok / Math.max(1, groups.size));
+    const included = [], deferred = [];
+    let used = 0;
+    for (const category of [...groups.keys()].sort((a, b) => a.localeCompare(b))) {
+        let categoryUsed = 0;
+        for (const item of groups.get(category)) {
+            const cost = estimateTokens(formatFn(item));
+            if (cost <= categoryCap - categoryUsed && cost <= maxTok - used) {
+                included.push(item); categoryUsed += cost; used += cost;
+            } else deferred.push(item);
+        }
+    }
+    for (const item of deferred) {
+        const cost = estimateTokens(formatFn(item));
+        if (cost <= maxTok - used) { included.push(item); used += cost; }
+    }
+    const includedSet = new Set(included);
+    const dropped = ordered.filter(item => !includedSet.has(item));
+    const selectedInOrder = ordered.filter(item => includedSet.has(item));
+    const droppedByCategory = {};
+    for (const item of dropped) {
+        const category = String(categoryFn(item) || 'Uncategorised');
+        if (!droppedByCategory[category]) droppedByCategory[category] = [];
+        droppedByCategory[category].push(String(item?.name || item?.title || item?.id || '(unnamed)'));
+    }
+    return { text: selectedInOrder.map(formatFn).join('\n'), used, max: maxTok,
+        trimmed: dropped.length > 0, overflow: false, included: selectedInOrder, dropped, droppedByCategory };
 }
 function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = false } = {}) {
     const s = getSettings();
@@ -8157,11 +8332,10 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
     const knownSecretsList = secretsList.filter(sec => isSecretKnownToPresent(sec) && !isSecretHiddenFromPresent(sec));
     const hiddenSecretsList = secretsList.filter(sec => !isSecretKnownToPresent(sec) || isSecretHiddenFromPresent(sec));
 
-    const wikiList = stableStaticSort(mem.tiers.wiki.filter(guardFn).filter(isCurrentEntry).filter(w => {
-        if (zones.wiki === 'static' || w.pinned || !s.filterWikiByRecentMention || !recentText) return true;
-        const terms = [w.name, ...(w.aliases || []), ...(w.keywords || [])].filter(Boolean);
-        return terms.some(t => textContainsTerm(recentText, t));
-    }), w => `${w.pinned ? '0' : '1'}|${String(w.name || '')}`);
+    // Keep the full eligible Wiki set intact here. The category budget selector
+    // performs the single decorate/score/sort pass immediately before selection.
+    // Static Wiki ordering ignores recent messages for prompt-cache stability.
+    const wikiList = mem.tiers.wiki.filter(guardFn).filter(isCurrentEntry);
 
     const chapRes = budgetListToText(chapList, c => `- [Chapter ${c.chapterNum || '?'}: ${c.title}] ${c.content}`.trim(), effBudget('chapters'));
     const pinRes = budgetListToText(pinList, p => `- [${p.category || 'Canon'}] ${p.title}: ${p.content}`, effBudget('pinned'));
@@ -8206,7 +8380,12 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
         trimmed: Boolean(knownSecRes.trimmed || hiddenSecRes.trimmed),
         overflow: Boolean(knownSecRes.overflow || hiddenSecRes.overflow),
     };
-    const wikiRes = budgetListToText(wikiList, w => `- ${w.secondhand ? '[Secondhand] ' : ''}${w.name} [${w.category || 'Lore'}]${w.knownBy?.length ? ` (KnownBy: ${w.knownBy.join(', ')})` : ''}: ${w.content}`, effBudget('wiki'));
+    const wikiRes = budgetListToTextByCategory(
+        wikiList,
+        w => `- ${w.secondhand ? '[Secondhand] ' : ''}${w.name} [${w.category || 'Lore'}]${w.knownBy?.length ? ` (KnownBy: ${w.knownBy.join(', ')})` : ''}: ${w.content}`,
+        effBudget('wiki'), w => w.category || 'Lore',
+        { zone: zones.wiki === 'static' ? 'static' : 'dynamic', recentText },
+    );
 
     const staticSections = [];
     const dynamicSections = [];
@@ -8294,14 +8473,15 @@ function buildInjectionPrompts({ forceRefreshStatic = false, countCacheTurn = fa
 
     runtime.lastStaticTokens = estimateTokens(staticText);
     runtime.lastDynamicTokens = estimateTokens(dynamicText);
-    runtime.lastTierStats = {
-        chapters: chapRes,
-        pinned: pinRes,
-        recaps: recapRes,
-        states: stateRes,
-        secrets: secRes,
-        wiki: wikiRes,
-    };
+    runtime.lastTierStats = Object.fromEntries(Object.entries({
+        chapters: chapRes, pinned: pinRes, recaps: recapRes,
+        states: stateRes, secrets: secRes, wiki: wikiRes,
+    }).map(([tier, stat]) => [tier, {
+        ...stat,
+        droppedCount: Array.isArray(stat.dropped) ? stat.dropped.length : 0,
+        droppedNames: (Array.isArray(stat.dropped) ? stat.dropped : []).slice(0, 10)
+            .map(item => String(item?.name || item?.title || item?.character || item?.id || '(unnamed)')),
+    }]));
 
     updateTokenBarUI();
     updateStatusPill();
@@ -10809,6 +10989,12 @@ function bindSettingsUIEvents() {
                 case 'wkw-btn-scan-all':
                     await runWkwFullChatScan({ manual: true });
                     break;
+                case 'wkw-btn-save-present-now':
+                    await saveWkwManualPresence(false);
+                    break;
+                case 'wkw-btn-clear-present-now':
+                    await saveWkwManualPresence(true);
+                    break;
                 case 'wkw-btn-export-json':
                     exportWkwJson();
                     break;
@@ -10869,6 +11055,13 @@ function bindSettingsUIEvents() {
     }
 }
 
+function syncWkwManualPresenceToUI() {
+    const input = document.getElementById('wkw-present-now-input');
+    if (!input) return;
+    const mem = getWkwChatData();
+    input.value = Array.isArray(mem.manualPresentNow) ? mem.manualPresentNow.join(', ') : '';
+}
+
 function syncWkwSettingsToUI() {
     const s = getWkwSettings();
     const root = document.getElementById('wkw-settings');
@@ -10882,6 +11075,7 @@ function syncWkwSettingsToUI() {
             el.value = val ?? '';
         }
     }
+    syncWkwManualPresenceToUI();
 }
 
 function ensureExportButtonsUI() {

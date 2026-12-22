@@ -275,23 +275,93 @@ Automated work for the scoped WKW, extraction-quality, and injection paths is co
 
 ## 37. FACT-KEY-001 — Canonical fact-key aliases
 
-- **Status:** Investigation started; implementation and regression tests pending.
-- **Goal:** Normalize known aliases for the same relation to one canonical fact key without conflating different relations or changing original display text.
-- **Scope:** Structured fact extraction, legacy hydration, pinned-canon comparisons, and reconciliation should share one canonical key resolver.
-- **Ambiguous decision:** Alias mappings must be generic relation synonyms (for example, residence/home only if their semantics are truly equivalent); do not add story-specific names or infer aliases from overlapping words. Keep original key text for display and use the canonical key only for identity/comparison.
-
-
----
+- **Status:** Fixed, PR CI-verified, merged, and post-merge CI-verified.
+- **Change:** Added a conservative generic alias map shared by extraction, legacy hydration, pinned-canon comparison, and reconciliation. Original display labels remain unchanged; only relation identity uses the canonical key.
+- **Tests:** Canonical aliases, normalized duplicates, complementary keys, and distinct relation semantics in `tests/memory-core.test.cjs` and `tests/pinned-canon-facts.test.cjs`.
+- **PR:** #52.
+- **PR CI:** Run #50774962046 passed.
+- **Post-merge CI:** Run #50775081854 passed.
+- **Merge commit:** `9084d0af3b77175492048c56ed5ae5c1a2f815db`.
 
 ## 38. WKW-DEBUG-001 — Visible injection and extraction diagnostics
 
-- **Status:** Implementation and regression tests added; PR CI pending.
-- **Goal:** Add a visible WKW settings panel showing the exact text injected on the last turn, accepted/rejected extraction counts with reasons, and the effect of the latest chat edit/reconciliation.
-- **Change:** Added a WKW Diagnostics section with the exact last injected prompt, injection state/reason, extraction mode/status and accepted/rejected/created/updated/duplicate/failed-batch counts, rejection reason counts, and the latest message-edit reconciliation summary. Both incremental and full-chat scans report diagnostics; full-chat extraction now also rejects facts without verifiable source references.
-- **Edit reporting:** Message updates, deletions, swipes, and swipe-deletes record how many automatic entries were invalidated, stale references, reference refreshes, preserved manual entries, and the rewind point. Reconciliation errors record that the prompt was cleared.
-- **Privacy/runtime behavior:** Diagnostics are held only in runtime state, not persisted to chat memory. State is scoped to the active chat and reset on chat switches; a late scan from a previous chat cannot populate the new chat's panel. UI rendering uses `textContent` for prompt/reason text and does not affect prompt injection when the panel is closed.
-- **Regression tests:** `WKW debug extraction counters aggregate accepted, rejected and reason counts`; `WKW diagnostics reset when the active chat scope changes`; `WKW scan completion from an old chat cannot populate the new chat diagnostics`; `WKW diagnostics capture the exact text passed to prompt injection`; `WKW diagnostics render prompt and rejection reasons as text, not HTML`; `WKW debug panel is present in settings and has bounded prompt display styling`; `WKW message edits record reconciliation effects and chat switches reset diagnostics`; `both WKW extraction paths count rejected items and knowledge events`; `full-chat WKW scan rejects facts without verifiable source evidence`.
-- **Implementation commits:** `c63071f6b5681c27b71d8dcdac5c2b5ced324cc7`, `54f944d6170f816d5e4c9d2c32538d27fb3017ae`, `39695c760f5ee6c5978b8fc40d71c8e7e19e10dc`, `3375f568f5461447cdbba859c33b9711b8b4f273`, `de561cdbf04f9c9d769d3f61648dc8c74440bc84`, `873fae757f651a0c48570acb235ff6749bbf4108`, `f30041b7c5dce3ceed1932d92020d9ddd89fd737`, `f8abdcf5fd02e716fd99ca2869074e3dae687c1b`.
-- **UI commits:** `e1e3fd406df9a724617c75bedde24083e802fffc`, `dc3af757906003d620f20de6198f2429f319ee19`, `63014845b4d0482ae137c68c0c76f8180e6e8561`.
-- **Regression-test commits:** `8aa47793d760caa044668499f17bdbf593ac7826`, `8af9448afbbea4f54053c2d2383e4a94e40b6713`.
-- **Ambiguous decision:** The panel shows the most recent WKW prompt actually applied (or a clear reason when nothing is injected), not a reconstructed approximation. It shows rejected event reasons separately from rejected fact-item reasons. Diagnostics remain ephemeral and active-chat-only; no debug transcript or prompt data is written to IndexedDB/chat metadata.
+- **Status:** Fixed, PR CI-verified, merged, and post-merge CI-verified.
+- **Change:** Added the chat-scoped diagnostics panel showing exact injected prompt text, injection state/reason, extraction counters and rejection reasons, and message-edit reconciliation effects. Diagnostics remain ephemeral and are reset on chat changes.
+- **Tests:** Diagnostics scope, exact injection capture, safe text rendering, edit reconciliation, scan accounting, and settings UI checks in `tests/wkw-debug.test.cjs` and `tests/wkw-regression.test.cjs`.
+- **PR:** #53.
+- **PR CI:** Run #50777029615 passed.
+- **Post-merge CI:** Run #50777130480 passed.
+- **Merge commit:** `c89261d9f7a3e556fcadce3e2877e10a04dbcb47`.
+
+## 39. WKW-PRESENCE-002 — Reject hypothetical, reported, possessive, and object-only mentions
+
+- **Status:** Fixed, PR CI-verified, merged into `dev`, and post-merge CI-verified.
+- **Expected:** Presence inference does not treat hypothetical modal statements, reported subordinate propositions, possessive references, or task-object mentions as evidence that a character is physically present. Direct scene participants and addressed interlocutors remain eligible.
+- **Change:** Added modal, reported-clause, possessive, and object-only guards. Departure and absence cues are now anchored to the named character's immediate predicate; positive statements such as "Alice is here" are not misclassified as absence, and a different character's later "left" statement cannot mark the earlier name as departed.
+- **Regression scene:** `Alice thought what Bob would do about this. And told Carol. 'Don't worry, Bob won't get scared.'` Expected present set: Alice and Carol; Bob excluded.
+- **Additional coverage:** `told Y that X`, `asked Y to fetch X`, possessive references, and would/won't/might/could/will modal cues. Existing departure, re-entry, speaker, and ordinary scene-mention tests pass.
+- **Generic fixtures:** New presence tests use Alice/Bob/Carol/Dave/Eve/Frank. Fact conflict and negation tests use neutral subjects and multi-token neutral values.
+- **PR:** #54.
+- **PR CI:** Run #50780192682 passed the full test suite and JavaScript syntax check.
+- **Squash merge:** `fa12fc70661da275e3deb59a5f592a435d8f4f11` into `dev`.
+- **Post-merge CI:** Run #50780302526 passed.
+
+## 40. WKW-PRESENCE-003 — Per-chat manual Present now override
+
+- **Status:** Fixed, PR CI-verified, merged into `dev`, and post-merge CI-verified.
+- **Expected:** A non-empty manual Present now list overrides automatic presence only for prompt injection. An empty list restores automatic detection. The list is stored in the active chat's WKW metadata and persisted through the existing scoped-memory path.
+- **Change:** Added a per-chat Present now textarea, save and automatic-reset controls, roster-name validation, chat-scoped WKW metadata storage, and prompt-cache invalidation/reinjection after saving. Extraction continues to use automatic presence.
+- **Regression coverage:** Manual override selection, empty-list fallback, injection-only application, per-chat metadata isolation, default empty state, scoped persistence path, and settings controls.
+- **PR:** #54.
+- **PR CI:** Run #50780192682 passed the full test suite and JavaScript syntax check.
+- **Squash merge:** `fa12fc70661da275e3deb59a5f592a435d8f4f11` into `dev`.
+- **Post-merge CI:** Run #50780302526 passed.
+
+## 41. Repository branch policy
+
+- **Status:** Development policy and documentation merged into `dev`; physical deletion of the `stable` ref remains uncompleted because the connected GitHub operations expose no branch/ref deletion action.
+- `main` remains the repository default and tested installable branch.
+- `dev` is the integration branch; work branches are created from `dev` and merged into `dev` only after green PR CI and green post-merge CI.
+- `dev` must not be merged into `main` unless the user explicitly says `release`.
+- Installation instructions use the plain repository URL without a branch suffix.
+- The `stable` branch is no longer part of the release workflow, but its GitHub ref still exists; it has not been falsely recorded as deleted.
+
+
+## 42. TEST-NEUTRAL-001 — Generic reconciliation conflict and negation fixtures
+
+- **Status:** Fixed, PR CI-verified, merged into `dev`, and post-merge CI-verified.
+- **Change:** Replaced remaining story-specific names, academy/location labels, and setting-specific terms in reconciliation contradiction, temporary-condition, pinned-canon, unstructured-prose, and duplicate-fact tests with neutral subjects and values. Test intent and expected outcomes are unchanged.
+- **Files:** `tests/memory-core.test.cjs`; the pinned-canon conflict fixtures in `tests/pinned-canon-facts.test.cjs` were already neutralized in PR #54.
+- **PR:** #56.
+- **PR CI:** Run #50780912663 passed the full test suite and JavaScript syntax check.
+- **Squash merge:** `e87e72e6d091f85f03722fc83f4a5019be53f837` into `dev`.
+- **Post-merge CI:** Run #50781052320 passed.
+
+
+## 43. BUDGET-SELECT-001 — Wiki prompt budget selection optimized and verified
+
+- **Status:** Fixed, PR CI-verified, and merged into `dev` through PR #61.
+- **Root cause:** `sortInjectionEntries` called `injectionEntryActivity` and `injectionKeywordHits` inside the sort comparator. Keyword matching rebuilt regular expressions repeatedly, multiplying the work across comparator invocations.
+- **Implementation:** Entries are decorated once with pinned state, activity, keyword-hit score, lowercased name, and ID, then sorted using only cached values. Recent-message matching is prepared once: a word Set handles plain single-word terms, while regex/sub-string fallbacks for unique multiword or punctuated terms are computed once before per-entry scoring. Static-zone ranking does not construct or evaluate a keyword matcher. The Wiki list is no longer pre-sorted before the category selector, so the production injection path performs only one scoring/sort pass.
+- **Behavior preserved:** Deterministic ordering, relevance, category-cap redistribution, static prompt-cache independence, and stored-entry immutability remain covered and pass. No dependencies were added and no stored entries are deleted, modified, or marked by budget selection.
+- **Oversized entries:** The category allocator skips an entry that does not fit the remaining budget, continues considering later entries, and includes the skipped entry in the dropped list and per-category dropped-name diagnostics. Regression coverage proves a later fitting entry is still injected.
+- **Performance gate:** The 5,000-entry limit remains **200 ms**, measured as the best of five runs. PR CI measured full 5,000-entry injection at **44.0 ms** with **1.48 MiB** heap delta; dynamic ranking plus budget selection at **34.6 ms**; and WKW diagnostics update at **0.38 ms** with a 5,000-line mock-DOM payload (browser paint/layout excluded).
+- **Tests / CI:** PR #61; run #50938625119 passed all **151 tests** and `node --input-type=module --check < index.js`. The PR continues the original `work/budget-selection-audit` branch; PR #58 was closed as a historical record when the corrected branch needed a fresh validation run.
+- **Current branch status:** Changes are merged into `dev`; `main` was not modified.
+
+## 44. PERF-LARGE-001 — 5,000-entry injection and diagnostics performance
+
+- **Status:** Measured and CI-verified in PR #59; merged into `dev`.
+- **Test:** `tests/large-chat-performance.test.cjs` runs the actual `buildInjectionPrompts` path with 5,000 Wiki entries, records heap delta, and measures the WKW diagnostics update with a mock DOM.
+- **PR:** #59.
+- **PR CI:** Run #50936109942 passed all 142 tests and the JavaScript syntax check.
+- **Squash merge:** `7a3445bdeec3e7afd446c9bfc1762d86dd016e16`.
+- **Post-merge CI:** Run #50936215854 passed.
+- **Measurements (GitHub Actions, Node 20):** Full 5,000-entry injection build 36.7 ms; heap delta 2.06 MiB; WKW diagnostics update with a 5,000-line payload 0.90 ms per update. The settings measurement uses a mock DOM and does not include browser paint/layout; actual SillyTavern UI rendering remains a live check.
+
+## 45. WKW-V2-DRAFT-001 — Historical WKW v2 foundation superseded
+
+- **Status:** Superseded; draft PR closed, not merged.
+- **PR:** #15, retitled `[Superseded] WKW v2 evidence-ledger foundation (historical draft)` and closed on 2026-12-22.
+- **Disposition:** The draft proposed a separate `epistemic.version: 2` assessment schema with `legacy_unverified` and `disputed` statuses. Current `dev` does not implement that contract; the active source and regression tests are authoritative. The old draft is retained only as historical context and must not be used as an active implementation plan.
+- **No draft code or schema from PR #15 was merged as part of this overnight work.

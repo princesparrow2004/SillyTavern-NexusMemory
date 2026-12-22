@@ -1,22 +1,18 @@
-# Stable release channel
+# Installation and release branches
 
-The `stable` branch is the recommended installation/update channel. The `main` branch is the development branch.
+- `main` is the tested, installable branch and the repository default branch.
+- `dev` is the integration branch for approved development work.
+- All implementation work is made on a short-lived branch created from `dev`, then proposed through a pull request into `dev`.
+- Merge a work-branch PR into `dev` only after its GitHub Actions test and syntax-check workflow is green; wait for the post-merge `dev` workflow to pass.
+- Do not merge `dev` into `main` unless the user explicitly says **release**. That release PR must pass CI before merge, and post-merge `main` CI must pass before treating the new `main` commit as installable.
+- The `stable` branch is no longer part of the release workflow. Its GitHub ref remains pending deletion; do not recreate or promote it.
 
-## Installing from stable
+## Installing
 
-In SillyTavern, open **Extensions → Install Extension**, enter:
+In SillyTavern, open **Extensions → Install Extension** and enter this repository URL:
 
 `https://github.com/princesparrow2004/SillyTavern-NexusMemory`
 
-and select the `stable` branch in the branch selector before installing.
+The repository default branch is `main`; do not add a branch suffix or select a development branch for normal installation.
 
-SillyTavern's extension manifest uses `auto_update: true` as a boolean that enables automatic updates when the SillyTavern package version changes. It does not select a Git branch. The branch is selected separately during installation; an installation made from `stable` remains on that branch when Git updates it.
-
-Do not change `auto_update` to the string `"stable"`: that is not the manifest field's documented type. Keep it set to `true` and install from the `stable` branch.
-
-## Release promotion
-
-1. Work on a short-lived branch and open a PR to `main`.
-2. Merge only after the full GitHub Actions test suite and JavaScript syntax check pass.
-3. Wait for the post-merge `main` workflow run to pass.
-4. Only then move the `stable` branch to that verified commit.
+Keep `auto_update: true` in the extension manifest. It enables SillyTavern's update behavior; it does not select a Git branch.
