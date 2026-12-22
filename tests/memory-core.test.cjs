@@ -673,8 +673,7 @@ test('5,000-entry ranking and budget selection stays under the 200 ms message ta
   let result = null;
   for (let attempt = 0; attempt < 5; attempt++) {
     const start = performance.now();
-    const ranked = core.sortInjectionEntries(entries, { zone: 'dynamic', recentText: 'target' });
-    const candidate = core.budgetListToTextByCategory(ranked, item => `${item.name} [${item.category}]: ${item.content}`, 1800, item => item.category,
+    const candidate = core.budgetListToTextByCategory(entries, item => `${item.name} [${item.category}]: ${item.content}`, 1800, item => item.category,
       { zone: 'dynamic', recentText: 'target' });
     const elapsed = performance.now() - start;
     if (elapsed < bestElapsed) { bestElapsed = elapsed; result = candidate; }
