@@ -3718,7 +3718,7 @@ function getWkwPresentChars(lookbackWindow, upToIdx = null, applyManualOverride 
             if (firstName && resolveWkwRosterName(firstName, allChars) === character) variants.add(firstName);
 
             for (const variant of variants) {
-                const mentionPattern = new RegExp('(^|[^\p{L}\p{N}_])' + escapeRegex(variant) + '(?=$|[^\p{L}\p{N}_])', 'giu');
+                const mentionPattern = new RegExp('(^|[^\\p{L}\\p{N}_])' + escapeRegex(variant) + '(?=$|[^\\p{L}\\p{N}_])', 'giu');
                 for (const mention of lower.matchAll(mentionPattern)) {
                     const mentionStart = mention.index + mention[0].length;
                     const clauseStart = Math.max(
