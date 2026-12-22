@@ -96,7 +96,7 @@ test('textContainsTerm preserves accents and rejects ASCII fragments', () => {
 });
 
 test('tokenizeWords retains accented letters inside each word', () => {
-  assert.deepEqual(Array.from(core.tokenizeWords('Inés Anaïs Ines Ana')), ['inés', 'anaïs', 'ines']);
+  assert.deepEqual(Array.from(core.tokenizeWords('Inés Anaïs Ines Ana')), ['inés', 'anaïs', 'ines', 'ana']);
 });
 
 test('ICA avatar matcher uses Unicode-aware name boundaries', () => {
