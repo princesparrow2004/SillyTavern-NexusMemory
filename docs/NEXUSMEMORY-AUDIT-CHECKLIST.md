@@ -1,11 +1,11 @@
 # NexusMemory — Master Audit Checklist
 
 **Repository:** [SillyTavern-NexusMemory](https://github.com/princesparrow2004/SillyTavern-NexusMemory)  
-**Branch:** `main`  
-**Purpose:** A durable, evidence-based audit plan for reviewing NexusMemory against its intended behavior and relevant SillyTavern extensions.  
+**Branch:** `dev` (integration; `main` remains default/installable and is not modified by this work).  
+**Purpose:** Maintain an evidence-based record of the current NexusMemory implementation, scoped findings, automated verification, and remaining live checks.  
 **Scope:** Original NexusMemory only. This document does not authorize changes to NexusMemory-ICA, Whisper, Scenario Importer, or Scenario Exporter.
 
-> **Audit mode:** Read-only during the investigation. Do not modify implementation code until findings have been documented, prioritized, and approved.
+ > **Change-control:** All implementation work is performed on `dev` through one PR per task. Merge only after green PR CI; never merge `dev` into `main` without the user's explicit release instruction. Keep unrelated sections marked `Not planned`.
 
 ---
 
@@ -47,7 +47,7 @@ For every Bug, Weakness, or Missing item, record:
 3. Do not hardcode story names, character names, locations, or scenario-specific assumptions.
 4. Treat character knowledge, narrator knowledge, and globally stored canon as separate concepts.
 5. Test realistic edge cases, large casts, long chats, group chats, and multilingual content.
-6. Inspect current `main` before relying on earlier audit notes or historical commits.
+6. Inspect current `dev` before relying on earlier audit notes or historical commits; treat `main` as protected and do not modify it.
 7. Read comparison projects as references, not as unquestioned authorities; verify their behavior and maintenance state.
 8. Do not copy code or architecture blindly. Record the problem a proposed feature solves.
 9. Any later code change must have a narrowly defined scope, tests, and a rollback path.
@@ -219,15 +219,17 @@ For every Bug, Weakness, or Missing item, record:
 
 ### 4.3 Ranking and token budgets
 
-- [x] **Not planned:** Verify relevance scoring.
-- [x] **Not planned:** Verify importance/salience scoring.
-- [x] **Not planned:** Verify recency/freshness scoring.
-- [x] **Not planned:** Verify exact-match boosts.
+**Open finding — Wiki budget selection remains unresolved:** current `dev` still sorts Wiki entries pinned-first and then alphabetically, and `budgetListToText` consumes that order until the first entry exceeds the budget. The candidate replacement in PR #58 passed its 2,000-entry relevance/static-stability/category/immutability tests but was abandoned after two CI failures because its 5,000-entry ranking/budget path measured 517.9 ms. PR #58 was closed without merging; the current alphabetical behavior therefore remains in `dev`.
+
+- [x] **Bug — unresolved:** Verify relevance scoring and recent-message keyword/alias ranking.
+- [x] **Not planned:** Verify importance/salience scoring beyond the pinned/recency/relevance order requested for this audit.
+- [x] **Bug — unresolved:** Verify recency/freshness ordering for Wiki entries.
+- [x] **Bug — unresolved:** Verify exact name/alias/keyword hits rank dynamic Wiki entries above equally recent irrelevant entries.
 - [x] **Not planned:** Verify repeated-recall or reinforcement behavior, if implemented.
 - [x] **Tracked in consolidated live-test gate:** Verify tier priority and ordering.
 - [x] **Tracked in consolidated live-test gate:** Verify per-tier and total token budgets.
 - [x] **Not planned:** Verify token estimates against actual model tokenization sufficiently for safe budgeting.
-- [x] **Not planned:** Ensure one large memory cannot crowd out all other important memories.
+- [x] **Bug — unresolved:** Ensure one large Wiki category cannot crowd out other categories; the category-cap candidate in PR #58 was not merged.
 - [x] **Not planned:** Ensure high-priority pinned canon is not accidentally excluded.
 - [x] **Tracked in consolidated live-test gate:** Ensure token trimming does not corrupt or reverse meaning.
 - [x] **Tracked in consolidated live-test gate:** Verify prompt placement, depth, role, and scan settings.
@@ -434,9 +436,9 @@ Research checklist:
 - [x] **Not planned:** Record latest commit and maintenance/activity status.
 - [x] **Not planned:** Inspect actual source files rather than relying only on README claims.
 - [x] **Not planned:** Map data models and storage formats.
-- [x] **Tracked in consolidated live-test gate:** Map extraction triggers and extraction prompts.
+- [x] **Not planned:** Comparative research into extraction triggers and prompts in other extensions.
 - [x] **Not planned:** Map retrieval algorithms and ranking.
-- [x] **Tracked in consolidated live-test gate:** Map prompt injection and character scoping.
+- [x] **Not planned:** Comparative research into other extensions' prompt injection and character-scoping implementations.
 - [x] **Not planned:** Map import/export and migration.
 - [x] **Not planned:** Map lifecycle cleanup and event handling.
 - [x] **Not planned:** Identify known limitations and compatibility constraints.
@@ -490,15 +492,11 @@ For each phase, produce a findings report before moving to implementation propos
 
 ## 15. Findings log
 
-Add findings below using the template in Section 1. Keep confirmed bugs separate from optional enhancements.
+The durable findings register is `docs/NEXUSMEMORY-FINDINGS-LOG.md`. The initial placeholder and preliminary lead below are historical and no longer open.
 
-| ID | Area | Status | Severity | Short description | Evidence / test |
-|---|---|---|---|---|---|
-| — | — | Not inspected | — | Audit not yet completed | — |
-
-### Preliminary lead — not yet confirmed
-
-A source section inspected during the initial review contained import normalization that appeared to add a secret's subject/owner to its `knownBy` list. This may conflate the person a secret concerns with the people who know it. Trace all producers, import paths, persistence, and injection consumers before classifying it as a confirmed defect.
+- Secret subject/owner versus confirmed knowers: resolved in PR #19 and covered by secret-owner/knower regression tests.
+- Findings without a current source reproduction are not treated as active defects.
+- Current scoped findings and abandoned experiments are recorded in the findings log with their actual PR and CI outcomes.
 
 ---
 
@@ -671,7 +669,7 @@ The following items were raised during an external review and must be independen
 
 - [x] **Not planned:** Trace the interceptor signature and all arguments supplied by supported SillyTavern versions.
 - [x] **Not planned:** Verify handling of chat context, abort signals, and generation cancellation.
-- [x] **Tracked in consolidated live-test gate:** Ensure aborted generations do not continue expensive scans or inject stale content.
+- [x] **Not planned:** Comparative review of generation-interceptor cancellation beyond the scoped WKW scan cancellation tests.
 - [x] **Not planned:** Replace silent catches on critical paths with appropriately scoped diagnostics while avoiding private story-content logging.
 - [x] **Not planned:** Verify errors fail safely and do not break unrelated generation behavior.
 
@@ -682,7 +680,7 @@ The following items were raised during an external review and must be independen
 - [x] **Not planned:** Prevent duplicate concurrent scans for the same chat unless concurrency is explicitly safe.
 - [x] **Not planned:** Prevent in-flight work from writing into a different chat after a chat switch.
 - [x] **Not planned:** Verify progress, cancellation, and partial-result handling.
-- [x] **Tracked in consolidated live-test gate:** Test simultaneous manual and automatic extraction triggers.
+- [x] **Not planned:** Concurrency testing of simultaneous manual and automatic extraction triggers outside the scoped regression suite.
 
 ### 21.7 Release and update policy
 
@@ -700,27 +698,18 @@ The following items were raised during an external review and must be independen
 
 ### 21.9 Current source observations (baseline only)
 
-At the time this section was added, GitHub `main` showed:
-
-- `index.js` is 636,631 bytes and is the manifest's sole JavaScript entry point.
-- The manifest declares version `4.0.0-dev.1` and `auto_update: true`.
-- The root contains no `README.md`.
-- `tests/` contains three test files: import compatibility, WKW epistemic ledger, and WKW regression.
-- The source contains an embedded Inline Character Name Avatars module with a separate `localStorage` backup key, despite the earlier core-audit scope excluding the separate ICA project.
-- The GitHub Actions workflow runs `node --test tests/*.test.cjs` and `node --input-type=module --check < index.js`.
-
-These are repository-structure observations, not proof of runtime defects. Reconfirm them whenever the baseline commit changes.
+The numeric inventory recorded when this section was first written is stale and is not used as current evidence. The current integration baseline for this housekeeping update is `dev` at merge commit `7a3445bdeec3e7afd446c9bfc1762d86dd016e16`. CI executes every `tests/*.test.cjs` file and checks `index.js` syntax. The separate ICA project remains outside this audit's implementation scope; shared runtime regressions are considered only when they affect the scoped WKW/extraction/injection paths.
 
 
 ---
 
-## 22. Findings recorded during the current read-only audit
+## 22. Historical WKW scan findings — resolved in current `dev`
 
-Baseline re-confirmed on `main`: commit `ff8cfe30f850f7eab74248831ae4c73c14eca155`. Source evidence below is from the same baseline.
+The defects below were found on an earlier baseline and resolved by PR #16. Their old line references describe the historical reproduction, not the current source.
 
 ### WKW-SCAN-001 — Full-chat retry slices candidates using a transcript index
 
-- **Status:** Bug — confirmed by static control-flow inspection; runtime regression test still required.
+- **Status:** Fixed and merged in PR #16; current regression coverage passes.
 - **Severity:** Medium.
 - **Evidence:** `index.js:4031` uses `candidates.slice(startMsg)` while `startMsg` is taken from `batch[0].idx` (the original chat-message index) at approximately `index.js:4022`. The `candidates` array is separately constructed after filtering system and empty messages, so its array offsets are not guaranteed to equal original chat-message indices.
 - **Expected:** On a failed batch, rebuild smaller batches beginning at the failed batch's candidate-array offset, preserving every remaining candidate exactly once.
@@ -728,18 +717,19 @@ Baseline re-confirmed on `main`: commit `ff8cfe30f850f7eab74248831ae4c73c14eca15
 - **Reproduction shape:** Use a transcript where candidate message indices are non-contiguous (for example, `[0, 3, 6, 9]`) and force a later batch to fail once. With a batch beginning at transcript index `6`, `candidates.slice(6)` does not mean “from candidate 6”; it starts at array offset 6 and may return no candidates.
 - **Impact:** Full-chat WKW scans can fail during retry and leave the chat only partially scanned. Previously committed batches remain saved; the scan should report an error rather than silently claiming full success.
 - **Recommendation:** Track the candidate-array start offset separately from the original transcript message index. Rebuild from that offset and add a regression test with filtered messages plus a forced retry in a later batch.
-- **Regression tests:** Contiguous candidate indices; non-contiguous indices after system/blank filtering; retry in first and later batches; verify no candidate is skipped or duplicated and cursor values remain original transcript indices.
+- **Resolution:** Retry now maps the original transcript index back to the filtered candidate-array offset and fails explicitly if no offset exists.
+- **Regression test:** `WKW full-chat retry maps transcript message indices to filtered candidate offsets` in `tests/wkw-regression.test.cjs`.
 
 ### WKW-SCAN-002 — Background pause is not cancellation-aware
 
-- **Status:** Weakness — confirmed by static control-flow inspection; runtime lifecycle test still required.
+- **Status:** Fixed and merged in PR #16; current cancellation regression coverage passes.
 - **Severity:** Low.
 - **Evidence:** `index.js:4002` waits in a polling promise until `wkwRuntime._visibilityHidden` becomes false. The chat-epoch and abort checks occur before this wait, not inside it.
 - **Expected:** A paused scan should notice chat changes/cancellation while hidden and release its busy state safely, without waiting for the tab to become visible.
 - **Actual:** If the chat changes or cancellation occurs while the page is hidden, the scan remains suspended in the visibility wait until the page becomes visible again. The stale-request guard prevents a later commit, but it does not promptly release the paused operation.
 - **Impact:** The WKW scanner can remain marked busy while the app is backgrounded, delaying a new scan after a chat switch.
-- **Recommendation:** Make the visibility wait cancellation- and epoch-aware, with a cleanup path that removes listeners and releases scan state exactly once.
-- **Regression tests:** Hide the page, change chat or abort, and verify the wait settles and a new chat can start a scan without reopening the old chat.
+- **Resolution:** `waitForWkwScanVisibility` checks chat epoch, scan run ID, and abort state while waiting.
+- **Regression tests:** `WKW background visibility wait exits when the chat changes`, `WKW background visibility wait exits when its scan is aborted`, and `WKW background visibility wait resumes normally when the page becomes visible`.
 
 ### Remaining WKW verification
 
@@ -891,7 +881,7 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 ### Remaining live SillyTavern tests
 - [x] **Tracked in consolidated live-test gate:** Real-model extraction of partial disclosures, overhearing, public announcements, rumours, mistaken beliefs, suspicions, corrections, and retractions.
 - [x] **Tracked in consolidated live-test gate:** Multi-batch extraction with long messages and staged disclosures; check omissions and duplicate events.
-- [x] **Not planned:** Group scenes, group-chat roster changes, aliases, departures, large casts, and present-character filtering.
+- [x] **Tracked in consolidated live-test gate:** Group scenes, group-chat roster changes, aliases, departures, large casts, and present-character filtering.
 - [x] **Tracked in consolidated live-test gate:** Prompt token-budget truncation, placement/depth, cache refresh after chat/roster changes, and disable/chat-switch clearing.
 - [x] **Tracked in consolidated live-test gate:** Simulated save/reconciliation failure to confirm stale WKW prompt text is cleared in the running extension.
 
@@ -923,9 +913,11 @@ The active audit is intentionally limited to **WKW, extraction quality, and prom
 - [x] **WKW-PRES-002:** Exclude modal/hypothetical, reported, possessive, and object-only mentions; anchor departure/absence cues to the named character. PR #54; PR CI #50780192682 and post-merge CI #50780302526 passed; merge `fa12fc70661da275e3deb59a5f592a435d8f4f11`.
 - [x] **WKW-PRES-003:** Add per-chat manual Present now override for injection only, empty-list automatic fallback, scoped persistence, settings controls, and cache refresh. PR #54; PR CI #50780192682 and post-merge CI #50780302526 passed; merge `fa12fc70661da275e3deb59a5f592a435d8f4f11`.
 - [x] **Branch policy:** Create `dev`, retain `main` as tested installable default, trigger CI for `dev`, reserve dev-to-main merges for an explicit `release` instruction, and use the plain repository install URL. The `stable` GitHub ref remains because branch deletion is not available through the connected GitHub operations.
+- [x] **PERF-LARGE-001:** Measure actual 5,000-entry injection build, heap delta, and WKW diagnostics update. PR #59; PR CI #50936109942 and post-merge CI #50936215854 passed. Measured: 36.7 ms full injection build, 2.06 MiB heap delta, 0.90 ms diagnostics update using mock DOM (browser paint/layout excluded).
 
 
 - [x] **TEST-NEUTRAL-001:** Neutralize remaining reconciliation contradiction, temporary-condition, pinned-canon, unstructured-prose, and duplicate-fact fixtures. PR #56; PR CI #50780912663 and post-merge CI #50781052320 passed; merge `e87e72e6d091f85f03722fc83f4a5019be53f837`.
+- [x] **WKW-V2-DRAFT-001:** Close the incomplete WKW v2 foundation draft as superseded. PR #15 is closed and titled `[Superseded] WKW v2 evidence-ledger foundation (historical draft)`; its `epistemic.version: 2` / `legacy_unverified` / `disputed` contract is not implemented by current `dev` and must not be treated as the active design.
 ---
 
 ## Consolidated live SillyTavern verification — user-owned
